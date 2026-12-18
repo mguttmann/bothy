@@ -298,8 +298,13 @@ TRIALS = {"desktop-trial-macos", "desktop-trial-windows"}
 HOST_TRIALS = {"host-trial-macos", "host-trial-windows"}
 # The phone trials follow the release steps and the files of the phone builds (M7-13).
 MOBILE = {"mobile-trial-ios", "mobile-trial-android"}
-# Every job a full run starts: the distribution trials only follow their own files (M7-12).
-EVERY_JOB = set(components.CONDITIONAL_JOBS) - TRIALS - HOST_TRIALS - MOBILE
+# The tools tests run in every plan but the lane of the Hermes adapter, which runs only the
+# adapter's suite (docs/decisions.d/HERMES-FAST-UPDATE-CI.md).
+TOOLS = {"test-tools"}
+HERMES = {"test-hermes-adapter"}
+# Every job a full run starts: the distribution trials only follow their own files (M7-12), the
+# job of the adapter lane only its lane.
+EVERY_JOB = set(components.CONDITIONAL_JOBS) - TRIALS - HOST_TRIALS - MOBILE - HERMES
 
 
 @pytest.mark.parametrize(
@@ -367,8 +372,10 @@ EVERY_JOB = set(components.CONDITIONAL_JOBS) - TRIALS - HOST_TRIALS - MOBILE
         (["sdk/python/src/x.py"], SDK | {"test-server"}),
         # sdk/typescript/ is an input of the component plugins too (the GitHub app).
         (["sdk/typescript/src/x.ts"], SDK),
-        (["plugins/hermes-adapter/x.py"], SDK),
-        (["plugins/hermes-adapter/pyproject.toml"], SDK),
+        # The Hermes adapter alone takes its lane (test_the_hermes_adapter_lane below); with any
+        # other plugin or SDK file the components decide.
+        (["plugins/claude-code-runner/x.py"], SDK),
+        (["plugins/hermes-adapter/x.py", "plugins/claude-code-runner/x.py"], SDK),
         # Documentation that no component reads needs no conditional job; test (tools) runs on
         # every change (D-CSMQ-7).
         (["docs/decisions.d/M2-48.md"], set()),
@@ -398,7 +405,7 @@ EVERY_JOB = set(components.CONDITIONAL_JOBS) - TRIALS - HOST_TRIALS - MOBILE
     ],
 )
 def test_ci_plan_selects_the_jobs_a_change_needs(files: list[str], expected: set[str]) -> None:
-    assert set(components.ci_plan(files=files, public=True).jobs) == expected
+    assert set(components.ci_plan(files=files, public=True).jobs) == expected | TOOLS
 
 
 def test_ci_plan_keeps_the_components_of_the_map() -> None:
@@ -416,6 +423,7 @@ def test_every_conditional_job_is_triggered_by_a_change_of_its_component() -> No
         "sdk/python/src/x.py",
         "tools/distribution/apple.py",
         "infra/host/linux/nfpm.yaml",
+        "plugins/hermes-adapter/x.py",
     ):
         triggered |= set(components.ci_plan(files=[example], public=True).jobs)
     assert triggered == set(components.CONDITIONAL_JOBS)
@@ -450,12 +458,12 @@ def test_every_conditional_job_is_triggered_by_a_change_of_its_component() -> No
     ],
 )
 def test_the_distribution_trials_follow_their_files(files: list[str], expected: set[str]) -> None:
-    assert set(components.ci_plan(files=files, public=True).jobs) == expected
+    assert set(components.ci_plan(files=files, public=True).jobs) == expected | TOOLS
 
 
 def test_ci_plan_leaves_android_out_while_the_repository_is_private() -> None:
     private = set(components.ci_plan(files=["apps/client/lib/main.dart"], public=False).jobs)
-    assert private == {"test-apps"} | DESKTOP
+    assert private == {"test-apps"} | DESKTOP | TOOLS
     assert set(components.ci_plan(files=["Makefile"], public=False).jobs) == EVERY_JOB - ANDROID
 
 
@@ -473,7 +481,7 @@ def test_ci_plan_leaves_android_out_while_the_repository_is_private() -> None:
 )
 def test_ci_plan_without_a_diff_follows_the_components(selected: str, expected: set[str]) -> None:
     plan = components.ci_plan(selected=selected.split(), public=True)
-    assert set(plan.jobs) == expected
+    assert set(plan.jobs) == expected | TOOLS
     assert plan.components == selected.split()
 
 
@@ -494,10 +502,10 @@ def test_cli_ci_plan(capsys: pytest.CaptureFixture[str]) -> None:
     assert components.main(["ci-plan", "--files", *files, "--public", "true"]) == 0
     assert (
         capsys.readouterr().out
-        == "components=server\njobs=host-trial-macos host-trial-windows test-server\n"
+        == "components=server\njobs=host-trial-macos host-trial-windows test-server test-tools\n"
     )
     assert components.main(["ci-plan", "--files", "docs/x.md", "--public", "false"]) == 0
-    assert capsys.readouterr().out == "components=none\njobs=none\n"
+    assert capsys.readouterr().out == "components=none\njobs=test-tools\n"
     assert components.main(["ci-plan", "--components", "all", "--public", "false"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("components=all\njobs=")
@@ -536,7 +544,7 @@ def test_cli_ci_plan_from_a_diff(
     assert components.main(["ci-plan", "--base", base, "--head", head, "--public", "true"]) == 0
     assert (
         capsys.readouterr().out == "components=plugins sdk-python server\n"
-        "jobs=test-adapters-e2e test-sdk-plugins test-server\n"
+        "jobs=test-adapters-e2e test-sdk-plugins test-server test-tools\n"
     )
 
 
@@ -548,9 +556,11 @@ def test_component_source_files() -> None:
     assert not components.is_component_source("docs/x.md")
 
 
-def test_the_tools_tests_are_no_conditional_job() -> None:
-    """Tools tests also cross build component sources (release builds), so they always run."""
-    assert "test-tools" not in components.CONDITIONAL_JOBS
+def test_the_tools_tests_run_in_every_plan_but_the_adapter_lane() -> None:
+    """Tools tests also cross build component sources (release builds), so every plan lists them;
+    they are a conditional job only so that the lane of the Hermes adapter can leave them out."""
+    assert "test-tools" in components.CONDITIONAL_JOBS
+    assert "test-tools" not in components.COMPONENT_TEST_JOBS
 
 
 def test_a_renamed_file_counts_with_its_old_path(
@@ -696,7 +706,7 @@ def test_every_tool_folder_is_assigned_or_shared() -> None:
     ],
 )
 def test_ci_plan_of_tool_changes(files: list[str], expected: set[str]) -> None:
-    assert set(components.ci_plan(files=files, public=True).jobs) == expected
+    assert set(components.ci_plan(files=files, public=True).jobs) == expected | TOOLS
 
 
 def test_tool_components_name_known_components() -> None:
@@ -775,7 +785,7 @@ SMOKE_PRIVATE = {"apps-windows", "apps-ios"}
 def test_the_pull_request_stage_runs_the_affected_jobs(
     files: list[str], expected: set[str]
 ) -> None:
-    assert set(components.ci_plan(files=files, public=True, stage="pr").jobs) == expected
+    assert set(components.ci_plan(files=files, public=True, stage="pr").jobs) == expected | TOOLS
 
 
 def test_the_pull_request_stage_keeps_the_components_of_the_gates() -> None:
@@ -787,9 +797,9 @@ def test_the_pull_request_stage_keeps_the_components_of_the_gates() -> None:
 
 def test_the_pull_request_stage_picks_a_mobile_job_without_android() -> None:
     plan = components.ci_plan(files=["apps/client/lib/main.dart"], public=False, stage="pr")
-    assert set(plan.jobs) == {"test-apps"} | SMOKE_PRIVATE
+    assert set(plan.jobs) == {"test-apps"} | SMOKE_PRIVATE | TOOLS
     plan = components.ci_plan(files=["packages/device_key/android/x.kt"], public=False, stage="pr")
-    assert set(plan.jobs) == {"test-apps", "console-e2e"}
+    assert set(plan.jobs) == {"test-apps", "console-e2e"} | TOOLS
 
 
 @pytest.mark.parametrize(
@@ -815,7 +825,9 @@ def test_the_full_stage_is_the_default() -> None:
     assert components.ci_plan(files=files, public=True).jobs == (
         components.ci_plan(files=files, public=True, stage="full").jobs
     )
-    assert set(components.ci_plan(files=files, public=True).jobs) == {"test-apps"} | PLATFORM
+    assert (
+        set(components.ci_plan(files=files, public=True).jobs) == {"test-apps"} | PLATFORM | TOOLS
+    )
 
 
 def test_ci_plan_rejects_an_unknown_stage_and_a_queue_without_a_diff() -> None:
@@ -830,7 +842,7 @@ def test_ci_plan_rejects_an_unknown_stage_and_a_queue_without_a_diff() -> None:
 def test_cli_ci_plan_stage(capsys: pytest.CaptureFixture[str]) -> None:
     files = ["apps/client/windows/runner/x.cpp"]
     assert components.main(["ci-plan", "--files", *files, "--public", "true", "--stage", "pr"]) == 0
-    assert capsys.readouterr().out == "components=apps\njobs=apps-windows\n"
+    assert capsys.readouterr().out == "components=apps\njobs=apps-windows test-tools\n"
     assert (
         components.main(["ci-plan", "--files", *files, "--public", "true", "--stage", "queue"]) == 0
     )
@@ -866,7 +878,7 @@ def test_a_docs_only_pull_request_runs_no_conditional_job(files: list[str], stag
     # PR #555 changed docs/design/autonomous-runs.md and mkdocs.yml and ran every job, apps (iOS)
     # included; the docs gates and test (tools) run on every change without the plan.
     plan = components.ci_plan(files=files, public=True, stage=stage)
-    assert plan == components.CIPlan(components=[], jobs=[])
+    assert plan == components.CIPlan(components=[], jobs=["test-tools"])
 
 
 @pytest.mark.parametrize("docs", PURE_DOCS)
@@ -903,7 +915,7 @@ def test_a_mixed_pull_request_keeps_the_plan_of_its_other_files(docs: str, code:
     ],
 )
 def test_a_docs_file_that_a_component_reads_keeps_its_jobs(doc: str, expected: set[str]) -> None:
-    assert set(components.ci_plan(files=[doc], public=True).jobs) == expected
+    assert set(components.ci_plan(files=[doc], public=True).jobs) == expected | TOOLS
     assert components.changed([doc]) != []
 
 
@@ -911,6 +923,92 @@ def test_a_push_to_main_keeps_the_full_run() -> None:
     plan = components.ci_plan(selected=["all"], public=True)
     assert plan.components == ["all"]
     assert set(plan.jobs) == EVERY_JOB
+
+
+# --- the lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md) ----------------
+
+ADAPTER = "plugins/hermes-adapter/src/bothy_hermes_adapter/handler.py"
+LANE = components.CIPlan(components=["plugins"], jobs=["test-hermes-adapter"])
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        [ADAPTER],
+        ["plugins/hermes-adapter/pyproject.toml", "plugins/hermes-adapter/uv.lock"],
+        [ADAPTER, "plugins/hermes-adapter/changelog.d/HERMES-FAST-UPDATE.md"],
+        # The adapter's rulings and minors belong to the lane.
+        [ADAPTER, "docs/decisions.d/HERMES-FAST-UPDATE.md", "docs/backlog/HERMES-FAST-UPDATE.md"],
+        ["docs/decisions.d/HERMES-PIN.md"],
+    ],
+)
+@pytest.mark.parametrize("stage", ["full", "pr"])
+@pytest.mark.parametrize("public", [True, False])
+def test_the_hermes_adapter_lane(files: list[str], stage: str, public: bool) -> None:
+    """A pull request or build branch of only the adapter runs only the adapter's suite: not
+    test (SDKs and plugins), not the end-to-end suites, not the tools tests."""
+    assert components.ci_plan(files=files, public=public, stage=stage) == LANE
+
+
+@pytest.mark.parametrize(
+    ("other", "expected"),
+    [
+        # One file outside the lane keeps the plan of today, test (tools) included.
+        ("sdk/python/src/x.py", SDK | {"test-server"}),
+        ("services/server/internal/chat/x.go", TESTS_SERVER | POSTGRES | CONSOLE | SDK),
+        ("docs/spec/09-agents.md", TESTS_SERVER | {"test-apps"} | SDK),
+        ("plugins/claude-code-runner/x.py", SDK),
+        ("docs/decisions.d/M2-48.md", SDK),
+        ("docs/backlog/M2-48.md", SDK),
+        ("changelog.d/HERMES-FAST-UPDATE.md", SDK),
+        ("Makefile", EVERY_JOB),
+    ],
+)
+def test_a_mixed_change_leaves_the_lane(other: str, expected: set[str]) -> None:
+    plan = components.ci_plan(files=[ADAPTER, other], public=True)
+    assert set(plan.jobs) == expected | TOOLS
+    assert plan == components.ci_plan(files=[other, ADAPTER], public=True)
+
+
+def test_a_mixed_pull_request_with_a_native_folder_leaves_the_lane() -> None:
+    # The fast stage plans the files outside native folders on their own; the adapter file among
+    # them must not take the lane for the whole pull request.
+    files = [ADAPTER, "apps/client/windows/runner/x.cpp"]
+    plan = components.ci_plan(files=files, public=True, stage="pr")
+    assert set(plan.jobs) == SDK | {"apps-windows"} | TOOLS
+    assert plan.components == ["apps", "plugins"]
+
+
+def test_the_lane_needs_a_diff() -> None:
+    for stage in ("full", "pr"):
+        plan = components.ci_plan(files=[], public=True, stage=stage)
+        assert "test-hermes-adapter" not in plan.jobs
+        assert "test-tools" in plan.jobs
+
+
+@pytest.mark.parametrize("selected", ["all", "plugins"])
+def test_a_run_without_a_diff_never_takes_the_lane(selected: str) -> None:
+    # A push to main, a manual run, a release (--components) run test (SDKs and plugins).
+    plan = components.ci_plan(selected=[selected], public=True)
+    assert "test-hermes-adapter" not in plan.jobs
+    assert {"test-sdk-plugins", "test-tools"} <= set(plan.jobs)
+
+
+def test_the_merge_queue_never_takes_the_lane() -> None:
+    plan = components.ci_plan(files=[ADAPTER], public=True, stage="queue")
+    assert plan.components == ["all"]
+    assert set(plan.jobs) == EVERY_JOB
+
+
+def test_cli_ci_plan_of_the_lane(capsys: pytest.CaptureFixture[str]) -> None:
+    for stage in ("full", "pr"):
+        args = ["ci-plan", "--files", ADAPTER, "--public", "true", "--stage", stage]
+        assert components.main(args) == 0
+        assert capsys.readouterr().out == "components=plugins\njobs=test-hermes-adapter\n"
+    assert components.main(["ci-plan", "--components", "plugins", "--public", "true"]) == 0
+    assert capsys.readouterr().out == (
+        "components=plugins\njobs=test-adapters-e2e test-sdk-plugins test-tools\n"
+    )
 
 
 # What a reference to a file under docs/ looks like in component code: a string that is the

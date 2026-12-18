@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# check-profile: see ops/profile_ops.py and docs/operations/hermes-update.md.
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) || exit 2
+exec "$here/profile-ops" check "$@"

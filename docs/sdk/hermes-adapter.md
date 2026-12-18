@@ -10,7 +10,8 @@ configuration, the billing-mode switch and how to run the tests are in
 ## Layers
 
 Only `platform` (the Hermes platform plugin) and `hermes_config` (Hermes' own configuration
-reader and writer, the credential resolution and the enabled toolsets) import Hermes. Every
+reader and writer, the credential resolution and the enabled toolsets) use Hermes, and they take
+every Hermes symbol from the declared table of `hermes_internals`. Every
 other module depends on the protocols of `runtime` and runs without Hermes; the unit tests fake
 the runtime, and the Fake-Hermes tests run the pinned Hermes in a subprocess.
 
@@ -30,6 +31,7 @@ the runtime, and the Fake-Hermes tests run the pinned Hermes in a subprocess.
 | `installer` | Install into a profile as a self-contained plugin directory, check that the gateway can load it, switch the billing mode. |
 | `entry` | The plugin's `register(ctx)`; imports neither Hermes nor the SDK when Hermes loads it. |
 | `defaults` | Defaults of the configuration keys. |
+| `hermes_internals` | Every Hermes symbol the adapter uses, with older names as fallbacks, the missing ones, the public plugin API flag and the tested Hermes releases. |
 
 ::: bothy_hermes_adapter.runtime
 
@@ -58,3 +60,5 @@ the runtime, and the Fake-Hermes tests run the pinned Hermes in a subprocess.
 ::: bothy_hermes_adapter.entry
 
 ::: bothy_hermes_adapter.defaults
+
+::: bothy_hermes_adapter.hermes_internals

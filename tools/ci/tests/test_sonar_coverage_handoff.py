@@ -29,6 +29,8 @@ TEST_JOBS = {
     "test-server-coverage": "server",
     "test-apps": "apps",
     "test-sdk-plugins": "sdk-plugins",
+    # The lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md).
+    "test-hermes-adapter": "hermes-adapter",
 }
 
 

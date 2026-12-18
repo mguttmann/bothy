@@ -2944,11 +2944,14 @@ newer release is tagged (D-HERMES-V1-1).
 
 - Plugin folder with `plugin.yaml` (`kind: platform`) and adapter module; registration with
   `ctx.register_platform(...)`. Logic without a Hermes import in separate modules. Exactly two
-  modules import Hermes: the platform module (the runtime, `platform.py`) and the configuration
+  modules use Hermes: the platform module (the runtime, `platform.py`) and the configuration
   bridge (`hermes_config.py`: Hermes' own YAML reader and writer for the installer, and the
-  credential resolution of 17.8). Every other module depends on a runtime protocol that the
-  platform module implements and unit tests fake. Reason: testable without Hermes, small coupling
-  surface.
+  credential resolution of 17.8). They take every Hermes symbol from one declared table
+  (`hermes_internals.py`, with the older names of moved symbols as fallbacks, a warning when one
+  is used, and the list of missing symbols that the compatibility check before a Hermes update
+  reports) and import Hermes only for the type checker (D-HERMES-FAST-UPDATE-2). Every other
+  module depends on a runtime protocol that the platform module implements and unit tests fake.
+  Reason: testable without Hermes, small coupling surface, one place to follow a Hermes move.
 - Durable install: Hermes replaces the Python environment of a profile on many of its commands
   (from `v0.22` a new environment per command, the old one is collected), so the installer puts
   nothing into an environment. The plugin folder `<profile home>/plugins/<platform key>`, which

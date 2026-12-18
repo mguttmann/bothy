@@ -33,12 +33,13 @@ once for the components of the plan, the tests split by component
 | `gates` | `fmt-check codegen-check lint typecheck arch register-check migrations-lint sql-visibility flag-check commitlint fragments-check runners-check labels-check release-pins install-options tofu-check templates-check` | always |
 | `gates (docs and contracts)` | `docs config-doc-check linkcheck diagrams catalog-check api-lint api-checks api-breaking ops-check signal-check api-clients tokens` | always |
 | `gates (security and supply chain)` | `gitleaks semgrep trivy osv licenses`, after `gradle/actions/wrapper-validation` checks every tracked `gradle-wrapper.jar` (a gate of the merge through `ci-ok`: the jobs of the run that call `./gradlew` do not wait for it; the release build with a signing key waits for the whole workflow as its gate stage) | always |
-| `test (tools)` | `test coverage` with no component (the Python tools) | always |
+| `test (tools)` | `test coverage` with no component (the Python tools) | always, but in the lane of the Hermes adapter |
 | `test (server, shard I of N)` | `test COMPONENTS=server AREAS=none GO_TEST_SHARD=I/N`, one job per shard of a matrix | when the plan needs it |
 | `test (server coverage)` | `-o test coverage COMPONENTS=server AREAS=none` on the merged profiles of the shards | when the plan needs it |
 | `test (server contract)` | `contract-test COMPONENTS=server AREAS=none`, beside the shards | when the plan needs it |
 | `test (apps)` | `test coverage console-web-test COMPONENTS=apps AREAS=none` (Dart and JVM, then the console's browser adapter tests in Chrome) | when the plan needs it |
 | `test (SDKs and plugins)` | `test coverage` for the planned `sdk-python`, `sdk-typescript`, `plugins` with `AREAS=none` | when the plan needs it |
+| `test (Hermes adapter)` | `test coverage COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS=`: the adapter's suite alone | in the lane of the Hermes adapter only |
 
 `AREAS=none` leaves the tools suite to `test (tools)`; only the tools tests that read component
 sources (the list `TOOLS_SOURCE_TESTS` of the `Makefile`) run in each test job as well. The
@@ -130,10 +131,22 @@ One plan decides which jobs a change needs: `tools/ci/components.py ci-plan`, th
 that the gates (`COMPONENTS`) and the pre-push plan (`tools/hooks/push_plan.py`) use. The job
 `plan` of `ci.yml` (also for a build branch) runs it and writes `components` and `jobs`; each
 conditional job runs exactly when `jobs` lists its id, and no other condition skips it
-(`tools/ci/tests/test_ci_ok.py`). The other jobs (`plan`, the three `gates` jobs, `test (tools)`,
-the deny list, `sonar`, `ci-ok`) run on every change: the tools tests read workflows, the
-Makefile, docs and manifests, and some build component sources for other platforms (the release
-builds of server and host service).
+(`tools/ci/tests/test_ci_ok.py`). The other jobs (`plan`, the three `gates` jobs, the deny list,
+`sonar`, `ci-ok`) run on every change. `test (tools)` is a conditional job that every plan lists
+but the lane of the Hermes adapter (below): the tools tests read workflows, the Makefile, docs and
+manifests, and some build component sources for other platforms (the release builds of server and
+host service).
+
+The lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md): when every file of a
+non-empty diff is under `plugins/hermes-adapter/` or is a Hermes ruling or minor
+(`docs/decisions.d/HERMES-*`, `docs/backlog/HERMES-*`), the plan of a pull request (stages `full`
+and `pr`) and of a build branch has the component `plugins` and the one conditional job
+`test (Hermes adapter)`: the adapter's suite with coverage for `sonar`, and the tools tests that
+read component sources (`TOOLS_SOURCE_TESTS` of the `Makefile`). It runs no other test job: not
+`test (SDKs and plugins)`, `test (adapters end to end)` or `test (tools)`. The gates, the deny list,
+`sonar` and `ci-ok` run as on every change. One file outside the lane, an empty diff, the merge
+queue, a push to `main`, a manual run and a release keep the plans below, which never list
+`test (Hermes adapter)` (`HERMES_ADAPTER_LANE` in `tools/ci/components.py`).
 
 | Jobs | Run when the change touches |
 |---|---|
@@ -146,7 +159,7 @@ builds of server and host service).
 | `test (adapters end to end)` | the component `sdk-python` or `plugins` (both own `services/server/`, so a server change runs it): `make adapters-e2e`, the end-to-end suites of the Hermes adapter and the Claude Code runner against the server of this tree (pytest marker `e2e`, left out of `make test`; docs/decisions.d/HERMES-E2E-REAL-SERVER.md), then `make runner-real-cli`, level one of the real-CLI suite (contract checks and background sessions of the Claude Code CLI version the runner runs with against the local stand-in for the API), free and CI only (docs/decisions.d/FIX-RUNNER-BG-NO-PROMPT.md), then `make computer-e2e` (CU-T24); a change of the computer use code of the host service, of `bothy-computer-mcp`, of the Linux test backend or of the test host image also selects the job (`COMPUTER_E2E_PREFIXES` in `tools/ci/components.py`, CU-06) |
 | `console-e2e` | the build context of the server image (`services/server/Dockerfile.dockerignore`: `api/`, `cmd/`, `internal/`, `migrations/`, `test/smoke/`, `go.mod`, `go.sum`, `VERSION` and the Dockerfile under `services/server/`; `apps/console/`, `packages/`, the root `pubspec.yaml`, `pubspec.lock` and `analysis_options.yaml`) or the Compose stack of the test (`infra/compose/compose.yaml`, `compose.smoke.yaml`, `compose.console-e2e.yaml`, `smoke.env`, `console-e2e.env` and `console-e2e/` under `infra/compose/test/`) |
 
-Every job but the desktop, phone and host trials runs on a push to `main`, on a manual run, for an empty
+Every job but the desktop, phone and host trials and `test (Hermes adapter)` runs on a push to `main`, on a manual run, for an empty
 diff and when a shared input changes. The trials run only in a pull request or merge group whose
 diff touches their files; the plan of a release tag leaves them out too, so the proof of the
 release steps is as old as the last change of these files (plan row V3-42). A shared
@@ -180,8 +193,8 @@ A file under `docs/` that a test, build or generator of a component reads select
 scans the code of every component, and the tool folders whose target runs only in the job of
 one component (`tools/lint/`, `tools/contract/`, `tools/api-checks/breaking.py`), for the docs
 paths it names and fails while one does not select its reader. A pull request of only other documentation (other decisions, briefs, design notes,
-architecture, this file) runs no conditional job: no component test, platform, image or
-end-to-end job, only the jobs of every change. The plan reads the diff
+architecture, this file) runs no conditional job but `test (tools)`: no component test, platform,
+image or end-to-end job, only the jobs of every change. The plan reads the diff
 without rename detection, so a moved file counts for its old and its new path. A build branch
 (`build-verify.yml`, which calls `ci.yml` with `build-verify: true`) measures from the merge base with `build-base/<ticket>` when the build team
 pushed that ref before it (the integration head the ticket branch was built on), else from the
@@ -210,12 +223,14 @@ them (`tools/ci/tests/test_ci_ok.py` evaluates the group and `cancel-in-progress
 with the merge queue of `main`: the repository variable `BOTHY_MERGE_QUEUE` is `true` exactly while
 the ruleset "main merge queue" exists (`tools/ci/merge_queue.py apply` sets both, the ruleset
 first; `disable` takes the variable back first). Without it a pull request runs the full plan of
-its diff as described above (a pull request of only documentation runs no conditional job,
-D-CSMQ-7), and a maintainer squashes it by hand.
+its diff as described above (a pull request of only documentation runs no conditional job but
+`test (tools)`, D-CSMQ-7; the Hermes adapter's own rulings and backlog count as the adapter, so
+they run `test (Hermes adapter)`, D-HERMES-FAST-UPDATE-CI), and a maintainer squashes it by hand.
 
 1. **Pull request CI, the fast stage.** The plan runs `ci-plan --stage pr`: `gates`,
-   `gates (docs and contracts)`, `gates (security and supply chain)`, `test (tools)` and the
-   deny list run always, the gates for the components of the diff; the component tests,
+   `gates (docs and contracts)`, `gates (security and supply chain)`, `test (tools)` (but in the
+   lane of the Hermes adapter) and the deny list run always, the gates for the components of the
+   diff; the component tests,
    `postgres-image`, `console-e2e` and the trials as in the table above. Only the platform jobs
    are narrowed (`NATIVE_FOLDER_JOBS`, `ALL_PLATFORM_FILES` and `SMOKE_*` in
    `tools/ci/components.py`):

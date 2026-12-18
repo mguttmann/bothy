@@ -146,6 +146,41 @@ def newest_release(pin: HermesPin) -> HermesPin:
     return dataclasses.replace(pin, tag=newest.tag, commit=newest.commit)
 
 
+def canary_pin(pin: HermesPin, canary: Path, python: str | None) -> HermesPin:
+    """The pin of a local Hermes checkout's HEAD (``--hermes-canary``, hermes-compat).
+
+    The provisioning fetches that commit from the checkout (reading it only) and installs it
+    from the checkout's own lock with the interpreter ``python`` of the checkout's environment.
+    A checkout with local changes is refused: the commit is what gets installed.
+    """
+    if not python:
+        raise AssertionError("--hermes-canary needs --hermes-python")
+    git = shutil.which("git")
+    if git is None:
+        raise AssertionError("git is required")
+    path = canary.resolve()
+    env = _bare_env()
+
+    def run(*args: str) -> str:
+        done = subprocess.run(
+            [git, "--no-optional-locks", "-C", str(path), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+        if done.returncode != 0:
+            raise AssertionError(f"{path}: git {args[0]} failed: {done.stderr.strip()}")
+        return done.stdout
+
+    if run("status", "--porcelain", "--untracked-files=no").strip():
+        raise AssertionError(f"{path} has local changes: the suite installs its HEAD commit")
+    commit = run("rev-parse", "HEAD").strip()
+    return dataclasses.replace(
+        pin, repository=path.as_uri(), tag=None, commit=commit, python=python
+    )
+
+
 def _bare_env() -> dict[str, str]:
     return {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
 
@@ -324,6 +359,9 @@ def provision_world(request: pytest.FixtureRequest) -> Iterator[HermesWorld]:
     pin = load_pin(PIN_FILE)
     if version == "latest":
         pin = newest_release(pin)
+    canary = request.config.getoption("--hermes-canary")
+    if canary is not None:
+        pin = canary_pin(pin, Path(canary), request.config.getoption("--hermes-python"))
     root = make_root()
     install: HermesInstall | None = None
     try:

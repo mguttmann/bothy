@@ -9,7 +9,8 @@ job plan) and fails when a job did not pass:
 
 - the plan must succeed, and the plan and every conditional job (components.CONDITIONAL_JOBS)
   must be among the results;
-- a conditional job may end skipped only when the plan did not list it; a job that ran must pass,
+- a conditional job may end skipped only when the plan did not list it (test-tools too: every
+  plan lists it but the lane of the Hermes adapter); a job that ran must pass,
   listed or not; a job that follows a conditional job (FOLLOWS: test-server-coverage merges the
   shards of test-server, test-server-contract runs the contract tests beside them) is needed
   exactly when the plan lists that job;
@@ -42,7 +43,14 @@ import components
 MAY_SKIP = frozenset({"sonar"})
 # The `needs` of sonar in ci.yml: when it must run, only a failed or cancelled one of them skips it.
 SONAR_NEEDS = frozenset(
-    {"plan", "test-server", "test-server-coverage", "test-apps", "test-sdk-plugins"}
+    {
+        "plan",
+        "test-server",
+        "test-server-coverage",
+        "test-apps",
+        "test-sdk-plugins",
+        "test-hermes-adapter",
+    }
 )
 SONAR_SKIPPED = "sonar: skipped, but a pull request with the private checks needs it"
 # Groups of jobs of which exactly one runs; that one must pass.

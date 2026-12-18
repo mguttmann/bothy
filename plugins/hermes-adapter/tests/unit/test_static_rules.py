@@ -31,6 +31,8 @@ def _imported_roots(tree: ast.AST) -> set[str]:
 
 
 def test_only_two_modules_import_hermes() -> None:
+    # Only for the type checker: at run time every Hermes symbol comes through hermes_internals
+    # (test_hermes_internals.py holds that and the declaration of each name).
     importers = {
         path.name
         for path in _modules()

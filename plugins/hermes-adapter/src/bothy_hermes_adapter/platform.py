@@ -64,12 +64,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
-import importlib
 import logging
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from bothy_sdk.adapter import AdapterConfig
 from bothy_sdk.auth import Credentials, FileDpopKey
@@ -77,45 +76,69 @@ from bothy_sdk.client import Client
 from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.api.me import get_me
 from bothy_sdk.generated.models import Me
-from gateway.config import Platform, PlatformConfig
-from gateway.platforms._shared import platform_gate_env
-from gateway.platforms.base import (
-    BasePlatformAdapter,
-    ExecApprovalPrompt,
-    SendResult,
-    cache_audio_from_bytes_async,
-    cache_media_bytes_async,
-    get_inbound_media_max_bytes,
-    resolve_channel_prompt,
-    resolve_channel_skills,
-)
-from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
-from gateway.session_context import get_session_env
-from hermes_cli import __version__ as hermes_version
-from hermes_constants import get_hermes_home
-from tools import slash_confirm
-from tools.approval import resolve_gateway_approval
-from tools.clarify_gateway import get_clarify_timeout, resolve_gateway_clarify
-from tools.process_registry import process_registry
 
-try:
+from bothy_hermes_adapter import hermes_internals as _hi
+
+# Every Hermes symbol comes through hermes_internals (its fallbacks and warnings); the imports
+# below are for the type checker only (docs/decisions.d/HERMES-FAST-UPDATE.md).
+if TYPE_CHECKING:
     from agent.subagents.background import (
         get_durable_delegation,
         interrupt_for_session,
         list_async_delegations,
     )
+    from gateway.config import Platform, PlatformConfig
+    from gateway.platforms._shared import platform_gate_env
+    from gateway.platforms.base import (
+        BasePlatformAdapter,
+        ExecApprovalPrompt,
+        SendResult,
+        cache_audio_from_bytes_async,
+        cache_media_bytes_async,
+        get_inbound_media_max_bytes,
+        resolve_channel_prompt,
+        resolve_channel_skills,
+    )
+    from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
+    from gateway.session_context import get_session_env
+    from hermes_cli import __version__ as hermes_version
+    from hermes_constants import get_hermes_home
     from speech.transcription.transcriber import _get_provider, _load_stt_config, is_stt_enabled
-except ImportError:  # a Hermes before the module moves of main 68a579f098e5 (compat/moves.py)
-    from tools.async_delegation import (  # type: ignore[import-not-found,no-redef]
-        get_durable_delegation,
-        interrupt_for_session,
-        list_async_delegations,
+    from tools import slash_confirm
+    from tools.approval import resolve_gateway_approval
+    from tools.clarify_gateway import get_clarify_timeout, resolve_gateway_clarify
+    from tools.process_registry import process_registry
+else:
+    Platform = _hi.resolve("gateway.config:Platform")
+    PlatformConfig = _hi.resolve("gateway.config:PlatformConfig")
+    platform_gate_env = _hi.resolve("gateway.platforms._shared:platform_gate_env")
+    BasePlatformAdapter = _hi.resolve("gateway.platforms.base:BasePlatformAdapter")
+    ExecApprovalPrompt = _hi.resolve("gateway.platforms.base:ExecApprovalPrompt")
+    SendResult = _hi.resolve("gateway.platforms.base:SendResult")
+    cache_audio_from_bytes_async = _hi.resolve(
+        "gateway.platforms.base:cache_audio_from_bytes_async"
     )
-    from tools.transcription_tools import (  # type: ignore[import-not-found,no-redef]
-        _get_provider,
-        _load_stt_config,
-        is_stt_enabled,
-    )
+    cache_media_bytes_async = _hi.resolve("gateway.platforms.base:cache_media_bytes_async")
+    get_inbound_media_max_bytes = _hi.resolve("gateway.platforms.base:get_inbound_media_max_bytes")
+    resolve_channel_prompt = _hi.resolve("gateway.platforms.base:resolve_channel_prompt")
+    resolve_channel_skills = _hi.resolve("gateway.platforms.base:resolve_channel_skills")
+    MessageEvent = _hi.resolve("gateway.platforms.event:MessageEvent")
+    MessageType = _hi.resolve("gateway.platforms.event:MessageType")
+    ProcessingOutcome = _hi.resolve("gateway.platforms.event:ProcessingOutcome")
+    get_session_env = _hi.resolve("gateway.session_context:get_session_env")
+    hermes_version = _hi.resolve("hermes_cli:__version__")
+    get_hermes_home = _hi.resolve("hermes_constants:get_hermes_home")
+    slash_confirm = _hi.resolve("tools.slash_confirm")
+    resolve_gateway_approval = _hi.resolve("tools.approval:resolve_gateway_approval")
+    get_clarify_timeout = _hi.resolve("tools.clarify_gateway:get_clarify_timeout")
+    resolve_gateway_clarify = _hi.resolve("tools.clarify_gateway:resolve_gateway_clarify")
+    process_registry = _hi.resolve("tools.process_registry:process_registry")
+    get_durable_delegation = _hi.resolve("agent.subagents.background:get_durable_delegation")
+    interrupt_for_session = _hi.resolve("agent.subagents.background:interrupt_for_session")
+    list_async_delegations = _hi.resolve("agent.subagents.background:list_async_delegations")
+    _get_provider = _hi.resolve("speech.transcription.transcriber:_get_provider")
+    _load_stt_config = _hi.resolve("speech.transcription.transcriber:_load_stt_config")
+    is_stt_enabled = _hi.resolve("speech.transcription.transcriber:is_stt_enabled")
 
 from bothy_hermes_adapter import __version__, cards, computer, hermes_config
 from bothy_hermes_adapter.config import (
@@ -181,19 +204,6 @@ _INTERIM: Final = "interim text is shown as the run's progress"
 # How often the adapter looks at the gateway's startup restore before it connects; the wait ends
 # at `hermes_adapter.ready_timeout` (09 17.3).
 _READY_POLL_S: Final = 0.1
-# Hermes internals the adapter uses beyond the stubbed functions (09 17.1, 17.3): attributes and
-# methods of the gateway runner, the accepted flag of an event and the skill loader. A missing
-# one is named at connect and reported as ``runtime_version_untested`` (AUD-PKG-Q20/4).
-_RUNNER_INTERNALS: Final = (
-    "_startup_restore_in_progress",
-    "_session_key_for_source",
-    "_is_session_running",
-    "_enrich_message_with_transcription",
-)
-_MODULE_INTERNALS: Final = (
-    ("agent.skill_commands", "_load_skill_payload"),
-    ("agent.skill_commands", "_build_skill_message"),
-)
 FATAL_LOOP_FAILED: Final = "bothy_adapter_loop_failed"
 """Hermes' fatal error code of a platform whose SDK loop failed (retryable, 09 17.3)."""
 # Bytes of an approval card that are not the command: Hermes' header, fences, reason label,
@@ -214,15 +224,12 @@ def _stored_session(session_id: str, *, title_only: bool) -> tuple[bool, str | N
     Raises:
         Exception: The store cannot be read (the caller decides what that means).
     """
-    try:
-        from persistence_assembly import (  # noqa: PLC0415 - only for a bind or a title
-            open_persistence,
-            profile_scope,
-        )
-    except ImportError:
-        from hermes_state import SessionDB  # noqa: PLC0415 - Hermes before the storage interface
+    open_persistence = _hi.resolve_optional("persistence_assembly:open_persistence")
+    profile_scope = _hi.resolve_optional("persistence_assembly:profile_scope")
+    if open_persistence is None or profile_scope is None:
+        session_db = _hi.resolve("hermes_state:SessionDB")  # Hermes before the storage interface
 
-        with SessionDB() as db:
+        with session_db() as db:
             row = db.get_session(session_id)
         if row is None:
             return False, None
@@ -251,10 +258,8 @@ def _compression_tip(session_id: str) -> str | None:
         interface (the caller refuses then).
     """
     try:
-        from persistence_assembly import (  # noqa: PLC0415 - only for a computer call
-            open_persistence,
-            profile_scope,
-        )
+        open_persistence = _hi.resolve("persistence_assembly:open_persistence")
+        profile_scope = _hi.resolve("persistence_assembly:profile_scope")
 
         with open_persistence(profile_scope()) as store:
             tip = store.lineage.tip(session_id)
@@ -522,7 +527,7 @@ class ServerPlatform(BasePlatformAdapter):
         deadline = asyncio.get_running_loop().time() + limit
         while not self._closing:  # a disconnect ends the wait (`_serve` then stops)
             runner = getattr(self, "gateway_runner", None)
-            if runner is not None and not getattr(runner, "_startup_restore_in_progress", True):
+            if runner is not None and not _hi.restore_in_progress(runner):
                 return
             if asyncio.get_running_loop().time() >= deadline:
                 _LOG.warning("Hermes not ready within hermes_adapter.ready_timeout; not connected")
@@ -553,12 +558,14 @@ class ServerPlatform(BasePlatformAdapter):
                 # Hermes reconnects a platform only after a fatal error it was told about; a
                 # loop that ended on a failure (discovery, keys, a defect) would otherwise
                 # leave the agent offline until the gateway restarts (09 17.3).
-                self._set_fatal_error(
+                _hi.base_method(self, "_set_fatal_error")(
                     FATAL_LOOP_FAILED, f"adapter loop failed: {type(exc).__name__}", retryable=True
                 )
                 # Not awaited here: Hermes' handler calls `disconnect`, which awaits the task
                 # that runs this method; it reports once this task has left `_serve`.
-                self._fatal_task = asyncio.ensure_future(self._notify_fatal_error())
+                self._fatal_task = asyncio.ensure_future(
+                    _hi.base_method(self, "_notify_fatal_error")()
+                )
         finally:
             if watch is not None:
                 watch.cancel()
@@ -651,15 +658,15 @@ class ServerPlatform(BasePlatformAdapter):
             return TurnOutcome.FAILED
         future: asyncio.Future[TurnOutcome] = self._loop.create_future()
         self._turns[str(event.message_id)] = future
-        key = self._event_session_key(event)
-        before = self._session_tasks.get(key)
+        key = _hi.base_method(self, "_event_session_key")(event)
+        before = _hi.session_tasks(self).get(key)
         try:
             await self.handle_message(event)
             # A Hermes without the accepted flag counts as having dropped the event (fail closed).
-            if not getattr(event, "_gateway_accepted", False) and not future.done():
+            if not _hi.gateway_accepted(event) and not future.done():
                 # Hermes dropped the event (busy lane, policy); no completion will come.
                 return TurnOutcome.FAILED
-            task = self._session_tasks.get(key)
+            task = _hi.session_tasks(self).get(key)
             if task is not None and task is not before and not future.done():
                 # The event's own processing task: Hermes main skips the processing hooks for a
                 # sender its allow list refuses, so the task can end without a completion
@@ -699,7 +706,7 @@ class ServerPlatform(BasePlatformAdapter):
     def _session_idle(self, thread_id: uuid.UUID) -> bool:
         """Whether Hermes surely runs nothing on the thread's session (unknown is not idle)."""
         key = self._session_key(thread_id)
-        task = self._session_tasks.get(key) if key is not None else None
+        task = _hi.session_tasks(self).get(key) if key is not None else None
         if task is not None and not task.done():
             return False
         return self.turn_running(thread_id) is False
@@ -771,18 +778,16 @@ class ServerPlatform(BasePlatformAdapter):
         this platform: its admission registers the session's route before the turn touches it
         (docs/decisions.d/FEAT-hermes-channel-skills.md).
         """
-        from agent.skill_commands import (  # noqa: PLC0415 - Hermes' skill loader
-            _build_skill_message,
-            _load_skill_payload,
-        )
-        from agent.skill_utils import get_disabled_skill_names  # noqa: PLC0415
+        _build_skill_message = _hi.resolve("agent.skill_commands:_build_skill_message")
+        _load_skill_payload = _hi.resolve("agent.skill_commands:_load_skill_payload")
+        get_disabled_skill_names = _hi.resolve("agent.skill_utils:get_disabled_skill_names")
 
         names = resolve_channel_skills(self._extra(), str(turn.thread_id), str(turn.channel_id))
         # The load runs before Hermes sets the turn's session platform, so its loader cannot
         # apply ``skills.platform_disabled`` of this platform itself: the adapter does.
         disabled = get_disabled_skill_names(platform=self.platform_key) if names else set()
         parts: list[str] = []
-        task = self._event_session_key(event)
+        task = _hi.base_method(self, "_event_session_key")(event)
         for name in names or ():
             if name in disabled:
                 _LOG.warning("bound skill disabled on this platform: %s", name)
@@ -863,7 +868,7 @@ class ServerPlatform(BasePlatformAdapter):
         (measured after ``/resume``, 09 17.4). The wait lasts at most
         ``hermes_adapter.turn_check_interval`` and then goes on with a warning.
         """
-        task = self._session_tasks.get(self._event_session_key(event))
+        task = _hi.session_tasks(self).get(_hi.base_method(self, "_event_session_key")(event))
         if task is not None and not task.done() and task is not asyncio.current_task():
             interval = self.settings.turn_check_interval if self.settings else 30.0
             done, _ = await asyncio.wait({task}, timeout=interval)
@@ -944,7 +949,7 @@ class ServerPlatform(BasePlatformAdapter):
                 thread_id, command.text, user=(CONTROL_SENDER, "adapter"), message_id=message_id
             )
             await self._dispatch(event)
-            if getattr(event, "_gateway_accepted", False):
+            if _hi.gateway_accepted(event):
                 await self._command_settled(event)
             while own[1]:
                 # Only this command's confirmations; ``wait`` cancels none of them when the
@@ -960,8 +965,8 @@ class ServerPlatform(BasePlatformAdapter):
 
     def skill_commands(self) -> Mapping[str, str]:
         """Hermes' skill commands for this platform, without the skills it disables here."""
-        from agent.skill_commands import get_skill_commands  # noqa: PLC0415 - Hermes' skill scan
-        from agent.skill_utils import get_disabled_skill_names  # noqa: PLC0415
+        get_skill_commands = _hi.resolve("agent.skill_commands:get_skill_commands")
+        get_disabled_skill_names = _hi.resolve("agent.skill_utils:get_disabled_skill_names")
 
         disabled = get_disabled_skill_names(platform=self.platform_key)
         found: dict[str, str] = {}
@@ -973,12 +978,15 @@ class ServerPlatform(BasePlatformAdapter):
 
     def skill_text(self, name: str, text: str) -> str | None:
         """Hermes' own turn text for a skill command, as its gateway builds it for ``/<skill>``."""
-        # A module of Hermes, importable only inside Hermes.
-        from agent.skill_commands import build_skill_invocation_message  # noqa: PLC0415
+        # A function of Hermes, importable only inside Hermes.
+        build_skill_invocation_message = _hi.resolve(
+            "agent.skill_commands:build_skill_invocation_message"
+        )
 
         if name not in self.skill_commands():
             return None
-        return build_skill_invocation_message(f"/{name}", text)
+        message: str | None = build_skill_invocation_message(f"/{name}", text)
+        return message
 
     def current_session(self, thread_id: uuid.UUID) -> str | None:
         """The session ID Hermes last reported for the thread (hooks)."""
@@ -1035,7 +1043,7 @@ class ServerPlatform(BasePlatformAdapter):
         # Hermes reads the provider's key with get_secret (D-HERMES-V1-7).
         with hermes_config.profile_scope(self._home):
             path = await cache_audio_from_bytes_async(data, ext)
-            text, transcripts = await runner._enrich_message_with_transcription("", [path])
+            text, transcripts = await _hi.transcribe(runner, [path])
         if transcripts:
             return Transcription(str(transcripts[0]))
         return Transcription(None, str(text or ""))
@@ -1077,7 +1085,7 @@ class ServerPlatform(BasePlatformAdapter):
         if source is None:
             return None
         event = MessageEvent(text="", message_type=MessageType.TEXT, source=source)
-        return str(self._event_session_key(event))
+        return str(_hi.base_method(self, "_event_session_key")(event))
 
     async def session_free(self, thread_id: uuid.UUID) -> None:
         """Wait until no processing of Hermes runs on the thread's session (17.6).
@@ -1101,7 +1109,7 @@ class ServerPlatform(BasePlatformAdapter):
     def _busy_with(self, thread_id: uuid.UUID) -> asyncio.Future[Any] | bool:
         """The session's running processing task, True for a taken running-turn slot, else False."""
         key = self._session_key(thread_id)
-        task = self._session_tasks.get(key) if key is not None else None
+        task = _hi.session_tasks(self).get(key) if key is not None else None
         if task is not None and not task.done() and task is not asyncio.current_task():
             return task  # type: ignore[no-any-return]
         return bool(self.turn_running(thread_id))
@@ -1120,8 +1128,7 @@ class ServerPlatform(BasePlatformAdapter):
         if runner is None or source is None:
             return None
         try:
-            key = runner._session_key_for_source(source)
-            return bool(runner._is_session_running(key))
+            return _hi.session_running(runner, source)
         except Exception as exc:  # a Hermes without these internals: the hooks alone decide
             _LOG.warning("thread %s: busy state not readable: %s", thread_id, type(exc).__name__)
             return None
@@ -1509,7 +1516,9 @@ class ServerPlatform(BasePlatformAdapter):
         limit = self.settings.max_message_bytes if self.settings else DEFAULT_MAX_MESSAGE_BYTES
         room = limit - len(description.encode("utf-8")) - _EA_CARD_RESERVE
         # Never below Hermes' own budget: a small message limit keeps Hermes' preview as before.
-        return max(super()._exec_approval_cmd_budget(description, smart_denied), room // 4)
+        budget = _hi.base_method(super(), "_exec_approval_cmd_budget")
+        hermes: int = budget(description, smart_denied)
+        return max(hermes, room // 4)
 
     async def _send_exec_approval_prompt(self, prompt: ExecApprovalPrompt) -> SendResult:
         """An approval as the card of 09 11.5 (``appr:<id>:<choice>``)."""
@@ -1711,22 +1720,7 @@ def hermes_internals_missing(runner_type: Any, adapter: Any) -> list[str]:
     Returns:
         The missing names, empty when every one exists.
     """
-    missing = [
-        f"GatewayRunner.{name}"
-        for name in _RUNNER_INTERNALS
-        if runner_type is None or not hasattr(runner_type, name)
-    ]
-    if not hasattr(MessageEvent, "_gateway_accepted"):
-        missing.append("MessageEvent._gateway_accepted")
-    if not isinstance(getattr(adapter, "_session_tasks", None), dict):
-        missing.append("BasePlatformAdapter._session_tasks")
-    for module, name in _MODULE_INTERNALS:
-        try:
-            found = hasattr(importlib.import_module(module), name)
-        except ImportError:
-            found = False
-        if not found:
-            missing.append(f"{module}.{name}")
+    missing = _hi.connect_missing(runner_type, adapter)
     if hermes_config.owner_scope_missing():  # never a silent files-only scope (D-HERMES-V1-8)
         missing.append("tui_gateway.launch_profile_policy.owner_secret_scope")
     return missing

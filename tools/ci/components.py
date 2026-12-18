@@ -148,7 +148,8 @@ GATE_COMPONENT_INPUTS: dict[str, tuple[str, ...]] = {
 # docs paths it names and fails while one is missing here or in GATE_COMPONENT_INPUTS. Every
 # other file under docs/ (decisions other than the Hermes ones, briefs, design notes,
 # architecture, guides) and the site configuration mkdocs.yml feed only the docs gates and the
-# tools tests, which run on every change: a pull request of only those runs no conditional job.
+# tools tests, which run on every change: a pull request of only those runs no conditional job
+# but test-tools.
 GATE_COMPONENT_INPUT_PREFIXES: dict[str, tuple[str, ...]] = {
     # The server embeds a copy of the shipped agent templates that `go generate` writes and
     # codegen-check holds equal (docs/spec/26-builtin-agents.md 7.2, A1-06).
@@ -239,14 +240,14 @@ NO_COMPONENT_ROOT_FILES = re.compile(r"^[^/]+\.md$|^(?:LICENSE|NOTICE|mkdocs\.ym
 # leaves the tools gates out of the pre-push plan (tools/hooks/push_plan.py), except the tools
 # tests in TOOLS_SOURCE_TESTS of the Makefile; manifests, lock files, configuration, test data and
 # docs of a component are no source files, because tools tests read some of them (go.mod,
-# Dockerfile, .golangci.yml). CI runs the tools tests on every change, because some also build
-# component sources for other platforms (the release builds).
+# Dockerfile, .golangci.yml). CI runs the tools tests on every change but the lane of the Hermes
+# adapter (TOOLS_TEST_JOBS), because some also build component sources for other platforms (the
+# release builds).
 COMPONENT_DIRS = ("services/", "apps/", "packages/", "sdk/", "plugins/")
 SOURCE_SUFFIXES = (".go", ".dart", ".ts", ".tsx", ".kt", ".swift", ".py")
 
 # ---- CI jobs a change needs (docs/quality/gates.md, "Jobs a change needs") -----------------
-# Job ids of ci.yml (build-verify.yml calls it). Every other job runs on every change, test
-# (tools) included.
+# Job ids of ci.yml (build-verify.yml calls it). Every other job runs on every change.
 COMPONENT_TEST_JOBS: dict[str, tuple[str, ...]] = {
     "test-server": ("server",),
     "test-apps": ("apps",),
@@ -363,8 +364,23 @@ HOST_DISTRIBUTION_FILES = (
     "tools/distribution/hostdist.py",
     "tools/distribution/tests/test_hostdist.py",
 )
+# The tools tests: every plan lists them but the lane of the Hermes adapter. Some also build
+# component sources for other platforms (the release builds), so no other diff leaves them out.
+TOOLS_TEST_JOBS = ("test-tools",)
+# The lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md): a pull request or
+# build branch whose every changed file is the adapter or one of its rulings and minors runs the
+# adapter's suite alone, instead of test (SDKs and plugins), the end-to-end suites and test
+# (tools). A push to main, a manual run, a release and the merge queue never take it.
+HERMES_ADAPTER_JOBS = ("test-hermes-adapter",)
+HERMES_ADAPTER_LANE = (
+    "plugins/hermes-adapter/",
+    "docs/decisions.d/HERMES-",
+    "docs/backlog/HERMES-",
+)
 CONDITIONAL_JOBS: tuple[str, ...] = (
+    *TOOLS_TEST_JOBS,
     *COMPONENT_TEST_JOBS,
+    *HERMES_ADAPTER_JOBS,
     *DESKTOP_JOBS,
     *ANDROID_JOBS,
     *POSTGRES_IMAGE_JOBS,
@@ -537,7 +553,9 @@ def ci_plan(
         stage: `full` (the default) as described above; `pr`, the fast checks of a pull request
             in front of a merge queue (`_pr_plan`); `queue`, the merge queue: every job of a
             push to main plus the trials the changed `files` need. `pr` and `queue` need
-            `files`.
+            `files`. In the stages `full` and `pr`, `files` of only the Hermes adapter
+            (HERMES_ADAPTER_LANE) give the lane: the component `plugins` and only
+            HERMES_ADAPTER_JOBS. Every other plan lists TOOLS_TEST_JOBS.
 
     Returns:
         The plan; `jobs` lists job ids of CONDITIONAL_JOBS, sorted.
@@ -555,11 +573,20 @@ def ci_plan(
         raise ValueError(f"unknown stage '{stage}'")
     if stage != "full" and files is None:
         raise ValueError(f"stage {stage} needs files")
+    if stage != "queue" and files and all(f.startswith(HERMES_ADAPTER_LANE) for f in files):
+        return CIPlan(components=["plugins"], jobs=sorted(set(HERMES_ADAPTER_JOBS)))
     if stage == "pr":
         return _pr_plan(files or [], public=public)
     if stage == "queue":
-        every = ci_plan(selected=["all"], public=public).jobs
+        every = _plan(selected=["all"], public=public).jobs
         return CIPlan(components=["all"], jobs=sorted({*every, *_trial_jobs(files or [])}))
+    return _plan(files=files, selected=selected, public=public)
+
+
+def _plan(
+    *, files: list[str] | None = None, selected: list[str] | None = None, public: bool
+) -> CIPlan:
+    """Return the plan of the stage `full` without the lane of the Hermes adapter."""
     if files is not None:
         names = changed(files) if files else ["all"]
         full = names == ["all"] or any(f.startswith(API_PREFIX) for f in files)
@@ -581,8 +608,9 @@ def ci_plan(
         postgres = "server" in names
         console = bool({"apps", "server"} & set(names))
         computer = False
-    trials = {*DISTRIBUTION_JOBS, *MOBILE_TRIAL_JOBS, *HOST_TRIAL_JOBS}
-    jobs: set[str] = set(CONDITIONAL_JOBS) - trials if full else set()
+    # The trials follow their own files and the adapter lane only its lane (ci_plan).
+    own = {*DISTRIBUTION_JOBS, *MOBILE_TRIAL_JOBS, *HOST_TRIAL_JOBS, *HERMES_ADAPTER_JOBS}
+    jobs: set[str] = set(CONDITIONAL_JOBS) - own if full else set(TOOLS_TEST_JOBS)
     if not full:
         jobs.update(job for job, owners in COMPONENT_TEST_JOBS.items() if set(owners) & set(names))
         if platform:
@@ -627,8 +655,8 @@ def _pr_plan(files: list[str], *, public: bool) -> CIPlan:
     # The files whose jobs follow the full plan: every file but those of a native folder.
     rest = [f for f in files if native[f] is None]
     platform_jobs = {*DESKTOP_JOBS, *ANDROID_JOBS}
-    jobs = set(ci_plan(files=rest, public=public).jobs) if rest or not files else set()
-    jobs.update(_trial_jobs(files))
+    jobs = set(_plan(files=rest, public=public).jobs) if rest or not files else set()
+    jobs.update((*TOOLS_TEST_JOBS, *_trial_jobs(files)))
     if jobs & platform_jobs or not files:
         jobs -= platform_jobs
         if any(ALL_PLATFORM_FILES.match(f) for f in files):

@@ -31,6 +31,19 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="pin (default) or latest: the Fake-Hermes scenarios against the newest release "
         "(an unpinned download; never part of make check, not run in M2-33)",
     )
+    parser.addoption(
+        "--hermes-canary",
+        action="store",
+        default=None,
+        help="a local Hermes checkout: the Fake-Hermes scenarios against its HEAD commit, "
+        "installed from its own lock with --hermes-python (hermes-compat, D-HERMES-FAST-UPDATE-9)",
+    )
+    parser.addoption(
+        "--hermes-python",
+        action="store",
+        default=None,
+        help="the interpreter of --hermes-canary's environment",
+    )
 
 
 @pytest.fixture(scope="session")

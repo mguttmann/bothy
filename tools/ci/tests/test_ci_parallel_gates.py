@@ -10,6 +10,8 @@ ci-ok requires every one of them (tools/ci/ci_ok.py).
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -208,3 +210,58 @@ def _doc_targets(row: str) -> list[str]:
 def test_the_table_of_gates_md_names_the_targets_of_each_gates_job(row: str, job: str) -> None:
     # The table is the documented contract of the gates (ci-gates-15): it drifted from ci.yml twice.
     assert _doc_targets(row) == _targets(job)
+
+
+# --- the lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md) ----------------
+
+LANE_MAKE = [
+    "test",
+    "coverage",
+    "COMPONENTS=plugins",
+    "AREAS=none",
+    "PY_PROJECTS=plugins/hermes-adapter",
+    "TS_PROJECTS=",
+]
+
+
+def test_the_tools_tests_run_when_the_plan_lists_them() -> None:
+    # Every plan but the adapter lane lists them (tools/ci/components.py).
+    job = _jobs()["test-tools"]
+    assert job["if"] == "contains(format(' {0} ', needs.plan.outputs.jobs), ' test-tools ')"
+
+
+def test_the_adapter_lane_runs_the_adapter_suite_as_make_test_does() -> None:
+    job = _jobs()["test-hermes-adapter"]
+    assert job["if"] == (
+        "contains(format(' {0} ', needs.plan.outputs.jobs), ' test-hermes-adapter ')"
+    )
+    assert job["needs"] == "plan"
+    assert job["timeout-minutes"] == _jobs()["test-sdk-plugins"]["timeout-minutes"]
+    assert _make_args("test-hermes-adapter") == [LANE_MAKE]
+    make = shutil.which("make")
+    assert make
+    out = subprocess.run(  # nosec B603 - a dry run of the repository's own Makefile
+        [make, "-n", "--no-print-directory", *LANE_MAKE],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    # The one Python project with the command of `make test`, and the tools tests that read
+    # component sources (TOOLS_SOURCE_TESTS), which test (tools) would run otherwise.
+    assert (
+        "for p in plugins/hermes-adapter; do (cd $p && uv run --locked pytest --cov"
+        " --cov-report=xml:coverage.xml)"
+    ) in out
+    assert "ci/tests/test_product_name_places.py" in out
+    for skipped in ("go-test", "dart-test", "jvm-test", "ts-test", "install-test"):
+        assert f"if [ -z \"\" ]; then printf '  SKIP  %-14s %s\\n' '{skipped}'" in out, skipped
+
+
+def test_the_adapter_lane_needs_only_uv() -> None:
+    steps = workflow_steps.job_steps(REPO, _jobs()["test-hermes-adapter"])
+    actions = [str(s["uses"]).split("@")[0] for s in steps if "uses" in s]
+    assert actions[0] == "actions/checkout"
+    assert "astral-sh/setup-uv" in actions
+    for heavy in ("actions/setup-go", "subosito/flutter-action", "actions/setup-java"):
+        assert heavy not in actions, heavy

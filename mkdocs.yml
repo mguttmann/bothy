@@ -232,6 +232,7 @@ nav:
       - Emergency: operations/disaster-recovery.md
       - Moving to the cloud: operations/cloud-migration.md
       - Upgrade: operations/upgrade.md
+      - Hermes update with the adapter: operations/hermes-update.md
       - Alerts: operations/alerting-setup.md
       - Grafana in the console: operations/grafana-embedding.md
       - Tailscale: operations/tailscale.md

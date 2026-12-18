@@ -1,0 +1,69 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# hermes-compat --canary <hermes checkout> --python <interpreter> --out <file> [--no-suite]
+#
+# Checks this adapter against the Hermes checkout <hermes checkout>, with <interpreter> (the
+# Python of that checkout's environment, which has Hermes' dependencies), in two steps:
+# 1. the symbol check, isolated (python -I -B: no byte code, no user site, no PYTHONPATH) with a
+#    throwaway HOME and HERMES_HOME, no gateway;
+# 2. when it passed, the adapter's test suite (unit tests and Fake-Hermes scenarios) in the
+#    adapter's development environment (uv), whose scenarios install the checkout's HEAD commit
+#    with <interpreter> into a throwaway directory and run real gateways (ops/hermes_suite.py).
+#    --no-suite skips it (the adapter's own tests of this command; never for an update).
+# Both only read the checkout. Writes the JSON report to <file> and exits 0 ("result":
+# "passt"), 1 (broken symbols or failed tests listed) or 2 (usage or environment error).
+# Format and flow: docs/operations/hermes-update.md.
+set -u
+
+usage() {
+  echo "usage: hermes-compat --canary <hermes checkout> --python <interpreter> --out <file>" \
+    "[--no-suite]" >&2
+  exit 2
+}
+
+canary="" python="" out="" suite=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --canary) [ $# -ge 2 ] || usage; canary=$2; shift 2 ;;
+    --python) [ $# -ge 2 ] || usage; python=$2; shift 2 ;;
+    --out) [ $# -ge 2 ] || usage; out=$2; shift 2 ;;
+    --no-suite) suite=0; shift ;;
+    *) usage ;;
+  esac
+done
+[ -n "$canary" ] && [ -n "$python" ] && [ -n "$out" ] || usage
+[ -d "$canary" ] || { echo "hermes-compat: no directory: $canary" >&2; exit 2; }
+[ -x "$python" ] || { echo "hermes-compat: not an executable interpreter: $python" >&2; exit 2; }
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) || exit 2
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/hermes-compat.XXXXXX") || exit 2
+trap 'rm -rf "$scratch"' EXIT INT TERM
+mkdir "$scratch/hermes" || exit 2
+
+# Inside the suite (a test of this command) the suite never starts again.
+[ -z "${HERMES_COMPAT_IN_SUITE:-}" ] || suite=0
+follows=""
+[ "$suite" -eq 1 ] && follows="--suite-follows"
+# shellcheck disable=SC2086 # $follows is one flag or nothing
+env -i PATH=/usr/bin:/bin HOME="$scratch" HERMES_HOME="$scratch/hermes" TMPDIR="$scratch" \
+  LANG=C.UTF-8 "$python" -I -B "$here/hermes_compat.py" --canary "$canary" --out "$out" $follows
+code=$?
+[ "$code" -eq 0 ] && [ "$suite" -eq 1 ] || exit "$code"
+
+# Until the suite step writes its verdict the report says error (--suite-follows); the exit
+# code follows the report, so a suite that cannot start (no uv, no lock sync) exits 2.
+if uv=$(command -v uv); then
+  # The suite builds its own throwaway Hermes homes; the caller's HERMES_HOME never reaches it.
+  env -u HERMES_HOME PYTHONDONTWRITEBYTECODE=1 "$uv" run --locked --project "$here/.." \
+    python -B "$here/hermes_suite.py" --canary "$canary" --python "$python" --out "$out"
+else
+  echo "hermes-compat: the test suite needs uv on PATH" >&2
+fi
+result=$(env -i "$python" -I -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["result"])' \
+  "$out" 2>/dev/null)
+case "$result" in
+  passt) exit 0 ;;
+  broken) exit 1 ;;
+  *) exit 2 ;;
+esac
