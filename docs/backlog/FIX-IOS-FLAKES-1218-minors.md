@@ -13,3 +13,8 @@ in the post list or the integration test support reads and takes them along.
   race with the fix in place has not been observed yet. Which page's Material covered Connect is
   not known.
 - `docs/decisions.d/FIX-IOS-FLAKES-1218.md` line 10 is wrapped unevenly.
+- The wait for a still, reachable target covers only taps through `tapWhenEnabled` (or
+  `TestApp.tap`). The integration tests still call `tester.tap` directly in many places; a tap
+  right after a route transition can miss there the same way (seen once more for "Log out" on
+  macOS in the CI of this change, now routed through `TestApp.tap`). Move such taps over when a
+  test in that area is touched.
