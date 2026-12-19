@@ -53,10 +53,6 @@ the Hermes adapter reads and takes them along.
   test is skipped gives `passt`.
 - The runbook's `check-profile` section names only `ERROR` records of the adapter and the SDK;
   the code also fails on `CRITICAL` records and on lines naming a traceback.
-- The doctor of `install-profile` and `check-profile` starts `<python> -m bothy_hermes_adapter
-  check` with an environment of its own, so a caller's `python -B` or `PYTHONDONTWRITEBYTECODE`
-  does not reach it; only an interpreter that sets `-B` itself (a wrapper named by `--python`)
-  keeps `__pycache__` out. The runbook does not say so.
 - `check-profile` with an interpreter runs the doctor against the running gateway's profile home,
   with the same writes the runbook lists for `install-profile`; the runbook does not say whether
   that is intended.

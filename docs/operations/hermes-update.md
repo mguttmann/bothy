@@ -38,10 +38,10 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
    `plugins/hermes-adapter/src/bothy_hermes_adapter/hermes_internals.py` (usually a fallback
    name for a moved symbol) and its stubs, runs the compat check again until it passes, and
    lands the fix as a pull request that only touches the adapter: its CI runs the fast lane
-   (the adapter suite and the gates, not the server, apps, platform and tools jobs). Then
-   `install-profile` with the new commit, and on with step 3. Hermes switches only after the
-   adapter fix is installed; the adapter keeps the older names, so the fixed adapter also runs
-   on the old Hermes.
+   (the adapter suite and the gates, not the server, apps, platform and tools jobs). Then stop
+   the profile's gateway, `install-profile` with the new commit, and on with step 3. Hermes
+   switches only after the adapter fix is installed; the adapter keeps the older names, so the
+   fixed adapter also runs on the old Hermes.
 
 5. **Exit 2** of any command is a usage or environment error (a wrong path, an interpreter
    without the SDK's dependencies): fix the call, nothing was changed.
@@ -115,8 +115,10 @@ in its step 1 for a checkout anywhere else (for example a worktree in another di
 Side effects of the doctor: it loads Hermes' config loader with the profile home as
 `HERMES_HOME`, which writes into that home: `backups/config/config.yaml.good.*`,
 `cache/oauth_heal_clean.json`, the modification time of `auth.lock`, `runtime/provider-plugins`,
-and `__pycache__` directories unless Python runs with `-B`. `check-profile` with an interpreter
-runs the same doctor.
+and `__pycache__` directories unless the doctor's Python runs with `-B`. The doctor is a child
+process with an environment of its own, so a caller's `python -B` or `PYTHONDONTWRITEBYTECODE`
+does not reach it: the interpreter named by `--python` must apply `-B` itself (a wrapper).
+`check-profile` with an interpreter runs the same doctor.
 
 Rule for callers: run `install-profile` only while the profile's gateways are stopped, never
 against a running gateway, and always with an interpreter, never in skip mode (no `--python`
