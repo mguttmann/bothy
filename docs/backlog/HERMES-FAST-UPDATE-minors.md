@@ -49,3 +49,10 @@ the Hermes adapter reads and takes them along.
 - `install-profile` and `rollback-profile` write `packages.json` before the state file; an
   `OSError` on the later write (a directory where `bothy-deploy.json` belongs) leaves the new
   `packages.json` and ends with a traceback instead of exit 2.
+- `ops/hermes_suite.py` counts collected tests, not tests that ran: a suite run in which every
+  test is skipped gives `passt`.
+- The runbook's `check-profile` section names only `ERROR` records of the adapter and the SDK;
+  the code also fails on `CRITICAL` records and on lines naming a traceback.
+- `check-profile` with an interpreter runs the doctor against the running gateway's profile home,
+  with the same writes the runbook lists for `install-profile`; the runbook does not say whether
+  that is intended.

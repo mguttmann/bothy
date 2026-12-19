@@ -27,7 +27,8 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
 
 3. **Green (`"result": "passt"`, exit 0).** The Hermes side switches to the new release, and for
    each profile with the adapter: restart the gateway, then run `check-profile` (below). If the
-   adapter commit changes in the same step, run `install-profile` before the restart. A failed
+   adapter commit changes in the same step, run `install-profile` while the gateway is stopped,
+   before it starts again (see "Rule for callers" under `install-profile`). A failed
    `check-profile`: `rollback-profile`, restart, `check-profile` again, and the Hermes side
    decides whether Hermes goes back too.
 
@@ -37,10 +38,10 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
    `plugins/hermes-adapter/src/bothy_hermes_adapter/hermes_internals.py` (usually a fallback
    name for a moved symbol) and its stubs, runs the compat check again until it passes, and
    lands the fix as a pull request that only touches the adapter: its CI runs the fast lane
-   (the adapter suite and the gates, not the server, apps, platform and tools jobs). Then
-   `install-profile` with the new commit, and on with step 3. Hermes switches only after the
-   adapter fix is installed; the adapter keeps the older names, so the fixed adapter also runs
-   on the old Hermes.
+   (the adapter suite and the gates, not the server, apps, platform and tools jobs). Then stop
+   the profile's gateway, `install-profile` with the new commit, and on with step 3. Hermes
+   switches only after the adapter fix is installed; the adapter keeps the older names, so the
+   fixed adapter also runs on the old Hermes.
 
 5. **Exit 2** of any command is a usage or environment error (a wrong path, an interpreter
    without the SDK's dependencies): fix the call, nothing was changed.
@@ -104,6 +105,25 @@ second call with the same commit changes nothing. Use one checkout per commit: a
 moved to another commit after its install is refused (exit 2), since a rollback would then skip
 the commit the gateway ran. `packages.json.previous` is written only after a passed doctor, so a
 failed install keeps the older rollback target. Restart the gateway afterwards.
+
+Where the checkout lives: the Hermes side's runbook takes adapter checkouts only directly under
+its fixed adapter root, as `<adapter root>/<short sha>`, one clean checkout per commit, and stops
+in its step 1 for a checkout anywhere else (for example a worktree in another directory). On
+2026-12-19 it used the checkout of commit `03187cedf`
+(`03187cedff9dd806b76ef5bda0ad1163ac9b0e5f`).
+
+Side effects of the doctor: it loads Hermes' config loader with the profile home as
+`HERMES_HOME`, which writes into that home: `backups/config/config.yaml.good.*`,
+`cache/oauth_heal_clean.json`, the modification time of `auth.lock`, `runtime/provider-plugins`,
+and `__pycache__` directories unless the doctor's Python runs with `-B`. The doctor is a child
+process with an environment of its own, so a caller's `python -B` or `PYTHONDONTWRITEBYTECODE`
+does not reach it: the interpreter named by `--python` must apply `-B` itself (a wrapper).
+`check-profile` with an interpreter runs the same doctor.
+
+Rule for callers: run `install-profile` only while the profile's gateways are stopped, never
+against a running gateway, and always with an interpreter, never in skip mode (no `--python`
+and no `BOTHY_HERMES_PYTHON`). The Hermes side's runbook calls it only in its step 12, with the
+gateways stopped and with `python -B`.
 
 ### rollback-profile
 
