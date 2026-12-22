@@ -85,9 +85,7 @@ async def _kill(rig: HermesRig) -> None:
     assert rig.gateway is not None
     assert rig.gateway.pgid is not None
     os.killpg(rig.gateway.pgid, signal.SIGKILL)
-    # macOS answers a later killpg on a group of exited members with EPERM.
-    with contextlib.suppress(PermissionError):
-        rig.gateway.stop()
+    rig.gateway.stop()
 
 
 async def _deliver_all_again(rig: HermesRig) -> None:

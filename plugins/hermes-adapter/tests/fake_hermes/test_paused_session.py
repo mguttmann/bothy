@@ -24,7 +24,6 @@ answer (24.11., production).
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import os
 import signal
 from typing import Any
@@ -94,9 +93,7 @@ async def _crashed(rig: HermesRig) -> Any:
     # SIGKILL at once, as a reboot ends Hermes: no turn ends in order, so Hermes fences the
     # running turn ``unknown`` at its next start.
     os.killpg(rig.gateway.pgid, signal.SIGKILL)
-    # macOS answers a later killpg on a group of exited members with EPERM (red team r1).
-    with contextlib.suppress(PermissionError):
-        rig.gateway.stop()
+    rig.gateway.stop()
     rig.model.release("lost")
     rig.fake.set_run_state(first.run_id, "failed", "interrupted")
     return first.thread_id
