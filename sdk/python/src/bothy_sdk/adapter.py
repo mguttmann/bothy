@@ -453,11 +453,12 @@ class AgentHandler:
         """
 
     async def on_commands_reconciled(self, result: ReconcileResult) -> None:
-        """Called after each successful reconciliation of the declared commands.
+        """Called after each completed reconciliation of the declared commands.
 
         The reconciliation follows every ready source when `AdapterConfig.commands` is set
-        (D-M2-29-12); this hook tells a handler that the commands are registered, for example
-        to report it once (M2-37).
+        (D-M2-29-12); a handler may use this hook to report it once (M2-37). A command
+        the server refused does not keep the hook from running: it is only logged and not in
+        ``result``.
 
         Args:
             result: What the reconciliation changed.

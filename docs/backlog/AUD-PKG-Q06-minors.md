@@ -67,3 +67,10 @@ Versions as the npm registry listed them on 2026-11-30.
   the `jobs/*.faulty` files show it.
 - `drain` of the TypeScript outbox does not check, as Python does, whether an entry was
   discarded between reading and sending, so a `discard` during a flush may still send it once.
+
+## Command reconciliation (FIX-COMMAND-RECONCILE-LIMIT)
+
+- `reconcileCommands` (TypeScript) saves the `CommandStore` only at its end. When a server failure
+  or a rate limit ends it after some registrations, their IDs are not recorded, so an agent without
+  a served channel cannot remove these commands later. Saving the new IDs together with the recorded
+  ones not yet handled closes it.

@@ -8,8 +8,8 @@ reconciliation, the undeclared command was never removed, and every later connec
 
 | No | Date | Ruling | Reason |
 |---|---|---|---|
-| D-FIX-COMMAND-RECONCILE-LIMIT-1 | 2026-12-22 | Undeclared commands are removed first, then missing ones registered and changed ones updated. This replaces the order of D-M2-29-12. | Removed commands do not count towards the limit. |
-| D-FIX-COMMAND-RECONCILE-LIMIT-2 | 2026-12-22 | A refusal of one command (400, 403, 404, 409, 412) is logged as a warning with the command name, the problem code and the pointer and code of each field error, and the others go on. A `409` on register stays an info line. A failed login, a rate limit after the client's retries and a server failure still end the reconciliation. | The first group is about one command; the second would meet every following request too. |
+| D-FIX-COMMAND-RECONCILE-LIMIT-1 | 2026-12-22 | Undeclared commands are removed first, then missing ones registered and changed ones updated. This replaces the order of D-M2-29-12 and D-M2-30-8. | Removed commands do not count towards the limit. |
+| D-FIX-COMMAND-RECONCILE-LIMIT-2 | 2026-12-22 | A refusal of one command (400, 403, 404, 409, 412) is logged as a warning with the command name, the problem code and the pointer and code of each field error, and the others go on. A `409` on register stays an info line; the TypeScript SDK does not log a `404` on a removal, the command is gone. A failed login, a rate limit after the client's retries and a server failure still end the reconciliation. | The first group is about one command; the second would meet every following request too. |
 | D-FIX-COMMAND-RECONCILE-LIMIT-3 | 2026-12-22 | After `limit_reached` no further command is registered in this reconciliation (one warning per command); updates go on. | The removals are done, so no later registration can pass; trying each one only uses up the rate limit. |
 | D-FIX-COMMAND-RECONCILE-LIMIT-4 | 2026-12-22 | The TypeScript record (`CommandStore`) keeps the ID of a command whose removal or new registration was refused, except after a `404` on the removal. | The command may still be on the server, and the record is the only way to remove one that no served channel lists. |
 | D-FIX-COMMAND-RECONCILE-LIMIT-5 | 2026-12-22 | `check-profile` waits, within `--wait`, while the platform is `retrying`; at the end of the wait that state still fails. | Hermes logs the connect before the server's event source is ready and shows `retrying` until then. |
@@ -25,6 +25,9 @@ Not fixed here, because no small change in the SDK solves it:
 
 - `listChannelCommands` needs a channel, lists only commands offered there and nothing in a dm
   channel; `getCommand` needs the ID; the `409` on register does not name the existing command.
+- A guest agent might find channels that offer its commands by walking the spaces and channels it can
+  see, with many requests at every connect; that does not help an agent in dm channels only, and
+  whether an agent may read these lists was not checked.
 - A local record as in the TypeScript SDK knows only commands registered since the record exists, so
   it does not help an agent that already has commands.
 
