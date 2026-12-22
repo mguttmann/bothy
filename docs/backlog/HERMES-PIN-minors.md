@@ -51,6 +51,15 @@ Open, from the review of the pin update to `v1.0.6` (2026-12-17):
 - The changelog fragment of `v1.0.6` does not name the changed recording observations (new
   observed subprocesses such as `systemctl --user`); no behaviour depends on them.
 
+Open, from the review of the pin update to `v1.0.8` (2026-12-22):
+
+- The docstrings of `hermes_internals` (module and `TESTED_HERMES_VERSIONS`) name only the pin and
+  the oldest kept release; the tuple also holds `v1.0.6`, which is neither.
+- D-HERMES-FAST-UPDATE-4 still opens with the pair of the older pin and appends `v1.0.8`. Reword.
+- The changelog fragment of `v1.0.8` does not name two visible Hermes changes: files under
+  `~/.claude`, `~/.claude.json` and `~/.codex` are no longer delivered as attachments, and a failed
+  batch of images now posts a notice.
+
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
 is closed without a change by D-HERMES-V1-5 (docs/decisions.d/HERMES-V1.md): upstream keeps the

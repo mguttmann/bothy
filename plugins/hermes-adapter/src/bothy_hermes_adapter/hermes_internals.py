@@ -63,7 +63,7 @@ __all__ = [
 
 _LOG = logging.getLogger("bothy_hermes_adapter.hermes_internals")
 
-TESTED_HERMES_VERSIONS: Final = ("v1.0.0", "v1.0.6")
+TESTED_HERMES_VERSIONS: Final = ("v1.0.0", "v1.0.6", "v1.0.8")
 """Hermes Agent releases the adapter was run against (the pin and the oldest kept release)."""
 
 

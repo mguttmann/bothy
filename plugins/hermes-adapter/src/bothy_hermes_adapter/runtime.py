@@ -180,6 +180,8 @@ class TurnRequest:
         context_taken: Whether an earlier turn of the run took the run context already (a
             follow-up's own turn while the run holds background work, 09 17.12): the user side
             then carries the format rules and channel instructions only.
+        retry: Whether an earlier run already gave Hermes this triggering message as a turn (09
+            5.7): the turn then needs an ID of its own in Hermes.
     """
 
     run_id: UUID
@@ -193,6 +195,7 @@ class TurnRequest:
     media: tuple[InboundMedia, ...] = ()
     new_session: bool = False
     context_taken: bool = False
+    retry: bool = False
 
 
 @dataclass(frozen=True)

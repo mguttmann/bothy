@@ -162,13 +162,14 @@ class HermesGateway:
             return
         process = self._process
         assert self.pgid is not None  # noqa: S101 - set with the process
-        with contextlib.suppress(ProcessLookupError):
+        # macOS answers EPERM when every member already exited but the leader is not reaped yet.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(self.pgid, signal.SIGTERM)
         end = time.monotonic() + STOP_GRACE_S
         while time.monotonic() < end and (process.poll() is None or self.members()):
             time.sleep(_POLL_S)
         if process.poll() is None or self.members():
-            with contextlib.suppress(ProcessLookupError):
+            with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(self.pgid, signal.SIGKILL)
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.wait(STOP_GRACE_S)

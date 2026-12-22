@@ -292,8 +292,8 @@ def reported_model(model: str) -> str | None:
         The model name, or ``None``.
 
     Examples:
-        >>> reported_model("claude-opus-5-5[1m]")
-        'claude-opus-5-5'
+        >>> reported_model("claude-opus-5-6[1m]")
+        'claude-opus-5-6'
     """
     name = _CLI_SUFFIX.sub("", model)
     return name if _MODEL_NAME.fullmatch(name) else None

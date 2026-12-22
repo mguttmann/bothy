@@ -16,8 +16,8 @@ The value is an estimate for display; ``run.finish`` books the reports from ``co
 before and the server replaces the run's cost with the booked sum.
 
 Examples:
-    >>> base_model("claude-opus-5-5[1m]")
-    'claude-opus-5-5'
+    >>> base_model("claude-opus-5-6[1m]")
+    'claude-opus-5-6'
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ def base_model(model: str) -> str:
     """Return the model name the price table uses: without a context or date suffix.
 
     Args:
-        model: The model of an assistant message, for example ``claude-opus-5-5[1m]``.
+        model: The model of an assistant message, for example ``claude-opus-5-6[1m]``.
 
     Returns:
         The name without ``[...]`` and without a trailing ``-YYYYMMDD``.

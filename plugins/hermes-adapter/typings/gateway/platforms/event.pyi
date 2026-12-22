@@ -64,6 +64,7 @@ class MessageEvent:
         voice_text_mirror: bool = ...,
         voice_reply_consumed: bool = ...,
         *,
+        _goal_round: str | None = ...,
         _received_at: float = ...,
         _mute_exempt: bool = ...,
         _reply_private: bool | None = ...,

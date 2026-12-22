@@ -102,7 +102,7 @@ class FakeRuntime:
     # A busy Hermes session: `session_free` waits until the event is set; ``None``: free.
     session_gate: asyncio.Event | None = None
     waited: list[UUID] = field(default_factory=list)
-    # Hermes' clarify expired: its resolvers take no answer any more (D-HAM-2).
+    # Hermes' prompt expired: its resolvers take no answer any more (D-HAM-2).
     expired: bool = False
     _events: HermesHandler | None = None
     _scripts: set[asyncio.Task[TurnOutcome]] = field(default_factory=set)
@@ -137,7 +137,7 @@ class FakeRuntime:
     ) -> str | None:
         label = cards.chosen_label(card, custom_id, values)
         self.resolved.append((custom_id, str(label)))
-        if self.expired and card.request.kind.value == "clarify":
+        if self.expired and card.request.kind.value in ("clarify", "approval"):
             return None
         if label is not None:
             self.answers.put_nowait(label)

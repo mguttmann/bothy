@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -60,6 +61,21 @@ def _alive(pid: int) -> bool:
         ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False
     )
     return bool(state.stdout.strip()) and not state.stdout.strip().startswith("Z")
+
+
+def test_stop_reaps_a_group_that_was_killed_before(tmp_path: Path) -> None:
+    # macOS answers a killpg on a group of zombies with EPERM; a zombie left behind counts as a
+    # live holder of the Hermes session it worked on.
+    gateway = _gateway(tmp_path, STUBBORN)
+    gateway.start()
+    assert _first_line(tmp_path / "gw.log") == "ready"
+    os.killpg(gateway.pid, signal.SIGKILL)
+    for _ in range(200):
+        if not _alive(gateway.pid):
+            break
+        time.sleep(0.05)
+    gateway.stop()
+    assert gateway.returncode == -signal.SIGKILL
 
 
 def test_stop_ends_the_whole_process_group(tmp_path: Path) -> None:
