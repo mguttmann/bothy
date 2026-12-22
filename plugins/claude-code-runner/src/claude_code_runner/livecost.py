@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any
 
-__all__ = ["LiveCost", "PriceTable", "base_model", "load_prices", "priced_micros"]
+__all__ = ["LiveCost", "PriceTable", "base_model", "hour_writes", "load_prices", "priced_micros"]
 
 _MTOK = 1_000_000
 _SUFFIX = re.compile(r"(\[[^\]]*\]|-\d{8})$")
@@ -175,6 +175,21 @@ class LiveCost:
         return priced_micros(self._prices, model, usage)
 
 
+def hour_writes(usage: Mapping[str, Any]) -> int:
+    """Return the cache writes with 1 hour of one ``message.usage``.
+
+    Args:
+        usage: ``message.usage``.
+
+    Returns:
+        ``cache_creation.ephemeral_1h_input_tokens``, at most ``cache_creation_input_tokens``;
+        0 without the split.
+    """
+    split = usage.get("cache_creation")
+    hour = _count(split.get("ephemeral_1h_input_tokens")) if isinstance(split, Mapping) else 0
+    return min(hour, _count(usage.get("cache_creation_input_tokens")))
+
+
 def priced_micros(prices: PriceTable, model: str, usage: Mapping[str, Any]) -> int:
     """Price the ``message.usage`` of one ``assistant`` message with the start prices.
 
@@ -197,9 +212,7 @@ def priced_micros(prices: PriceTable, model: str, usage: Mapping[str, Any]) -> i
                 return 0
             total += tokens * price
     written = _count(usage.get("cache_creation_input_tokens"))
-    split = usage.get("cache_creation")
-    hour = _count(split.get("ephemeral_1h_input_tokens")) if isinstance(split, Mapping) else 0
-    hour = min(hour, written)
+    hour = hour_writes(usage)
     for tokens, unit in ((written - hour, "cache_write_mtok"), (hour, "cache_write_1h_mtok")):
         if tokens:
             price = prices.price(model, unit)

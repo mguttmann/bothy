@@ -4231,7 +4231,7 @@ log line without content); all changes go through the throttled patch of the SDK
 | `system` `status` | `status` | `compacting` sets `/status_line` to `compacting`, its absence removes it |
 | `system` `api_retry` | `attempt`, `max_retries`, `retry_delay_ms`, `error` | `/metrics/api_retries` and `/metrics/last_api_retry` |
 | `command_lifecycle` | `command_uuid`, `state` (`queued`, `started`, `completed`, `cancelled`); not in the SDK reference, read in recorded streams of the pinned CLI 2.1.288 on 2026-11-05, of 2.1.321 on 2026-11-10 and of 2.1.325 on 2026-11-16 [verified], its members checked in the CLI by `tests/real_cli/test_pinned_cli.py` | none; a queued input keeps stdin open, a started one waits for its own `result` (18.5, addendum of 2026-11-05) |
-| `result` | `subtype`, `is_error`, `result`, `modelUsage` (`inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, `costUSD`, `contextWindow` per model) | end of the turn, reply, costs (18.7) |
+| `result` | `subtype`, `is_error`, `result`, `modelUsage` (`inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, its 1-hour part `cacheCreationEphemeral1hInputTokens`, `costUSD`, `contextWindow` per model) | end of the turn, reply, costs (18.7) |
 
 Step title: the first non-empty line of the first string member of `input` in the order
 `command`, `file_path`, `path`, `pattern`, `url`, `query`, `description`, `prompt`, else of the
@@ -4746,7 +4746,7 @@ per model: `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreation
 `costUSD` against the stored values (zero for a new session); a negative difference of any value
 means the runtime started counting again, and the current values count as this run's. Each
 model gives one `CostReport` (`provider` `anthropic`, `model`, `tokens_in`, `tokens_out`,
-`tokens_cache_read`, `tokens_cache_write` with cache writes counted as 5 minutes (10 12.3),
+`tokens_cache_read`, `tokens_cache_write` and `tokens_cache_write_1h` as described next,
 `amount_micros` from the decimal value of `costUSD` with half-even rounding, `currency` `USD`);
 `run.finish` carries them as `costs` and the token sums in `metrics`, also when a turn with a
 `result` ends `failed`, so its usage is never billed to the next run of the session. Before `run.finish` the
@@ -4754,6 +4754,17 @@ runner writes the new values and a pending record (`run_id`, the reports) atomic
 repeated `run.finish` of the same run sends the stored reports and a delta is reported at most
 once (D-M2-34-11). The amounts are estimates of the CLI ("client-side estimates", [verified]); the
 server marks them as an estimate.
+
+Cache writes by duration (addendum of 2026-12-22, FIX-RUNNER-CACHE-WRITE-1H): since Claude Code
+2.1.321 each `modelUsage` entry of a `result` and of a `cost-state` line states the part of
+`cacheCreationInputTokens` written with 1 hour, `cacheCreationEphemeral1hInputTokens`, for all
+requests of the model, subagents included. The runner keeps it in `usage.json` and reports its
+difference as `tokens_cache_write_1h` and the other cache writes of the run as
+`tokens_cache_write`. Writes for which the CLI states no duration count as 5 minutes (10 12.3).
+The 1-hour part of a run is never below zero and never above the cache writes of the run, so a
+session with a part from an older CLI or an older runner keeps its total. The server's computed
+amount (10 12.1) then equals `costUSD` as far as both use the same prices; `costUSD` can also
+contain web search requests, for which a report has no count, and surcharges (10 12.3).
 
 Cost while the run works (addendum of 2026-11-01, FIX-cost-display): the pinned CLI states amounts
 only in a `result`, at the end of a turn, so a turn of an hour showed `0` until `run.finish`. The
@@ -4805,7 +4816,8 @@ right before it ends and which is cumulative across the processes of a session, 
 runner reads before a resume; the run books the difference to the stored values by the rules
 above, after the release (18.6). While the run works, `/cost` is priced from `message.usage` as
 above. A session process that was killed hard writes no totals: the run then books what its
-`assistant` messages reported, priced with the start prices like the cost display, and logs
+`assistant` messages reported (with the 1-hour part of `message.usage.cache_creation`), priced
+with the start prices like the cost display, and logs
 `costs_priced_without_totals`. Not booked are the requests the CLI sends for a background session
 on its own account (a short summary for its agent view at every turn end and a check at the
 session's start); they use the small-model alias of the host user's Claude Code settings and are

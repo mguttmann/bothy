@@ -329,8 +329,9 @@ maps (`local_agent`, `local_workflow`) and may drop the others, named in a warni
 the file and the members the recorded turn wrote in a fresh run of that turn
 (D-FIX-RUNNER-PRECOMPILED-CLI-2).
 2.1.321 adds members the runner does not read (`run_id`, `parent_task_id` and `awaited` of a
-task, `wakeup_source` of a queued input, the cache write durations of `modelUsage`) and names the
-model in `system/init` and `modelUsage` without the selector in square brackets. 2.1.325 adds
+task, `wakeup_source` of a queued input) and the cache write durations of `modelUsage`, whose
+1-hour part the runner reports as `tokens_cache_write_1h`; it names the model in `system/init` and
+`modelUsage` without the selector in square brackets. 2.1.325 adds
 further members the runner does not read: `api_error_type` of an API error message and of the
 `result` of its turn, `retracted_message_uuids` of a `user` message, `off_host` of a listed
 background task, and `restored_rewind` and three counters of a `result`; it removes and renames

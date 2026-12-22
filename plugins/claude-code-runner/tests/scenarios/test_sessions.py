@@ -79,6 +79,7 @@ async def test_session_new_then_resume_and_cost_difference(world: World) -> None
             "tokens_out": 30,
             "tokens_cache_read": 2000,
             "tokens_cache_write": 100,
+            "tokens_cache_write_1h": 0,
             "amount_micros": 7500,
             "currency": "USD",
         }

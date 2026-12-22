@@ -12,6 +12,7 @@ from typing import Any
 from bothy_sdk.generated.models import CostReport
 
 from claude_code_runner.heartbeat import PINNED_CLAUDE_CODE_VERSION
+from claude_code_runner.livecost import load_prices
 from claude_code_runner.usage import (
     ModelUsage,
     UsageStore,
@@ -67,6 +68,7 @@ def test_first_run_reports_full_values() -> None:
             "tokens_out": 20,
             "tokens_cache_read": 5,
             "tokens_cache_write": 7,
+            "tokens_cache_write_1h": 0,
             "amount_micros": 12500,
             "currency": "USD",
         }
@@ -76,6 +78,7 @@ def test_first_run_reports_full_values() -> None:
         "tokens_out": 20,
         "tokens_cache_read": 5,
         "tokens_cache_write": 7,
+        "tokens_cache_write_1h": 0,
     }
 
 
@@ -261,3 +264,92 @@ def test_store_rebase_replaces_values_and_ends_the_baseline(tmp_path: Path) -> N
     assert state.baseline_remaining == 0
     assert state.context_windows == {"m": 1000}
     assert store.pending_for("run-1") == [report]
+
+
+# ---- FIX-RUNNER-CACHE-WRITE-1H: cache writes with 1 hour have their own count (09 18.7) --------
+
+OPUS = "claude-opus-5-6"
+HAIKU = "model-without-split"
+
+
+def _split(tokens: tuple[int, int, int, int, int], cost: float) -> dict[str, Any]:
+    """``modelUsage`` of one model: input, output, cache read, writes of 5 minutes and 1 hour."""
+    return {
+        "inputTokens": tokens[0],
+        "outputTokens": tokens[1],
+        "cacheReadInputTokens": tokens[2],
+        "cacheCreationInputTokens": tokens[3] + tokens[4],
+        "cacheCreationEphemeral5mInputTokens": tokens[3],
+        "cacheCreationEphemeral1hInputTokens": tokens[4],
+        "costUSD": cost,
+    }
+
+
+def _usage_of(models: dict[str, dict[str, Any]]) -> dict[str, ModelUsage]:
+    return parse_model_usage({"type": "result", "modelUsage": models})
+
+
+def _computed_micros(report: CostReport) -> int:
+    """What the server books for ``report`` with the start prices (10 12.1, half up)."""
+    prices = load_prices()
+    row = report.to_dict()
+    total = 0
+    for member, unit in (
+        ("tokens_in", "input_mtok"),
+        ("tokens_out", "output_mtok"),
+        ("tokens_cache_read", "cache_read_mtok"),
+        ("tokens_cache_write", "cache_write_mtok"),
+        ("tokens_cache_write_1h", "cache_write_1h_mtok"),
+    ):
+        price = prices.price(report.model, unit)
+        assert price is not None
+        total += row.get(member, 0) * price
+    return (total + 500_000) // 1_000_000
+
+
+def test_computed_amount_equals_the_reported_cost_of_a_mixed_run() -> None:
+    # The main session writes with 1 hour, its subagents with 5 minutes; both are in modelUsage.
+    before = _usage_of({OPUS: _split((1000, 2000, 300_000, 10_000, 40_000), 0.474)})
+    now = _usage_of({OPUS: _split((1500, 5000, 900_000, 70_000, 100_000), 1.436)})
+    [report] = cost_reports(difference(before, now))
+    assert (report.tokens_cache_write, report.tokens_cache_write_1h) == (60_000, 60_000)
+    assert report.amount_micros == 962_000
+    assert _computed_micros(report) == report.amount_micros
+
+
+def test_writes_without_a_stated_duration_count_as_5_minutes() -> None:
+    # The first part of the session ran on a CLI without the split, so it covers a part only.
+    values = _split((0, 0, 0, 100, 200), 0.0)
+    values["cacheCreationInputTokens"] = 1000
+    old = {k: v for k, v in values.items() if "Ephemeral" not in k}
+    [part, none] = cost_reports(_usage_of({OPUS: values, HAIKU: old}))
+    assert (part.tokens_cache_write, part.tokens_cache_write_1h) == (800, 200)
+    assert (none.tokens_cache_write, none.tokens_cache_write_1h) == (1000, 0)
+
+
+def test_the_1_hour_count_never_exceeds_the_writes_of_the_run() -> None:
+    # usage.json of an older runner has no split: only this run's writes can count as 1 hour.
+    before = _usage_of({OPUS: _split((10, 10, 0, 0, 500), 0.1)})
+    unsplit = {OPUS: ModelUsage(10, 10, 0, 500, Decimal("0.1"))}
+    now = _usage_of({OPUS: _split((20, 20, 0, 0, 700), 0.2)})
+    for stored in (before, unsplit):
+        assert difference(stored, now)[OPUS].cache_creation_1h == 200
+    # A runtime that states the split no longer (an older CLI took the session over).
+    later = {OPUS: ModelUsage(30, 30, 0, 900, Decimal("0.3"))}
+    assert difference(now, later)[OPUS] == ModelUsage(10, 10, 0, 200, Decimal("0.1"), 0)
+
+
+def test_store_and_transcript_keep_the_1_hour_count(tmp_path: Path) -> None:
+    models = {OPUS: _split((1, 2, 3, 4, 5), 0.01)}
+    path = tmp_path / "s.jsonl"
+    path.write_text(json.dumps({"type": "cost-state", "modelUsage": models}) + "\n")
+    totals = transcript_totals(path)
+    assert totals == {OPUS: ModelUsage(1, 2, 3, 9, Decimal("0.01"), 5)}
+    store = UsageStore(tmp_path / "sessions" / "s")
+    store.rebase(totals)
+    assert store.load().values == totals
+    store.record("run-1", totals, cost_reports(totals), {})
+    assert store.load().values == totals
+    pending = store.pending_for("run-1")
+    assert pending is not None
+    assert (pending[0].tokens_cache_write, pending[0].tokens_cache_write_1h) == (4, 5)

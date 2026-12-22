@@ -2842,6 +2842,7 @@ class RunTurn:
             tokens_out=sum(_n(r.tokens_out) for r in reports),
             tokens_cache_read=sum(_n(r.tokens_cache_read) for r in reports),
             tokens_cache_write=sum(_n(r.tokens_cache_write) for r in reports),
+            tokens_cache_write_1h=sum(_n(r.tokens_cache_write_1h) for r in reports),
         )
         live = self.live
         if live is not None:

@@ -6,7 +6,9 @@ runner stores the last values per session in ``sessions/<ref>/usage.json`` and r
 difference. A negative difference of any value means the runtime started counting again, so
 the current values count as this run's. Before ``finishRun`` the new values and the reports
 are stored together as a pending record, so a retried ``finishRun`` of the same run sends the
-same reports and a delta is reported at most once. Cache writes count as 5 minutes (10 12.3).
+same reports and a delta is reported at most once. Cache writes with 1 hour have a count of their
+own (``cacheCreationEphemeral1hInputTokens``); writes without a stated duration count as
+5 minutes (10 12.3, FIX-RUNNER-CACHE-WRITE-1H).
 
 A session bound with a cost baseline (an import or a rebind, ``AgentSession.cost_baseline_micros``,
 22 9 step 7, RK-75) whose values the runner has never stored keeps a remaining baseline: the
@@ -57,6 +59,7 @@ __all__ = [
 ]
 
 _FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
+_WRITE_1H = "cacheCreationEphemeral1hInputTokens"
 _MICROS = Decimal(1_000_000)
 _COST_STATE = b'"cost-state"'
 
@@ -69,8 +72,10 @@ class ModelUsage:
         input_tokens: ``inputTokens``.
         output_tokens: ``outputTokens``.
         cache_read: ``cacheReadInputTokens``.
-        cache_creation: ``cacheCreationInputTokens``.
+        cache_creation: ``cacheCreationInputTokens``, the cache writes of every duration.
         cost_usd: ``costUSD`` as a decimal of its text.
+        cache_creation_1h: ``cacheCreationEphemeral1hInputTokens``, the part of
+            ``cache_creation`` with 1 hour; 0 when the runtime does not state it.
     """
 
     input_tokens: int
@@ -78,6 +83,7 @@ class ModelUsage:
     cache_read: int
     cache_creation: int
     cost_usd: Decimal
+    cache_creation_1h: int = 0
 
     def to_json(self) -> dict[str, Any]:
         """Return the stored form (the cost as decimal text)."""
@@ -86,6 +92,7 @@ class ModelUsage:
             "outputTokens": self.output_tokens,
             "cacheReadInputTokens": self.cache_read,
             "cacheCreationInputTokens": self.cache_creation,
+            _WRITE_1H: self.cache_creation_1h,
             "costUSD": str(self.cost_usd),
         }
 
@@ -107,7 +114,8 @@ def _decimal(value: Any) -> Decimal:
 
 def _from_json(raw: Mapping[str, Any]) -> ModelUsage:
     ints = [_int(raw.get(f)) for f in _FIELDS]
-    return ModelUsage(ints[0], ints[1], ints[2], ints[3], _decimal(raw.get("costUSD")))
+    hour = min(_int(raw.get(_WRITE_1H)), ints[3])
+    return ModelUsage(ints[0], ints[1], ints[2], ints[3], _decimal(raw.get("costUSD")), hour)
 
 
 def parse_model_usage(result: Mapping[str, Any]) -> dict[str, ModelUsage]:
@@ -231,7 +239,9 @@ def difference(
         current: The cumulative values of this run's ``result``.
 
     Returns:
-        The differences; for a model with any negative difference the current values.
+        The differences; for a model with any negative difference the current values. The
+        1-hour part stays between 0 and the cache writes of the difference: a side without the
+        split (an older CLI, a ``usage.json`` of an older runner) counts it as 0.
     """
     out: dict[str, ModelUsage] = {}
     for model, now in current.items():
@@ -239,12 +249,14 @@ def difference(
         if before is None:
             out[model] = now
             continue
+        written = now.cache_creation - before.cache_creation
         diff = ModelUsage(
             now.input_tokens - before.input_tokens,
             now.output_tokens - before.output_tokens,
             now.cache_read - before.cache_read,
-            now.cache_creation - before.cache_creation,
+            written,
             now.cost_usd - before.cost_usd,
+            max(0, min(now.cache_creation_1h - before.cache_creation_1h, written)),
         )
         values = (diff.input_tokens, diff.output_tokens, diff.cache_read, diff.cache_creation)
         out[model] = now if min(values) < 0 or diff.cost_usd < 0 else diff
@@ -353,7 +365,8 @@ def cost_reports(diff: Mapping[str, ModelUsage]) -> list[CostReport]:
             tokens_in=u.input_tokens,
             tokens_out=u.output_tokens,
             tokens_cache_read=u.cache_read,
-            tokens_cache_write=u.cache_creation,
+            tokens_cache_write=u.cache_creation - u.cache_creation_1h,
+            tokens_cache_write_1h=u.cache_creation_1h,
             amount_micros=to_micros(u.cost_usd),
         )
         for model, u in sorted(diff.items())
@@ -367,13 +380,15 @@ def metrics_totals(diff: Mapping[str, ModelUsage]) -> dict[str, int]:
         diff: This run's values per model.
 
     Returns:
-        ``tokens_in``, ``tokens_out``, ``tokens_cache_read`` and ``tokens_cache_write``.
+        ``tokens_in``, ``tokens_out``, ``tokens_cache_read``, ``tokens_cache_write`` and
+        ``tokens_cache_write_1h``.
     """
     return {
         "tokens_in": sum(u.input_tokens for u in diff.values()),
         "tokens_out": sum(u.output_tokens for u in diff.values()),
         "tokens_cache_read": sum(u.cache_read for u in diff.values()),
-        "tokens_cache_write": sum(u.cache_creation for u in diff.values()),
+        "tokens_cache_write": sum(u.cache_creation - u.cache_creation_1h for u in diff.values()),
+        "tokens_cache_write_1h": sum(u.cache_creation_1h for u in diff.values()),
     }
 
 
