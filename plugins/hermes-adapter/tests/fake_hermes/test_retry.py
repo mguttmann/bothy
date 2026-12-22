@@ -32,6 +32,7 @@ pytestmark = pytest.mark.anyio
 STOPPED = "Answer of the stopped turn."
 ANSWER = "Answer of the retry."
 AGAIN = "Answer of the second retry."
+FOLLOW_UP = "Also bring the red tent."
 SECOND_TURN = "Answer of a turn that must not run."
 
 
@@ -69,6 +70,24 @@ def _deliveries(rig: HermesRig, run_id: Any) -> int:
             (str(run_id),),
         ).fetchone()
     return 0 if row is None else int(row[0])
+
+
+def _admitted(rig: HermesRig, message_id: Any) -> bool:
+    """Whether Hermes stored an event with this message ID."""
+    with contextlib.closing(sqlite3.connect(rig.home / "state.db")) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM session_admissions WHERE request_id = ?", (str(message_id),)
+        ).fetchone()
+    return row is not None
+
+
+async def _kill(rig: HermesRig) -> None:
+    assert rig.gateway is not None
+    assert rig.gateway.pgid is not None
+    os.killpg(rig.gateway.pgid, signal.SIGKILL)
+    # macOS answers a later killpg on a group of exited members with EPERM.
+    with contextlib.suppress(PermissionError):
+        rig.gateway.stop()
 
 
 async def _deliver_all_again(rig: HermesRig) -> None:
@@ -119,12 +138,7 @@ async def test_retry_runs_a_turn_and_a_redelivery_does_not(world: HermesWorld) -
         # Hermes dies during a retry's turn, and the invocation comes again to the new process.
         crashed = retry_run(rig, again)
         await _held(rig, "crash", 4)
-        assert rig.gateway is not None
-        assert rig.gateway.pgid is not None
-        os.killpg(rig.gateway.pgid, signal.SIGKILL)
-        # macOS answers a later killpg on a group of exited members with EPERM.
-        with contextlib.suppress(PermissionError):
-            rig.gateway.stop()
+        await _kill(rig)
         rig.model.release("crash")
         seen = _deliveries(rig, crashed.run_id)
         await _deliver_all_again(rig)
@@ -133,3 +147,31 @@ async def test_retry_runs_a_turn_and_a_redelivery_does_not(world: HermesWorld) -
         await asyncio.sleep(2)
         assert _turns(rig) == 4, gateway_log(rig)
         assert not [m for m in rig.fake.messages if m["content_md"] == SECOND_TURN]
+
+
+async def test_follow_on_run_of_a_queued_follow_up_runs_it_once(world: HermesWorld) -> None:
+    """A follow-up Hermes still held when it died runs once, not again in the follow-on run.
+
+    A follow-up sent before the turn's model request waits in Hermes' own queue, and Hermes runs
+    it after its restart (``v1.0.8`` and newer). The server opens a follow-on run for it as well
+    (09 7), which is no retry.
+    """
+    script = [
+        ScriptTurn(text=(STOPPED,), hold="first"),
+        *[ScriptTurn(text=(ANSWER,)) for _ in range(3)],
+    ]
+    async with hermes_rig(world, script, texts=[FOLLOW_UP]) as rig:
+        first = await rig.fake.trigger("Plan the trip.", author="robin")
+        await rig.until(lambda: rig.fake.run_state(first.run_id).state == "running", "running")
+        followup = await rig.fake.deliver_followup(first.run_id, FOLLOW_UP, author="robin")
+        await _held(rig, "first", 1)
+        await rig.until(lambda: _admitted(rig, followup), "the follow-up in Hermes' queue")
+        await _kill(rig)
+        rig.model.release("first")
+        rig.fake.set_run_state(first.run_id, "failed", "interrupted")
+        follow_on = retry_run(rig, first, message_id=followup)
+        await _start_gateway(rig)
+        await _end(rig, follow_on.run_id)
+        await asyncio.sleep(3)
+        asked = [r for r in rig.model_requests(scripted=True) if FOLLOW_UP in r["scenario_texts"]]
+        assert len(asked) <= 1, gateway_log(rig)

@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import follow_release
 import pytest
@@ -583,23 +584,25 @@ class HermesRig:
         return sorted(p for p in state.rglob("*") if p.is_file()) if state.exists() else []
 
 
-def retry_run(rig: HermesRig, run: Triggered) -> Triggered:
+def retry_run(rig: HermesRig, run: Triggered, *, message_id: UUID | None = None) -> Triggered:
     """The server side of ``retryRun`` (09 5.7): a new run of the same triggering message.
 
     Same thread, message and person, a run ID and an ``agent.invocation`` of its own; the thread's
-    session goes on (``resume``).
+    session goes on (``resume``). With ``message_id`` it is the follow-on run of that follow-up
+    (09 7) instead.
     """
     world = rig.fake.world
     old = world.runs[run.run_id]
+    message = message_id or old.triggering_message_id
     new = RunRecord(
         id=uuid7(),
         thread_id=old.thread_id,
         triggered_by=old.triggered_by,
-        triggering_message_id=old.triggering_message_id,
+        triggering_message_id=message,
         queued_at=world.now(),
         billing_mode_expected=old.billing_mode_expected,
         channel_id=old.channel_id,
-        trigger_object=old.trigger_object,
+        trigger_object=str(message),
     )
     world.runs[new.id] = new
     first = next(
@@ -607,7 +610,8 @@ def retry_run(rig: HermesRig, run: Triggered) -> Triggered:
         for entry in rig.fake.hub.log
         if entry.type == "agent.invocation" and entry.envelope["payload"]["run_id"] == str(old.id)
     )
-    payload = {**first, "run_id": str(new.id), "session_mode": "resume"}
+    payload = {**first, "run_id": str(new.id), "message_id": str(message)}
+    payload["session_mode"] = "resume"
     session = world.current_session(old.thread_id)
     if session is not None:
         payload["agent_session"] = dict(session)

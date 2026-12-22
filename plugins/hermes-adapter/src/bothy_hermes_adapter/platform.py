@@ -1740,13 +1740,14 @@ def _remember(known: dict[Any, Any], key: Any, value: Any) -> None:
 
 
 def _event_id(turn: TurnRequest) -> str:
-    """The message ID Hermes gets for a turn: the run's and the message's.
+    """The message ID Hermes gets for a turn: the message's, for a retry with the run's in front.
 
-    Hermes admits an ID once per session for good. A retried run has the message of the run
-    before (09 5.7) and is a turn of its own, so the message's ID alone would make Hermes drop it
-    as a redelivery (FIX-hermes-retry-turn). A redelivery keeps its run, so its ID stays the same.
+    Hermes admits an ID once per session. A retried run has the message of the run before (09
+    5.7) and is a turn of its own, so the message's ID alone would make Hermes drop it as a
+    redelivery. Every other turn keeps the plain ID: a follow-up Hermes still holds from the run
+    before must not run again in the follow-on run (FIX-hermes-retry-turn).
     """
-    return f"{turn.run_id}:{turn.message_id}"
+    return f"{turn.run_id}:{turn.message_id}" if turn.retry else str(turn.message_id)
 
 
 def _message_of(reply_to: str | None) -> str | None:

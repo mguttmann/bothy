@@ -1039,7 +1039,9 @@ class HermesHandler(AgentHandler):
         if turn.session_command is not None:
             outcome = await self._session_command(turn, request, turn.session_command)
         else:
-            outcome = await self.runtime.start_turn(request)
+            # Stored before the turn, so a retry is known as one after a restart too (09 5.7).
+            first = await self.store.claim(f"turn:{request.message_id}")
+            outcome = await self.runtime.start_turn(replace(request, retry=not first))
             await self._never_silent(turn, outcome)
         await self._end_turn(turn, outcome)
 
