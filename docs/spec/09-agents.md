@@ -3031,7 +3031,14 @@ newer release is tagged (D-HERMES-V1-1).
 
 Session commands typed as a message (addendum of 2026-11-24, FIX-hermes-session-commands): Hermes
 pauses a thread's session when a turn was lost in a restart (a reboot, a crash) and tells the person
-to send `/discard` or `/reset`. A person's text reaches Hermes with `allow_gateway_control` off
+to send `/discard` or `/reset`. Since `v1.0.8` Hermes no longer pauses for a lost chat turn
+(addendum of 2026-12-22, FIX-hermes-lost-turn-notice): it settles the turn as interrupted, never runs
+it again and tells the chat once, which the adapter posts in the thread as a message without a run
+(17.9); the next message runs normally
+(https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/session_unattended_unknown.py,
+retrieved 2026-12-22). The rules here stay for an older Hermes and for the pauses that remain: a
+lost turn batched with a desktop, terminal or API message, and one held by a detached worker.
+A person's text reaches Hermes with `allow_gateway_control` off
 (17.4), so such a text was a plain turn and never the command. The adapter therefore sends
 `/discard`, `/reset`, `/new` or `/stop` as the Hermes command, from its control sender (17.4),
 instead of a turn exactly when all of these hold: the run has `trigger_kind = message`; its token
