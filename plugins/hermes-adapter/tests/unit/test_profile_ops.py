@@ -347,7 +347,7 @@ def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
 
 
 def test_check_waits_while_the_platform_is_retrying(world: dict[str, Path]) -> None:
-    # Hermes shows the platform `retrying` right after `bothy connected (degraded)`, until the
+    # Hermes shows the platform `retrying` right after the connect line (degraded), until the
     # server's event source is ready.
     _logs(
         world,
