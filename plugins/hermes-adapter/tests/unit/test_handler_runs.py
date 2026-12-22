@@ -1498,6 +1498,30 @@ async def test_typed_answer_to_an_expired_clarify_card_tells_the_person(tmp_path
     assert texts == [cards.CLARIFY_EXPIRED_TYPED, "I went on with red."]
 
 
+async def test_turn_goes_on_after_an_unanswered_approval_and_the_run_completes(
+    tmp_path: Path,
+) -> None:
+    """D-FWW-1: nobody answers the approval, Hermes stops waiting and its turn goes on; the run
+    still waits for input on the server and ends ``completed`` with its usage."""
+    request = CardRequest(CardKind.APPROVAL, "a1", "Write CLAUDE.md?", ("once", "deny"), "k")
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        assert await rt.events.on_card(turn.thread_id, request)
+        rt.events.on_usage(turn.thread_id, Usage("anthropic", "model-small", 5, 7))
+        await rt.events.on_answer(turn.thread_id, "Not written: nobody allowed it.", None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: r.finished(triggered.run_id))
+        state = r.fake.run_state(triggered.run_id).state
+        metrics = r.fake.run(triggered.run_id)["metrics"]
+        texts = [m["content_md"] for m in r.fake.messages if m["kind"] == "text"]
+    assert state == "completed"
+    assert metrics["tokens_in"] == 5
+    assert texts == ["Not written: nobody allowed it."]
+
+
 # ---- error paths at the end of a run and runs that never start ------------------------------
 
 

@@ -615,3 +615,33 @@ func TestCancelRun_RequestIsStored(t *testing.T) {
 		t.Fatalf("run %+v, want cancelled with the request's reason user_cancelled", got)
 	}
 }
+
+// TestFinishRun_CompletedWhileWaiting (D-FWW-1): the runtime stops waiting for its question and
+// goes on by itself (its approval prompt expired), so the adapter ends the run completed while it
+// still waits for input. The run ends with its metrics, the trigger state is done and the open card
+// is disabled, so a late click changes nothing.
+func TestFinishRun_CompletedWhileWaiting(t *testing.T) {
+	t.Parallel()
+	w := runsWorld(t)
+	r, m, _ := w.started()
+	msg, byID := w.card("lotse", w.threadOf(r.ID), r.ID, twoButtons)
+	w.wantOK(w.await("lotse", r.ID, "Waiting for approval"))
+	w.clk.Advance(5 * time.Minute)
+	body := w.wantOK(w.finish("lotse", r.ID, `"state":"completed","metrics":{"tokens_in":5,"tokens_out":7}`))
+	if body["state"] != "completed" {
+		t.Fatalf("answer %v", body)
+	}
+	got := w.lifecycle(r.ID)
+	if got.State != "completed" || got.Reason != "" || got.FinishedAt.IsZero() || got.Duration <= 0 || !strings.Contains(got.Metrics, `"tokens_in": 5`) {
+		t.Fatalf("run %+v", got)
+	}
+	if st, _, _ := w.triggerOf(m); st != "done" {
+		t.Fatalf("trigger_state %s", st)
+	}
+	if states := w.statesOf(msg["id"].(string)); states["approve"] != "disabled" || states["deny"] != "disabled" {
+		t.Fatalf("card states %v", states)
+	}
+	if c := w.click("alex", byID["approve"]["id"].(string), ""); c.StatusCode != http.StatusConflict {
+		t.Fatalf("late click answered %d", c.StatusCode)
+	}
+}

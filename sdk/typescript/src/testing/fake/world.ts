@@ -1186,7 +1186,7 @@ export class World {
     if (run.state === state) return this.runDoc(run);
     if (
       ENDED.has(run.state) ||
-      (state === "completed" && run.state !== "running")
+      (state === "completed" && run.state === "queued")
     )
       throw new FakeProblem("invalid_state_transition");
     if (state === "completed") reason = undefined;

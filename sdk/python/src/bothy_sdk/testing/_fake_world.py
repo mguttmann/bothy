@@ -1096,7 +1096,7 @@ class World:
         run = self.run_or_404(run_id)
         if run.state == state:
             return self.run_doc(run)
-        if run.state in ENDED or (state == "completed" and run.state != "running"):
+        if run.state in ENDED or (state == "completed" and run.state == "queued"):
             raise FakeProblem("invalid_state_transition")
         if state == "completed":
             reason = None
