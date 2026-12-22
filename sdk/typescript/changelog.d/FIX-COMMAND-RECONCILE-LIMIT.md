@@ -5,7 +5,8 @@
   ended the reconciliation at every connect.
 - A command the server refuses no longer stops the others. The warning names the command, the
   problem code and the pointer and code of each field error.
-- The command store keeps the ID of a command whose removal or new registration was refused.
+- The command store keeps the ID of a command whose removal or new registration was refused,
+  and it is saved also when a failure of the server ends the reconciliation.
 
 ### Changed
 

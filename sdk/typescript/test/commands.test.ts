@@ -422,6 +422,29 @@ describe("reconcileCommands", () => {
     expect((await store.load()).second).toBe(id(0x778));
   });
 
+  it("keeps the record right when a failure of the server ends it", async () => {
+    const server = world();
+    server.invalidOn.add("bad");
+    server.unavailableOn.add("down");
+    const store = new MemoryCommandStore();
+    await store.save({ hidden: id(0x777), later: id(0x778) });
+    await expect(
+      reconcileCommands(
+        client(server),
+        AGENT,
+        [
+          spec("bad", "Refused"),
+          spec("new", "Brand new"),
+          spec("down", "Meets the failure"),
+          spec("later", "Not tried"),
+        ],
+        { store, logger: silentLogger },
+      ),
+    ).rejects.toBeInstanceOf(Unavailable);
+    // The accepted command is recorded, the removed one is not, the one not handled stays.
+    expect(await store.load()).toEqual({ new: id(0x901), later: id(0x778) });
+  });
+
   it("ends at a failure of the server", async () => {
     const server = world();
     server.unavailableOn.add("new");

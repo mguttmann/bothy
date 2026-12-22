@@ -281,19 +281,19 @@ export async function reconcileCommands(
     throw new RangeError(
       "commands: more declared commands than command.max_per_principal",
     );
-  const work: Work = {
-    api,
-    logger,
-    wanted,
-    existing: await ownCommands(api, agentId),
-    recorded: new Map(Object.entries((await options.store?.load()) ?? {})),
-    now: new Map(),
-  };
-  const removed = await removeUndeclared(work);
-  const created = await registerMissing(work);
-  const updated = await updateChanged(work);
-  await options.store?.save(Object.fromEntries(work.now));
-  return { created, updated, removed };
+  const existing = await ownCommands(api, agentId);
+  const recorded = Object.entries((await options.store?.load()) ?? {});
+  const record = new Map(recorded);
+  const work: Work = { api, logger, wanted, existing, recorded, record };
+  try {
+    const removed = await removeUndeclared(work);
+    const created = await registerMissing(work);
+    const updated = await updateChanged(work);
+    return { created, updated, removed };
+  } finally {
+    // Also after a failure: what the server took so far is recorded, the rest stays.
+    await options.store?.save(Object.fromEntries(record));
+  }
 }
 
 /** One reconciliation. */
@@ -304,38 +304,37 @@ interface Work {
   /** The own commands the served channels list, by name. */
   readonly existing: ReadonlyMap<string, Command>;
   /** The record of the last reconciliation: name to command ID. */
-  readonly recorded: ReadonlyMap<string, string>;
-  /** The record to save. */
-  readonly now: Map<string, string>;
+  readonly recorded: readonly (readonly [name: string, commandId: string])[];
+  /** The record to save: that of the last reconciliation, changed with every answer. */
+  readonly record: Map<string, string>;
 }
 
 /** Removes the undeclared commands, listed or recorded; the names removed. */
 async function removeUndeclared(work: Work): Promise<string[]> {
-  const { wanted, existing, recorded, now } = work;
+  const { wanted, existing, recorded, record } = work;
   const listed = [...existing].map(([name, c]) => [name, c.id] as const);
   const listedIds = new Set(listed.map(([, commandId]) => commandId));
-  const unlisted = [...recorded].filter(([, c]) => !listedIds.has(c));
+  const unlisted = recorded.filter(([, c]) => !listedIds.has(c));
   const removed: string[] = [];
   for (const [name, commandId] of [...listed, ...unlisted]) {
     if (wanted.has(name)) continue;
     const refusal = await remove(work, name, commandId);
     if (refusal === undefined) removed.push(name);
-    // A 404 means it is gone already (or no longer visible), so the record forgets it.
-    else if (!isNotFound(refusal)) now.set(name, commandId);
+    // A 404 means it is gone already (or no longer visible), so the record forgets it too.
+    if (refusal !== undefined && !isNotFound(refusal))
+      record.set(name, commandId);
+    else if (record.get(name) === commandId) record.delete(name);
   }
   return removed;
 }
 
 /** Registers the missing commands until the limit is reached; the names registered. */
 async function registerMissing(work: Work): Promise<string[]> {
-  const { api, logger, wanted, existing, recorded, now } = work;
+  const { api, logger, wanted, existing, record } = work;
   const created: string[] = [];
   let full = false;
   for (const [name, body] of wanted) {
     if (existing.has(name)) continue;
-    // Until it is registered anew, an earlier record of the name stays.
-    const earlier = recorded.get(name);
-    if (earlier !== undefined) now.set(name, earlier);
     if (full) {
       logger.warn(`command ${name} not registered: the limit is reached`);
       continue;
@@ -346,7 +345,7 @@ async function registerMissing(work: Work): Promise<string[]> {
     });
     if (result.response.ok && result.data !== undefined) {
       created.push(name);
-      now.set(name, result.data.id);
+      record.set(name, result.data.id);
       continue;
     }
     const error = problemError(result.response.status, result.error, {
@@ -360,12 +359,12 @@ async function registerMissing(work: Work): Promise<string[]> {
 
 /** Updates the listed commands that differ; the names updated. */
 async function updateChanged(work: Work): Promise<string[]> {
-  const { api, logger, wanted, existing, now } = work;
+  const { api, logger, wanted, existing, record } = work;
   const updated: string[] = [];
   for (const [name, body] of wanted) {
     const current = existing.get(name);
     if (current === undefined) continue;
-    now.set(name, current.id);
+    record.set(name, current.id);
     // `updateCommand` replaces the definition, and the stored command always carries
     // `options` and `control`: their absence in the body means "none" and `false`.
     const full: CommandRegister = {

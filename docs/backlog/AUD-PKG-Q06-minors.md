@@ -70,7 +70,5 @@ Versions as the npm registry listed them on 2026-11-30.
 
 ## Command reconciliation (FIX-COMMAND-RECONCILE-LIMIT)
 
-- `reconcileCommands` (TypeScript) saves the `CommandStore` only at its end. When a server failure
-  or a rate limit ends it after some registrations, their IDs are not recorded, so an agent without
-  a served channel cannot remove these commands later. Saving the new IDs together with the recorded
-  ones not yet handled closes it.
+- The example of the guide "Connect your own agent" (`sdk/python/examples/guide/agent.py`) prints
+  every declared command as registered after the reconciliation, also one the server refused.
