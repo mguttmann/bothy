@@ -50,10 +50,10 @@ func (s State) Ended() bool {
 var transitions = map[State][]State{
 	StateQueued:       {StateRunning, StateFailed, StateCancelled},
 	StateRunning:      {StateWaitingInput, StateCompleted, StateFailed, StateCancelled},
-	StateWaitingInput: {StateRunning, StateFailed, StateCancelled},
+	StateWaitingInput: {StateRunning, StateCompleted, StateFailed, StateCancelled},
 }
 
-// CanTransition reports whether 03 runs allows the transition from -> to: true for exactly ten
+// CanTransition reports whether 03 runs allows the transition from -> to: true for exactly eleven
 // pairs, false for self loops, for every pair out of an end state and for unknown values.
 //
 // Example:

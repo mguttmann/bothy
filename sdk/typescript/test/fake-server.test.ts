@@ -805,6 +805,23 @@ describe("run rules (09 4.5 and 4.5.1)", () => {
     expect((await fake.runState(runId)).starts).toBe(2);
   });
 
+  it("completes a waiting run without an answer, never a queued one", async () => {
+    const [runId, token] = await queuedWithToken(fake, api);
+    const early = await api.post(`/runs/${runId}/finish`, {
+      state: "completed",
+    });
+    expect([early.status, early.body.code]).toEqual([
+      409,
+      "invalid_state_transition",
+    ]);
+    await api.post(`/runs/${runId}/start`, startBody(token));
+    await api.post(`/runs/${runId}/await-input`, { status_line: "Approve?" });
+    const done = await api.post(`/runs/${runId}/finish`, {
+      state: "completed",
+    });
+    expect([done.status, done.body.state]).toEqual([200, "completed"]);
+  });
+
   it("books the costs of finishRun once costs are enabled", async () => {
     const costs = [
       { provider: "example", model: "model-small", currency: "USD" },

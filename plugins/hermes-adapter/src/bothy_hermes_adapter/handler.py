@@ -1072,8 +1072,9 @@ class HermesHandler(AgentHandler):
     async def _never_silent(self, turn: _Turn, outcome: TurnOutcome) -> None:
         """Answer a run whose message Hermes took without a turn and without a reply (17.6).
 
-        Hermes admits a message onto a paused session (a turn lost in a restart) and answers
-        only the first one with its notice; every later run would end with nothing to show.
+        Hermes admits a message onto a paused session (before ``v1.0.8`` after a turn lost in a
+        restart, D-FIX-HLTN-1) and answers only the first one with its notice; every later run
+        would end with nothing to show.
         """
         if outcome is not TurnOutcome.COMPLETED or turn.abort_reason is not None or turn.dropped:
             return

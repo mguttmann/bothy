@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """An owner's session command typed as a message (09 17.3, FIX-hermes-session-commands).
 
-Hermes pauses a thread's session when a turn was lost in a restart and tells the person to send
-``/discard`` or ``/reset``. A person's text reaches Hermes with ``allow_gateway_control`` off
-(17.4), so such a text was never a command. `owner_session_command` names the one case in which
-the adapter sends it as a command instead of a turn, from its control sender: a run of
+A Hermes before ``v1.0.8`` pauses a thread's session when a turn was lost in a restart and tells
+the person to send ``/discard`` or ``/reset``; a newer one settles the turn, tells the chat and
+goes on (FIX-hermes-lost-turn-notice). A person's text reaches Hermes with
+``allow_gateway_control`` off (17.4), so such a text was never a command.
+`owner_session_command` names the one case in which the adapter sends it as a
+command instead of a turn, from its control sender: a run of
 ``trigger_kind = message`` whose triggering message is exactly one of `SESSION_COMMANDS`, written
 by the run's person (``origin = human``, author of kind ``user`` equal to the token's ``sub``),
 without attachments, on an agent whose token carries ``tool_class = host``. For that class the

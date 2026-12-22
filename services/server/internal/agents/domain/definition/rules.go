@@ -24,7 +24,7 @@ var (
 	headerNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 	// modelPattern is the pattern of default_model (09 2.2), optionally followed by the CLI's
 	// selector in square brackets that runner.default_model may use (09 18.2,
-	// D-RUNNER-CLI-PIN-3), such as the context window in claude-opus-5-5[1m]; the selector takes
+	// D-RUNNER-CLI-PIN-3), such as the context window in claude-opus-5-6[1m]; the selector takes
 	// the characters of the name, so the value stays one argument without space or control.
 	modelPattern = regexp.MustCompile(`^[A-Za-z0-9._:/@-]+(\[[A-Za-z0-9._:/@-]+\])?$`)
 	// builtinToolPattern is a tool name of the CLI, optionally with a rule in parentheses as

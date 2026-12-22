@@ -44,8 +44,8 @@ Checked in the pinned Hermes: a tool handler may return `{"_multimodal": true, "
 (`tools/registry.py` `_normalize_handler_result`); the Anthropic adapter turns its `image_url` parts
 into image blocks of the tool result (`agent/anthropic_message_convert.py`). No blocker. The adapter
 maps C1's text block to a text part and its image block to an `image_url` data URL. Hermes sends the image only to a
-model it knows as a vision model (`agent/vision_message_prep.py`); `claude-opus-5-5` of the
-production profile is one (models.dev: input `image`).
+model it knows as a vision model (`agent/vision_message_prep.py`); `claude-opus-5-5` and
+`claude-opus-5-6` are (models.dev: input `image`).
 
 ## Images after the run (counterpart of 27 10.5)
 

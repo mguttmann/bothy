@@ -1271,6 +1271,7 @@ The transitions are in 03 (`runs`); this table names who triggers them
 | `running` | `failed` | Adapter, server (`interrupted`, `stale`) | |
 | `running` | `cancelled` | Adapter after `run.cancel_requested`, server after `agent.cancel_grace` | |
 | `waiting_input` | `running` | Adapter, `run.start` with the token of the answer (interaction or follow-up) | |
+| `waiting_input` | `completed` | Adapter, `run.finish` | the runtime stopped waiting for the answer (its prompt expired), went on and ended its work; the open card is disabled (11.6; addendum of 2026-12-22, D-FWW-1) |
 | `waiting_input` | `failed`, `cancelled` | as for `running` | |
 
 `run.start` covers both starts (05, 04 section 15.3). Every delivery that allows a start
@@ -1289,6 +1290,7 @@ stateDiagram-v2
     running --> completed: run.finish
     running --> failed: error, interrupted, stale
     running --> cancelled: cancellation confirmed or cancel_timeout
+    waiting_input --> completed: run.finish without an answer
     waiting_input --> failed: error
     waiting_input --> cancelled: cancellation
     completed --> [*]
@@ -3029,7 +3031,14 @@ newer release is tagged (D-HERMES-V1-1).
 
 Session commands typed as a message (addendum of 2026-11-24, FIX-hermes-session-commands): Hermes
 pauses a thread's session when a turn was lost in a restart (a reboot, a crash) and tells the person
-to send `/discard` or `/reset`. A person's text reaches Hermes with `allow_gateway_control` off
+to send `/discard` or `/reset`. Since `v1.0.8` Hermes no longer pauses for a lost chat turn
+(addendum of 2026-12-22, FIX-hermes-lost-turn-notice): it settles the turn as interrupted, never runs
+it again and tells the chat once, which the adapter posts in the thread as a message without a run
+(17.9); the next message runs normally
+(https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/session_unattended_unknown.py,
+retrieved 2026-12-22). The rules here stay for an older Hermes and for the pauses that remain: a
+lost turn batched with a desktop, terminal or API message, and one held by a detached worker.
+A person's text reaches Hermes with `allow_gateway_control` off
 (17.4), so such a text was a plain turn and never the command. The adapter therefore sends
 `/discard`, `/reset`, `/new` or `/stop` as the Hermes command, from its control sender (17.4),
 instead of a turn exactly when all of these hold: the run has `trigger_kind = message`; its token
