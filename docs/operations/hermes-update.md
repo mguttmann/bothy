@@ -139,8 +139,9 @@ Restart the gateway afterwards.
 
 After the restart: takes the newest gateway start (`Starting Hermes Gateway`) in the profile's
 `logs/gateway.log` since `--since` (default: the last `install-profile` or `rollback-profile`)
-and waits up to `--wait` seconds (120) for the line `bothy connected` after it; no start since
-then fails (the gateway was not restarted). It then fails on any line since that start that
+and waits up to `--wait` seconds (120) for the line `bothy connected` after it and for the
+platform to leave the state `retrying`, which Hermes shows until the server's event source is
+ready; no start since then fails (the gateway was not restarted). It then fails on any line since that start that
 names missing Hermes internals, a failed connect, `runtime_version_untested`, `not connected`,
 or an error of the adapter or the SDK (an `ERROR` record of their loggers or an exception they
 name), on a missing `gateway_state.json` or a platform state other than `connected` in it, and, with an interpreter, on a problem of the install doctor.

@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -260,9 +261,9 @@ def _logs(world: dict[str, Path], gateway: list[str], error: list[str] | None = 
 
 def _state(world: dict[str, Path], state: str) -> None:
     data = {"gateway_state": "running", "platforms": {"bothy": {"state": state}}}
-    (world["profiles"] / "alex" / "gateway_state.json").write_text(
-        json.dumps(data), encoding="utf-8"
-    )
+    path = world["profiles"] / "alex" / "gateway_state.json"
+    path.with_suffix(".tmp").write_text(json.dumps(data), encoding="utf-8")
+    path.with_suffix(".tmp").replace(path)  # in one step, as Hermes writes it
 
 
 def _check(world: dict[str, Path], *extra: str) -> subprocess.CompletedProcess[str]:
@@ -343,6 +344,23 @@ def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
     missing = _check(world)
     assert missing.returncode == 1
     assert "gateway_state.json is missing" in missing.stdout
+
+
+def test_check_waits_while_the_platform_is_retrying(world: dict[str, Path]) -> None:
+    # Hermes shows the platform `retrying` right after `bothy connected (degraded)`, until the
+    # server's event source is ready.
+    _logs(
+        world,
+        [f"2026-12-18 10:00:01,000 {START}", f"2026-12-18 10:00:02,000 {CONNECTED} (degraded)"],
+    )
+    _state(world, "retrying")
+    ready = threading.Timer(1.0, _state, (world, "connected"))
+    ready.start()
+    try:
+        result = _check(world, "--wait", "60")
+    finally:
+        ready.join()
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_check_starts_from_the_last_install_without_since(world: dict[str, Path]) -> None:
