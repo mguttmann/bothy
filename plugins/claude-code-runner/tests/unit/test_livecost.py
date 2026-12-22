@@ -39,6 +39,23 @@ def test_cost_grows_with_every_assistant_message() -> None:
     assert live.amount == first + (2_000 * 5_000_000 + 1_000 * 20_000_000) // 1_000_000
 
 
+def test_opus_5_6_has_its_prices() -> None:
+    live = LiveCost(load_prices())
+    # Opus 5.6: input 4, cache write 5 (5 minutes) and 8 (1 hour), cache read 0.2, output 20 USD.
+    assert live.assistant(
+        assistant(
+            "msg_1",
+            model="claude-opus-5-6[1m]",
+            input_tokens=1_000,
+            cache_creation_input_tokens=3_000,
+            cache_creation={"ephemeral_5m_input_tokens": 1_000, "ephemeral_1h_input_tokens": 2_000},
+            cache_read_input_tokens=10_000,
+            output_tokens=100,
+        )
+    )
+    assert live.amount == 1_000 * 4 + 1_000 * 5 + 2_000 * 8 + 10_000 // 5 + 100 * 20
+
+
 def test_one_message_counts_once_with_its_newest_usage() -> None:
     # The CLI writes one line per content block of a message, all with the message's usage.
     live = LiveCost(load_prices())
