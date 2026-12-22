@@ -3082,7 +3082,11 @@ before the adapter supports it.
 
 The adapter builds every source with `build_source(chat_id = <channel_id>, chat_type = "thread",
 thread_id = <thread_id>, user_id = <sub of the token>, user_name = <display name>, message_id =
-<message_id>)`. `thread_id` is always set, also in the main thread (then the ID of the
+<run_id>:<message_id>)`. The event of a turn carries the same `message_id`: Hermes admits an ID once
+per session for good, and a run started again with `retryRun` (5.7) has the message of the run
+before but is a turn of its own (addendum of 2026-12-22, FIX-hermes-retry-turn). A redelivery keeps
+its run and so its ID. An answer quotes the message, not this ID. A follow-up steered into a running
+turn keeps the plain ID of its message. `thread_id` is always set, also in the main thread (then the ID of the
 main thread). This makes the Hermes session key exactly one per thread, and all people in the
 thread share the session (Hermes default `thread_sessions_per_user = false`). Only Hermes builds the
 key itself (`_event_session_key`); as `external_session_ref` the adapter reports the

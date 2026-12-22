@@ -30,7 +30,14 @@ import signal
 from typing import Any
 
 import pytest
-from fake_hermes_kit import HermesRig, HermesWorld, _start_gateway, gateway_log, hermes_rig
+from fake_hermes_kit import (
+    HermesRig,
+    HermesWorld,
+    _start_gateway,
+    gateway_log,
+    hermes_rig,
+    retry_run,
+)
 from hermes_harness.fake_model import ScriptTurn
 
 from bothy_hermes_adapter.hermes_commands import COMMAND_FAILED
@@ -158,6 +165,10 @@ async def test_lost_turn_never_silences_the_thread(
         assert "paused" in texts[0], (texts, gateway_log(rig))
         assert "/discard" in texts[0]
         assert rig.fake.run_state(second.run_id).state == "completed"
+        # A retry is a turn of its own, but not on a session that really is paused.
+        retried = retry_run(rig, second)
+        await _end(rig, retried.run_id)
+        assert _texts(rig, retried.run_id) == [NOT_ANSWERED], gateway_log(rig)
         # The owner's /discard (tool class ``host``, 07 SR2) reaches Hermes as the command.
         _, texts = await _run(rig, thread, "/discard")
         assert texts, (texts, gateway_log(rig))

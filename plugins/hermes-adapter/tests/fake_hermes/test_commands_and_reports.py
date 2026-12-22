@@ -364,11 +364,11 @@ async def main():
         h.calls.clear()
 
     h.active = R1
-    await send("active", "answer", str(M1))
+    await send("active", "answer", seen[0])
     h.active = None
-    await send("cancelled", "late answer", str(M1))
+    await send("cancelled", "late answer", seen[0])
     h.active = R2
-    await send("next_run", "late answer", str(M1))
+    await send("next_run", "late answer", seen[0])
     h.active = None
     await send("report", "cron report", None)
     await p.run_command(CommandRequest(
