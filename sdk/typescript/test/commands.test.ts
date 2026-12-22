@@ -4,7 +4,7 @@
 // `sdk/python/tests/test_commands.py`. docs/DECISIONS.md D-M2-29-12: own commands are those of
 // `listChannelCommands` over `listServedChannels` owned by the agent; missing ones are
 // registered, changed ones updated with `If-Match` of their version, undeclared ones removed; a
-// `409 conflict` on register is skipped; `undefined` makes no request. Autocomplete runs under a
+// refused command is skipped and logged; `undefined` makes no request. Autocomplete runs under a
 // guard that ends at `expires_at`; too many choices throw and nothing is sent.
 
 import {
@@ -35,9 +35,9 @@ import {
   type CommandSpecOptions,
 } from "../src/commands/index.js";
 import { DEFAULTS, resolveSettings } from "../src/config.js";
-import { ForbiddenError } from "../src/errors.js";
+import { Unavailable } from "../src/errors.js";
 import type { components } from "../src/generated/openapi.js";
-import { silentLogger } from "../src/logger.js";
+import { silentLogger, type Logger } from "../src/logger.js";
 import { FakeClock } from "../src/testing/clock.js";
 import { FakeServer } from "../src/testing/fakeserver.js";
 import { eventually as patiently } from "../src/testing/patience.js";
@@ -94,9 +94,16 @@ function channel(channelId: string): S["AgentChannelConfig"] {
   };
 }
 
-function problem(status: number, code: string): Response {
+function problem(
+  status: number,
+  code: string,
+  field?: readonly [pointer: string, code: string],
+): Response {
+  const errors = field && [
+    { pointer: field[0], code: field[1], detail: "refused" },
+  ];
   return Response.json(
-    { type: "about:blank", title: code, status, code },
+    { type: "about:blank", title: code, status, code, errors },
     { status, headers: { "Content-Type": "application/problem+json" } },
   );
 }
@@ -114,9 +121,23 @@ class CommandServer {
   readonly conflictOn = new Set<string>();
   readonly forbiddenOn = new Set<string>();
   readonly goneOnDelete = new Set<string>();
+  readonly invalidOn = new Set<string>();
+  readonly unavailableOn = new Set<string>();
+  /** IDs whose update or removal the server refuses. */
+  readonly refusedIds = new Set<string>();
+  /** `command.max_per_principal`; absent is no limit. */
+  limit: number | undefined;
+  private readonly live: Set<string>;
   private next = 0x900;
 
-  constructor(readonly listed: Record<string, S["Command"][]>) {}
+  constructor(readonly listed: Record<string, S["Command"][]>) {
+    this.live = new Set(
+      Object.values(listed)
+        .flat()
+        .filter((c) => c.owner_principal_id === AGENT)
+        .map((c) => c.id),
+    );
+  }
 
   readonly fetch = async (request: Request): Promise<Response> => {
     const text = await request.text();
@@ -132,9 +153,15 @@ class CommandServer {
       });
     if (method === "POST" && path === "/commands") {
       const name = String(body?.name);
+      if (this.unavailableOn.has(name)) return problem(503, "unavailable");
+      if (this.invalidOn.has(name))
+        return problem(400, "validation_failed", ["/description", "invalid"]);
+      if (this.limit !== undefined && this.live.size >= this.limit)
+        return problem(400, "validation_failed", ["", "limit_reached"]);
       if (this.conflictOn.has(name)) return problem(409, "conflict");
       if (this.forbiddenOn.has(name)) return problem(403, "forbidden");
       this.next += 1;
+      this.live.add(id(this.next));
       return Response.json(
         command(this.next, name, String(body?.description), AGENT),
         {
@@ -142,6 +169,8 @@ class CommandServer {
         },
       );
     }
+    if (this.refusedIds.has(path.slice("/commands/".length)))
+      return problem(412, "version_conflict");
     if (method === "PUT" && path.startsWith("/commands/"))
       return Response.json(
         command(
@@ -155,6 +184,7 @@ class CommandServer {
     if (method === "DELETE" && path.startsWith("/commands/")) {
       if (this.goneOnDelete.has(path.slice("/commands/".length)))
         return problem(404, "not_found");
+      this.live.delete(path.slice("/commands/".length));
       return new Response(null, { status: 204 });
     }
     if (method === "POST" && path.startsWith("/command-autocompletions/"))
@@ -198,6 +228,18 @@ function world(): CommandServer {
       command(6, "elsewhere", "Texter, second channel", OTHER),
     ],
   });
+}
+
+/** A logger that keeps its warnings. */
+function recorder(): { logger: Logger; warnings: [string, unknown][] } {
+  const warnings: [string, unknown][] = [];
+  const logger: Logger = {
+    ...silentLogger,
+    warn: (msg, fields) => {
+      warnings.push([msg, fields]);
+    },
+  };
+  return { logger, warnings };
 }
 
 const spec = (
@@ -276,12 +318,145 @@ describe("reconcileCommands", () => {
     });
   });
 
-  it("raises another refusal", async () => {
+  it("makes room in a full register before it registers", async () => {
+    // 100 of 100 commands taken, one of them stale, one new: the stale one has to go first.
+    const limit = 100;
+    const numbers = Array.from({ length: limit }, (_, i) => i + 1);
+    const server = new CommandServer({
+      [CHANNEL_1]: numbers.map((n) => command(n, `skill${n}`, "Skill", AGENT)),
+    });
+    server.limit = limit;
+    const result = await reconcileCommands(client(server), AGENT, [
+      spec("new", "New"),
+      ...numbers.slice(1).map((n) => spec(`skill${n}`, "Skill")),
+    ]);
+    expect(result).toEqual({
+      created: ["new"],
+      updated: [],
+      removed: ["skill1"],
+    });
+    expect(server.writes().map((r) => r.method)).toEqual(["DELETE", "POST"]);
+  });
+
+  it("goes on after a refused command and keeps its record", async () => {
     const server = world();
-    server.forbiddenOn.add("new");
+    server.invalidOn.add("bad");
+    server.forbiddenOn.add("denied");
+    // The update of changed, the removal of stale and that of a recorded, unlisted command.
+    for (const n of [2, 3, 0x777]) server.refusedIds.add(id(n));
+    const store = new MemoryCommandStore();
+    await store.save({ hidden: id(0x777), bad: id(0x778) });
+    const { logger, warnings } = recorder();
+    const result = await reconcileCommands(
+      client(server),
+      AGENT,
+      [
+        spec("bad", "Refused"),
+        spec("denied", "Refused too"),
+        spec("changed", "New text"),
+        spec("same", "New text as well"),
+        spec("new", "Brand new"),
+      ],
+      { store, logger },
+    );
+    expect(result).toEqual({
+      created: ["new"],
+      updated: ["same"],
+      removed: [],
+    });
+    expect(warnings).toEqual([
+      ["command stale not removed", { code: "version_conflict", errors: [] }],
+      ["command hidden not removed", { code: "version_conflict", errors: [] }],
+      [
+        "command bad not registered",
+        {
+          code: "validation_failed",
+          errors: [{ pointer: "/description", code: "invalid" }],
+        },
+      ],
+      ["command denied not registered", { code: "forbidden", errors: [] }],
+      ["command changed not updated", { code: "version_conflict", errors: [] }],
+    ]);
+    // What is still on the server stays recorded, so a later run can remove it.
+    expect(await store.load()).toEqual({
+      stale: id(3),
+      hidden: id(0x777),
+      bad: id(0x778),
+      changed: id(2),
+      same: id(1),
+      new: id(0x901),
+    });
+  });
+
+  it("ends the registrations, not the updates, at the limit", async () => {
+    // The register is full of commands no served channel lists: no later registration can pass.
+    const server = world();
+    server.limit = 3;
+    const store = new MemoryCommandStore();
+    await store.save({ second: id(0x778) });
+    const { logger, warnings } = recorder();
+    const result = await reconcileCommands(
+      client(server),
+      AGENT,
+      [
+        spec("first", "One"),
+        spec("second", "Two"),
+        spec("same", "Unchanged"),
+        spec("changed", "New text"),
+        spec("stale", "No longer declared"),
+      ],
+      { store, logger },
+    );
+    expect(result).toEqual({ created: [], updated: ["changed"], removed: [] });
+    expect(server.calls("POST")).toHaveLength(1);
+    expect(warnings).toEqual([
+      [
+        "command first not registered",
+        {
+          code: "validation_failed",
+          errors: [{ pointer: "", code: "limit_reached" }],
+        },
+      ],
+      ["command second not registered: the limit is reached", undefined],
+    ]);
+    expect((await store.load()).second).toBe(id(0x778));
+  });
+
+  it("keeps the record right when a failure of the server ends it", async () => {
+    const server = world();
+    server.invalidOn.add("bad");
+    server.unavailableOn.add("down");
+    const store = new MemoryCommandStore();
+    await store.save({ hidden: id(0x777), later: id(0x778) });
     await expect(
-      reconcileCommands(client(server), AGENT, [spec("new", "Brand new")]),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+      reconcileCommands(
+        client(server),
+        AGENT,
+        [
+          spec("bad", "Refused"),
+          spec("new", "Brand new"),
+          spec("down", "Meets the failure"),
+          spec("later", "Not tried"),
+        ],
+        { store, logger: silentLogger },
+      ),
+    ).rejects.toBeInstanceOf(Unavailable);
+    // The accepted command is recorded, the removed one is not, the one not handled stays.
+    expect(await store.load()).toEqual({ new: id(0x901), later: id(0x778) });
+  });
+
+  it("ends at a failure of the server", async () => {
+    const server = world();
+    server.unavailableOn.add("new");
+    await expect(
+      reconcileCommands(client(server), AGENT, [
+        spec("new", "Brand new"),
+        spec("next", "Not tried"),
+      ]),
+    ).rejects.toBeInstanceOf(Unavailable);
+    expect(new Set(server.calls("POST").map((r) => r.body?.name))).toEqual(
+      new Set(["new"]),
+    );
   });
 
   it("makes no request without declared commands and removes all for an empty list", async () => {
@@ -473,6 +648,19 @@ describe("reconcileCommands against the FakeServer", () => {
       spec("status", "Show the run status"),
     ]);
     expect(again).toEqual({ created: [], updated: [], removed: [] });
+    // At the limit of the server the stale commands make room for the new one.
+    while (fake.commands.size < 100)
+      await fake.registerCommand(`fill${fake.commands.size}`);
+    const full = await reconcileCommands(api, fake.agentId, [
+      spec("version", "Show the version"),
+      spec("changed", "The new text"),
+    ]);
+    expect(full.created).toEqual(["version"]);
+    expect(full.removed).toHaveLength(99);
+    expect([...fake.commands.values()].map((c) => c.name)).toEqual([
+      "changed",
+      "version",
+    ]);
   });
 });
 

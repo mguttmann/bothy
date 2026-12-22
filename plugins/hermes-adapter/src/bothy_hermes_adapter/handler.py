@@ -2133,7 +2133,6 @@ class HermesHandler(AgentHandler):
         resolved = await self.runtime.resolve_callback(card, custom_id, _values(interaction))
         if resolved is None:
             _LOG.info("run %s: nothing waited for the callback", run.run_id)
-        if resolved is None:
             # Hermes' prompt expired and the turn went on without the answer (D-HAM-2, D-FWW-3).
             clarify = card.request.kind is CardKind.CLARIFY
             expired = cards.CLARIFY_EXPIRED if clarify else cards.APPROVAL_EXPIRED

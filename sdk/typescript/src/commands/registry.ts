@@ -7,11 +7,12 @@
  * (docs/DECISIONS.md D-M2-29-12; 09 10.2 asks for one request, but the API has no such operation
  * and no list of own commands, a reported spec gap): own commands are those of
  * `listChannelCommands` over the channels of `listServedChannels` whose `owner_principal_id` is
- * the agent; missing ones are registered, changed ones updated with `If-Match` of their version,
- * undeclared ones removed. A replaceable {@link CommandStore} records the own commands of the
- * last reconciliation, so an undeclared command that is no longer listed in a served channel
- * (its channel was unbound) is removed as well. `undefined` (the default) means the adapter does
- * not manage commands; an empty list removes all own commands.
+ * the agent; undeclared ones are removed first (they count towards `command.max_per_principal`),
+ * then missing ones registered and changed ones updated with `If-Match` of their version. A
+ * command the server refuses is logged and skipped. A replaceable {@link CommandStore} records
+ * the own commands of the last reconciliation, so an undeclared command that is no longer listed
+ * in a served channel (its channel was unbound) is removed as well. `undefined` (the default)
+ * means the adapter does not manage commands; an empty list removes all own commands.
  *
  * @module
  */
@@ -19,7 +20,16 @@
 import type { Client } from "openapi-fetch";
 
 import { DEFAULTS, type SdkSettings } from "../config.js";
-import { ConflictError, isNotFound, problemError } from "../errors.js";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  PreconditionFailedError,
+  type ProblemError,
+  isNotFound,
+  problemError,
+} from "../errors.js";
 import type { components, paths } from "../generated/openapi.js";
 import { uuidv7 } from "../ids.js";
 import { type Logger, defaultLogger } from "../logger.js";
@@ -239,15 +249,18 @@ export async function ownCommands(
 /**
  * Makes the agent's own commands equal to `declared` (D-M2-29-12).
  *
+ * Undeclared commands are removed before missing ones are registered, so a full register makes
+ * room. A refused command is logged with its name, the problem code and the pointer and code of
+ * each field error, and the others go on; after `limit_reached` only the updates do.
+ *
  * @param api - An openapi-fetch client of the public API.
  * @param agentId - The agent's principal ID.
  * @param declared - The declared commands; `undefined` does nothing.
  * @param options - Settings, the {@link CommandStore} and the logger.
  * @returns What changed.
  * @throws `RangeError` before any request when a description is too long or more commands than
- *   `command.max_per_principal` are declared; `ProblemError` for a refusal other than a
- *   `409 conflict` on register (logged and skipped: another principal owns the name in the
- *   scope).
+ *   `command.max_per_principal` are declared; `ProblemError` when the own commands cannot be
+ *   read or for a failure that is not about one command (login, rate limit, server).
  *
  * @example
  * ```ts
@@ -269,81 +282,157 @@ export async function reconcileCommands(
       "commands: more declared commands than command.max_per_principal",
     );
   const existing = await ownCommands(api, agentId);
-  const recorded = (await options.store?.load()) ?? {};
-  const now: Record<string, string> = {};
-  const created: string[] = [];
-  const updated: string[] = [];
-  const removed: string[] = [];
-  for (const [name, body] of wanted) {
-    const current = existing.get(name);
-    if (current === undefined) {
-      const result = await api.POST("/commands", {
-        params: { header: { "Idempotency-Key": uuidv7() } },
-        body,
-      });
-      if (result.response.ok && result.data !== undefined) {
-        created.push(name);
-        now[name] = result.data.id;
-        continue;
-      }
-      const error = problemError(result.response.status, result.error, {
-        operation: "registerCommand",
-      });
-      if (!(error instanceof ConflictError)) throw error;
-      logger.info(`command ${name} not registered`, { code: error.code });
-    } else {
-      now[name] = current.id;
-      // `updateCommand` replaces the definition, and the stored command always carries
-      // `options` and `control`: their absence in the body means "none" and `false`.
-      const full: CommandRegister = {
-        ...body,
-        options: body.options ?? [],
-        control: body.control ?? false,
-      };
-      if (!differs(current, full)) continue;
-      const result = await api.PUT("/commands/{command_id}", {
-        params: {
-          path: { command_id: current.id },
-          header: { "If-Match": `"${current.version}"` },
-        },
-        body: full,
-      });
-      if (!result.response.ok)
-        throw problemError(result.response.status, result.error, {
-          operation: "updateCommand",
-        });
-      updated.push(name);
-    }
+  const recorded = Object.entries((await options.store?.load()) ?? {});
+  const record = new Map(recorded);
+  const work: Work = { api, logger, wanted, existing, recorded, record };
+  try {
+    const removed = await removeUndeclared(work);
+    const created = await registerMissing(work);
+    const updated = await updateChanged(work);
+    return { created, updated, removed };
+  } finally {
+    // Also after a failure: what the server took so far is recorded, the rest stays.
+    await options.store?.save(Object.fromEntries(record));
   }
-  const listedIds = new Set([...existing.values()].map((c) => c.id));
-  for (const [name, current] of existing)
-    if (!wanted.has(name)) {
-      await remove(api, current.id);
-      removed.push(name);
-    }
-  for (const [name, commandId] of Object.entries(recorded)) {
-    if (wanted.has(name) || listedIds.has(commandId)) continue;
-    // Recorded earlier, no longer listed: remove it by ID; a 404 means it is gone already (or
-    // no longer visible), so the record forgets it.
-    try {
-      await remove(api, commandId);
-      removed.push(name);
-    } catch (error) {
-      if (!isNotFound(error)) throw error;
-    }
-  }
-  await options.store?.save(now);
-  return { created, updated, removed };
 }
 
-async function remove(api: CommandClient, commandId: string): Promise<void> {
+/** One reconciliation. */
+interface Work {
+  readonly api: CommandClient;
+  readonly logger: Logger;
+  readonly wanted: ReadonlyMap<string, CommandRegister>;
+  /** The own commands the served channels list, by name. */
+  readonly existing: ReadonlyMap<string, Command>;
+  /** The record of the last reconciliation: name to command ID. */
+  readonly recorded: readonly (readonly [name: string, commandId: string])[];
+  /** The record to save: that of the last reconciliation, changed with every answer. */
+  readonly record: Map<string, string>;
+}
+
+/** Removes the undeclared commands, listed or recorded; the names removed. */
+async function removeUndeclared(work: Work): Promise<string[]> {
+  const { wanted, existing, recorded, record } = work;
+  const listed = [...existing].map(([name, c]) => [name, c.id] as const);
+  const listedIds = new Set(listed.map(([, commandId]) => commandId));
+  const unlisted = recorded.filter(([, c]) => !listedIds.has(c));
+  const removed: string[] = [];
+  for (const [name, commandId] of [...listed, ...unlisted]) {
+    if (wanted.has(name)) continue;
+    const refusal = await remove(work, name, commandId);
+    if (refusal === undefined) removed.push(name);
+    // A 404 means it is gone already (or no longer visible), so the record forgets it too.
+    if (refusal !== undefined && !isNotFound(refusal))
+      record.set(name, commandId);
+    else if (record.get(name) === commandId) record.delete(name);
+  }
+  return removed;
+}
+
+/** Registers the missing commands until the limit is reached; the names registered. */
+async function registerMissing(work: Work): Promise<string[]> {
+  const { api, logger, wanted, existing, record } = work;
+  const created: string[] = [];
+  let full = false;
+  for (const [name, body] of wanted) {
+    if (existing.has(name)) continue;
+    if (full) {
+      logger.warn(`command ${name} not registered: the limit is reached`);
+      continue;
+    }
+    const result = await api.POST("/commands", {
+      params: { header: { "Idempotency-Key": uuidv7() } },
+      body,
+    });
+    if (result.response.ok && result.data !== undefined) {
+      created.push(name);
+      record.set(name, result.data.id);
+      continue;
+    }
+    const error = problemError(result.response.status, result.error, {
+      operation: "registerCommand",
+    });
+    const refusal = refused(name, "registered", error, logger);
+    full = refusal.errors.some((e) => e.code === "limit_reached");
+  }
+  return created;
+}
+
+/** Updates the listed commands that differ; the names updated. */
+async function updateChanged(work: Work): Promise<string[]> {
+  const { api, logger, wanted, existing, record } = work;
+  const updated: string[] = [];
+  for (const [name, body] of wanted) {
+    const current = existing.get(name);
+    if (current === undefined) continue;
+    record.set(name, current.id);
+    // `updateCommand` replaces the definition, and the stored command always carries
+    // `options` and `control`: their absence in the body means "none" and `false`.
+    const full: CommandRegister = {
+      ...body,
+      options: body.options ?? [],
+      control: body.control ?? false,
+    };
+    if (!differs(current, full)) continue;
+    const result = await api.PUT("/commands/{command_id}", {
+      params: {
+        path: { command_id: current.id },
+        header: { "If-Match": `"${current.version}"` },
+      },
+      body: full,
+    });
+    if (result.response.ok) {
+      updated.push(name);
+      continue;
+    }
+    const error = problemError(result.response.status, result.error, {
+      operation: "updateCommand",
+    });
+    refused(name, "updated", error, logger);
+  }
+  return updated;
+}
+
+// Answers about one command; any other failure (login, rate limit, server) concerns them all.
+const REFUSALS = [
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+  ConflictError,
+  PreconditionFailedError,
+] as const;
+
+/** Logs and returns the refusal of one command; throws a failure that concerns them all. */
+function refused(
+  name: string,
+  done: "registered" | "updated" | "removed",
+  error: ProblemError,
+  logger: Logger,
+): ProblemError {
+  if (!REFUSALS.some((kind) => error instanceof kind)) throw error;
+  if (done === "registered" && error instanceof ConflictError)
+    logger.info(`command ${name} not registered`, { code: error.code });
+  else if (!(done === "removed" && isNotFound(error)))
+    logger.warn(`command ${name} not ${done}`, {
+      code: error.code,
+      errors: error.errors.map(({ pointer, code }) => ({ pointer, code })),
+    });
+  return error;
+}
+
+/** Removes a command; the server's refusal, if any. */
+async function remove(
+  { api, logger }: Work,
+  name: string,
+  commandId: string,
+): Promise<ProblemError | undefined> {
   const result = await api.DELETE("/commands/{command_id}", {
     params: { path: { command_id: commandId } },
   });
-  if (!result.response.ok)
-    throw problemError(result.response.status, result.error, {
-      operation: "removeCommand",
-    });
+  if (result.response.ok) return undefined;
+  const error = problemError(result.response.status, result.error, {
+    operation: "removeCommand",
+  });
+  return refused(name, "removed", error, logger);
 }
 
 /** Whether a member of the registration body differs from the stored command. */

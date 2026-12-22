@@ -67,3 +67,8 @@ Versions as the npm registry listed them on 2026-11-30.
   the `jobs/*.faulty` files show it.
 - `drain` of the TypeScript outbox does not check, as Python does, whether an entry was
   discarded between reading and sending, so a `discard` during a flush may still send it once.
+
+## Command reconciliation (FIX-COMMAND-RECONCILE-LIMIT)
+
+- The example of the guide "Connect your own agent" (`sdk/python/examples/guide/agent.py`) prints
+  every declared command as registered after the reconciliation, also one the server refused.

@@ -60,6 +60,8 @@ _ADAPTER_ERROR = re.compile(
 DOCTOR_TIMEOUT_S = 120
 #: Hermes' log line at the start of a gateway (``gateway.run``).
 GATEWAY_START = "Starting Hermes Gateway"
+#: Hermes' file with the state of the gateway and its platforms, in the profile home.
+GATEWAY_STATE = "gateway_state.json"
 
 
 class OpsError(Exception):
@@ -291,6 +293,14 @@ def _lines_since(path: Path, since: str) -> list[str]:
     return found
 
 
+def _platform_state(home: Path, key: str) -> Any:
+    """The state of the platform in Hermes' state file; ``None`` without one."""
+    path = home / GATEWAY_STATE
+    if not path.is_file():
+        return None
+    return ((_read_json(path).get("platforms") or {}).get(key) or {}).get("state")
+
+
 def check(profile: str, key: str, since: str | None, wait_s: float, python: str | None) -> int:
     """``check-profile``."""
     home = profile_home(profile)
@@ -306,7 +316,10 @@ def check(profile: str, key: str, since: str | None, wait_s: float, python: str 
         at = [i for i, ln in enumerate(since_base) if GATEWAY_START in ln]
         start = since_base[at[-1]][:19] if at else None
         lines = since_base[at[-1] :] if at else []
-        if any(connected in line for line in lines) or time.monotonic() >= deadline:
+        # Hermes logs the connect while it still shows the platform `retrying`: it is connected
+        # once the server's event source is ready (hermes-adapter README).
+        up = any(connected in line for line in lines)
+        if (up and _platform_state(home, key) != "retrying") or time.monotonic() >= deadline:
             break
         time.sleep(2)
     problems: list[str] = []
@@ -318,13 +331,10 @@ def check(profile: str, key: str, since: str | None, wait_s: float, python: str 
     for line in lines + errors:
         if any(bad in line for bad in BAD_LINES) or _ADAPTER_ERROR.search(line):
             problems.append(f"log: {line[:300]}")
-    state = home / "gateway_state.json"
-    if not state.is_file():
-        problems.append("gateway_state.json is missing")
-    else:
-        platform = (_read_json(state).get("platforms") or {}).get(key) or {}
-        if platform.get("state") != "connected":
-            problems.append(f"gateway_state.json: platform {key} is {platform.get('state')!r}")
+    if not (home / GATEWAY_STATE).is_file():
+        problems.append(f"{GATEWAY_STATE} is missing")
+    elif (state := _platform_state(home, key)) != "connected":
+        problems.append(f"{GATEWAY_STATE}: platform {key} is {state!r}")
     interpreter = _python(python)
     if interpreter is not None:
         packages = _read_json(_plugin_dir(home, key) / PACKAGES)
