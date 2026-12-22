@@ -10,7 +10,7 @@
   "devDependencies": {
     "@mermaid-js/mermaid-cli": "11.17.0",
     "@redocly/cli": "2.62.1",
-    "@sonar/scan": "5.0.1"
+    "@sonar/scan": "5.1.0"
   },
   "overrides": {
     "katex": "0.18.10",
