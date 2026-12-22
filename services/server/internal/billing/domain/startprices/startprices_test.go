@@ -3,6 +3,7 @@
 package startprices_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,28 @@ func TestStartPrices_Valid(t *testing.T) {
 			}
 		}
 		seen[k] = append(seen[k], r)
+	}
+}
+
+// TestStartPrices_Opus56: Claude Opus 5.6 has a price for each of the five token units (the values
+// of the pricing page read on 2026-12-22).
+func TestStartPrices_Opus56(t *testing.T) {
+	rows, err := startprices.Rows()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, r := range rows {
+		if r.Provider == "anthropic" && r.Model == "claude-opus-5-6" {
+			got[r.Unit] = r.PriceMicros
+		}
+	}
+	want := map[string]int64{
+		"input_mtok": 4_000_000, "cache_write_mtok": 5_000_000, "cache_write_1h_mtok": 8_000_000,
+		"cache_read_mtok": 200_000, "output_mtok": 20_000_000,
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("prices of claude-opus-5-6 = %v, want %v", got, want)
 	}
 }
 
