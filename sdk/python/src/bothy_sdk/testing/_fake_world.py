@@ -200,6 +200,8 @@ class World:
         self.components: dict[UUID, dict[str, Any]] = {}
         self.interactions: dict[UUID, dict[str, Any]] = {}
         self.commands: dict[UUID, dict[str, Any]] = {}
+        #: ``command.max_per_principal`` of the server; a test may lower it.
+        self.max_commands = 100
         self.autocomplete: dict[UUID, dict[str, Any]] = {}
         self.autocomplete_answers: dict[UUID, list[dict[str, str]]] = {}
         # Open questions of the search assistant (14 4.10) and the answers the adapter sent.
@@ -1880,6 +1882,9 @@ class World:
         )
         if not _COMMAND_NAME.match(str(body["name"])):
             raise field_error("/name", "pattern_mismatch")
+        # The server counts before it looks at the name (09 10.2).
+        if len(self.commands) >= self.max_commands:
+            raise field_error("", "limit_reached")
         scope_kind = body.get("scope_kind", "instance")
         scope_id = body.get("scope_id")
         for command in self.commands.values():

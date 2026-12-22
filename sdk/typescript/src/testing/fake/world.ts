@@ -397,6 +397,8 @@ export class World {
   readonly interactions = new Map<string, InteractionDoc>();
   /** The commands by ID. */
   readonly commands = new Map<string, CommandDoc>();
+  /** `command.max_per_principal` of the server. */
+  readonly maxCommands = 100;
   /** Open autocomplete requests by ID. */
   readonly autocomplete = new Map<string, PendingAutocomplete>();
   /** The answers of autocomplete requests by ID. */
@@ -1639,6 +1641,9 @@ export class World {
     );
     if (!COMMAND_NAME.test(String(body.name)))
       throw fieldError("/name", "pattern_mismatch");
+    // The server counts before it looks at the name (09 10.2).
+    if (this.commands.size >= this.maxCommands)
+      throw fieldError("", "limit_reached");
     const scopeKind = (body.scope_kind ?? "instance") as S["TargetKind"];
     const scopeId = body.scope_id as string | undefined;
     for (const command of this.commands.values())

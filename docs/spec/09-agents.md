@@ -2122,6 +2122,11 @@ server creates, changes and removes; every change is a `command.register` or
 - Scope only on targets that the agent operates or on which it has `write`.
 - At most `command.max_per_principal` commands per agent or app.
 
+The API has no operation for the whole list yet, so the SDKs reconcile command by command
+(D-M2-29-12, D-FIX-COMMAND-RECONCILE-LIMIT): they remove undeclared commands first, because these
+count towards the limit, then register missing and update changed ones. A command the server
+refuses is logged and skipped; after `limit_reached` nothing more is registered.
+
 Rules of the register (M2-16, docs/decisions.d/M2-16.md, D-M2-16):
 
 - Target rule of `command.register`: `instance` needs nothing further; a space must be visible to

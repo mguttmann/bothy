@@ -450,6 +450,27 @@ async def test_on_commands_reconciled_follows_each_reconciliation(fake: FakeServ
 
 
 @pytest.mark.anyio
+async def test_a_connect_replaces_a_stale_command_of_a_full_register(fake: FakeServer) -> None:
+    fake.world.max_commands = 1
+    await fake.register_command("stale")
+    handler = Announcing()
+    config = AdapterConfig(
+        base_url=fake.base_url,
+        instance_id=fake.instance_id,
+        agent_id=fake.agent_id,
+        credentials=fake.credentials,
+        consumer="full",
+        settings=fake.sdk_settings,
+        commands=[CommandSpec("version", "Show the version", control=True)],
+    )
+    adapter = Adapter(config, handler, clock=fake.clock)
+    async with running(adapter, fake):
+        await until(fake, lambda: len(handler.reconciled) == 1)
+    assert handler.reconciled == [ReconcileResult(created=("version",), removed=("stale",))]
+    assert [c["name"] for c in fake.world.commands.values()] == ["version"]
+
+
+@pytest.mark.anyio
 async def test_without_declared_commands_nothing_is_reconciled(fake: FakeServer) -> None:
     handler = Announcing()
     adapter = make_adapter(fake, handler, "nocommands")

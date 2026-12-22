@@ -4,7 +4,7 @@
 docs/DECISIONS.md D-M2-29-12 and Design note 12 of the brief: own commands are those of
 ``listChannelCommands`` over ``listServedChannels`` owned by the agent; missing ones are
 registered, changed ones updated with ``If-Match`` of their version, undeclared ones removed; a
-``409 conflict`` on register is skipped; ``None`` makes no request. Autocomplete runs under a
+refused command is skipped and logged; ``None`` makes no request. Autocomplete runs under a
 guard that ends at ``expires_at``; too many choices raise and nothing is sent.
 """
 
@@ -31,7 +31,7 @@ from bothy_sdk.commands import (
     guarded_autocomplete,
     reconcile_commands,
 )
-from bothy_sdk.errors import ForbiddenError
+from bothy_sdk.errors import Unavailable
 from bothy_sdk.generated.models import Command, CommandChoice
 from bothy_sdk.settings import SdkSettings
 from bothy_sdk.testing import FakeClock
@@ -83,16 +83,19 @@ def _channel(channel_id: str) -> dict[str, Any]:
     }
 
 
-def _problem(status: int, code: str) -> httpx.Response:
+def _problem(status: int, code: str, field: tuple[str, str] | None = None) -> httpx.Response:
+    body: dict[str, Any] = {
+        "type": "about:blank",
+        "title": code,
+        "status": status,
+        "code": code,
+        "correlation_id": _id(0xE001),
+    }
+    if field is not None:
+        body["errors"] = [{"pointer": field[0], "code": field[1], "detail": "refused"}]
     return httpx.Response(
         status,
-        json={
-            "type": "about:blank",
-            "title": code,
-            "status": status,
-            "code": code,
-            "correlation_id": _id(0xE001),
-        },
+        json=body,
         headers={"Content-Type": "application/problem+json"},
     )
 
@@ -105,6 +108,18 @@ class _CommandServer:
         self.requests: list[httpx.Request] = []
         self.conflict_on: set[str] = set()
         self.forbidden_on: set[str] = set()
+        self.invalid_on: set[str] = set()
+        self.unavailable_on: set[str] = set()
+        #: IDs whose update or removal the server refuses.
+        self.refused_ids: set[str] = set()
+        #: ``command.max_per_principal``; ``None`` is no limit.
+        self.limit: int | None = None
+        self.live = {
+            c["id"]
+            for items in listed.values()
+            for c in items
+            if c["owner_principal_id"] == str(AGENT)
+        }
         self._next = 0x900
 
     def __call__(self, request: httpx.Request) -> httpx.Response:  # noqa: PLR0911 - one answer per route
@@ -117,20 +132,30 @@ class _CommandServer:
             return httpx.Response(200, json={"items": self.listed[path.split("/")[2]]})
         if method == "POST" and path == "/commands":
             body = json.loads(request.content)
+            if body["name"] in self.unavailable_on:
+                return _problem(503, "unavailable")
+            if body["name"] in self.invalid_on:
+                return _problem(400, "validation_failed", ("/description", "invalid"))
+            if self.limit is not None and len(self.live) >= self.limit:
+                return _problem(400, "validation_failed", ("", "limit_reached"))
             if body["name"] in self.conflict_on:
                 return _problem(409, "conflict")
             if body["name"] in self.forbidden_on:
                 return _problem(403, "forbidden")
             self._next += 1
+            self.live.add(_id(self._next))
             return httpx.Response(
                 201, json=_command(self._next, body["name"], body["description"], AGENT)
             )
+        if path.startswith("/commands/") and path.rsplit("/", 1)[-1] in self.refused_ids:
+            return _problem(412, "version_conflict")
         if method == "PUT" and path.startswith("/commands/"):
             body = json.loads(request.content)
             return httpx.Response(
                 200, json=_command(int(path[-12:]), body["name"], body["description"], AGENT, 9)
             )
         if method == "DELETE" and path.startswith("/commands/"):
+            self.live.discard(path.rsplit("/", 1)[-1])
             return httpx.Response(204)
         return _problem(404, "not_found")
 
@@ -200,12 +225,77 @@ async def test_reconcile_creates_updates_removes() -> None:
     assert listed.count(f"/api/v1/channels/{CHANNEL_2}/commands") == 1
 
 
-async def test_reconcile_other_refusal_raises() -> None:
-    server = _world()
-    server.forbidden_on.add("new")
+async def test_a_full_register_makes_room_before_it_registers() -> None:
+    # 100 of 100 commands taken, one of them stale, one new: the stale one has to go first.
+    limit = 100
+    commands = [_command(n, f"skill{n}", "A skill", AGENT) for n in range(1, limit + 1)]
+    server = _CommandServer({CHANNEL_1: commands})
+    server.limit = limit
+    declared = [CommandSpec(f"skill{n}", "A skill") for n in range(2, limit + 1)]
     async with _client(server) as client:
-        with pytest.raises(ForbiddenError):
-            await reconcile_commands(client, AGENT, [CommandSpec("new", "Brand new")])
+        result = await reconcile_commands(client, AGENT, [CommandSpec("new", "New"), *declared])
+    assert result == ReconcileResult(created=("new",), removed=("skill1",))
+    assert [r.method for r in server.writes()] == ["DELETE", "POST"]
+
+
+async def test_one_refused_command_does_not_stop_the_others(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    server = _world()
+    server.invalid_on.add("bad")
+    server.forbidden_on.add("denied")
+    server.refused_ids |= {_id(2), _id(3)}  # the update of changed, the removal of stale
+    declared = [
+        CommandSpec("bad", "Refused"),
+        CommandSpec("denied", "Refused too"),
+        CommandSpec("changed", "New text"),
+        CommandSpec("same", "New text as well"),
+        CommandSpec("new", "Brand new"),
+    ]
+    async with _client(server) as client:
+        result = await reconcile_commands(client, AGENT, declared)
+    assert result == ReconcileResult(created=("new",), updated=("same",))
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings == [
+        "command stale not removed code=version_conflict",
+        "command bad not registered code=validation_failed pointer='/description' field=invalid",
+        "command denied not registered code=forbidden",
+        "command changed not updated code=version_conflict",
+    ]
+
+
+async def test_a_reached_limit_ends_the_registrations_but_not_the_updates(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The register is full of commands no served channel lists: no later registration can pass.
+    server = _world()
+    server.limit = 3
+    declared = [
+        CommandSpec("first", "One"),
+        CommandSpec("second", "Two"),
+        CommandSpec("same", "Unchanged"),
+        CommandSpec("changed", "New text"),
+        CommandSpec("stale", "No longer declared"),
+    ]
+    async with _client(server) as client:
+        result = await reconcile_commands(client, AGENT, declared)
+    assert result == ReconcileResult(updated=("changed",))
+    assert len(server.calls("POST")) == 1
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings == [
+        "command first not registered code=validation_failed pointer='' field=limit_reached",
+        "command second not registered: the limit is reached",
+    ]
+
+
+async def test_a_failure_of_the_server_ends_the_reconciliation() -> None:
+    server = _world()
+    server.unavailable_on.add("new")
+    declared = [CommandSpec("new", "Brand new"), CommandSpec("next", "Not tried")]
+    async with _client(server) as client:
+        with pytest.raises(Unavailable):
+            await reconcile_commands(client, AGENT, declared)
+    assert {json.loads(r.content)["name"] for r in server.calls("POST")} == {"new"}
 
 
 async def test_no_command_calls_without_declared_commands() -> None:

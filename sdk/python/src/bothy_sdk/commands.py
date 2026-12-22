@@ -5,9 +5,10 @@ An adapter may declare its commands (``AdapterConfig.commands``). When it does, 
 reconciles them after every ``ready`` (docs/DECISIONS.md D-M2-29-12; 09 10.2 asks for one
 request, but the API has no such operation and no list of own commands, a reported spec gap):
 own commands are those of ``listChannelCommands`` over the channels of ``listServedChannels``
-whose ``owner_principal_id`` is the agent; missing ones are registered, changed ones updated with
-``If-Match`` of their version, undeclared ones removed. ``None`` (the default) means the adapter
-does not manage commands; an empty list removes all own commands.
+whose ``owner_principal_id`` is the agent; undeclared ones are removed first (they count towards
+``command.max_per_principal``), then missing ones registered and changed ones updated with
+``If-Match`` of their version. A command the server refuses is logged and skipped. ``None`` (the
+default) means the adapter does not manage commands; an empty list removes all own commands.
 
 Autocomplete (09 10.5, R-AG-14): the handler's ``on_autocomplete`` runs under a guard that ends
 at the request's ``expires_at``; more choices than ``command.autocomplete_max_choices`` raise and
@@ -32,7 +33,14 @@ from uuid import UUID
 
 from bothy_sdk.client import Client
 from bothy_sdk.clock import Clock
-from bothy_sdk.errors import ConflictError
+from bothy_sdk.errors import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    PreconditionFailedError,
+    ProblemError,
+)
 from bothy_sdk.generated.api.agent_runtime import list_served_channels
 from bothy_sdk.generated.api.commands import (
     list_channel_commands,
@@ -134,6 +142,30 @@ def _differs(existing: Command, wanted: CommandRegister) -> bool:
     return any(theirs.get(k, _REGISTER_DEFAULTS.get(k)) != v for k, v in mine.items())
 
 
+# Answers about one command; any other failure (login, rate limit, server) concerns them all.
+_REFUSALS = (
+    BadRequestError,
+    ForbiddenError,
+    NotFoundError,
+    ConflictError,
+    PreconditionFailedError,
+)
+
+
+async def _refusal(name: str, done: str, call: Awaitable[Any]) -> ProblemError | None:
+    """Await the write of one command; log and return the server's refusal of it, if any."""
+    try:
+        await call
+    except _REFUSALS as exc:
+        if done == "registered" and isinstance(exc, ConflictError):
+            _LOG.info("command %s not registered: %s", name, exc.code)
+        else:
+            fields = "".join(f" pointer={e.pointer!r} field={e.code}" for e in exc.errors)
+            _LOG.warning("command %s not %s code=%s%s", name, done, exc.code, fields)
+        return exc
+    return None
+
+
 async def own_commands(client: Client, agent_id: UUID) -> dict[str, Command]:
     """Return the agent's own commands by name over every served channel.
 
@@ -156,6 +188,58 @@ async def own_commands(client: Client, agent_id: UUID) -> dict[str, Command]:
     return {c.name: c for c in found.values()}
 
 
+async def _remove_undeclared(
+    client: Client, existing: Mapping[str, Command], wanted: Mapping[str, CommandRegister]
+) -> list[str]:
+    removed = []
+    for name, current in existing.items():
+        if name in wanted:
+            continue
+        call = client.call(remove_command.asyncio_detailed, command_id=current.id)
+        if await _refusal(name, "removed", call) is None:
+            removed.append(name)
+    return removed
+
+
+async def _register_missing(
+    client: Client, existing: Mapping[str, Command], wanted: Mapping[str, CommandRegister]
+) -> list[str]:
+    created = []
+    full = False
+    for name, body in wanted.items():
+        if name in existing:
+            continue
+        if full:
+            _LOG.warning("command %s not registered: the limit is reached", name)
+            continue
+        call = client.call(register_command.asyncio_detailed, body=body)
+        refusal = await _refusal(name, "registered", call)
+        if refusal is None:
+            created.append(name)
+        else:
+            full = any(e.code == "limit_reached" for e in refusal.errors)
+    return created
+
+
+async def _update_changed(
+    client: Client, existing: Mapping[str, Command], wanted: Mapping[str, CommandRegister]
+) -> list[str]:
+    updated = []
+    for name, body in wanted.items():
+        current = existing.get(name)
+        if current is None or not _differs(current, body):
+            continue
+        call = client.call(
+            update_command.asyncio_detailed,
+            command_id=current.id,
+            body=body,
+            if_match=f'"{current.version}"',
+        )
+        if await _refusal(name, "updated", call) is None:
+            updated.append(name)
+    return updated
+
+
 async def reconcile_commands(
     client: Client,
     agent_id: UUID,
@@ -163,6 +247,10 @@ async def reconcile_commands(
     settings: SdkSettings | None = None,
 ) -> ReconcileResult:
     """Make the agent's own commands equal to ``declared`` (D-M2-29-12).
+
+    Undeclared commands are removed before missing ones are registered, so a full register makes
+    room. A refused command is logged with its name, the problem code and the pointer and code of
+    each field error, and the others go on; after ``limit_reached`` only the updates do.
 
     Args:
         client: The REST client.
@@ -175,33 +263,16 @@ async def reconcile_commands(
 
     Raises:
         ValueError: A declared description is too long (before any request).
-        ProblemError: A refusal other than a ``409 conflict`` on register.
+        ProblemError: The own commands could not be read, or a failure that is not about one
+            command (login, rate limit, server).
     """
     if declared is None:
         return ReconcileResult()
     wanted = {spec.name: spec.to_register(settings) for spec in declared}
     existing = await own_commands(client, agent_id)
-    created, updated, removed = [], [], []
-    for name, body in wanted.items():
-        current = existing.get(name)
-        if current is None:
-            try:
-                await client.call(register_command.asyncio_detailed, body=body)
-                created.append(name)
-            except ConflictError as exc:
-                _LOG.info("command %s not registered: %s", name, exc.code)
-        elif _differs(current, body):
-            await client.call(
-                update_command.asyncio_detailed,
-                command_id=current.id,
-                body=body,
-                if_match=f'"{current.version}"',
-            )
-            updated.append(name)
-    for name, current in existing.items():
-        if name not in wanted:
-            await client.call(remove_command.asyncio_detailed, command_id=current.id)
-            removed.append(name)
+    removed = await _remove_undeclared(client, existing, wanted)
+    created = await _register_missing(client, existing, wanted)
+    updated = await _update_changed(client, existing, wanted)
     return ReconcileResult(tuple(created), tuple(updated), tuple(removed))
 
 
