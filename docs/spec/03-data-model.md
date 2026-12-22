@@ -1755,9 +1755,9 @@ NULL` for `runs.channel_backfill` (V3-79). Retention: `content`.
 
 State transitions (everything else is rejected): `queued -> running | failed | cancelled`;
 `running -> waiting_input | completed | failed | cancelled`; `waiting_input -> running |
-failed | cancelled`. Every transition is a compare-and-swap on `state` and `version`. Both
-transitions to `running` are `run.start` with a valid token
-([04-sync-protocol.md](04-sync-protocol.md), section 15.3).
+completed | failed | cancelled` (`completed` since the addendum of 2026-12-22, D-FWW-1). Every
+transition is a compare-and-swap on `state` and `version`. Both transitions to `running` are
+`run.start` with a valid token ([04-sync-protocol.md](04-sync-protocol.md), section 15.3).
 
 #### `run_steps`
 

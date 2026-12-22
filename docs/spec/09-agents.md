@@ -1271,6 +1271,7 @@ The transitions are in 03 (`runs`); this table names who triggers them
 | `running` | `failed` | Adapter, server (`interrupted`, `stale`) | |
 | `running` | `cancelled` | Adapter after `run.cancel_requested`, server after `agent.cancel_grace` | |
 | `waiting_input` | `running` | Adapter, `run.start` with the token of the answer (interaction or follow-up) | |
+| `waiting_input` | `completed` | Adapter, `run.finish` | the runtime stopped waiting for the answer (its prompt expired), went on and ended its work; the open card is disabled (11.6; addendum of 2026-12-22, D-FWW-1) |
 | `waiting_input` | `failed`, `cancelled` | as for `running` | |
 
 `run.start` covers both starts (05, 04 section 15.3). Every delivery that allows a start
@@ -1289,6 +1290,7 @@ stateDiagram-v2
     running --> completed: run.finish
     running --> failed: error, interrupted, stale
     running --> cancelled: cancellation confirmed or cancel_timeout
+    waiting_input --> completed: run.finish without an answer
     waiting_input --> failed: error
     waiting_input --> cancelled: cancellation
     completed --> [*]

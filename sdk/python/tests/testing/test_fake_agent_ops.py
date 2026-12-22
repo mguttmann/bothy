@@ -135,6 +135,20 @@ async def test_messages_cards_and_await(fake: FakeServer, driver: Driver) -> Non
     assert responded["status"] == 200
 
 
+async def test_finish_completes_a_waiting_run_never_a_queued_one(
+    fake: FakeServer, driver: Driver
+) -> None:
+    await driver.hello()
+    run = str((await fake.trigger()).run_id)
+    await driver.op("receive", type="agent.invocation")
+    early = await driver.op("finish", run=run, state="completed")
+    assert (early["status"], early["code"]) == (409, "invalid_state_transition")
+    assert (await driver.op("start", run=run))["status"] == 200
+    assert (await driver.op("await_input", run=run, status_line="Approve?"))["status"] == 200
+    assert (await driver.op("finish", run=run, state="completed"))["status"] == 200
+    assert fake.run(UUID(run))["state"] == "completed"
+
+
 async def test_title_session_commands_and_tokens(fake: FakeServer, driver: Driver) -> None:
     run = await _started(fake, driver)
     thread = str(fake.run(UUID(run))["thread_id"])

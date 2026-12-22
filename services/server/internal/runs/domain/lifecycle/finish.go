@@ -76,7 +76,7 @@ type FinishOutcome struct {
 //  2. failed or cancelled without a reason: ErrReasonRequired.
 //  3. cancelled with a reason outside AdapterCancelReasons: ErrCancelReason.
 //  4. current equals the target: FinishNoChange.
-//  5. an ended run, or completed from anything but running: an *errs.Error with
+//  5. an ended run, or completed from queued: an *errs.Error with
 //     errs.CodeInvalidStateTransition (409).
 //
 // Then FinishTransition: failed stores the reason through NormalizeAdapterReason (an adapter
@@ -101,7 +101,7 @@ func FinishDecision(current State, req FinishRequest) (FinishOutcome, error) {
 		return FinishOutcome{Kind: FinishNoChange}, nil
 	}
 	if !CanTransition(current, req.Target) {
-		// Out of an end state, and completed from queued or waiting_input (03 runs).
+		// Out of an end state, and completed from queued (03 runs).
 		return FinishOutcome{}, errs.New(errs.CodeInvalidStateTransition, "runs: the run cannot reach this end state")
 	}
 	//exhaustive:ignore // completed carries no reason; FinishDecision allows no other target here.

@@ -30,7 +30,7 @@ func TestTriggerStateMapping(t *testing.T) {
 	cancelled := lifecycle.TriggerChange{State: trigger.TriggerStateCancelled, Reason: "stale"}
 	want := map[[2]lifecycle.State]lifecycle.TriggerChange{
 		{q, r}: working, {w, r}: working,
-		{r, c}: done,
+		{r, c}: done, {w, c}: done,
 		{q, f}: failed, {r, f}: failed, {w, f}: failed,
 		{q, x}: cancelled, {r, x}: cancelled, {w, x}: cancelled,
 	}

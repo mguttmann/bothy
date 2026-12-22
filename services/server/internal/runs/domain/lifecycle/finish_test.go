@@ -32,7 +32,7 @@ func TestFinishDecision(t *testing.T) {
 		{name: "completed from running", current: r, req: lifecycle.FinishRequest{Target: c}, want: transition("", "")},
 		{name: "completed drops a reason", current: r, req: lifecycle.FinishRequest{Target: c, Reason: "runtime_error"}, want: transition("", "")},
 		{name: "completed from queued", current: q, req: lifecycle.FinishRequest{Target: c}, code: errs.CodeInvalidStateTransition},
-		{name: "completed from waiting_input", current: w, req: lifecycle.FinishRequest{Target: c}, code: errs.CodeInvalidStateTransition},
+		{name: "completed from waiting_input", current: w, req: lifecycle.FinishRequest{Target: c}, want: transition("", "")},
 		{name: "failed from queued", current: q, req: lifecycle.FinishRequest{Target: f, Reason: "runtime_error"}, want: transition("runtime_error", "")},
 		{name: "failed from running", current: r, req: lifecycle.FinishRequest{Target: f, Reason: "billing_mode_mismatch"}, want: transition("billing_mode_mismatch", "")},
 		{name: "failed from waiting_input", current: w, req: lifecycle.FinishRequest{Target: f, Reason: "tool_class_mismatch"}, want: transition("tool_class_mismatch", "")},
