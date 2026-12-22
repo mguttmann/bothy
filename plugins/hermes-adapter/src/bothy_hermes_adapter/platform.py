@@ -718,10 +718,9 @@ class ServerPlatform(BasePlatformAdapter):
     async def start_turn(self, turn: TurnRequest) -> TurnOutcome:
         """Start a Hermes turn for a run and wait for ``on_processing_complete`` (17.6)."""
         self._remember_source(turn)
-        _remember(self._turn_messages, str(turn.message_id), turn.run_id)
-        event = self._event(
-            turn.thread_id, turn.user_text, message_id=str(turn.message_id), control=False
-        )
+        event_id = _event_id(turn)
+        _remember(self._turn_messages, event_id, turn.run_id)
+        event = self._event(turn.thread_id, turn.user_text, message_id=event_id, control=False)
         side = self._user_side(turn)
         _remember(self._user_sides, turn.thread_id, (side, turn.context_taken))
         if turn.new_session:
@@ -1226,20 +1225,21 @@ class ServerPlatform(BasePlatformAdapter):
         interim = bool((metadata or {}).get("_interim_send"))
         # Hermes' edit transport sends a preview it edits up to the final text (D-TCA-8).
         preview = bool((metadata or {}).get("expect_edits"))
+        quoted = _message_of(reply_to)
         if reply_to is not None and reply_to in self._turn_messages:
             run = self._turn_messages[reply_to]
             if thread is None or run is None or self.handler.active_run(thread) != run:
                 return SendResult(success=False, error="no active run in this thread")
             if self.handler.on_interim(thread, content, marked=interim):
                 return SendResult(success=False, error=_INTERIM)
-            message_id = await self.handler.on_answer(thread, content, reply_to, preview=preview)
+            message_id = await self.handler.on_answer(thread, content, quoted, preview=preview)
             if message_id is None:
                 return SendResult(success=False, error="no active run in this thread")
             return SendResult(success=True, message_id=message_id)
         if thread is not None and self._turn_send(str(chat_id), thread, env_thread):
             if self.handler.on_interim(thread, content, marked=interim):
                 return SendResult(success=False, error=_INTERIM)
-            message_id = await self.handler.on_answer(thread, content, reply_to, preview=preview)
+            message_id = await self.handler.on_answer(thread, content, quoted, preview=preview)
             if message_id is None:
                 return SendResult(success=False, error=_NO_RUN)
             return SendResult(success=True, message_id=message_id)
@@ -1737,6 +1737,22 @@ def _remember(known: dict[Any, Any], key: Any, value: Any) -> None:
     known[key] = value
     while len(known) > _KNOWN_MESSAGES:
         del known[next(iter(known))]
+
+
+def _event_id(turn: TurnRequest) -> str:
+    """The message ID Hermes gets for a turn: the message's, for a retry with the run's in front.
+
+    Hermes admits an ID once per session. A retried run has the message of the run before (09
+    5.7) and is a turn of its own, so the message's ID alone would make Hermes drop it as a
+    redelivery. Every other turn keeps the plain ID: a follow-up Hermes still holds from the run
+    before must not run again in the follow-on run (FIX-hermes-retry-turn).
+    """
+    return f"{turn.run_id}:{turn.message_id}" if turn.retry else str(turn.message_id)
+
+
+def _message_of(reply_to: str | None) -> str | None:
+    """The message a ``send`` replies to: the message part of an `_event_id`, else unchanged."""
+    return None if reply_to is None else reply_to.rpartition(":")[2]
 
 
 def _uuid_of(raw: Any) -> uuid.UUID | None:

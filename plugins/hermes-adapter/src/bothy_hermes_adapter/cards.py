@@ -37,6 +37,7 @@ from bothy_hermes_adapter.runtime import CardKind, CardRequest, OpenCard
 
 __all__ = [
     "APPROVAL_BUTTONS",
+    "APPROVAL_EXPIRED",
     "CLARIFY_EXPIRED",
     "CLARIFY_EXPIRED_TYPED",
     "MAX_BUTTONS",
@@ -54,6 +55,12 @@ MAX_BUTTONS: Final = 5
 
 MAX_RESPONSE_CHARS: Final = 200
 """Longest ``response.text`` of an answered interaction (the chosen label)."""
+
+APPROVAL_EXPIRED: Final = (
+    "This approval request has expired: the agent went on without it, so your choice changed "
+    "nothing."
+)
+"""The run's message after a choice on an approval card Hermes no longer waits for (D-FWW-3)."""
 
 CLARIFY_EXPIRED: Final = (
     "This question has expired: the agent went on without an answer, so your choice did not "

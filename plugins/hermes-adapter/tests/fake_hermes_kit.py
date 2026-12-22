@@ -31,13 +31,16 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import follow_release
 import pytest
 import yaml
+from bothy_sdk.ids import uuid7
+from bothy_sdk.testing._fake_world import RunRecord
 from bothy_sdk.testing._patience import eventually
 from bothy_sdk.testing.doubles import FakeClock
-from bothy_sdk.testing.fakeserver import FakeServer
+from bothy_sdk.testing.fakeserver import FakeServer, Triggered
 from hermes_harness import fake_model as _fake_model
 from hermes_harness.egress import EgressRecorder
 from hermes_harness.environment import ThrowawayHomes, build_environment, interpreter_dirs
@@ -579,6 +582,50 @@ class HermesRig:
     def state_files(self) -> list[Path]:
         state = self.home / PLATFORM_KEY
         return sorted(p for p in state.rglob("*") if p.is_file()) if state.exists() else []
+
+
+def retry_run(rig: HermesRig, run: Triggered, *, message_id: UUID | None = None) -> Triggered:
+    """The server side of ``retryRun`` (09 5.7): a new run of the same triggering message.
+
+    Same thread, message and person, a run ID and an ``agent.invocation`` of its own; the thread's
+    session goes on (``resume``). With ``message_id`` it is the follow-on run of that follow-up
+    (09 7) instead.
+    """
+    world = rig.fake.world
+    old = world.runs[run.run_id]
+    message = message_id or old.triggering_message_id
+    new = RunRecord(
+        id=uuid7(),
+        thread_id=old.thread_id,
+        triggered_by=old.triggered_by,
+        triggering_message_id=message,
+        queued_at=world.now(),
+        billing_mode_expected=old.billing_mode_expected,
+        channel_id=old.channel_id,
+        trigger_object=str(message),
+    )
+    world.runs[new.id] = new
+    first = next(
+        entry.envelope["payload"]
+        for entry in rig.fake.hub.log
+        if entry.type == "agent.invocation" and entry.envelope["payload"]["run_id"] == str(old.id)
+    )
+    payload = {**first, "run_id": str(new.id), "message_id": str(message)}
+    payload["session_mode"] = "resume"
+    session = world.current_session(old.thread_id)
+    if session is not None:
+        payload["agent_session"] = dict(session)
+    world.append(
+        "agent.invocation",
+        world.envelope(
+            "agent.invocation",
+            payload,
+            resource={"kind": "run", "id": str(new.id)},
+            thread_id=old.thread_id,
+            actor=world.people[old.triggered_by],
+        ),
+    )
+    return Triggered(new.id, new.thread_id, new.triggering_message_id)
 
 
 def _base_config(model: FakeModel, profile: Profile) -> dict[str, Any]:

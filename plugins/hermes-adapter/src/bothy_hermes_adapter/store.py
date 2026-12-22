@@ -6,6 +6,8 @@ only what the Hermes side adds, in one SQLite file through the standard library:
 
 * the callback IDs already resolved, so a redelivered interaction resolves nothing (AG-15),
   for `RESOLVED_RETENTION_SECONDS`;
+* in the same table and for the same time, the triggering messages a run gave Hermes as a turn
+  (``turn:<message ID>``), so a retried run is known as one (09 5.7, FIX-hermes-retry-turn);
 * the Hermes session ID of each thread as Hermes last reported it (and its parent in a
   compression chain), so a new process still knows which threads hold a session (09 9.1),
   for `SESSION_RETENTION_SECONDS` after the thread's last turn;

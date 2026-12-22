@@ -1009,9 +1009,14 @@ class HermesHandler(AgentHandler):
         payload = inv.payload
         # A run's turn is a turn of its own: on a busy session Hermes would steer the text into
         # the running turn, which has no run, and admit no turn for the run (17.6).
+        # A command run has no triggering message; Hermes needs an ID for the turn's event.
+        message_id = payload.message_id if turn.anchored else turn.run_id
         turn.waiting = True
         try:
             await self._session_free(turn)
+            # Stored before the turn, so a retry is known as one after a restart too (09 5.7),
+            # and before the checks below, so a stop or an abort during the write is seen.
+            first = await self.store.claim(f"turn:{message_id}")
         finally:
             turn.waiting = False
         if turn.dropped:
@@ -1025,12 +1030,12 @@ class HermesHandler(AgentHandler):
             channel_id=payload.channel_id,
             user_id=inv.claims.sub,
             user_name=str(payload.triggered_by.display_name),
-            # A command run has no triggering message; Hermes needs an ID for the turn's event.
-            message_id=payload.message_id if turn.anchored else turn.run_id,
+            message_id=message_id,
             user_text=turn.built.user_text,
             user_side=turn.built.user_side,
             media=turn.media,
             new_session=self._starts_session(turn),
+            retry=not first,
         )
         switched = await self._before_turn(turn, request)
         if switched is SessionSwitch.NEW and not request.new_session:
@@ -1453,8 +1458,8 @@ class HermesHandler(AgentHandler):
         if stages is None:
             return
         async with turn.stage_lock:
-            if turn.dropped or turn.handle.finished or turn.handle.waiting:
-                return
+            if _gone(turn) or (turn.handle.waiting and closing is None):
+                return  # a run that ends while it waits still closes its steps (D-FWW-4)
             if turn.stages_closed and closing is None:
                 return
             run_id = str(turn.run_id)
@@ -2124,12 +2129,12 @@ class HermesHandler(AgentHandler):
         resolved = await self.runtime.resolve_callback(card, custom_id, _values(interaction))
         if resolved is None:
             _LOG.info("run %s: nothing waited for the callback", run.run_id)
-        if resolved is None and card.request.kind is CardKind.CLARIFY:
-            # Hermes' clarify expired and the turn went on without the answer (D-HAM-2).
-            await self._respond(
-                run, interaction.id, InteractionRespondState.REJECTED, cards.CLARIFY_EXPIRED
-            )
-            await self._notice(turn, cards.CLARIFY_EXPIRED)
+        if resolved is None:
+            # Hermes' prompt expired and the turn went on without the answer (D-HAM-2, D-FWW-3).
+            clarify = card.request.kind is CardKind.CLARIFY
+            expired = cards.CLARIFY_EXPIRED if clarify else cards.APPROVAL_EXPIRED
+            await self._respond(run, interaction.id, InteractionRespondState.REJECTED, expired)
+            await self._notice(turn, expired)
         else:
             await self._respond(run, interaction.id, InteractionRespondState.ACKNOWLEDGED, label)
         await self._until_settled(turn)

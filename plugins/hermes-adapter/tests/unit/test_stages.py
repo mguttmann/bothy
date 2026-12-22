@@ -25,7 +25,7 @@ from adapter_kit import FakeRuntime, Rig, rig
 from bothy_hermes_adapter import stages
 from bothy_hermes_adapter.__main__ import main as adapter_main
 from bothy_hermes_adapter.jobs import JobError
-from bothy_hermes_adapter.runtime import TurnOutcome, TurnRequest
+from bothy_hermes_adapter.runtime import CardKind, CardRequest, TurnOutcome, TurnRequest
 from bothy_hermes_adapter.stages import (
     LINE_MAX_BYTES,
     STAGES,
@@ -462,6 +462,29 @@ async def test_the_end_of_the_run_ends_the_open_steps_and_the_reading(
     cursor = registry.cursor(source)
     assert cursor.offset == len(b"".join(SAMPLE[:8]))
     assert cursor.open == {}
+
+
+async def test_a_run_that_ends_while_it_waits_ends_its_open_steps(
+    tmp_path: Path, registry: StageRegistry
+) -> None:
+    """D-FWW-4: nobody answers the card, Hermes goes on, and the run ends while it waits."""
+    path = tmp_path / "stages.jsonl"
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        registry.register(turn.thread_id, path, "TOY-7")
+        request = CardRequest(CardKind.APPROVAL, "a1", "Run it?", ("once", "deny"), "k")
+        assert await rt.events.on_card(turn.thread_id, request)
+        with path.open("ab") as f:
+            f.write(b"".join(SAMPLE[:8]))
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script), stages=registry, **FAST) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+        shown = [(s["title"], s["status"]) for s in _steps(r, triggered.run_id)]
+    assert r.fake.run_state(triggered.run_id).state == "completed"
+    assert shown[-1] == ("base-check", "cancelled")
+    assert all(status != "running" for _, status in shown)
 
 
 async def test_the_next_run_of_the_thread_goes_on_from_the_cursor(

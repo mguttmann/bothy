@@ -1477,6 +1477,27 @@ async def test_choice_on_an_expired_clarify_card_tells_the_person(tmp_path: Path
     assert texts == [cards.CLARIFY_EXPIRED, "I went on with red."]
 
 
+async def test_choice_on_an_expired_approval_card_tells_the_person(tmp_path: Path) -> None:
+    """D-FWW-3: Hermes' approval expired, so the choice is rejected and the run says why."""
+    request = CardRequest(CardKind.APPROVAL, "a1", "Run it?", ("once", "deny"), "k")
+    seen: list[Rig] = []
+    rt = FakeRuntime(
+        script=_expired_clarify_script(request, seen, cards.APPROVAL_EXPIRED), expired=True
+    )
+    async with rig(tmp_path, runtime=rt) as r:
+        seen.append(r)
+        triggered = await r.fake.trigger()
+        await r.until(lambda: r.fake.run_state(triggered.run_id).state == "waiting_input")
+        [card] = [m for m in r.fake.messages if m["kind"] == "card"]
+        await r.fake.click(triggered.run_id, card["components"][0]["custom_id"])
+        await r.until(lambda: r.finished(triggered.run_id))
+        interactions = list(r.fake.world.interactions.values())
+        texts = [m["content_md"] for m in r.fake.messages if m["kind"] == "text"]
+    assert len(rt.resolved) == 1
+    assert [i["state"] for i in interactions] == ["rejected"]
+    assert texts == [cards.APPROVAL_EXPIRED, "I went on with red."]
+
+
 async def test_typed_answer_to_an_expired_clarify_card_tells_the_person(tmp_path: Path) -> None:
     """D-HAM-2: a typed answer Hermes' expired clarify did not take stays ``queued`` for the
     follow-on run, and the run says so."""
