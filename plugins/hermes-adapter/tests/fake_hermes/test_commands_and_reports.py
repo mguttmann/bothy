@@ -454,6 +454,50 @@ def test_a_status_line_is_progress_never_a_message(world: HermesWorld) -> None:
     assert "recalled 43 memories" in calls[0][1]
 
 
+# Hermes' own usage summary of the hook ``post_api_request`` for responses of the Anthropic
+# Messages API, read by the adapter.
+_USAGE_PROBE = """
+import json
+from types import SimpleNamespace
+from agent.api_request_hooks import ApiRequestHooksMixin
+from bothy_hermes_adapter.platform import _usage
+
+
+class Agent(ApiRequestHooksMixin):
+    provider = "anthropic"
+    api_mode = "anthropic_messages"
+
+
+def report(**split):
+    raw = {"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 20,
+           "cache_creation_input_tokens": 700, **split}
+    summary = Agent()._usage_summary_for_api_request_hook(SimpleNamespace(usage=raw))
+    usage = _usage({"usage": summary, "provider": "anthropic", "model": "m"})
+    return [usage.tokens_cache_write, usage.tokens_cache_write_1h]
+
+
+def split(five, hour):
+    return {"cache_creation": {"ephemeral_5m_input_tokens": five,
+                               "ephemeral_1h_input_tokens": hour}}
+
+
+print(json.dumps([report(**split(100, 600)), report(**split(700, 0)), report()]))
+"""
+
+
+def test_cache_writes_with_1_hour_have_their_own_count(world: HermesWorld) -> None:
+    """FIX-HERMES-CACHE-WRITE-1H: the split of Hermes' usage summary reaches the usage report."""
+    out = subprocess.run(
+        [str(world.python), "-c", _USAGE_PROBE],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**_bare_env(), "HOME": str(world.root / "probe-home")},
+    )
+    assert out.returncode == 0, out.stderr[-3000:]
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == [[100, 600], [700, 0], [700, 0]]
+
+
 def test_late_turn_answer_is_never_posted(world: HermesWorld) -> None:
     """D-HERMES-CRON-COMMANDS-5: a cancelled or aborted turn's late answer is no report.
 

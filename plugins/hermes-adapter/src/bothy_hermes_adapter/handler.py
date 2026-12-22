@@ -1657,12 +1657,14 @@ class HermesHandler(AgentHandler):
         per_model: dict[tuple[str, str], dict[str, int]] = {}
         for item in turn.usage:
             sums = per_model.setdefault(
-                (item.provider, item.model), {"in": 0, "out": 0, "read": 0, "write": 0}
+                (item.provider, item.model),
+                {"in": 0, "out": 0, "read": 0, "write": 0, "write_1h": 0},
             )
             sums["in"] += item.tokens_in
             sums["out"] += item.tokens_out
             sums["read"] += item.tokens_cache_read
             sums["write"] += item.tokens_cache_write
+            sums["write_1h"] += item.tokens_cache_write_1h
         costs = [
             CostReport(
                 provider=provider,
@@ -1672,6 +1674,7 @@ class HermesHandler(AgentHandler):
                 tokens_out=sums["out"],
                 tokens_cache_read=sums["read"],
                 tokens_cache_write=sums["write"],
+                tokens_cache_write_1h=sums["write_1h"],
             )
             for (provider, model), sums in per_model.items()
         ]
@@ -1680,6 +1683,7 @@ class HermesHandler(AgentHandler):
             tokens_out=sum(u.tokens_out for u in turn.usage),
             tokens_cache_read=sum(u.tokens_cache_read for u in turn.usage),
             tokens_cache_write=sum(u.tokens_cache_write for u in turn.usage),
+            tokens_cache_write_1h=sum(u.tokens_cache_write_1h for u in turn.usage),
         )
         return metrics, costs
 
