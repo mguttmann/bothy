@@ -1009,9 +1009,14 @@ class HermesHandler(AgentHandler):
         payload = inv.payload
         # A run's turn is a turn of its own: on a busy session Hermes would steer the text into
         # the running turn, which has no run, and admit no turn for the run (17.6).
+        # A command run has no triggering message; Hermes needs an ID for the turn's event.
+        message_id = payload.message_id if turn.anchored else turn.run_id
         turn.waiting = True
         try:
             await self._session_free(turn)
+            # Stored before the turn, so a retry is known as one after a restart too (09 5.7),
+            # and before the checks below, so a stop or an abort during the write is seen.
+            first = await self.store.claim(f"turn:{message_id}")
         finally:
             turn.waiting = False
         if turn.dropped:
@@ -1025,12 +1030,12 @@ class HermesHandler(AgentHandler):
             channel_id=payload.channel_id,
             user_id=inv.claims.sub,
             user_name=str(payload.triggered_by.display_name),
-            # A command run has no triggering message; Hermes needs an ID for the turn's event.
-            message_id=payload.message_id if turn.anchored else turn.run_id,
+            message_id=message_id,
             user_text=turn.built.user_text,
             user_side=turn.built.user_side,
             media=turn.media,
             new_session=self._starts_session(turn),
+            retry=not first,
         )
         switched = await self._before_turn(turn, request)
         if switched is SessionSwitch.NEW and not request.new_session:
@@ -1039,9 +1044,7 @@ class HermesHandler(AgentHandler):
         if turn.session_command is not None:
             outcome = await self._session_command(turn, request, turn.session_command)
         else:
-            # Stored before the turn, so a retry is known as one after a restart too (09 5.7).
-            first = await self.store.claim(f"turn:{request.message_id}")
-            outcome = await self.runtime.start_turn(replace(request, retry=not first))
+            outcome = await self.runtime.start_turn(request)
             await self._never_silent(turn, outcome)
         await self._end_turn(turn, outcome)
 

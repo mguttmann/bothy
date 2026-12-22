@@ -19,7 +19,8 @@ and posted `NOT_ANSWERED`.
 | D-FIX-HRT-2 | 2026-12-22 | Protection against a second turn for a redelivery stays with the SDK's inbox (a redelivered event is known by its event ID, and a run that started is closed after a restart, 09 4.9) and with Hermes' own check for follow-ups. | The scenarios redeliver a retry's invocation on a new connection during its turn and after a crash of Hermes, and run the follow-on run of a queued follow-up after a crash. |
 | D-FIX-HRT-3 | 2026-12-22 | `NOT_ANSWERED` keeps its text. | With a retry running, a message without a turn and without a reply is again what the text describes: a session that is paused or waiting. |
 
-Limits: a retry of a run from before this change is not known as one, and a claim is kept for
+Limits: a follow-up that got a turn of its own in a run (09 17.12) and failed there keeps its plain ID
+in the follow-on run, so Hermes runs nothing for it, as before this change. A retry of a run from before this change is not known as one, and a claim is kept for
 `RESOLVED_RETENTION_SECONDS`; such a retry behaves as before. Unchanged and open: when Hermes ran a
 queued follow-up by itself after a crash, the follow-on run shows Hermes' text that it already
 received the message.
