@@ -116,6 +116,31 @@ async def test_taken_over_session_books_only_the_resumed_turn(world: World) -> N
     assert finish["metrics"]["tokens_in"] == recorded["usage"]["input_tokens"]
 
 
+async def test_a_resumed_run_books_its_1_hour_cache_writes(world: World) -> None:
+    # FIX-RUNNER-CACHE-WRITE-1H: the split of this run's writes, in the costs and the metrics.
+    def usage(five: int, hour: int, cost: float) -> dict[str, Any]:
+        return {
+            MODEL: {
+                "inputTokens": 10,
+                "outputTokens": 10,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": five + hour,
+                "cacheCreationEphemeral5mInputTokens": five,
+                "cacheCreationEphemeral1hInputTokens": hour,
+                "costUSD": cost,
+            }
+        }
+
+    await world.start()
+    state = {"type": "cost-state", "sessionId": REF, "modelUsage": usage(100, 1000, 0.01)}
+    _transcript(world).write_text(json.dumps(state) + "\n")
+    finish = await _run(world, _thread(world), {"modelUsage": usage(400, 6000, 0.05)})
+    [cost] = finish["costs"]
+    assert (cost["tokens_cache_write"], cost["tokens_cache_write_1h"]) == (300, 5000)
+    metrics = finish["metrics"]
+    assert (metrics["tokens_cache_write"], metrics["tokens_cache_write_1h"]) == (300, 5000)
+
+
 async def test_transcript_totals_win_over_the_import_baseline(world: World) -> None:
     # The import's baseline describes the same old amount; it is never subtracted on top.
     await world.start()

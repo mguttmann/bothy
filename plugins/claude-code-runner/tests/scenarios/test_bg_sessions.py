@@ -243,6 +243,7 @@ async def test_a_new_post_runs_as_one_background_session(bg_world: World) -> Non
             "tokens_out": 100,
             "tokens_cache_read": 600,
             "tokens_cache_write": 500,
+            "tokens_cache_write_1h": 0,
             "amount_micros": 12500,
         }
     ]
@@ -288,6 +289,7 @@ async def test_the_next_message_continues_the_same_session(bg_world: World) -> N
             "tokens_out": 30,
             "tokens_cache_read": 2000,
             "tokens_cache_write": 100,
+            "tokens_cache_write_1h": 0,
             "amount_micros": 7500,
         }
     ]

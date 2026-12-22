@@ -243,7 +243,8 @@ class Usage:
         tokens_in: Input tokens.
         tokens_out: Output tokens.
         tokens_cache_read: Cache reads.
-        tokens_cache_write: Cache writes.
+        tokens_cache_write: Cache writes with 5 minutes or without a stated duration.
+        tokens_cache_write_1h: Cache writes with 1 hour, never part of ``tokens_cache_write``.
     """
 
     provider: str
@@ -252,6 +253,7 @@ class Usage:
     tokens_out: int = 0
     tokens_cache_read: int = 0
     tokens_cache_write: int = 0
+    tokens_cache_write_1h: int = 0
 
 
 @dataclass(frozen=True)

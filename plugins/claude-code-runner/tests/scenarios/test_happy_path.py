@@ -128,6 +128,7 @@ async def test_happy_path_organization(world: World) -> None:
             "tokens_out": 100,
             "tokens_cache_read": 600,
             "tokens_cache_write": 500,
+            "tokens_cache_write_1h": 0,
             "amount_micros": 12500,
             "currency": "USD",
         }

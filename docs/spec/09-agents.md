@@ -3024,7 +3024,7 @@ newer release is tagged (D-HERMES-V1-1).
 | Plugin hooks `pre_llm_call` and `on_session_end` | the start and the end of a turn of the thread, also of a turn Hermes starts by itself (17.12); `pre_llm_call` also answers with the turn's user side (17.6) |
 | Plugin hook `pre_tool_call` | refuses every tool call of a session of the platform whose thread has no open run of the adapter, and of a session whose thread cannot be told, with a message that names the reason (17.12, R-AG-44) |
 | Plugin hooks of other platforms | `pre_llm_call`, `post_llm_call`, `post_tool_call` and `on_session_end` of a session of a platform `hermes_adapter.mirror_platforms` lists go to the session mirror (17.13, R-AG-57); without a mirror nothing happens |
-| `on_processing_complete(event, outcome)` | `run.finish` with `completed`, `failed` or `cancelled`, `costs`. Measured: after `/stop` comes `ProcessingOutcome.CANCELLED` |
+| `on_processing_complete(event, outcome)` | `run.finish` with `completed`, `failed` or `cancelled`, `costs`. The token counts come from the usage summary of Hermes' plugin hook `post_api_request`; its `cache_write_by_ttl` gives the cache writes with 1 hour (`tokens_cache_write_1h`), a summary without it counts as 5 minutes (10 12.3, addendum of 2026-12-22, FIX-HERMES-CACHE-WRITE-1H). Measured: after `/stop` comes `ProcessingOutcome.CANCELLED` |
 | `get_chat_info(chat_id)` | the thread from the ID alone, without a server call: `name` and `chat_id` are the ID, `type` is `thread` (as built; Hermes' base class asks only for `name` and `type`) |
 | Hermes commands | Built (HERMES-CRON-COMMANDS). At connect the adapter declares its complete command list and the SDK reconciles it (10.2, D-M2-29-12). The Hermes commands that the server has as built-in commands (10.1) stay the server's and are never registered: `/stop` is the stop of section 8 (`/stop` via `handle_message`, item 3; since pin `64a0dbbceddb` Hermes' `/stop` also ends the background processes the session started, `gateway/stop_processes.py`, which matches the adapter's stop of background work, 17.12), `/new` a new session (`session.mode = new` after a reset, `/new` via `handle_message`; Hermes asks via `send_slash_confirm`, and the adapter answers through `tools.slash_confirm.resolve(session_key, confirm_id, "once")`, because the server has already checked the reset), `/resume` the rebinding (`bind`, `/resume <session ID> --all`, 17.4, 9.5), `/title` and `/status` the server's. A follow-up without configuration also works with `/steer <text>` (17.5), which the adapter does not use. The adapter's command table (`hermes_commands.COMMAND_CLASSES`) names every gateway command of the pinned version with its class and reason; a test fails when a pin update brings a command the table does not name, and commands of other Hermes plugins are never offered. Control commands (`control = true`, instance-wide, no options): `/context` and `/version`, which read the thread's Hermes session or Hermes itself and call no model. On `command.invoked` the adapter sends the bare `/<name>` (never an option value) via `handle_message` from its control sender (17.4) in the thread's session; Hermes answers an idle session through its normal processing and a busy one inline, both with `reply_to` = the command's message, and each text Hermes answers becomes a message of the agent in the thread without a run (`message.create` without `run_id` and without an invocation token, 10.4), also during a run of the thread. When Hermes fails the command, the adapter posts the notice "The command /<name> failed in Hermes and gave no reply." the same way instead (never the error's text), and a text above `hermes_adapter.max_message_bytes` ends with the cut note of 17.9. Every other gateway command is refused: it calls the model outside a run, changes the thread's session outside the server's session record, bypasses the server's follow-up, approval or card rules, silences the whole channel (`/mute` keys the mute by bot profile, platform and `chat_id`, which is the channel, and drops its later messages before a turn), reaches the host, or acts on the whole profile. Skill commands: every skill Hermes offers for the platform (its skill scan without the skills `skills.platform_disabled` turns off for the platform key) becomes a model command (`control = false`, instance-wide) with the optional `string` option `input`; a name that is no valid command name or that a built-in, a table row or a control command uses is left out, and the list never exceeds `command.max_per_principal`. A run with `trigger_kind = command` of such a skill is a turn whose text is Hermes' own skill invocation message for the skill and the `input` (`build_skill_invocation_message`, as Hermes' gateway builds it for `/<skill>`), with the format rules of 4.11 and the channel instructions on the user side of the turn (17.6) and no reply anchor: a command run has no run context (4.6 defines it for a triggering message, and the server answers `run.context.read` of any other trigger kind with `409 conflict` and reason `trigger_kind_without_context`), so the adapter does not read it (addendum of 2026-10-30, found by the end-to-end suite of HERMES-E2E-REAL-SERVER); any other command run is refused before the start (`failed`, `adapter_error`). Skills installed after the gateway start are declared at the next start. Evidence: the Fake-Hermes tests `test_commands_and_reports.py` and `test_command_table_covers_pinned_commands` against the pinned version, and the end-to-end suite `plugins/hermes-adapter/tests/realserver` against the server of this tree |
 | Title | after the first completed run of a new session, the Hermes session title as an automatic suggestion (`auto = true`, section 12 point 5), read through Hermes' storage interface (`persistence_assembly`), on a Hermes without it through `hermes_state.SessionDB` (D-HAM-1) |
@@ -4236,7 +4236,7 @@ log line without content); all changes go through the throttled patch of the SDK
 | `system` `status` | `status` | `compacting` sets `/status_line` to `compacting`, its absence removes it |
 | `system` `api_retry` | `attempt`, `max_retries`, `retry_delay_ms`, `error` | `/metrics/api_retries` and `/metrics/last_api_retry` |
 | `command_lifecycle` | `command_uuid`, `state` (`queued`, `started`, `completed`, `cancelled`); not in the SDK reference, read in recorded streams of the pinned CLI 2.1.288 on 2026-11-05, of 2.1.321 on 2026-11-10 and of 2.1.325 on 2026-11-16 [verified], its members checked in the CLI by `tests/real_cli/test_pinned_cli.py` | none; a queued input keeps stdin open, a started one waits for its own `result` (18.5, addendum of 2026-11-05) |
-| `result` | `subtype`, `is_error`, `result`, `modelUsage` (`inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, `costUSD`, `contextWindow` per model) | end of the turn, reply, costs (18.7) |
+| `result` | `subtype`, `is_error`, `result`, `modelUsage` (`inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, its 1-hour part `cacheCreationEphemeral1hInputTokens`, `costUSD`, `contextWindow` per model) | end of the turn, reply, costs (18.7) |
 
 Step title: the first non-empty line of the first string member of `input` in the order
 `command`, `file_path`, `path`, `pattern`, `url`, `query`, `description`, `prompt`, else of the
@@ -4751,7 +4751,7 @@ per model: `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreation
 `costUSD` against the stored values (zero for a new session); a negative difference of any value
 means the runtime started counting again, and the current values count as this run's. Each
 model gives one `CostReport` (`provider` `anthropic`, `model`, `tokens_in`, `tokens_out`,
-`tokens_cache_read`, `tokens_cache_write` with cache writes counted as 5 minutes (10 12.3),
+`tokens_cache_read`, `tokens_cache_write` and `tokens_cache_write_1h` as described next,
 `amount_micros` from the decimal value of `costUSD` with half-even rounding, `currency` `USD`);
 `run.finish` carries them as `costs` and the token sums in `metrics`, also when a turn with a
 `result` ends `failed`, so its usage is never billed to the next run of the session. Before `run.finish` the
@@ -4759,6 +4759,17 @@ runner writes the new values and a pending record (`run_id`, the reports) atomic
 repeated `run.finish` of the same run sends the stored reports and a delta is reported at most
 once (D-M2-34-11). The amounts are estimates of the CLI ("client-side estimates", [verified]); the
 server marks them as an estimate.
+
+Cache writes by duration (addendum of 2026-12-22, FIX-RUNNER-CACHE-WRITE-1H): since Claude Code
+2.1.321 each `modelUsage` entry of a `result` and of a `cost-state` line states the part of
+`cacheCreationInputTokens` written with 1 hour, `cacheCreationEphemeral1hInputTokens`, for all
+requests of the model, subagents included. The runner keeps it in `usage.json` and reports its
+difference as `tokens_cache_write_1h` and the other cache writes of the run as
+`tokens_cache_write`. Writes for which the CLI states no duration count as 5 minutes (10 12.3).
+The 1-hour part of a run is never below zero and never above the cache writes of the run, so a
+session with a part from an older CLI or an older runner keeps its total. The server's computed
+amount (10 12.1) then equals `costUSD` as far as both use the same prices; `costUSD` can also
+contain web search requests, for which a report has no count, and surcharges (10 12.3).
 
 Cost while the run works (addendum of 2026-11-01, FIX-cost-display): the pinned CLI states amounts
 only in a `result`, at the end of a turn, so a turn of an hour showed `0` until `run.finish`. The
@@ -4810,7 +4821,8 @@ right before it ends and which is cumulative across the processes of a session, 
 runner reads before a resume; the run books the difference to the stored values by the rules
 above, after the release (18.6). While the run works, `/cost` is priced from `message.usage` as
 above. A session process that was killed hard writes no totals: the run then books what its
-`assistant` messages reported, priced with the start prices like the cost display, and logs
+`assistant` messages reported (with the 1-hour part of `message.usage.cache_creation`), priced
+with the start prices like the cost display, and logs
 `costs_priced_without_totals`. Not booked are the requests the CLI sends for a background session
 on its own account (a short summary for its agent view at every turn end and a check at the
 session's start); they use the small-model alias of the host user's Claude Code settings and are

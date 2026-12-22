@@ -80,7 +80,8 @@ async def test_status_draft_answer_and_finish_order(tmp_path: Path) -> None:
         ev.on_draft(turn.thread_id, "Partial")
         ev.on_status(turn.thread_id, "Reading notes")
         ev.on_status(turn.thread_id, None)
-        ev.on_usage(turn.thread_id, Usage("anthropic", "model-small", 10, 5, 2, 1))
+        ev.on_usage(turn.thread_id, Usage("anthropic", "model-small", 10, 5, 2, 1, 30))
+        ev.on_usage(turn.thread_id, Usage("anthropic", "model-small", 0, 0, 0, 3, 40))
         ev.on_usage(turn.thread_id, Usage("anthropic", "model-large", 1, 1))
         long = "x" * 40
         msg = await ev.on_answer(turn.thread_id, long, str(turn.message_id))
@@ -113,7 +114,12 @@ async def test_status_draft_answer_and_finish_order(tmp_path: Path) -> None:
     costs = {c["model"]: c for c in body["costs"]}
     assert costs["model-small"]["tokens_in"] == 10
     assert costs["model-small"]["tokens_cache_read"] == 2
+    # FIX-HERMES-CACHE-WRITE-1H: the writes with 1 hour have their own count.
+    small = costs["model-small"]
+    assert (small["tokens_cache_write"], small["tokens_cache_write_1h"]) == (4, 70)
     assert costs["model-large"]["tokens_out"] == 1
+    metrics = body["metrics"]
+    assert (metrics["tokens_cache_write"], metrics["tokens_cache_write_1h"]) == (4, 70)
     assert {c["currency"] for c in body["costs"]} == {"USD"}
     assert not any("amount_micros" in c for c in body["costs"])
     assert body["metrics"]["tokens_in"] == 11

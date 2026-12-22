@@ -1407,6 +1407,23 @@ def test_messages_are_priced_once_with_their_newest_usage() -> None:
     assert values.cost_usd == Decimal(1200 * 3 + 20 * 15) / Decimal(1_000_000)
 
 
+def test_the_usage_without_totals_keeps_the_1_hour_cache_writes() -> None:
+    prices = PriceTable(
+        {("model-large", "cache_write_mtok"): 5, ("model-large", "cache_write_1h_mtok"): 8}
+    )
+    usage = PricedUsage()
+    split = {"ephemeral_5m_input_tokens": 100, "ephemeral_1h_input_tokens": 400}
+    for ident, more in (("msg_1", {"cache_creation": split}), ("msg_2", {})):
+        inner = {
+            "id": ident,
+            "model": "model-large",
+            "usage": {"cache_creation_input_tokens": 500, **more},
+        }
+        usage.add({"type": "assistant", "message": inner})
+    values = usage.model_usage(prices)["model-large"]
+    assert (values.cache_creation, values.cache_creation_1h) == (1000, 400)
+
+
 def test_a_turn_duration_right_after_an_api_error_ends_no_second_turn() -> None:
     # 2.1.326 ends a turn at its API error record (the recorded ``background`` transcript has
     # no turn_duration after it); a turn_duration an older CLI writes there is the same end.

@@ -74,6 +74,8 @@ READ_TOKENS = (
     "modelUsage",
     "contextWindow",
     "costUSD",
+    # FIX-RUNNER-CACHE-WRITE-1H: the cache writes with 1 hour of a ``modelUsage`` entry.
+    "cacheCreationEphemeral1hInputTokens",
     "parent_tool_use_id",
     "tool_use_id",
     "compact_boundary",

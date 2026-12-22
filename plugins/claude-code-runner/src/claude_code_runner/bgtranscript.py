@@ -129,7 +129,7 @@ from typing import Any
 
 from claude_code_runner.bgsession import SessionEntry, SessionList
 from claude_code_runner.livebox import WORKFLOW_TASK_TYPE, step_title
-from claude_code_runner.livecost import PriceTable, base_model, priced_micros
+from claude_code_runner.livecost import PriceTable, base_model, hour_writes, priced_micros
 from claude_code_runner.ownercode import OwnerLines
 from claude_code_runner.usage import ModelUsage
 
@@ -1276,7 +1276,7 @@ class PricedUsage:
         sums: dict[str, list[int]] = {}
         for model, usage in self._messages.values():
             name = base_model(model)
-            row = sums.setdefault(name, [0, 0, 0, 0, 0])
+            row = sums.setdefault(name, [0, 0, 0, 0, 0, 0])
             for index, member in enumerate(
                 (
                     "input_tokens",
@@ -1289,8 +1289,11 @@ class PricedUsage:
                 if isinstance(value, int) and not isinstance(value, bool) and value > 0:
                     row[index] += value
             row[4] += priced_micros(prices, name, usage)
+            row[5] += hour_writes(usage)
         return {
-            name: ModelUsage(row[0], row[1], row[2], row[3], Decimal(row[4]) / Decimal(1_000_000))
+            name: ModelUsage(
+                row[0], row[1], row[2], row[3], Decimal(row[4]) / Decimal(1_000_000), row[5]
+            )
             for name, row in sums.items()
         }
 

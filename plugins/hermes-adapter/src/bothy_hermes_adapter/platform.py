@@ -1776,6 +1776,11 @@ def _usage(kwargs: Mapping[str, Any]) -> Usage | None:
                 return int(value)
         return 0
 
+    # Hermes names the granted duration per written token as pairs, ``(("5m", n), ("1h", n))``;
+    # an unstated one counts as 5 minutes (10 12.3).
+    written = number("cache_write_tokens", "cache_creation_input_tokens")
+    by_ttl = summary.get("cache_write_by_ttl")
+    hour = min(written, sum(n for ttl, n in by_ttl or () if ttl == "1h"))
     provider = str(kwargs.get("provider") or "unknown")
     model = str(kwargs.get("response_model") or kwargs.get("model") or "unknown")
     return Usage(
@@ -1784,7 +1789,8 @@ def _usage(kwargs: Mapping[str, Any]) -> Usage | None:
         tokens_in=number("input_tokens", "prompt_tokens"),
         tokens_out=number("output_tokens", "completion_tokens"),
         tokens_cache_read=number("cache_read_tokens", "cache_read_input_tokens"),
-        tokens_cache_write=number("cache_write_tokens", "cache_creation_input_tokens"),
+        tokens_cache_write=written - hour,
+        tokens_cache_write_1h=hour,
     )
 
 
