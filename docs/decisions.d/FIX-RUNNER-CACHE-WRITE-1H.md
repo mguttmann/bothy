@@ -15,4 +15,13 @@ members as not mapped).
 | D-FIX-RUNNER-CACHE-WRITE-1H-5 | 2026-12-22 | Entries booked before this change stay as they are. | A booking is never recomputed (10 12.1). |
 
 Not covered: `costUSD` contains web search requests and possible surcharges; a report has no count
-for them, so the computed amount leaves them out (10 12.3).
+for them, so the computed amount leaves them out (10 12.3). The largest known case is Claude Haiku
+5.5: the CLI prices a request with more than 100,000 prompt tokens at five times the base price,
+and the price table has no such tier.
+
+Open minor points for the next change in this area:
+
+- A price tier for long prompts, before Claude Haiku 5.5 runs with long prompts.
+- `HAIKU` in `tests/unit/test_usage.py` names a model without the split; the name misleads.
+- The Hermes adapter expects pairs in `cache_write_by_ttl`; another form in a later Hermes would
+  raise in the hook.
