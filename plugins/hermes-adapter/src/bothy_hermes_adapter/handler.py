@@ -289,6 +289,9 @@ class _Turn:
     steered: list[UUID] = field(default_factory=list)
     card: OpenCard | None = None
     card_versions: dict[UUID, int] = field(default_factory=dict)
+    # Open cards under the newest one, oldest first, each with its component versions: two
+    # delegated tasks may ask at the same time.
+    older: list[tuple[OpenCard, dict[UUID, int]]] = field(default_factory=list)
     abort_reason: str | None = None
     final_reply: bool = False
     # The text of the last model reply when it asked for tools: a send of it is progress
@@ -1825,13 +1828,22 @@ class HermesHandler(AgentHandler):
             _LOG.info("run %s: follow-up %s not steered code=%s", run.run_id, message_id, code)
             return
         if turn.card is not None:
-            # The answer to the open card, in both modes: the SDK resumed the run already.
-            card = turn.card
+            # The answer to the open card, in both modes: the SDK resumed the run already. The
+            # server disabled every open card (11.6), so the text answers a question if one
+            # waits, and every other prompt is refused.
+            under = [card for card, _ in turn.older]
+            card = next(
+                (c for c in (turn.card, *reversed(under)) if self._question_waits(c)), turn.card
+            )
+            others = [c for c in (*under, turn.card) if c is not card]
             try:
-                await self._disable_card(turn)
+                await self._disable_cards(turn)
                 message = await self._followup_message(run, message_id)
                 if message is not None and await self.store.claim(_claim_key(turn.run_id, card)):
                     await self._answer_card(turn, card, message)
+                for other in others:
+                    if await self.store.claim(_claim_key(turn.run_id, other)):
+                        await self.runtime.answer_card(other, "")
             except asyncio.CancelledError:
                 # A stop cancels this task (the SDK resumed the run for it), also during the
                 # file wait of D-FMS-8: interrupt Hermes' turn as _until_settled does (09 8).
@@ -2086,12 +2098,14 @@ class HermesHandler(AgentHandler):
             return None
         return message
 
-    async def _disable_card(self, turn: _Turn) -> None:
-        card = turn.card
-        turn.card = None
-        if card is None:
-            return
-        versions, turn.card_versions = turn.card_versions, {}
+    def _question_waits(self, card: OpenCard) -> bool:
+        return card.request.kind is CardKind.CLARIFY and self.runtime.card_waits(card)
+
+    async def _disable_cards(self, turn: _Turn) -> None:
+        versions = dict(turn.card_versions)
+        for _, more in turn.older:
+            versions |= more
+        turn.card, turn.card_versions, turn.older = None, {}, []
         for component_id, version in versions.items():
             try:
                 await turn.handle.client.call(
@@ -2115,12 +2129,15 @@ class HermesHandler(AgentHandler):
         interaction = inv.payload.interaction
         turn = self._by_run.get(run.run_id)
         custom_id = str(interaction.custom_id) if isinstance(interaction.custom_id, str) else ""
-        card = turn.card if turn is not None else None
-        label = cards.chosen_label(card, custom_id, _values(interaction)) if card else None
-        if turn is None or card is None or label is None:
+        shown = [turn.card, *(c for c, _ in turn.older)] if turn and turn.card else []
+        values = _values(interaction)
+        card = next(
+            (c for c in shown if cards.chosen_label(c, custom_id, values) is not None), None
+        )
+        if turn is None or card is None:
             await self._respond(run, interaction.id, InteractionRespondState.FAILED, None)
-            if turn is not None and card is not None and not turn.dropped:
-                await run.await_input(cards.status_line(card.request))
+            if turn is not None and turn.card is not None and not turn.dropped:
+                await run.await_input(cards.status_line(turn.card.request))
             return
         if not await self.store.claim(_claim_key(turn.run_id, card)):
             # This card of this run was answered before; nothing resolves twice, and the run
@@ -2129,8 +2146,12 @@ class HermesHandler(AgentHandler):
             if not turn.dropped:
                 await run.await_input(cards.status_line(card.request))
             return
-        turn.card = None
-        resolved = await self.runtime.resolve_callback(card, custom_id, _values(interaction))
+        if card is turn.card:
+            turn.card, turn.card_versions = turn.older.pop() if turn.older else (None, {})
+        else:
+            turn.older = [entry for entry in turn.older if entry[0] is not card]
+        more = turn.card is not None
+        resolved = await self.runtime.resolve_callback(card, custom_id, values)
         if resolved is None:
             _LOG.info("run %s: nothing waited for the callback", run.run_id)
             # Hermes' prompt expired and the turn went on without the answer (D-HAM-2, D-FWW-3).
@@ -2139,8 +2160,21 @@ class HermesHandler(AgentHandler):
             await self._respond(run, interaction.id, InteractionRespondState.REJECTED, expired)
             await self._notice(turn, expired)
         else:
-            await self._respond(run, interaction.id, InteractionRespondState.ACKNOWLEDGED, label)
+            await self._respond(run, interaction.id, InteractionRespondState.ACKNOWLEDGED, resolved)
+        if more:
+            await self._wait_for_open_card(turn, run)
         await self._until_settled(turn)
+
+    async def _wait_for_open_card(self, turn: _Turn, run: RunHandle) -> None:
+        """Put the run back to waiting for a card another answer left open.
+
+        A card whose prompt Hermes gave up on meanwhile is dropped, so the run does not show
+        that it waits while Hermes works.
+        """
+        while turn.card is not None and not self.runtime.card_waits(turn.card):
+            turn.card, turn.card_versions = turn.older.pop() if turn.older else (None, {})
+        if turn.card is not None and not turn.dropped:
+            await run.await_input(cards.status_line(turn.card.request))
 
     async def _notice(self, turn: _Turn, text: str) -> None:
         """A short message of the run that tells the person what happened to their answer."""
@@ -2671,8 +2705,9 @@ class HermesHandler(AgentHandler):
                 if isinstance(c.custom_id, str)
             }
             versions = {str(c.custom_id): int(c.version) for c in entry.created.components}
-            card = OpenCard(turn.run_id, request, entry.created.id, ids)
-            turn.card = card
+            if turn.card is not None:
+                turn.older.append((turn.card, turn.card_versions))
+            turn.card = OpenCard(turn.run_id, request, entry.created.id, ids)
             turn.card_versions = {ids[k]: versions.get(k, 1) for k in ids}
             await turn.handle.await_input(cards.status_line(request))
         turn.settled.set()

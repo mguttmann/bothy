@@ -13,5 +13,6 @@
 ### Fixed
 
 - When two approvals of a thread waited at the same time (for example of two delegated tasks), the
-  answer to one card could settle the other request. An answer now goes to the request its card
-  shows, and to none when that request is settled already.
+  answer to one card could settle the other request, and one of the cards could not be answered.
+  Each answer now goes to the request its card shows, and the run waits until every open card is
+  answered or given up by Hermes. A typed answer refuses all open approvals.

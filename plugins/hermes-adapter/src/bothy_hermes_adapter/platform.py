@@ -105,8 +105,12 @@ if TYPE_CHECKING:
     from hermes_constants import get_hermes_home
     from speech.transcription.transcriber import _get_provider, _load_stt_config, is_stt_enabled
     from tools import slash_confirm
-    from tools.approval import resolve_gateway_approval
-    from tools.clarify_gateway import get_clarify_timeout, resolve_gateway_clarify
+    from tools.approval import has_pending_request, resolve_gateway_approval
+    from tools.clarify_gateway import (
+        get_clarify_timeout,
+        get_pending,
+        resolve_gateway_clarify,
+    )
     from tools.process_registry import process_registry
 else:
     Platform = _hi.resolve("gateway.config:Platform")
@@ -130,7 +134,9 @@ else:
     get_hermes_home = _hi.resolve("hermes_constants:get_hermes_home")
     slash_confirm = _hi.resolve("tools.slash_confirm")
     resolve_gateway_approval = _hi.resolve("tools.approval:resolve_gateway_approval")
+    has_pending_request = _hi.resolve_optional("tools.approval:has_pending_request")
     get_clarify_timeout = _hi.resolve("tools.clarify_gateway:get_clarify_timeout")
+    get_pending = _hi.resolve_optional("tools.clarify_gateway:get_pending")
     resolve_gateway_clarify = _hi.resolve("tools.clarify_gateway:resolve_gateway_clarify")
     process_registry = _hi.resolve("tools.process_registry:process_registry")
     get_durable_delegation = _hi.resolve("agent.subagents.background:get_durable_delegation")
@@ -905,6 +911,16 @@ class ServerPlatform(BasePlatformAdapter):
             return "deny" if count else None
         await slash_confirm.resolve(request.session_key, request.hermes_id, "cancel")
         return "cancel"
+
+    def card_waits(self, card: OpenCard) -> bool:
+        """Whether Hermes still waits for the card's answer (its prompts end by themselves)."""
+        request = card.request
+        if request.kind is CardKind.APPROVAL and request.request_id:
+            if has_pending_request is not None:
+                return has_pending_request(request.session_key, request.request_id)
+        elif request.kind is CardKind.CLARIFY and get_pending is not None:
+            return get_pending(request.hermes_id) is not None
+        return True
 
     async def switch_session(
         self, turn: TurnRequest, mode: str, external_session_ref: str | None

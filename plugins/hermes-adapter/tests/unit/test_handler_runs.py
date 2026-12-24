@@ -1145,6 +1145,87 @@ async def test_logs_carry_no_content(tmp_path: Path) -> None:
         assert canary not in text
 
 
+def _two_cards(first: CardKind = CardKind.APPROVAL) -> Any:
+    """A turn with two prompts open at once (two delegated tasks); it ends with both answers."""
+    requests = [
+        CardRequest(first, "a", "First?", ("once", "deny"), "k", request_id="ra"),
+        CardRequest(CardKind.APPROVAL, "b", "Second?", ("once", "deny"), "k", request_id="rb"),
+    ]
+
+    async def script(turn: TurnRequest, runtime: FakeRuntime) -> TurnOutcome:
+        for request in requests:
+            assert await runtime.events.on_card(turn.thread_id, request)
+        for request in requests:
+            if request.hermes_id not in runtime.gone:
+                await runtime.answers.get()
+        await runtime.events.on_answer(turn.thread_id, "Done.", None)
+        return TurnOutcome.COMPLETED
+
+    return script
+
+
+def _open_cards(r: Rig, run_id: UUID) -> bool:
+    shown = [m for m in r.fake.messages if m["kind"] == "card"]
+    waits = [q.json["status_line"] for q in r.requests("awaitRunInput")]
+    waiting = r.fake.run_state(run_id).state == "waiting_input"
+    return len(shown) == 2 and "Second?" in waits and waiting
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+async def test_each_of_two_open_cards_gets_its_own_answer(
+    tmp_path: Path, order: tuple[str, str]
+) -> None:
+    """The run keeps waiting for the other card (D-HERMES-PIN-064c0c9df2d1-5)."""
+    rt = FakeRuntime(script=_two_cards())
+    async with rig(tmp_path, runtime=rt) as r:
+        run_id = (await r.fake.trigger()).run_id
+        await r.until(lambda: _open_cards(r, run_id))
+        await r.fake.click(run_id, f"appr:{order[0]}:once")
+        await r.until(lambda: len(r.requests("respondToInteraction")) == 1)
+        await r.until(lambda: r.fake.run_state(run_id).state == "waiting_input")
+        assert not r.finished(run_id)
+        await r.fake.click(run_id, f"appr:{order[1]}:deny")
+        await r.until(lambda: r.finished(run_id))
+        states = [q.json["state"] for q in r.requests("respondToInteraction")]
+        assert r.fake.run_state(run_id).state == "completed"
+    assert rt.resolved == [(f"appr:{order[0]}:once", "once"), (f"appr:{order[1]}:deny", "deny")]
+    assert states == ["acknowledged", "acknowledged"]
+
+
+async def test_the_run_does_not_wait_again_for_a_prompt_hermes_gave_up(tmp_path: Path) -> None:
+    rt = FakeRuntime(script=_two_cards(), gone={"a"})
+    async with rig(tmp_path, runtime=rt) as r:
+        run_id = (await r.fake.trigger()).run_id
+        await r.until(lambda: _open_cards(r, run_id))
+        waits = len(r.requests("awaitRunInput"))
+        await r.fake.click(run_id, "appr:b:once")
+        await r.until(lambda: r.finished(run_id))
+        assert len(r.requests("awaitRunInput")) == waits
+        assert r.fake.run_state(run_id).state == "completed"
+
+
+async def test_a_typed_answer_refuses_every_open_approval(tmp_path: Path) -> None:
+    """The server disables all cards of the run with the follow-up (09 11.6)."""
+    rt = FakeRuntime(script=_two_cards())
+    async with rig(tmp_path, runtime=rt) as r:
+        run_id = (await r.fake.trigger()).run_id
+        await r.until(lambda: _open_cards(r, run_id))
+        await r.fake.deliver_followup(run_id, "Wait, not yet.")
+        await r.until(lambda: r.finished(run_id))
+        assert r.fake.run_state(run_id).state == "completed"
+    assert rt.answered == ["deny", "deny"]
+
+
+async def test_a_typed_answer_reaches_the_question_under_an_approval(tmp_path: Path) -> None:
+    rt = FakeRuntime(script=_two_cards(CardKind.CLARIFY))
+    async with rig(tmp_path, runtime=rt) as r:
+        run_id = (await r.fake.trigger()).run_id
+        await r.until(lambda: _open_cards(r, run_id))
+        await r.fake.deliver_followup(run_id, "The blue one.")
+        await r.until(lambda: r.finished(run_id))
+    assert rt.answered == ["The blue one.", "deny"]
+
+
 async def test_same_callback_id_after_a_restart_resolves_again(tmp_path: Path) -> None:
     """A new process may reuse Hermes' callback IDs; the claim of an earlier run must not block."""
     from bothy_sdk.testing.fakeserver import FakeServer

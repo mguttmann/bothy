@@ -57,6 +57,19 @@ Open, from the review of the pin update to `v1.0.8` (2026-12-22):
   `~/.claude`, `~/.claude.json` and `~/.codex` are no longer delivered as attachments, and a failed
   batch of images now posts a notice.
 
+Open, from the review of the pin update to `v1.1.0` (2026-12-24):
+
+- A job card Hermes sends after a turn is shown when the next turn of the same run already works at
+  that moment (`hermes_open`), so it can stay open without a use. Its answer goes to the right
+  request, and an unanswered one saves nothing.
+- In a run held by background work the text form of a refused job card shows for a moment as the
+  run's progress (`on_interim`); it is never a message.
+- `hermes-compat` reports `hermes_version` `0.0.0` and `version_tested` `false` for a checkout
+  whose environment was built without the release's version; the result does not depend on it.
+- Two cards of one run answered so fast that the second answer arrives before the adapter resumed
+  the run for the first: the newer token replaces the first one (09 4.5), so the first answer is
+  lost and its command does not run. The rule belongs to the server and the SDK, not to a pin.
+
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
 is closed without a change by D-HERMES-V1-5 (docs/decisions.d/HERMES-V1.md): upstream keeps the

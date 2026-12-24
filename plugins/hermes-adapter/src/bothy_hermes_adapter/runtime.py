@@ -367,6 +367,10 @@ class Runtime(Protocol):
         """
         ...
 
+    def card_waits(self, card: OpenCard) -> bool:
+        """Whether Hermes still waits for the card's answer; ``True`` when it cannot be told."""
+        ...
+
     async def switch_session(
         self, turn: TurnRequest, mode: str, external_session_ref: str | None
     ) -> SessionSwitch:

@@ -104,6 +104,8 @@ class FakeRuntime:
     waited: list[UUID] = field(default_factory=list)
     # Hermes' prompt expired: its resolvers take no answer any more (D-HAM-2).
     expired: bool = False
+    # The Hermes IDs of prompts Hermes gave up on while their card is open (`card_waits`).
+    gone: set[str] = field(default_factory=set)
     _events: HermesHandler | None = None
     _scripts: set[asyncio.Task[TurnOutcome]] = field(default_factory=set)
 
@@ -154,6 +156,9 @@ class FakeRuntime:
             return None
         self.answers.put_nowait(answer)
         return answer
+
+    def card_waits(self, card: OpenCard) -> bool:
+        return card.request.hermes_id not in self.gone
 
     async def switch_session(
         self, turn: TurnRequest, mode: str, external_session_ref: str | None

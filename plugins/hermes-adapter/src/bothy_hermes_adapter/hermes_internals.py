@@ -156,7 +156,9 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("hermes_constants:get_hermes_home"),
     _i("tools.slash_confirm"),
     _i("tools.approval:resolve_gateway_approval"),
+    _i("tools.approval:has_pending_request", required=False),
     _i("tools.clarify_gateway:get_clarify_timeout"),
+    _i("tools.clarify_gateway:get_pending", required=False),
     _i("tools.clarify_gateway:resolve_gateway_clarify"),
     _i("tools.process_registry:process_registry"),
     # Moved by main 68a579f098e5 (compat/moves.py).
