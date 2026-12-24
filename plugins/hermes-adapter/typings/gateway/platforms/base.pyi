@@ -67,6 +67,7 @@ class ExecApprovalPrompt:
         smart_denied: bool,
         metadata: dict[str, Any] | None = ...,
         request_id: str | None = ...,
+        kind: str = ...,
     ) -> None: ...
     @property
     def choices(self) -> list[str]: ...

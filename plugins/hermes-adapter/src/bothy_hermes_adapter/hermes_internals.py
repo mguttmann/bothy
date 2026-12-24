@@ -23,8 +23,12 @@ Hermes checkout before an update; the platform keeps its own connect check
 `CONNECT_MODULE_NAMES` list.
 
 `TESTED_HERMES_VERSIONS` names the Hermes releases this adapter was run against: the pin of the
-Fake-Hermes tests (``tests/hermes_pin.toml``) and the older release the fallbacks keep
-(D-HERMES-V1-8). A test holds the pin's tag in it.
+Fake-Hermes tests (``tests/hermes_pin.toml``), the releases pinned before it and the oldest
+release the fallbacks keep (D-HERMES-V1-8). A test holds the pin's tag in it.
+
+`NEWER_PARAMETERS` names parameters of the pin that an older Hermes lacks and the adapter never
+passes, so the stubs follow the pin and `hermes-compat` still accepts the older Hermes
+(docs/decisions.d/HERMES-PIN-064c0c9df2d1.md).
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ __all__ = [
     "CONNECT_MODULE_NAMES",
     "CONNECT_RUNNER_ATTRS",
     "INTERNALS",
+    "NEWER_PARAMETERS",
     "TESTED_HERMES_VERSIONS",
     "HermesInternalMissingError",
     "Internal",
@@ -63,8 +68,8 @@ __all__ = [
 
 _LOG = logging.getLogger("bothy_hermes_adapter.hermes_internals")
 
-TESTED_HERMES_VERSIONS: Final = ("v1.0.0", "v1.0.6", "v1.0.8")
-"""Hermes Agent releases the adapter was run against (the pin and the oldest kept release)."""
+TESTED_HERMES_VERSIONS: Final = ("v1.0.0", "v1.0.6", "v1.0.8", "v1.1.0")
+"""Hermes Agent releases the adapter was run against, the oldest kept one first, the pin last."""
 
 
 @dataclass(frozen=True)
@@ -211,6 +216,15 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("gateway.platforms.base:BasePlatformAdapter._mark_disconnected"),
 )
 """Every Hermes symbol the adapter uses; a static test holds the type-only imports to it."""
+
+NEWER_PARAMETERS: Final[dict[str, frozenset[str]]] = {
+    "agent.hook_output_spill:get_spill_config": frozenset({"default_max_chars"}),
+    "agent.subagents.background:get_durable_delegation": frozenset({"home"}),
+    "gateway.platforms.base:ExecApprovalPrompt.__init__": frozenset({"kind"}),
+    "hermes_cli.config:remove_env_value": frozenset({"only_if_stored"}),
+    "tools.approval:resolve_gateway_approval": frozenset({"include"}),
+}
+"""Parameters added in ``v1.1.0`` that the adapter never passes (a static test holds that)."""
 
 CONNECT_RUNNER_ATTRS: Final[tuple[str, ...]] = (
     "_startup_restore_in_progress",

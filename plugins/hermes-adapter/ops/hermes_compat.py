@@ -7,7 +7,8 @@ and ``HERMES_HOME``. It puts the checkout, the SDK and the adapter source trees 
 ``sys.path`` and checks, without starting a gateway and without writing into the checkout:
 
 1. every Hermes internal of ``bothy_hermes_adapter.hermes_internals.INTERNALS`` resolves;
-2. every signature the adapter's type stubs (``typings/``) declare matches the real object;
+2. every signature the adapter's type stubs (``typings/``) declare matches the real object (a
+   parameter of ``hermes_internals.NEWER_PARAMETERS`` may be missing in an older Hermes);
 3. ``bothy_hermes_adapter.platform`` imports (the module that binds them at load).
 
 It writes one JSON document to ``--out`` (rulings and the format:
@@ -113,6 +114,25 @@ def additive(stub: dict[str, Any], real: dict[str, Any]) -> bool:
     return set(added) <= set(real["optional"])
 
 
+def for_older(key: str, stub: dict[str, Any], real: dict[str, Any] | None) -> dict[str, Any]:
+    """``stub`` without the declared newer parameters that ``real`` lacks.
+
+    ``hermes_internals.NEWER_PARAMETERS`` names what the pin has, an older Hermes lacks and the
+    adapter never passes (D-HERMES-PIN-064c0c9df2d1-1).
+    """
+    from bothy_hermes_adapter import hermes_internals  # noqa: PLC0415 - after the path setup
+
+    if real is None or "params" not in stub or "params" not in real:
+        return stub
+    present = {*real["params"], *real["kwonly"]}
+    lacks = hermes_internals.NEWER_PARAMETERS.get(key, frozenset()) - present
+    return {
+        **stub,
+        "params": [p for p in stub["params"] if p not in lacks],
+        "kwonly": [p for p in stub["kwonly"] if p not in lacks],
+    }
+
+
 def _public(key: str, entries: frozenset[str] | None) -> bool | None:
     from bothy_hermes_adapter import hermes_internals  # noqa: PLC0415 - after the path setup
 
@@ -127,8 +147,9 @@ def check(canary: Path) -> dict[str, Any]:
     entries = hermes_internals.plugin_api_entries()
     seen = {(b["module"], b["name"]) for b in broken}
     drift: list[dict[str, Any]] = []
-    for key, stub in sorted(stub_signatures().items()):
+    for key, declared in sorted(stub_signatures().items()):
         real = real_signature(key)
+        stub = for_older(key, declared, real)
         shape = None if real is None else {k: v for k, v in real.items() if k != "optional"}
         if shape == stub:
             continue

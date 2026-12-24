@@ -47,8 +47,10 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
    without the SDK's dependencies): fix the call, nothing was changed.
 
 `stub_drift` in a passing report lists signatures that only gained parameters with defaults:
-no break. The adapter's stubs follow when its pin moves, not before: a stub with a parameter that an
-older release lacks makes this check report that release as broken (D-FIX-HLTN-2).
+no break. The adapter's stubs follow when its pin moves. A new stub parameter that an older
+Hermes lacks goes into `hermes_internals.NEWER_PARAMETERS` in the same change, provided the
+adapter never passes it; otherwise this check reports the older Hermes as broken
+(D-HERMES-PIN-064c0c9df2d1-1).
 
 ## Commands
 

@@ -48,7 +48,11 @@ LOST = "Answer of the lost turn."
 QUEUED = "Answer of a saved message."
 NEXT = "Going on now."
 PAUSED = "This conversation is paused"
-STOPPED = "Hermes restarted before it finished your last message"
+# The notice of a settled turn: up to ``v1.0.8``, and since ``v1.1.0``, which names no cause.
+STOPPED = (
+    "Hermes restarted before it finished your last message",
+    "An earlier request in this chat was interrupted before Hermes finished it",
+)
 
 
 @pytest.fixture
@@ -133,7 +137,7 @@ async def _told_once_and_goes_on(rig: HermesRig) -> None:
     _, texts = await _run(rig, thread, "Go on.")
     assert texts == [QUEUED], (texts, gateway_log(rig))
     posted = [str(m["content_md"]) for m in rig.fake.messages]
-    assert sum(STOPPED in t for t in posted) == 1, (posted, gateway_log(rig))
+    assert sum(any(s in t for s in STOPPED) for t in posted) == 1, (posted, gateway_log(rig))
     assert not any(PAUSED in t or t == NOT_ANSWERED for t in posted), (posted, gateway_log(rig))
     # The lost turn's request and one per answered run: the lost turn never ran again.
     assert len(rig.model_requests(scripted=True)) == 4, gateway_log(rig)

@@ -36,6 +36,7 @@ from hermes_harness.fake_model import ScriptTurn
 from hermes_modules import HERMES_TOP_LEVEL
 
 from bothy_hermes_adapter.hermes_commands import COMMAND_CLASSES
+from bothy_hermes_adapter.hermes_internals import NEWER_PARAMETERS
 from bothy_hermes_adapter.installer import (
     ADAPTER_LOADABLE,
     ADAPTER_NOT_LOADABLE,
@@ -105,13 +106,22 @@ def _stub_signatures() -> dict[str, dict[str, Any]]:
     return found
 
 
-def _only_adds(stub: dict[str, Any], real: dict[str, Any] | None) -> bool:
-    """Whether ``real`` keeps every parameter of ``stub`` and only adds some."""
+def _pinned(pytestconfig: pytest.Config) -> bool:
+    """Whether the suite runs against the pin (not ``latest`` or hermes-compat's canary)."""
+    return pytestconfig.getoption("--hermes-version") == "pin" and not pytestconfig.getoption(
+        "--hermes-canary"
+    )
+
+
+def _only_adds(key: str, stub: dict[str, Any], real: dict[str, Any] | None) -> bool:
+    """Whether ``real`` keeps every parameter of ``stub`` but newer ones, and only adds some."""
     if real is None or stub.get("property") or real.get("property"):
         return stub == real
+    lacks = NEWER_PARAMETERS.get(key, frozenset()) - {*real["params"], *real["kwonly"]}
+    params = [p for p in stub["params"] if p not in lacks]
     return (
-        real["params"][: len(stub["params"])] == stub["params"]
-        and set(stub["kwonly"]) <= set(real["kwonly"])
+        real["params"][: len(params)] == params
+        and set(stub["kwonly"]) - lacks <= set(real["kwonly"])
         and (real["varkw"] or not stub["varkw"])
         and real["async"] == stub["async"]
     )
@@ -146,13 +156,11 @@ def test_hermes_stubs_match_pinned_version(world: HermesWorld, pytestconfig: pyt
     )
     real = _run(world, script)
     differences = {k: (stubs[k], real.get(k)) for k in stubs if stubs[k] != real.get(k)}
-    pinned = pytestconfig.getoption("--hermes-version") == "pin" and not pytestconfig.getoption(
-        "--hermes-canary"
-    )
-    if not pinned:
+    if not _pinned(pytestconfig):
         # Another Hermes (hermes-compat's canary, --hermes-version=latest) may add parameters:
         # stub drift, no break; the symbol check judges their defaults (D-HERMES-FAST-UPDATE-1).
-        differences = {k: v for k, v in differences.items() if not _only_adds(*v)}
+        # An older one may lack NEWER_PARAMETERS (D-HERMES-PIN-064c0c9df2d1-1).
+        differences = {k: v for k, v in differences.items() if not _only_adds(k, *v)}
     assert differences == {}
 
 
@@ -173,14 +181,20 @@ def test_command_table_covers_pinned_commands(world: HermesWorld) -> None:
     assert sorted(COMMAND_CLASSES) == names
 
 
-def test_hermes_top_level_matches_pinned_version(world: HermesWorld) -> None:
+def test_hermes_top_level_matches_pinned_version(
+    world: HermesWorld, pytestconfig: pytest.Config
+) -> None:
     names = _run(
         world,
         "import json, importlib.metadata as m\n"
         "d = m.distribution('hermes-agent')\n"
         "print(json.dumps(sorted((d.read_text('top_level.txt') or '').split())))",
     )
-    assert sorted(HERMES_TOP_LEVEL) == names
+    if _pinned(pytestconfig):
+        assert sorted(HERMES_TOP_LEVEL) == names
+    else:
+        # An older Hermes lacks modules of the pin; one the list does not name is a failure.
+        assert sorted(set(names) - HERMES_TOP_LEVEL) == []
 
 
 def test_sdk_dependencies_fit_pinned_hermes(world: HermesWorld) -> None:

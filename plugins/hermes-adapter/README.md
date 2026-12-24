@@ -219,7 +219,7 @@ restart the gateway after a change.
 
 The format rules, the channel instructions, the note and the run context the server delivers
 reach Hermes as one hook context, and Hermes takes at most `hooks.output_spill.max_chars`
-characters of it (Hermes' default unless the profile's `config.yaml` sets it) before it spills the rest
+characters of it (Hermes' default, 100000 since `v1.1.0` and 10000 before, unless the profile's `config.yaml` sets it) before it spills the rest
 to a file. The adapter keeps the context within that limit: it keeps the rules and the channel
 instructions whole and leaves out the oldest messages first (channel messages before thread
 messages), then the inlined attachment texts, and a line in the context names what was left out.
@@ -229,6 +229,18 @@ first run of a long thread it often sees only the newest few. Raise
 `hooks.output_spill.max_chars` in the profile to give the agent more context. When even the bare
 trigger does not fit, the gateway log shows the warning `user side above the hook limit without
 older messages and file texts` and Hermes spills (09 17.6, D-FHUSC-3, D-FHUSC-7).
+
+### Scheduled jobs and Hermes `v1.1.0`
+
+Since `v1.1.0` Hermes asks before it saves a job the agent creates. A job that can act (a script, a
+toolset that writes, a delivery elsewhere) asks inside the turn, and the card works. A job that
+only messages the person is saved at once when Hermes recognises the request in the message;
+otherwise Hermes asks after the turn. The adapter shows no card outside a run, so that job is not
+saved, also when the person asked for it. Hermes recognises only some wordings.
+
+To save such jobs without a question, as before `v1.1.0`, add `cron_create` to
+`command_allowlist` in the profile's `config.yaml` (Hermes' "Always allow new jobs"). Set
+`cron.proactive: false` as well when the agent should not suggest jobs on its own.
 
 ## Thread actions
 

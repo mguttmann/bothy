@@ -25,6 +25,7 @@ import bothy_hermes_adapter
 from bothy_hermes_adapter import hermes_internals as hi
 
 PACKAGE = Path(bothy_hermes_adapter.__file__).resolve().parent
+TYPINGS = Path(__file__).resolve().parents[2] / "typings"
 
 
 @pytest.fixture(autouse=True)
@@ -241,6 +242,41 @@ def test_tested_versions_hold_the_pin_and_the_oldest_kept_release() -> None:
     pin = load_pin(PIN_FILE)
     assert pin.tag in hi.TESTED_HERMES_VERSIONS
     assert "v1.0.0" in hi.TESTED_HERMES_VERSIONS  # the fallbacks of D-HERMES-V1-8
+
+
+def test_the_adapter_passes_no_parameter_an_older_hermes_lacks() -> None:
+    """`NEWER_PARAMETERS` is no break only while no call of the adapter passes one."""
+    stubs = {path: ast.parse(path.read_text("utf-8")) for path in TYPINGS.rglob("*.pyi")}
+    newer: dict[str, tuple[frozenset[str], int]] = {}
+    for key, names in hi.NEWER_PARAMETERS.items():
+        module, qual = key.split(":")
+        owner, _, function = qual.rpartition(".")
+        tree: ast.AST = stubs[TYPINGS / f"{module.replace('.', '/')}.pyi"]
+        if owner:
+            tree = next(
+                n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == owner
+            )
+        args = next(
+            n.args for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == function
+        )
+        positional = [a.arg for a in args.args if a.arg != "self"]
+        assert names <= {*positional, *(a.arg for a in args.kwonlyargs)}, key
+        first = min(
+            (positional.index(n) for n in names if n in positional), default=len(positional)
+        )
+        newer[owner or function] = (names, first)
+    for path in sorted(PACKAGE.rglob("*.py")):
+        for call in ast.walk(ast.parse(path.read_text("utf-8"))):
+            if not isinstance(call, ast.Call):
+                continue
+            called = getattr(call.func, "id", getattr(call.func, "attr", ""))
+            if called not in newer:
+                continue
+            names, first = newer[called]
+            where = f"{path.name}:{call.lineno} {called}"
+            assert not {k.arg for k in call.keywords} & {*names, None}, where
+            assert len(call.args) <= first, where
+            assert not any(isinstance(a, ast.Starred) for a in call.args), where
 
 
 def _hermes_imports(tree: ast.AST) -> tuple[set[str], set[str]]:
