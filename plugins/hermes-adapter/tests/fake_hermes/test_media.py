@@ -238,7 +238,7 @@ async def test_text_attachment_reaches_the_turn_inline(world: HermesWorld) -> No
     """The live case: a long paste the desktop app sends as ``paste.txt`` (text/plain).
 
     Before the fix the turn held only Hermes's note with the cached path; the text stood in
-    the user side, which Hermes's default hook limit (10,000 characters) left out.
+    the user side, which Hermes's default hook limit (then 10,000 characters) left out.
     """
     script = [ScriptTurn(text=("I read the paste.",), paced=False)]
     async with hermes_rig(world, script) as rig:

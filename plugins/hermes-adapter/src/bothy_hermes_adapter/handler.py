@@ -2643,6 +2643,10 @@ class HermesHandler(AgentHandler):
         turn = self._active(thread_id)
         if turn is None:
             return False
+        if request.in_turn and not turn.hermes_open:
+            # The run may end before the answer, also one that holds background work.
+            _LOG.info("run %s: card after the turn refused code=turn_ended", turn.run_id)
+            return False
         try:
             components = cards.build_components(request, turn.handle.client.settings)
         except ValueError:

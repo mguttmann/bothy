@@ -56,6 +56,7 @@ class ExecApprovalPrompt:
     description: str
     smart_denied: bool
     metadata: dict[str, Any] | None
+    request_id: str | None
     def __init__(
         self,
         chat_id: str,

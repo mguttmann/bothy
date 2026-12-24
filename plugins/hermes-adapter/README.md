@@ -225,7 +225,7 @@ instructions whole and leaves out the oldest messages first (channel messages be
 messages), then the inlined attachment texts, and a line in the context names what was left out.
 A later run of the thread does not deliver what was left out. So a large
 `history_backfill_limit` on the server does not mean the agent sees that many messages: in the
-first run of a long thread it often sees only the newest few. Raise
+first run of a long thread it may see only the newest ones. Raise
 `hooks.output_spill.max_chars` in the profile to give the agent more context. When even the bare
 trigger does not fit, the gateway log shows the warning `user side above the hook limit without
 older messages and file texts` and Hermes spills (09 17.6, D-FHUSC-3, D-FHUSC-7).
@@ -235,11 +235,13 @@ older messages and file texts` and Hermes spills (09 17.6, D-FHUSC-3, D-FHUSC-7)
 Since `v1.1.0` Hermes asks before it saves a job the agent creates. A job that can act (a script, a
 toolset that writes, a delivery elsewhere) asks inside the turn, and the card works. A job that
 only messages the person is saved at once when Hermes recognises the request in the message;
-otherwise Hermes asks after the turn. The adapter shows no card outside a run, so that job is not
+otherwise Hermes asks after the turn. The adapter shows no such card after the turn, so that job is not
 saved, also when the person asked for it. Hermes recognises only some wordings.
 
-To save such jobs without a question, as before `v1.1.0`, add `cron_create` to
-`command_allowlist` in the profile's `config.yaml` (Hermes' "Always allow new jobs"). Set
+To save such jobs without a question, add `cron_create` to `command_allowlist` in the profile's
+`config.yaml` (Hermes' "Always allow new jobs"). Two things still differ from an older Hermes: such
+a job runs with read-only toolsets unless the agent names others, and changing or resuming a job
+asks inside the turn. Set
 `cron.proactive: false` as well when the agent should not suggest jobs on its own.
 
 ## Thread actions

@@ -668,3 +668,60 @@ async def test_followup_runs_after_a_result_turn_seen_only_as_busy(tmp_path: Pat
 def _ended(task: BackgroundTask) -> BackgroundTask:
     """``task`` as Hermes reports it once the unit ended and its result turn was admitted."""
     return BackgroundTask(task.task_id, task.kind, task.title, "completed", False)
+
+
+async def test_a_job_card_after_the_turn_is_refused_also_in_a_held_run(tmp_path: Path) -> None:
+    """Hermes asks for a job after the turn (``v1.1.0``): no card, whatever keeps the run open.
+
+    The run may end before the answer, so the card would stay without a use. A command of the
+    background work still asks (HERMES-PIN-064c0c9df2d1).
+    """
+    shown: list[bool] = []
+
+    def card(name: str, *, in_turn: bool) -> CardRequest:
+        return CardRequest(CardKind.APPROVAL, name, name, ("once", "deny"), "k", in_turn=in_turn)
+
+    async def script(turn: TurnRequest, runtime: FakeRuntime) -> TurnOutcome:
+        thread = turn.thread_id
+        runtime.events.on_turn_started(thread)
+        runtime.background[thread] = [TEAM]
+        await runtime.events.on_answer(thread, "Started a team, suggested a job.", None)
+        runtime.events.on_turn_ended(thread)
+        # The answer is delivered; the run is not reported and not held yet.
+        shown.append(await runtime.events.on_card(thread, card("job", in_turn=True)))
+        return TurnOutcome.COMPLETED
+
+    runtime = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=runtime, **FAST) as r:
+        trigger = await r.fake.trigger()
+        await r.until(lambda: bool(_steps(r, trigger.run_id, "subagent")))
+        shown.append(await runtime.events.on_card(trigger.thread_id, card("job2", in_turn=True)))
+        shown.append(await runtime.events.on_card(trigger.thread_id, card("cmd", in_turn=False)))
+        assert shown == [False, False, True]
+        await r.fake.click(trigger.run_id, "appr:cmd:once")
+        await r.until(lambda: bool(runtime.resolved))
+        runtime.background[trigger.thread_id] = []
+        await r.until(lambda: r.finished(trigger.run_id))
+        assert [
+            m for m in r.fake.messages if "job" in str(m["content_md"]) and m["kind"] == "card"
+        ] == []
+
+
+async def test_a_job_card_inside_the_turn_is_shown(tmp_path: Path) -> None:
+    async def script(turn: TurnRequest, runtime: FakeRuntime) -> TurnOutcome:
+        runtime.events.on_turn_started(turn.thread_id)
+        request = CardRequest(
+            CardKind.APPROVAL, "job", "Schedule?", ("once", "deny"), "k", in_turn=True
+        )
+        assert await runtime.events.on_card(turn.thread_id, request)
+        await runtime.answers.get()
+        runtime.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    runtime = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=runtime, **FAST) as r:
+        trigger = await r.fake.trigger()
+        await r.until(lambda: r.fake.run_state(trigger.run_id).state == "waiting_input")
+        await r.fake.click(trigger.run_id, "appr:job:once")
+        await r.until(lambda: r.finished(trigger.run_id))
+        assert runtime.resolved == [("appr:job:once", "once")]

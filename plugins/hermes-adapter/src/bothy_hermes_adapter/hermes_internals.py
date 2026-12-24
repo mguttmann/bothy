@@ -222,9 +222,10 @@ NEWER_PARAMETERS: Final[dict[str, frozenset[str]]] = {
     "agent.subagents.background:get_durable_delegation": frozenset({"home"}),
     "gateway.platforms.base:ExecApprovalPrompt.__init__": frozenset({"kind"}),
     "hermes_cli.config:remove_env_value": frozenset({"only_if_stored"}),
+    "hermes_cli.config:save_config": frozenset({"edit_base"}),
     "tools.approval:resolve_gateway_approval": frozenset({"include"}),
 }
-"""Parameters added in ``v1.1.0`` that the adapter never passes (a static test holds that)."""
+"""Parameters added after ``v1.0.8`` that the adapter never passes (a static test holds that)."""
 
 CONNECT_RUNNER_ATTRS: Final[tuple[str, ...]] = (
     "_startup_restore_in_progress",

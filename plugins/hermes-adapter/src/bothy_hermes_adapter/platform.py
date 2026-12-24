@@ -885,7 +885,10 @@ class ServerPlatform(BasePlatformAdapter):
         if request.kind is CardKind.CLARIFY:
             return label if resolve_gateway_clarify(request.hermes_id, label) else None
         if request.kind is CardKind.APPROVAL:
-            count = resolve_gateway_approval(request.session_key, label)
+            # Without the ID Hermes would answer the oldest pending approval of the session.
+            count = resolve_gateway_approval(
+                request.session_key, label, request_id=request.request_id
+            )
             return label if count else None
         await slash_confirm.resolve(request.session_key, request.hermes_id, label)
         return label
@@ -896,7 +899,10 @@ class ServerPlatform(BasePlatformAdapter):
         if request.kind is CardKind.CLARIFY:
             return text if resolve_gateway_clarify(request.hermes_id, text) else None
         if request.kind is CardKind.APPROVAL:
-            return "deny" if resolve_gateway_approval(request.session_key, "deny") else None
+            count = resolve_gateway_approval(
+                request.session_key, "deny", request_id=request.request_id
+            )
+            return "deny" if count else None
         await slash_confirm.resolve(request.session_key, request.hermes_id, "cancel")
         return "cancel"
 
@@ -1528,6 +1534,10 @@ class ServerPlatform(BasePlatformAdapter):
             str(prompt.text),
             tuple(str(c) for c in prompt.choices),
             str(prompt.session_key),
+            request_id=prompt.request_id,
+            # ``schedule``, ``schedule_edit`` and ``schedule_batch``; a Hermes before v1.1.0 has
+            # no kind and asks for commands only.
+            in_turn=str(getattr(prompt, "kind", "command")).startswith("schedule"),
         )
         return await self._card(prompt.chat_id, prompt.metadata, request)
 

@@ -270,6 +270,10 @@ class CardRequest:
         title: The title of a slash confirmation.
         expires_after: Seconds Hermes waits for the answer of a clarify prompt, ``None`` when
             it waits without limit or the adapter cannot tell (D-HAM-2).
+        request_id: Hermes' ID of the approval request the card shows; its answer goes to that
+            request only. ``None`` for another prompt.
+        in_turn: Whether the prompt may only be shown while Hermes' turn runs (a scheduled job,
+            which Hermes also asks for after the turn, D-HERMES-PIN-064c0c9df2d1-4).
     """
 
     kind: CardKind
@@ -279,6 +283,8 @@ class CardRequest:
     session_key: str = ""
     title: str = field(default="", repr=False)
     expires_after: int | None = None
+    request_id: str | None = None
+    in_turn: bool = False
 
 
 @dataclass(frozen=True)

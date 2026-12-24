@@ -57,13 +57,6 @@ Open, from the review of the pin update to `v1.0.8` (2026-12-22):
   `~/.claude`, `~/.claude.json` and `~/.codex` are no longer delivered as attachments, and a failed
   batch of images now posts a notice.
 
-Open, from the pin update to `v1.1.0` (2026-12-24):
-
-- The adapter answers an approval card without Hermes' `request_id`, so Hermes takes the oldest
-  pending approval of the session. Two commands of one reply are asked one after the other (run
-  against `v1.1.0`); approvals pending at the same time from a delegation and its parent turn were
-  not tried.
-
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
 is closed without a change by D-HERMES-V1-5 (docs/decisions.d/HERMES-V1.md): upstream keeps the
