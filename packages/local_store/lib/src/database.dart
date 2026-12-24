@@ -117,8 +117,9 @@ class LocalDatabase extends _$LocalDatabase {
   /// 4012 deletes it next (R-SY-14):
   ///
   /// - A paused listener (riverpod pauses providers nobody watches) holds the close of its
-  ///   stream until it resumes, which may be never. Streams whose listeners run end within the
-  ///   current turn of the event loop, so after that turn the executor closes without them.
+  ///   stream until it resumes, which may be never. Streams whose listeners all run end within
+  ///   the current turn of the event loop, so after that turn the executor closes without the
+  ///   rest: the paused stream and every stream behind it in the loop, which gets no done event.
   /// - A stream that a cancelled listener removes meanwhile ends the loop with a
   ///   [ConcurrentModificationError]. The executor closes then as well.
   ///
