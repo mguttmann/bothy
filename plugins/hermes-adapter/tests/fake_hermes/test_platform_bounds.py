@@ -15,6 +15,8 @@ Each probe runs `ServerPlatform` in the pinned Hermes without a gateway
 * #1165: every Hermes internal the adapter uses exists in the pinned version, and a missing one
   is named; the old module names it imports (``tools.approval``, ``tools.clarify_gateway``,
   ``tools.process_registry``, ``tools.slash_confirm``) give Hermes' own objects.
+* HERMES-PIN-064c0c9df2d1: with two approvals of a session pending in Hermes' own gate, a card's
+  answer goes to the request the card shows, never to the older one.
 """
 
 from __future__ import annotations
@@ -275,6 +277,93 @@ async def main():
 
 asyncio.run(main())
 """
+
+
+# Two agent threads wait in Hermes' own approval gate for the same session; Hermes shows each
+# prompt through ``send_exec_approval`` with the ID of its request.
+_APPROVAL_PROBE = """
+import asyncio, json, sys, threading, uuid
+from types import SimpleNamespace
+from approval import gate
+from gateway.config import Platform, PlatformConfig
+import bothy_hermes_adapter.platform as module
+from bothy_hermes_adapter.runtime import OpenCard
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://example.invalid/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": "/nonexistent/token",
+}
+SESSION, T = "agent:main:thread", uuid.uuid4()
+
+
+class Handler:
+    def __init__(self):
+        self.requests = []
+
+    async def on_card(self, thread, request):
+        self.requests.append(request)
+        return True
+
+
+def commands():
+    return sorted(str(d["command"]) for d in gate.list_gateway_approvals(SESSION))
+
+
+async def main():
+    out = {}
+    p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+    h = p.handler = Handler()
+    asked = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+    results = {}
+
+    def ask(name):
+        data = {"command": name, "description": name, "pattern_key": name, "pattern_keys": [name]}
+        notify = lambda d: loop.call_soon_threadsafe(asked.put_nowait, dict(d))
+        results[name] = gate._await_gateway_decision(SESSION, notify, data)
+
+    waiting = {}
+    for name in ("first", "second", "third"):
+        waiting[name] = threading.Thread(target=ask, args=(name,), daemon=True)
+        waiting[name].start()
+        data = await asyncio.wait_for(asked.get(), 10)
+        sent = await p.send_exec_approval(
+            str(uuid.uuid4()), name, SESSION, name,
+            metadata={"thread_id": str(T)}, request_id=data["request_id"],
+        )
+        assert sent.success, sent.error
+    shown = {r.question.count(n) and n: r for r in h.requests for n in waiting if n in r.question}
+    card = {n: OpenCard(uuid.uuid4(), r, uuid.uuid4(), {}) for n, r in shown.items()}
+    click = f"appr:{shown['second'].hermes_id}:once"
+    out["pending"] = commands()
+    out["click"] = await p.resolve_callback(card["second"], click, {})
+    out["after_click"] = commands()
+    out["typed"] = await p.answer_card(card["third"], "no")
+    out["after_typed"] = commands()
+    # The request is settled: a second answer reaches no other one.
+    out["again"] = await p.resolve_callback(card["second"], click, {})
+    out["after_again"] = commands()
+    for name in ("second", "third"):
+        await asyncio.to_thread(waiting[name].join, 10)
+    out["results"] = {n: r.get("choice") for n, r in results.items()}
+    print(json.dumps(out))
+
+
+asyncio.run(main())
+"""
+
+
+def test_an_answer_goes_to_the_approval_its_card_shows(world: HermesWorld) -> None:
+    out = _probe(world, _APPROVAL_PROBE)
+    assert out["pending"] == ["first", "second", "third"]
+    assert (out["click"], out["after_click"]) == ("once", ["first", "third"])
+    assert (out["typed"], out["after_typed"]) == ("deny", ["first"])
+    assert (out["again"], out["after_again"]) == (None, ["first"])
+    assert out["results"] == {"second": "once", "third": "deny"}
 
 
 def test_hermes_shows_the_platform_connected_only_when_the_source_is_ready(

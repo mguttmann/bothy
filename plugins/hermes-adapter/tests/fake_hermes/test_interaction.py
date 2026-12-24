@@ -319,7 +319,11 @@ async def test_rules_channel_and_context_ride_the_user_side_of_the_oauth_request
         for n in range(40)
     )
     ask = "Where is my booking?"
-    profile = Profile(dotenv={"anthropic_oauth": "oauth"})
+    # Set, as Hermes' own default differs between releases (100000 since v1.1.0, 10000 before).
+    profile = Profile(
+        dotenv={"anthropic_oauth": "oauth"},
+        config={"hooks": {"output_spill": {"max_chars": 10000}}},
+    )
     script = [ScriptTurn(text=("Found ", "it."), paced=True)]
     async with hermes_rig(world, script, profile=profile, billing_mode="personal") as rig:
         rig.fake.set_channel(operator)
@@ -339,7 +343,7 @@ async def test_rules_channel_and_context_ride_the_user_side_of_the_oauth_request
             assert part not in system, part
         order = [ask, MESSAGE_FORMAT_RULES, operator, SYSTEM_NOTE, "Sam note 39"]
         assert [user.index(p) for p in order] == sorted(user.index(p) for p in order)
-        # Hermes' spill limit (10000 by default) holds: no preview, the oldest notes left out.
+        # Hermes' spill limit holds: no preview, the oldest notes left out.
         assert "output truncated" not in user
         assert "Sam note 00" not in user
         assert "older messages left out" in user

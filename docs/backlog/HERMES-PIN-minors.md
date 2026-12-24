@@ -53,12 +53,45 @@ Open, from the review of the pin update to `v1.0.6` (2026-12-17):
 
 Open, from the review of the pin update to `v1.0.8` (2026-12-22):
 
-- The docstrings of `hermes_internals` (module and `TESTED_HERMES_VERSIONS`) name only the pin and
-  the oldest kept release; the tuple also holds `v1.0.6`, which is neither.
-- D-HERMES-FAST-UPDATE-4 still opens with the pair of the older pin and appends `v1.0.8`. Reword.
 - The changelog fragment of `v1.0.8` does not name two visible Hermes changes: files under
   `~/.claude`, `~/.claude.json` and `~/.codex` are no longer delivered as attachments, and a failed
   batch of images now posts a notice.
+
+Open, from the review of the pin update to `v1.1.0` (2026-12-24):
+
+- A job card Hermes sends after a turn is shown when the next turn of the same run already works at
+  that moment (`hermes_open`), so it can stay open without a use. Its answer goes to the right
+  request, and an unanswered one saves nothing.
+- In a run held by background work the text form of a refused job card shows for a moment as the
+  run's progress (`on_interim`); it is never a message.
+- `hermes-compat` reports `hermes_version` `0.0.0` and `version_tested` `false` for a checkout
+  whose environment was built without the release's version; the result does not depend on it.
+- Two cards of one run answered so fast that the second answer arrives before the adapter resumed
+  the run for the first: the newer token replaces the first one (09 4.5), so one of the two answers
+  is lost and its command does not run. When the second is lost, the run shows that it waits for a
+  card that takes no click any more, until Hermes gives the prompt up. The rule belongs to the
+  server and the SDK, not to a pin.
+- A card whose prompt expired and that the adapter dropped keeps its buttons; a click on it ends as
+  `failed` without the message that it expired.
+- `card_waits` cannot tell for a slash confirmation, so an expired one under another card keeps the
+  run at `waiting_input` after the other card was answered (read in the code, not reproduced).
+- The SDK sets the run's `cancelled` event also when the server answers a patch with `401`. The
+  adapter then stops Hermes, and the run ends `completed` without its answer, or stays
+  `waiting_input` when a card is open; `failed` would be right. A server that sends one `401` and
+  goes on was not found.
+- `on_interaction` does not look for a stop again after it claimed the card; a click in that moment
+  still reaches Hermes, and the stop then ends its command.
+- No test fails when the refusal of an answer after a stop (`_refuse_after_stop`) is left out.
+- The next run of a thread waits for the end of the stop without a limit. A stop that never ends
+  (not seen) keeps that run at `running` until it is stopped too.
+- After a restart of the adapter a run with an open card stays `waiting_input`, and a click on the
+  card has no effect. The adapter never took such a run up again.
+- A Fake-Hermes test run that is ended by a signal (`SIGTERM`, `SIGKILL`) leaves its gateway behind:
+  the gateway has a session of its own and only the `finally` of `hermes_rig` stops it. After such
+  an end, stop the gateways under the run's temporary folder by hand.
+- `hermes-compat` calls Hermes `v1.0.7` `broken` because it lacks `has_pending_request`; the
+  adapter works without it (`resolve_optional`), so only a return to that release needs the name
+  checked by hand.
 
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)

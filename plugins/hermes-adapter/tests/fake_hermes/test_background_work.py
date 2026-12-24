@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import sqlite3
 from typing import Any
 
@@ -290,3 +291,53 @@ async def _detached_job_holds_the_run(rig: HermesRig) -> None:
     [step] = _steps(rig, triggered.run_id, "background_job")
     assert step["status"] == "completed"
     assert [m["run_id"] for m in rig.fake.messages] == [str(triggered.run_id)]
+
+
+async def test_two_delegated_commands_each_get_their_own_approval(world: HermesWorld) -> None:
+    """Both cards are open at once; each answer reaches its command (HERMES-PIN-064c0c9df2d1).
+
+    The shell computes the printed number, so it appears only when the command ran.
+    """
+
+    def remove(name: str, number: int) -> dict[str, Any]:
+        command = f"rm -r /tmp/bothy-probe-{name}; echo ran-$(({number} * 111))"
+        return {"name": "terminal", "arguments": {"command": command}}
+
+    goals = [{"goal": f"Remove the {n} probe folder", "context": "none"} for n in ("one", "two")]
+    delegate = {"name": "delegate_task", "arguments": {"tasks": goals}}
+    script = [
+        BoundTurn(tool_calls=(delegate,), requires_tool="delegate_task"),
+        BoundTurn(text=(STARTED,), requires_tool="delegate_task"),
+        BoundTurn(tool_calls=(remove("one", 3),), without_tool="delegate_task"),
+        BoundTurn(tool_calls=(remove("two", 7),), without_tool="delegate_task"),
+        BoundTurn(text=("Removed.",), without_tool="delegate_task"),
+        BoundTurn(text=("Removed.",), without_tool="delegate_task"),
+        BoundTurn(text=(RESULT,), requires_tool="delegate_task"),
+        BoundTurn(text=(RESULT,), requires_tool="delegate_task"),
+    ]
+    async with hermes_rig(world, script, profile=PROFILE, tool_class="host") as rig:
+        fake = rig.fake
+        run_id = (await fake.trigger("Clean both.")).run_id
+
+        def shown() -> list[dict[str, Any]]:
+            return [m for m in fake.messages if m["kind"] == "card"]
+
+        await rig.until(lambda: len(shown()) == 2, "both cards")
+        await rig.until(lambda: fake.run_state(run_id).state == "waiting_input", "the wait")
+        for card, choice in zip(shown(), ("once", "deny"), strict=True):
+            await rig.until(lambda: fake.run_state(run_id).state == "waiting_input", "the wait")
+            ids = [str(c["custom_id"]) for c in card["components"]]
+            clicked = await fake.click(run_id, next(i for i in ids if i.endswith(f":{choice}")))
+            # A second answer before the adapter took up the first replaces its token (09 4.5).
+            assert clicked is not None
+            answer = fake.world.interactions[clicked]
+            await rig.until(lambda a=answer: a["state"] == "acknowledged", "the answer")
+        allowed, denied = (
+            ("333", "777") if "probe-one" in shown()[0]["content_md"] else ("777", "333")
+        )
+        await rig.until(lambda: rig.finished(run_id), "the end of the run")
+        assert fake.run_state(run_id).state == "completed", gateway_log(rig)
+        bodies = json.dumps(list(rig.model.raw))
+        assert f"ran-{allowed}" in bodies, gateway_log(rig)
+        assert f"ran-{denied}" not in bodies, gateway_log(rig)
+        assert "timed out without user response" not in bodies

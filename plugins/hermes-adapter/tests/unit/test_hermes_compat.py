@@ -119,6 +119,24 @@ def test_additive_signature_changes_do_not_break() -> None:
     assert not compat.additive(stub, {**real(["self", "text"], ["_a"], []), "async": True})
 
 
+def test_a_parameter_newer_than_the_checked_hermes_is_no_break() -> None:
+    compat = _load()
+    key = "tools.approval:resolve_gateway_approval"
+    shape = {"kwonly": [], "varkw": False, "async": False}
+    stub = {**shape, "params": ["session_key", "choice", "include"]}
+    older = {**shape, "params": ["session_key", "choice"], "optional": []}
+    assert compat.for_older(key, stub, older) == {**shape, "params": ["session_key", "choice"]}
+    # A Hermes that has the parameter is compared with it.
+    newer = {**older, "params": ["session_key", "choice", "include"], "optional": ["include"]}
+    assert compat.for_older(key, stub, newer) == stub
+    # Any other missing parameter stays a break, and so does one of an undeclared symbol.
+    lost = {**older, "params": ["session_key"]}
+    assert compat.for_older(key, stub, lost)["params"] == ["session_key", "choice"]
+    assert compat.for_older("gateway.platforms.base:other", stub, older) == stub
+    assert compat.for_older(key, {"property": True}, older) == {"property": True}
+    assert compat.for_older(key, stub, None) == stub
+
+
 def test_a_passing_symbol_check_reports_error_until_the_suite_ends(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

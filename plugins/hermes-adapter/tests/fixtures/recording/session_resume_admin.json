@@ -136,6 +136,7 @@
         "is_first_turn": null,
         "kwargs": [
           "completed",
+          "conversation_id",
           "failed",
           "failure_attempts",
           "failure_class",
@@ -293,6 +294,7 @@
         "is_first_turn": null,
         "kwargs": [
           "completed",
+          "conversation_id",
           "failed",
           "failure_attempts",
           "failure_class",
@@ -491,6 +493,7 @@
         "is_first_turn": null,
         "kwargs": [
           "completed",
+          "conversation_id",
           "failed",
           "failure_attempts",
           "failure_class",
@@ -542,7 +545,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "cc939a5a77c3a67c47588e3096c69d8d5ed664f2cf54fe58d01cb7bc20918fc4",
+  "inputs_sha256": "7b6dcdac603fe5d6952bd3ccb2d30b30c57f3a133a3a3e788fba1610433de070",
   "model_requests": [
     {
       "credential": "none",
@@ -554,7 +557,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:5c5b844892ab2d706855679edc2e67df8d932b40da3e722c9899db581370a8ec:5037",
+        "sha256:45038de8a7c869451801e2f04dc8db693512cc289a01108189605106623ac5ab:5009",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37"
       ],
       "roles": [
@@ -604,7 +607,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:ca2356d327954dea72f9f899d94e91faa8a13ed177434e3d06e6894463b43331:5037",
+        "sha256:09f7f206ec978e498a22d96416f448f4821d990c0a943ee2e9314e726ef2982f:5009",
         "sha256:c41adaac7cd28913a340cf4fca202bbe0892719d798fdabd871e94bb3270ce3b:36"
       ],
       "roles": [
@@ -649,7 +652,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:ca2356d327954dea72f9f899d94e91faa8a13ed177434e3d06e6894463b43331:5037",
+        "sha256:09f7f206ec978e498a22d96416f448f4821d990c0a943ee2e9314e726ef2982f:5009",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37",
         "sha256:42069384d477d67e018da6d80538e858956d30482b09488a9daf31219f3da392:46"
       ],
@@ -905,8 +908,8 @@
     }
   ],
   "pin": {
-    "commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
-    "tag": "v1.0.8"
+    "commit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
+    "tag": "v1.1.0"
   },
   "scenario": "session_resume_admin"
 }

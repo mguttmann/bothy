@@ -32,6 +32,7 @@ HERMES_TOP_LEVEL: Final = frozenset(
         "hermes_logging",
         "hermes_platform",
         "hermes_scope",
+        "hermes_sdk",
         "hermes_secret_port",
         "hermes_startup_watchdog",
         "hermes_state",
