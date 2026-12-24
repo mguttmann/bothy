@@ -34,6 +34,9 @@ emulation is involved (docs/DECISIONS.md D-M7-01-2):
 
 pgBackRest comes from `apt.postgresql.org` (suite `trixie-pgdg`, the Debian release of the base
 image) with the exact version of the build argument `PGBACKREST_VERSION`, which Renovate updates.
+That repository drops older versions, so the build also reads the project's archive
+(`apt-archive.postgresql.org`, suite `trixie-pgdg-archive`), which keeps them and is signed with the
+same key.
 A version below 2.59.3 fails the build ([`check-pgbackrest-version.sh`](check-pgbackrest-version.sh),
 16 8.1 rationale 4); the entry point runs the same guard against the installed binary on every
 start.
@@ -58,7 +61,8 @@ are those of the base image at the digest of the `FROM` lines of the [Dockerfile
 build recipe is the official image's repository `github.com/docker-library/postgres`, the source
 package of every Debian package of the image (name and version as `dpkg-query -W` lists them) is
 on `snapshot.debian.org`, and the sources of the PostgreSQL and pgBackRest packages are on
-`apt.postgresql.org` (suite `trixie-pgdg`).
+`apt.postgresql.org` (suite `trixie-pgdg`), those of older versions on
+`apt-archive.postgresql.org` (suite `trixie-pgdg-archive`).
 
 ## Roles
 

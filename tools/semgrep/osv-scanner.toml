@@ -45,3 +45,8 @@ reason = "opentelemetry-api 1.37.0, which Semgrep 1.180.0 pins (~=1.37.0) for it
 id = "GHSA-53pm-wgxf-c6qf"
 ignoreUntil = 2027-02-28
 reason = "wcmatch 8.5.2, which Semgrep 1.180.0 pins (~=8.3) for its path filters. The patterns and the names it matches are the repository's own (.semgrepignore, the paths of the rules and the tracked files), never untrusted input; the fix exists only in wcmatch 11, outside Semgrep's range. Not shipped. Re-check when Semgrep allows wcmatch 11 (#755)."
+
+[[IgnoredVulns]]
+id = "GHSA-5fhc-4v76-7q52"
+ignoreUntil = 2027-02-28
+reason = "wcmatch 8.5.2, which Semgrep 1.180.0 pins (~=8.3) for the path filters of the rules. The advisory needs GLOBSTAR, which Semgrep sets, a pattern with three or more `**` and an untrusted long path. Not reachable: no path pattern of the rules in .semgrep/ has more than two `**` after Semgrep adds its own, and the paths are the repository's own tracked files. The fix exists only in wcmatch 13, outside Semgrep's range, and the newest Semgrep (1.190.0) still requires ~=8.3. Not shipped. Ruling OSV-1224/3. Re-check when Semgrep allows wcmatch 13 or a rule gets a pattern with more `**`."
