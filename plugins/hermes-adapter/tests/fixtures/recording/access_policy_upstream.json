@@ -147,6 +147,7 @@
         "is_first_turn": null,
         "kwargs": [
           "completed",
+          "conversation_id",
           "failed",
           "failure_attempts",
           "failure_class",
@@ -198,7 +199,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "cc939a5a77c3a67c47588e3096c69d8d5ed664f2cf54fe58d01cb7bc20918fc4",
+  "inputs_sha256": "7b6dcdac603fe5d6952bd3ccb2d30b30c57f3a133a3a3e788fba1610433de070",
   "model_requests": [
     {
       "credential": "none",
@@ -210,7 +211,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:1be8b283873d293101d80760305ea781c0b345acdc21e5f145953723ecd40044:5037",
+        "sha256:ab393d08c76a19a0c4de7396ec1e20ac236f915491b441526e531d1532ef039e:5009",
         "sha256:62b2cc6fe9d5219715af63d3463df1c19f5e127b91d314562c91b2aa7bbd7d95:41"
       ],
       "roles": [
@@ -331,8 +332,8 @@
     }
   ],
   "pin": {
-    "commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
-    "tag": "v1.0.8"
+    "commit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
+    "tag": "v1.1.0"
   },
   "scenario": "access_policy_upstream"
 }

@@ -134,6 +134,7 @@
         "is_first_turn": null,
         "kwargs": [
           "completed",
+          "conversation_id",
           "failed",
           "failure_attempts",
           "failure_class",
@@ -277,6 +278,7 @@
         "is_first_turn": null,
         "kwargs": [
           "completed",
+          "conversation_id",
           "failed",
           "failure_attempts",
           "failure_class",
@@ -501,6 +503,7 @@
         "is_first_turn": null,
         "kwargs": [
           "completed",
+          "conversation_id",
           "failed",
           "failure_attempts",
           "failure_class",
@@ -552,7 +555,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "cc939a5a77c3a67c47588e3096c69d8d5ed664f2cf54fe58d01cb7bc20918fc4",
+  "inputs_sha256": "7b6dcdac603fe5d6952bd3ccb2d30b30c57f3a133a3a3e788fba1610433de070",
   "model_requests": [
     {
       "credential": "none",
@@ -564,7 +567,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:d69986c9f09cfee422ee933ca4a3ca15d63a834e01d7eb5fd34ba0dbb7948f41:5037",
+        "sha256:34ef3a861868bc4a9f526f136603f9e1943f1f7cd7d03088e60fb5bf2eeaa04a:5009",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37"
       ],
       "roles": [
@@ -614,7 +617,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:d69986c9f09cfee422ee933ca4a3ca15d63a834e01d7eb5fd34ba0dbb7948f41:5037",
+        "sha256:34ef3a861868bc4a9f526f136603f9e1943f1f7cd7d03088e60fb5bf2eeaa04a:5009",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37",
         "sha256:c41adaac7cd28913a340cf4fca202bbe0892719d798fdabd871e94bb3270ce3b:36"
       ],
@@ -643,7 +646,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:d69986c9f09cfee422ee933ca4a3ca15d63a834e01d7eb5fd34ba0dbb7948f41:5037",
+        "sha256:34ef3a861868bc4a9f526f136603f9e1943f1f7cd7d03088e60fb5bf2eeaa04a:5009",
         "sha256:42069384d477d67e018da6d80538e858956d30482b09488a9daf31219f3da392:46"
       ],
       "roles": [
@@ -909,8 +912,8 @@
     }
   ],
   "pin": {
-    "commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
-    "tag": "v1.0.8"
+    "commit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
+    "tag": "v1.1.0"
   },
   "scenario": "session_new"
 }
