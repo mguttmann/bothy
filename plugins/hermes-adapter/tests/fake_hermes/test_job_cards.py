@@ -179,7 +179,7 @@ async def test_a_changed_or_resumed_job_asks_in_the_run(world: HermesWorld) -> N
             return copy.deepcopy(_jobs(rig)["weather"])
 
         for request, shown, field in (
-            ("Bitte ändere den Job auf alle zwei Tage.", "every 1440m -> every 2880m", "schedule"),
+            ("Bitte alle zwei Tage starten.", "every 1440m -> every 2880m", "schedule"),
             ("Bitte frag stattdessen nach den Gezeiten.", "Tell me the tides.", "prompt"),
         ):
             for choice in ("deny", "once"):

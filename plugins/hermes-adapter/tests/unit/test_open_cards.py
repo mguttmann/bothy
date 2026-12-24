@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run with one or more open approval cards: what Bothy shows and what Hermes does agree.
+"""A run with one or more open approval cards: what the run shows and what Hermes does agree.
 
 D-HERMES-PIN-064c0c9df2d1-6. The matrix is the number of cards (one, two at once, two one after the
 other) against the event (allow, deny, stop, expiry, a lost connection, the end of the run). The

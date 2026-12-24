@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Open approval cards against a real gateway: what Bothy shows and what the command does agree.
+"""Open approval cards against a real gateway: what the run shows and what the command does agree.
 
-D-HERMES-PIN-064c0c9df2d1-6. The unit tests in ``tests/unit/test_open_cards.py`` hold the whole
-matrix; here run the cells that depend on Hermes: a stop, an expiry and a lost connection with two
-cards open at once (delegated tasks) or one after the other (a background command, then a second
-command). Every command ticks into a file while it lives, so the file tells whether it runs.
+D-HERMES-PIN-064c0c9df2d1-6. The unit tests in ``tests/unit/test_open_cards.py`` hold most cells
+of the matrix; here run the cells that depend on Hermes: a stop, an expiry and a lost connection
+with two cards open at once (delegated tasks) or one after the other (a background command, then a
+second command). Every command ticks into a file while it lives, so the file tells whether it runs.
 """
 
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -31,8 +30,10 @@ def anyio_backend() -> str:
 class _Commands:
     """The commands of the scenario, each with its tick file."""
 
-    def __init__(self, root: Path) -> None:
-        self.root = root
+    def __init__(self, world: HermesWorld) -> None:
+        # A folder of the world, which the gateway's sandbox may write; ``tmp_path`` follows TMPDIR.
+        self.root = world.next_dir()
+        self.root.mkdir(parents=True, exist_ok=True)
 
     def call(self, name: str, *, background: bool = False) -> dict[str, Any]:
         loop = f"for i in $(seq 1 600); do echo $i > {self.root}/{name}; sleep 0.2; done"
@@ -134,9 +135,9 @@ def _profile(**approvals: Any) -> Profile:
 
 
 @pytest.mark.parametrize("shape", [ONE, AT_ONCE, IN_TURN])
-async def test_a_stop_ends_every_command(world: HermesWorld, tmp_path: Path, shape: str) -> None:
+async def test_a_stop_ends_every_command(world: HermesWorld, shape: str) -> None:
     """With one of two cards still open, or with the last command running."""
-    commands = _Commands(tmp_path)
+    commands = _Commands(world)
     async with hermes_rig(
         world, _script(shape, commands), profile=_profile(), tool_class="host"
     ) as rig:
@@ -155,10 +156,8 @@ async def test_a_stop_ends_every_command(world: HermesWorld, tmp_path: Path, sha
             assert commands.ticks(other) == "", gateway_log(rig)
 
 
-async def test_a_stop_after_both_answers_ends_both_commands(
-    world: HermesWorld, tmp_path: Path
-) -> None:
-    commands = _Commands(tmp_path)
+async def test_a_stop_after_both_answers_ends_both_commands(world: HermesWorld) -> None:
+    commands = _Commands(world)
     async with hermes_rig(
         world, _script(AT_ONCE, commands), profile=_profile(), tool_class="host"
     ) as rig:
@@ -177,10 +176,8 @@ async def test_a_stop_after_both_answers_ends_both_commands(
 
 
 @pytest.mark.parametrize("shape", [AT_ONCE, IN_TURN])
-async def test_a_stop_before_any_answer_starts_nothing(
-    world: HermesWorld, tmp_path: Path, shape: str
-) -> None:
-    commands = _Commands(tmp_path)
+async def test_a_stop_before_any_answer_starts_nothing(world: HermesWorld, shape: str) -> None:
+    commands = _Commands(world)
     async with hermes_rig(
         world, _script(shape, commands), profile=_profile(), tool_class="host"
     ) as rig:
@@ -192,11 +189,9 @@ async def test_a_stop_before_any_answer_starts_nothing(
         assert (commands.ticks("a"), commands.ticks("b")) == ("", ""), gateway_log(rig)
 
 
-async def test_expired_cards_start_nothing_and_the_run_ends(
-    world: HermesWorld, tmp_path: Path
-) -> None:
+async def test_expired_cards_start_nothing_and_the_run_ends(world: HermesWorld) -> None:
     """Nobody answers; the unit tests hold the answer after an expiry."""
-    commands = _Commands(tmp_path)
+    commands = _Commands(world)
     async with hermes_rig(
         world,
         _script(AT_ONCE, commands),

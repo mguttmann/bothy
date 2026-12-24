@@ -76,8 +76,9 @@ Open, from the review of the pin update to `v1.1.0` (2026-12-24):
 - `card_waits` cannot tell for a slash confirmation, so an expired one under another card keeps the
   run at `waiting_input` after the other card was answered (read in the code, not reproduced).
 - The SDK sets the run's `cancelled` event also when the server answers a patch with `401`. The
-  adapter then stops Hermes, and the run ends `completed` without its answer; `failed` would be
-  right. A server that sends one `401` and goes on was not found.
+  adapter then stops Hermes, and the run ends `completed` without its answer, or stays
+  `waiting_input` when a card is open; `failed` would be right. A server that sends one `401` and
+  goes on was not found.
 - `on_interaction` does not look for a stop again after it claimed the card; a click in that moment
   still reaches Hermes, and the stop then ends its command.
 - No test fails when the refusal of an answer after a stop (`_refuse_after_stop`) is left out.
