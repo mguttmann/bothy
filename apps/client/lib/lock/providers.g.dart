@@ -14,6 +14,9 @@ part of 'providers.dart';
 /// The policy is the cached `app_lock` of the instance row, so the lock works offline and at a
 /// cold start before the network; a start that resumed a stored session locks at once when the
 /// lock applies (`OnboardingState.restored`), a fresh login does not.
+///
+/// The lock follows the onboarding state and not `signedInServicesProvider`, which is null as
+/// soon as the end of the account begins: a closed lock covers the main view until E7 shows.
 
 @ProviderFor(appLock)
 final appLockProvider = AppLockProvider._();
@@ -24,6 +27,9 @@ final appLockProvider = AppLockProvider._();
 /// The policy is the cached `app_lock` of the instance row, so the lock works offline and at a
 /// cold start before the network; a start that resumed a stored session locks at once when the
 /// lock applies (`OnboardingState.restored`), a fresh login does not.
+///
+/// The lock follows the onboarding state and not `signedInServicesProvider`, which is null as
+/// soon as the end of the account begins: a closed lock covers the main view until E7 shows.
 
 final class AppLockProvider
     extends
@@ -39,6 +45,9 @@ final class AppLockProvider
   /// The policy is the cached `app_lock` of the instance row, so the lock works offline and at a
   /// cold start before the network; a start that resumed a stored session locks at once when the
   /// lock applies (`OnboardingState.restored`), a fresh login does not.
+  ///
+  /// The lock follows the onboarding state and not `signedInServicesProvider`, which is null as
+  /// soon as the end of the account begins: a closed lock covers the main view until E7 shows.
   AppLockProvider._()
     : super(
         from: null,
@@ -73,4 +82,4 @@ final class AppLockProvider
   }
 }
 
-String _$appLockHash() => r'b9d4cb64701458b0b813dd82d0bc85caac1e0105';
+String _$appLockHash() => r'd954e31106e1a26462f70af2d1fdbfefe58840df';

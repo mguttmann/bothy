@@ -8,12 +8,24 @@ part of 'session.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The services of the signed-in instance, or null before the login and after a wipe.
+/// The services of the signed-in instance, or null before the login and from the moment their
+/// end begins ([InstanceServices.ending]: a logout, a revoked device, a close).
+///
+/// The end closes the database while the main view still shows, so this provider goes to null
+/// first and recomputes [localDatabaseProvider] and [syncEngineProvider] in the same call:
+/// their dependents drop their subscriptions at once, not at the next frame, and one that is
+/// built again finds no database (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
 
 @ProviderFor(signedInServices)
 final signedInServicesProvider = SignedInServicesProvider._();
 
-/// The services of the signed-in instance, or null before the login and after a wipe.
+/// The services of the signed-in instance, or null before the login and from the moment their
+/// end begins ([InstanceServices.ending]: a logout, a revoked device, a close).
+///
+/// The end closes the database while the main view still shows, so this provider goes to null
+/// first and recomputes [localDatabaseProvider] and [syncEngineProvider] in the same call:
+/// their dependents drop their subscriptions at once, not at the next frame, and one that is
+/// built again finds no database (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
 
 final class SignedInServicesProvider
     extends
@@ -23,7 +35,13 @@ final class SignedInServicesProvider
           InstanceServices?
         >
     with $Provider<InstanceServices?> {
-  /// The services of the signed-in instance, or null before the login and after a wipe.
+  /// The services of the signed-in instance, or null before the login and from the moment their
+  /// end begins ([InstanceServices.ending]: a logout, a revoked device, a close).
+  ///
+  /// The end closes the database while the main view still shows, so this provider goes to null
+  /// first and recomputes [localDatabaseProvider] and [syncEngineProvider] in the same call:
+  /// their dependents drop their subscriptions at once, not at the next frame, and one that is
+  /// built again finds no database (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
   SignedInServicesProvider._()
     : super(
         from: null,
@@ -58,7 +76,7 @@ final class SignedInServicesProvider
   }
 }
 
-String _$signedInServicesHash() => r'a0965b17ed284d2b3297a64270bbab4ed7b65afb';
+String _$signedInServicesHash() => r'b6400e7d8f5fd341815baf1e6096db2f30389561';
 
 /// The instance whose branding the app shows (01 5.6: before the login only name, logo and
 /// accent), or null before E1 succeeded.

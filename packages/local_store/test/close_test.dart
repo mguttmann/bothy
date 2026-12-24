@@ -7,9 +7,16 @@
 // executor closed, so the file stayed open (reproduced on the Windows runner after M4-40).
 
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:local_store/local_store.dart';
 import 'package:test/test.dart';
+
+class _Key implements DatabaseKeySource {
+  @override
+  Future<Uint8List> obtainKey() async => Uint8List(databaseKeyBytes);
+}
 
 void main() {
   test('close releases the executor while a watched query goes away', () async {
@@ -40,6 +47,30 @@ void main() {
     }
   });
 
+  // The wipe of a logout deletes the file after the close: a provider of a screen under another
+  // one stays paused for good, and the close waited for it, so the wipe never went on.
+  for (final inBackground in [false, true]) {
+    test('a listener that stays paused does not hold the close '
+        '(${inBackground ? 'own isolate' : 'calling isolate'})', () async {
+      final folder = await Directory.systemTemp.createTemp('close_test');
+      addTearDown(() => folder.delete(recursive: true));
+      final db = await openLocalStore(
+        file: File('${folder.path}/local.db'),
+        keys: _Key(),
+        inBackground: inBackground,
+      );
+      final sub = db.select(db.spaces).watch().listen((_) {});
+      final other = db.select(db.channels).watch().listen((_) {});
+      await pumpEventQueue();
+      sub.pause();
+      await db.wipe().timeout(const Duration(seconds: 10));
+      expect(folder.listSync(), isEmpty);
+      await expectLater(db.select(db.spaces).get(), throwsA(anything));
+      await sub.cancel();
+      await other.cancel();
+    });
+  }
+
   // A widget test runs in fake time: a timer made there fires only when the test advances it.
   // drift removes a stream that lost its last listener on a timer and its close waits for that
   // timer, so a stream that ended in the fake time of a finished test held the close forever
@@ -66,37 +97,26 @@ void main() {
     );
   });
 
-  test(
-    'without the option the close waits for the timer of a watch that ended',
-    () async {
-      final db = openInMemoryForTests();
-      final sub = db.select(db.spaces).watch().listen((_) {});
-      await pumpEventQueue();
-      final pending = <void Function()>[];
-      // The timers of this zone run only when the test calls them, like fake time.
-      await runZoned(
-        sub.cancel,
-        zoneSpecification: ZoneSpecification(
-          createTimer: (self, parent, zone, duration, f) {
-            pending.add(() => zone.run(f));
-            return parent.createTimer(zone, const Duration(days: 1), () {});
-          },
-        ),
-      );
-      expect(pending, hasLength(1));
-      var closed = false;
-      final closing = db.close().then((_) => closed = true);
-      await pumpEventQueue();
-      expect(
-        closed,
-        isFalse,
-        reason: 'the close waits for the timer of the ended watch',
-      );
-      pending.single();
-      await expectLater(
-        closing.timeout(const Duration(seconds: 10)),
-        completes,
-      );
-    },
-  );
+  test('without the option a watch leaves its timer behind, which no longer holds the close', () async {
+    final db = openInMemoryForTests();
+    final sub = db.select(db.spaces).watch().listen((_) {});
+    await pumpEventQueue();
+    final pending = <void Function()>[];
+    // The timers of this zone run only when the test calls them, like fake time.
+    await runZoned(
+      sub.cancel,
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, f) {
+          pending.add(() => zone.run(f));
+          return parent.createTimer(zone, const Duration(days: 1), () {});
+        },
+      ),
+    );
+    expect(pending, hasLength(1));
+    await expectLater(
+      db.close().timeout(const Duration(seconds: 10)),
+      completes,
+    );
+    pending.single();
+  });
 }

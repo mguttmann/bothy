@@ -877,6 +877,11 @@ begins on that instance again. A logout waits for the instance (`unregisterPush`
 most `AppPorts.serverLogoutLimit`, then cuts the connections of the session's REST client and
 deletes the local data.
 
+Before a wipe or a close stops the engine and closes the database, the providers give up the
+services of the instance (`InstanceServices.ending`), while the main view may still show; the
+app lock stays until E7. A paused listener does not hold the close of the database
+(docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
+
 ## 10. Background behavior and push
 
 The push carries only IDs and a neutral placeholder (baseline R-Push, ADR 0031). Format and

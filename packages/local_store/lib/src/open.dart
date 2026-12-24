@@ -87,7 +87,7 @@ Future<LocalDatabase> openLocalStore({
 /// With [closeStreamsSynchronously] a query stream that loses its last listener stops at once
 /// instead of on a timer of the next event loop turn. Tests that share one database across
 /// widget tests set it: a timer made in the fake time of a widget test fires only while that
-/// test advances it, and the close of the database waits for it.
+/// test advances it, so it would stay pending when the test ends.
 LocalDatabase openInMemoryForTests({
   DateTime Function()? clock,
   bool closeStreamsSynchronously = false,
