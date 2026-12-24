@@ -22,6 +22,7 @@ import 'package:local_store/local_store.dart' show OutboxState;
 import 'package:sync_engine/sync_engine.dart';
 
 import '../app/app_platform.dart';
+import '../app/bootstrap.dart' show InstanceServices;
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../app/router.dart' show NewChatLocation;
@@ -206,6 +207,11 @@ class NewChatComposeState extends ConsumerState<NewChatCompose> {
 
   bool _hadStoredDraft = false;
 
+  /// The services this view writes to.
+  InstanceServices? _services;
+
+  bool get _accountEnds => _services?.ending.value ?? false;
+
   /// This device overwrote a newer draft of another device (04 14).
   bool _overwritten = false;
 
@@ -221,13 +227,14 @@ class NewChatComposeState extends ConsumerState<NewChatCompose> {
     final engine = ref.read(syncEngineProvider);
     final db = ref.read(localDatabaseProvider);
     if (engine == null || db == null) return;
+    _services = ref.read(signedInServicesProvider);
     final forum = widget.forum;
     final chat = _chat = NewChatController(
       forum: forum,
       outbox: engine.outbox,
       dao: db.outboxDao,
       editing: ref.read(draftEditingProvider),
-      deviceId: ref.read(signedInServicesProvider)?.auth.session?.deviceId,
+      deviceId: _services?.auth.session?.deviceId,
       // Pasted, picked, dropped and photographed files wait here until the send
       // (FEAT-NEW-CHAT-ATTACH, FNCA/2), as a long paste and the rest of a long text do (M4-47).
       attach: ref.read(newPostAttachmentsProvider(forum.value)),
@@ -242,6 +249,8 @@ class NewChatComposeState extends ConsumerState<NewChatCompose> {
     if (preset != null) chat.preset(preset.$1, preset.$2);
     unawaited(chat.composer.restoreUnsent());
     ref.listenManual(channelDraftProvider(forum.value), (_, next) {
+      // The end of the account empties the provider: that is no stored draft.
+      if (_accountEnds) return;
       final draft = next.value;
       if (draft != null && draft.contentMd.trim().isNotEmpty) {
         _hadStoredDraft = true;
@@ -325,7 +334,10 @@ class NewChatComposeState extends ConsumerState<NewChatCompose> {
     if (chat != null) {
       chat.removeListener(_changed);
       // 01 6.8 item 8: an empty draft is discarded when the person leaves the view.
-      unawaited(chat.leave(hadStoredDraft: _hadStoredDraft));
+      // The end of the account deletes the draft with the database, which is closed by now.
+      if (!_accountEnds) {
+        unawaited(chat.leave(hadStoredDraft: _hadStoredDraft));
+      }
       chat.dispose();
     }
     _fieldGroup.dispose();

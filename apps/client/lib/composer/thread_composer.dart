@@ -118,6 +118,7 @@ class ThreadComposerState extends ConsumerState<ThreadComposer> {
     final engine = ref.read(syncEngineProvider);
     final db = ref.read(localDatabaseProvider);
     if (engine == null || db == null) return;
+    final services = ref.read(signedInServicesProvider);
     _composer = ComposerController(
       thread: widget.threadId,
       channel: widget.channelId,
@@ -129,7 +130,7 @@ class ThreadComposerState extends ConsumerState<ThreadComposer> {
       ),
       editing: ref.read(draftEditingProvider),
       typing: engine.typing,
-      deviceId: ref.read(signedInServicesProvider)?.auth.session?.deviceId,
+      deviceId: services?.auth.session?.deviceId,
       measurements: ref.read(appMeasurementsProvider),
       // The draft ends on this device with the send (FIX-COMPOSER-DRAFT-LOST, FIX-CDL/9).
       endStored: () => db.personalDao.endDraft(
@@ -195,6 +196,9 @@ class ThreadComposerState extends ConsumerState<ThreadComposer> {
       // While the stored draft loads there is no value: "no draft" would drop the chips the
       // draft restored (V3-89).
       (_, next) {
+        // The end of the account empties the provider: that is no stored draft, and the
+        // composer would ask the outbox of a database that closes.
+        if (services?.ending.value ?? false) return;
         if (next.hasValue) unawaited(composer.applyStored(next.value));
       },
       fireImmediately: true,

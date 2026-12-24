@@ -21,6 +21,7 @@ import 'package:auth/auth.dart';
 import 'package:device_key/device_key.dart' as dk;
 import 'package:dio/dio.dart' show Interceptor;
 import 'package:domain/domain.dart' hide InstanceInfo;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 import 'package:local_store/local_store.dart';
@@ -539,10 +540,12 @@ final class InstanceServices {
     required this.versions,
     required this._stopWatching,
     required this._keyLost,
+    required this._ending,
   });
 
   final Future<void> Function() _stopWatching;
   final StreamController<void> _keyLost;
+  final ValueNotifier<bool> _ending;
 
   /// The instance IDs with a folder under [root] (the `dataRoot`): the instances whose old
   /// secrets in a shared store are this app's own ([FlutterSecureBackend],
@@ -836,6 +839,7 @@ final class InstanceServices {
       await stopEngineWatch();
     }
 
+    final ending = ValueNotifier<bool>(false);
     var stopped = false;
     final wiper = AccountWiper(
       instanceId: instance.instanceId,
@@ -843,6 +847,8 @@ final class InstanceServices {
       stop: () async {
         if (stopped) return;
         stopped = true;
+        // The providers let go of the database before the wipe closes it ([ending]).
+        ending.value = true;
         await stopWatching();
         await engine.dispose();
       },
@@ -884,6 +890,7 @@ final class InstanceServices {
       versions: versions,
       stopWatching: stopWatching,
       keyLost: keyLost,
+      ending: ending,
     );
   }
 
@@ -939,6 +946,12 @@ final class InstanceServices {
   Future<String?> storedDeviceId() =>
       secrets.read(SessionSecretKeys.deviceId(instance.address));
 
+  /// Whether the end of these services has begun: true from the first step of the wipe and of
+  /// [close], before the engine stops and the database closes. `signedInServicesProvider` hands
+  /// out no services from then on, so no provider reads a closed database while the end runs
+  /// (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
+  ValueListenable<bool> get ending => _ending;
+
   Future<void>? _closing;
 
   /// Stops the engine and closes the database without deleting anything (the app quits or
@@ -947,6 +960,7 @@ final class InstanceServices {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    _ending.value = true;
     await _stopWatching();
     await engine.dispose();
     await database.close();

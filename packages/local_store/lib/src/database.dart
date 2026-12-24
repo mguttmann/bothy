@@ -15,6 +15,7 @@
 /// (FEAT-PIN-CHANNELS).
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -112,17 +113,36 @@ class LocalDatabase extends _$LocalDatabase {
   /// Closes the database and releases its file, also while watched queries come and go.
   ///
   /// drift closes its stream store first: it awaits the close of each active stream while it
-  /// iterates them, and a paused listener (riverpod pauses providers nobody watches) holds that
-  /// close until it resumes. A stream that a cancelled listener removes meanwhile ends the loop
-  /// with a [ConcurrentModificationError] before drift closes the executor, so the file stayed
-  /// open and Windows refused to delete it after a 4012 or a logout (R-SY-14). The executor
-  /// closes in that case anyway; the streams are dead with it.
+  /// iterates them. Two things must not keep the file open, because the wipe of a logout or a
+  /// 4012 deletes it next (R-SY-14):
+  ///
+  /// - A paused listener (riverpod pauses providers nobody watches) holds the close of its
+  ///   stream until it resumes, which may be never. Streams whose listeners run end within the
+  ///   current turn of the event loop, so after that turn the executor closes without them.
+  /// - A stream that a cancelled listener removes meanwhile ends the loop with a
+  ///   [ConcurrentModificationError]. The executor closes then as well.
+  ///
+  /// The streams are dead with the executor in both cases.
   @override
   Future<void> close() async {
+    final turn = Completer<bool>();
+    final timer = Timer(Duration.zero, () => turn.complete(false));
+    final bool ended;
     try {
-      await super.close();
+      ended = await Future.any([_endStreams(), turn.future]);
+    } finally {
+      timer.cancel();
+    }
+    await (ended ? super.close() : executor.close());
+  }
+
+  /// Ends the watched queries; false when a stream left the store meanwhile.
+  Future<bool> _endStreams() async {
+    try {
+      await streamQueries.close();
+      return true;
     } on ConcurrentModificationError {
-      await executor.close();
+      return false;
     }
   }
 

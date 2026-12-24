@@ -125,7 +125,14 @@ void main() {
     await lock.decided;
     expect(lock.status, AppLockStatus.locked);
 
+    // The closed lock covers the main view until E7 shows, also while the services end.
+    final uncovered = <OnboardingStep>[];
+    c.listen(appLockProvider, (_, lock) {
+      if (lock == null) uncovered.add(state().step);
+    });
     await c.read(onboardingControllerProvider.notifier).logout();
+    await pumpEventQueue();
+    expect(uncovered, [OnboardingStep.signedOut]);
     expect(state().step, OnboardingStep.signedOut);
     expect(state().cause, SignOutCause.loggedOut);
     expect(
