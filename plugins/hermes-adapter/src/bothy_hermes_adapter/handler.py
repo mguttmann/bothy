@@ -793,23 +793,30 @@ class HermesHandler(AgentHandler):
             user_id=inv.claims.sub,
             user_name=str(payload.triggered_by.display_name),
         )
+        before = self._turns.get(run.thread_id)
+        if before is not None and before.dropped:
+            # The server ended the stopped run already; its stop must not reach this turn.
+            await before.abandoned.wait()
         self._turns[run.thread_id] = turn
         self._by_run[run.run_id] = turn
         if self._stages is not None:
             turn.stage_task = asyncio.ensure_future(self._follow_stages(turn))
+        stop = asyncio.ensure_future(self._follow_stop(turn))
         try:
             await self._run_turn(inv, turn)
             if turn.dropped:
-                # The stop reached the handler of a card answer, the SDK's task of the run since
-                # the resume: that handler ends the run ``cancelled`` once the work is stopped.
-                # Returning before it would let the SDK end the run ``completed`` (AUD-HA1/6).
+                # The stop reached another task than this one (`_follow_stop`, the handler of a
+                # card answer). Returning before the work is stopped, or returning at all, would
+                # let the SDK end the run ``completed`` (AUD-HA1/6).
                 await turn.abandoned.wait()
+                raise asyncio.CancelledError
         except (asyncio.CancelledError, Exception):
             # Every other way out stops the work too: the SDK then fails the run, and no
             # delegation, process or job may go on without it (R-AG-44).
             await self._abandon(turn)
             raise
         finally:
+            stop.cancel()
             self._forget(turn)
 
     async def on_not_started(self, inv: Invocation) -> None:
@@ -1764,11 +1771,28 @@ class HermesHandler(AgentHandler):
         except httpx.TransportError:
             _LOG.info("run %s: title not set code=transport_error", turn.run_id)
 
+    async def _follow_stop(self, turn: _Turn) -> None:
+        """Stop Hermes whenever the run is cancelled, whichever task of the SDK holds it.
+
+        After an answer the SDK's task of the run is the answer's handler. It returns when the run
+        waits for another card, and a stop then finds no task to cancel, while Hermes still works
+        (D-HERMES-PIN-064c0c9df2d1-6).
+        """
+        await turn.handle.cancelled.wait()
+        await self._abandon(turn)
+
     async def _abandon(self, turn: _Turn) -> None:
-        """A cancelled run: interrupt the turn, cancel its work, drop later callbacks (09 8)."""
+        """A cancelled run: interrupt the turn, cancel its work, drop later callbacks (09 8).
+
+        Several tasks may see the same stop; the first one stops the work, the others wait for it.
+        """
+        if turn.dropped:
+            await turn.abandoned.wait()
+            return
         self._stopping[turn.thread_id] = turn.started_wall
         try:
             turn.dropped = True
+            turn.card, turn.card_versions, turn.older = None, {}, []
             if turn.live is not None:
                 turn.live.drop()
             await self._interrupt(turn)
@@ -1823,9 +1847,10 @@ class HermesHandler(AgentHandler):
         """
         turn = self._by_run.get(run.run_id)
         message_id = inv.payload.message_id
-        if turn is None or turn.dropped:
+        if turn is None or turn.dropped or turn.handle.cancelled.is_set():
             code = "stopped" if turn is not None else "no_turn"
             _LOG.info("run %s: follow-up %s not steered code=%s", run.run_id, message_id, code)
+            await self._refuse_after_stop(turn)
             return
         if turn.card is not None:
             # The answer to the open card, in both modes: the SDK resumed the run already. The
@@ -2098,6 +2123,16 @@ class HermesHandler(AgentHandler):
             return None
         return message
 
+    async def _refuse_after_stop(self, turn: _Turn | None) -> None:
+        """End an answer that met the stop of its run as the stop itself ends.
+
+        The SDK resumed the run for the answer; a handler that returned would let it end the run
+        ``completed``.
+        """
+        if turn is not None:
+            await self._abandon(turn)
+            raise asyncio.CancelledError
+
     def _question_waits(self, card: OpenCard) -> bool:
         return card.request.kind is CardKind.CLARIFY and self.runtime.card_waits(card)
 
@@ -2128,6 +2163,10 @@ class HermesHandler(AgentHandler):
         """
         interaction = inv.payload.interaction
         turn = self._by_run.get(run.run_id)
+        if turn is not None and (turn.dropped or turn.handle.cancelled.is_set()):
+            # The click was on its way when the run was stopped: it allows nothing any more.
+            await self._respond(run, interaction.id, InteractionRespondState.FAILED, None)
+            await self._refuse_after_stop(turn)
         custom_id = str(interaction.custom_id) if isinstance(interaction.custom_id, str) else ""
         shown = [turn.card, *(c for c, _ in turn.older)] if turn and turn.card else []
         values = _values(interaction)

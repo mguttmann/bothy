@@ -67,8 +67,17 @@ Open, from the review of the pin update to `v1.1.0` (2026-12-24):
 - `hermes-compat` reports `hermes_version` `0.0.0` and `version_tested` `false` for a checkout
   whose environment was built without the release's version; the result does not depend on it.
 - Two cards of one run answered so fast that the second answer arrives before the adapter resumed
-  the run for the first: the newer token replaces the first one (09 4.5), so the first answer is
-  lost and its command does not run. The rule belongs to the server and the SDK, not to a pin.
+  the run for the first: the newer token replaces the first one (09 4.5), so one of the two answers
+  is lost and its command does not run. When the second is lost, the run shows that it waits for a
+  card that takes no click any more, until Hermes gives the prompt up. The rule belongs to the
+  server and the SDK, not to a pin.
+- A card whose prompt expired and that the adapter dropped keeps its buttons; a click on it ends as
+  `failed` without the message that it expired.
+- `card_waits` cannot tell for a slash confirmation, so an expired one under another card keeps the
+  run at `waiting_input` after the other card was answered (read in the code, not reproduced).
+- `hermes-compat` calls Hermes `v1.0.7` `broken` because it lacks `has_pending_request`; the
+  adapter works without it (`resolve_optional`), so only a return to that release needs the name
+  checked by hand.
 
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)

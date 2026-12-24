@@ -3641,7 +3641,10 @@ work of the runner (18.5) for Hermes:
    abort of 17.8 or of a card) does the same, and the open steps end `cancelled` (after a stop the
    server takes no patch of the run any more, section 8). A run that the answer to a card resumed
    is stopped the same way, during its turn and during the hold, and ends `cancelled` only after
-   its turn is interrupted and its work stopped (AUD-HA1/6).
+   its turn is interrupted and its work stopped (AUD-HA1/6). A run that waits for another card
+   after an answer ends `cancelled` at once; the adapter stops its turn and its work beside that,
+   takes no answer to its cards any more, and the next run of the thread starts its turn only after
+   the stop is done (D-HERMES-PIN-064c0c9df2d1-6).
 7. No tool runs in a thread without an open run: the plugin hook `pre_tool_call` refuses every
    tool call of a session of the platform whose thread has no open run of the adapter, and of a
    session whose thread cannot be told (17.3). This covers the turn Hermes starts after a

@@ -16,3 +16,5 @@
   answer to one card could settle the other request, and one of the cards could not be answered.
   Each answer now goes to the request its card shows, and the run waits until every open card is
   answered or given up by Hermes. A typed answer refuses all open approvals.
+- A stop while an approval card is open reaches Hermes also after an earlier card of the run was
+  answered. Before, the run showed as cancelled while the allowed command ran to its end.
