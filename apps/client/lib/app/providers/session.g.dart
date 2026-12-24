@@ -76,7 +76,7 @@ final class SignedInServicesProvider
   }
 }
 
-String _$signedInServicesHash() => r'875ebf025a56e9c7f7f24f5008238609d9cb1acb';
+String _$signedInServicesHash() => r'b6400e7d8f5fd341815baf1e6096db2f30389561';
 
 /// The instance whose branding the app shows (01 5.6: before the login only name, logo and
 /// accent), or null before E1 succeeded.

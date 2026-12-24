@@ -14,6 +14,7 @@ import 'package:client/app/providers/session.dart';
 import 'package:client/new_agent/new_agent_entry.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:client/platform/device_key_signer.dart';
+import 'package:client/running/providers.dart';
 import 'package:client/sidebar/providers.dart';
 import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,6 +140,24 @@ void main() {
     // riverpod pauses the providers of a screen under another one.
     final sub = c.listen(storedSpacesProvider, (_, _) {});
     await c.read(storedSpacesProvider.future);
+    sub.pause();
+    await pumpEventQueue();
+
+    keys.release.complete();
+    await control.logout().timeout(const Duration(seconds: 10));
+    expect(await f.wiped(), isTrue);
+  });
+
+  test('a paused run document does not hold the wipe when nothing else watches '
+      'the services', () async {
+    final control = await signedIn();
+    // The run store waits for its listeners as well; the busy state of the logout must not
+    // cost the provider its place at the end of the services.
+    final sub = c.listen(
+      cardDocumentProvider(f.server.world.nextId()),
+      (_, _) {},
+    );
+    await pumpEventQueue();
     sub.pause();
     await pumpEventQueue();
 

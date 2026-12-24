@@ -4,6 +4,7 @@
 /// 4: "connection, sync state, login" are `Notifier`s over `sync_engine` and `auth`).
 library;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_store/local_store.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sync_engine/sync_engine.dart';
@@ -23,10 +24,13 @@ part 'session.g.dart';
 /// built again finds no database (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
 @Riverpod(keepAlive: true)
 InstanceServices? signedInServices(Ref ref) {
-  final state = ref.watch(onboardingControllerProvider);
-  final services = state.step == OnboardingStep.signedIn
-      ? state.services
-      : null;
+  // Only the services: a change of another field, such as the busy state of a logout, would
+  // drop the listener below until somebody reads this provider again.
+  final services = ref.watch(
+    onboardingControllerProvider.select(
+      (s) => s.step == OnboardingStep.signedIn ? s.services : null,
+    ),
+  );
   if (services == null || services.ending.value) return null;
   final container = ref.container;
   void letGo() {

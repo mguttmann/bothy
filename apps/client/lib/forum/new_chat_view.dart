@@ -334,7 +334,7 @@ class NewChatComposeState extends ConsumerState<NewChatCompose> {
     if (chat != null) {
       chat.removeListener(_changed);
       // 01 6.8 item 8: an empty draft is discarded when the person leaves the view.
-      // The end of the account deletes the draft with the database, which is closed by now.
+      // Not while the services end: the database is closed by now, and a wipe deleted the draft.
       if (!_accountEnds) {
         unawaited(chat.leave(hadStoredDraft: _hadStoredDraft));
       }
