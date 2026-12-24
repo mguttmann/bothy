@@ -81,7 +81,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # The packages come from the PostgreSQL project's Debian repository for the Debian release of the
 # base image (trixie-pgdg), which the base image already trusts; apt verifies every index against
-# the repository key, and this stage checks that key by its fingerprint first. The pgBackRest
+# the repository key, and this stage checks that key by its fingerprint first. That repository
+# keeps only the newest versions of a package, so the stage adds the project's archive
+# (trixie-pgdg-archive), which keeps every version and is signed with the same key. The pgBackRest
 # version is exact; libssh2 is its one dependency the base image lacks and comes from the signed
 # Debian archive of the same release (docs/DECISIONS.md D-M7-01-2).
 FROM --platform=$BUILDPLATFORM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS packages
@@ -92,8 +94,8 @@ ARG PGBACKREST_VERSION=2.59.3-1.pgdg13+1
 ARG PGDG_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
 COPY --chmod=0555 services/server/images/bothy-postgres/check-pgbackrest-version.sh /usr/local/bin/
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# DS-0017 expects "apt-get install" after "apt-get update"; this stage only downloads the packages of
-# the target architecture with "apt-get download" and never installs into a final image layer.
+# DS-0017 expects "apt-get install" after "apt-get update"; this stage downloads the packages of the
+# target architecture with "apt-get download" and never installs into a final image layer.
 # trivy:ignore:DS-0017
 RUN set -eu; \
     keyring=/usr/local/share/keyrings/postgres.gpg.asc; \
@@ -103,6 +105,12 @@ RUN set -eu; \
     [ "$primaries" = "$PGDG_FINGERPRINT" ] \
       || { echo "PGDG keyring holds $primaries, want exactly $PGDG_FINGERPRINT" >&2; exit 1; }; \
     check-pgbackrest-version.sh --reported "pgBackRest ${PGBACKREST_VERSION%%-*}"; \
+    # The archive answers only over https; the certificates are for the transport, the packages are
+    # verified by the signature of the repository.
+    apt-get update -qq; \
+    apt-get install -y -qq --no-install-recommends ca-certificates >/dev/null; \
+    echo "deb [ signed-by=$keyring ] https://apt-archive.postgresql.org/pub/repos/apt trixie-pgdg-archive main" \
+      > /etc/apt/sources.list.d/pgdg-archive.list; \
     dpkg --add-architecture "$TARGETARCH"; \
     apt-get update -qq; \
     mkdir /debs; cd /debs; \
