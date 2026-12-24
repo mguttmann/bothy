@@ -3,7 +3,9 @@
 
 D-HERMES-PIN-064c0c9df2d1-7. A new job that can act (write toolset, MCP server, script, another
 destination: key ``cron_create_outward``), a changed job and a resumed one (``cron_update``) ask on
-their own card while the turn runs. Every case checks the stored job, not only the card.
+their own card while the turn runs. Every case checks the stored job, not only the card. The
+requests are German on purpose: Hermes' review of a request knows few phrasings, and these cards
+must not depend on the language.
 """
 
 from __future__ import annotations

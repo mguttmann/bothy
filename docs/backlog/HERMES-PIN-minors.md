@@ -75,6 +75,19 @@ Open, from the review of the pin update to `v1.1.0` (2026-12-24):
   `failed` without the message that it expired.
 - `card_waits` cannot tell for a slash confirmation, so an expired one under another card keeps the
   run at `waiting_input` after the other card was answered (read in the code, not reproduced).
+- The SDK sets the run's `cancelled` event also when the server answers a patch with `401`. The
+  adapter then stops Hermes, and the run ends `completed` without its answer; `failed` would be
+  right. A server that sends one `401` and goes on was not found.
+- `on_interaction` does not look for a stop again after it claimed the card; a click in that moment
+  still reaches Hermes, and the stop then ends its command.
+- No test fails when the refusal of an answer after a stop (`_refuse_after_stop`) is left out.
+- The next run of a thread waits for the end of the stop without a limit. A stop that never ends
+  (not seen) keeps that run at `running` until it is stopped too.
+- After a restart of the adapter a run with an open card stays `waiting_input`, and a click on the
+  card has no effect. The adapter never took such a run up again.
+- A Fake-Hermes test run that is ended by a signal (`SIGTERM`, `SIGKILL`) leaves its gateway behind:
+  the gateway has a session of its own and only the `finally` of `hermes_rig` stops it. After such
+  an end, stop the gateways under the run's temporary folder by hand.
 - `hermes-compat` calls Hermes `v1.0.7` `broken` because it lacks `has_pending_request`; the
   adapter works without it (`resolve_optional`), so only a return to that release needs the name
   checked by hand.
