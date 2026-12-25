@@ -799,6 +799,7 @@ final class InstanceServices {
       address: instance.address,
       initial: version,
     );
+    final ending = ValueNotifier<bool>(false);
     late final SyncEngine engine;
     engine = SyncEngine.create(
       baseUrl: instance.address,
@@ -825,6 +826,8 @@ final class InstanceServices {
       allowPlainHttpForTests: ports.allowPlainHttpForTests,
       // 18 9 item 2: below the minimum version no socket opens (brief M7-13).
       connectGate: versions.admit,
+      // After a revocation the engine wipes the database before the account ends here.
+      onWipe: () => ending.value = true,
       // 04 14: a draft being typed here is not overwritten by another device (M4-20).
       draftEditing: draftEditing,
       // 04 8.3 item 3: the dispatcher hands the paths of removed targets to the cache.
@@ -883,7 +886,6 @@ final class InstanceServices {
       await stopEngineWatch();
     }
 
-    final ending = ValueNotifier<bool>(false);
     var stopped = false;
     final wiper = AccountWiper(
       instanceId: instance.instanceId,
@@ -990,8 +992,8 @@ final class InstanceServices {
   Future<String?> storedDeviceId() =>
       secrets.read(SessionSecretKeys.deviceId(instance.address));
 
-  /// Whether the end of these services has begun: true from the first step of the wipe and of
-  /// [close], before the engine stops and the database closes. `signedInServicesProvider` hands
+  /// Whether the end of these services has begun: true from the first step of the wipe, of the
+  /// engine's own wipe after a revocation and of [close], before the engine stops and the database closes. `signedInServicesProvider` hands
   /// out no services from then on, so no provider reads a closed database while the end runs
   /// (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
   ValueListenable<bool> get ending => _ending;

@@ -886,8 +886,9 @@ no login uses them again (docs/decisions.d/FIX-WIN-KEY-WIPE.md FIX-WKW/5). A log
 most `AppPorts.serverLogoutLimit`, then cuts the connections of the session's REST client and
 deletes the local data.
 
-Before a wipe or a close stops the engine and closes the database, the providers give up the
-services of the instance (`InstanceServices.ending`), while the main view may still show; the
+Before a wipe (also the one the engine begins itself after a revocation) or a close stops the
+engine and closes the database, the providers give up the services of the instance
+(`InstanceServices.ending`), while the main view may still show; the
 app lock stays until E7. A paused listener does not hold the close of the database
 (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
 

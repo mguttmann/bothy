@@ -116,7 +116,8 @@ final class SyncEngine {
   /// [MessageOps] and [PersonalOps], with the session's REST client (brief M4-19: the sidebar
   /// and forum writes of `apps/client/lib/sync/`); a kind it registers replaces a built-in
   /// one. [connectGate] is asked before every connection attempt (the app's version gate,
-  /// 18 9 item 2; see [ConnectGate]).
+  /// 18 9 item 2; see [ConnectGate]). [onWipe] is called when the engine itself begins to wipe
+  /// [store] after a revocation (04 8.5), before the database closes.
   ///
   /// Throws an [ArgumentError] for a [baseUrl] that is not an absolute `https` origin (or
   /// `http` with [allowPlainHttpForTests]).
@@ -140,6 +141,7 @@ final class SyncEngine {
     void Function(String line)? logHook,
     void Function(OutboxExecutors executors, ApiClient api)? registerExecutors,
     ConnectGate? connectGate,
+    void Function()? onWipe,
   }) {
     final gatewayUrl = gatewayUrlOf(
       baseUrl,
@@ -213,6 +215,7 @@ final class SyncEngine {
       ),
       onRunUpdated: runs.onRunUpdated,
       onLive: () => _inBackground(outbox.start(), 'outbox start', logHook),
+      onWipe: onWipe,
       logHook: logHook,
       random: rnd,
     );

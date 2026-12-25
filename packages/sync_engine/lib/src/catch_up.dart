@@ -98,6 +98,7 @@ final class CatchUpListener implements SessionListener {
     EchoHook? onEcho,
     RunUpdatedHook? onRunUpdated,
     void Function()? onLive,
+    void Function()? onWipe,
     this._logHook,
     RandomSource? random,
   }) : _db = db,
@@ -106,7 +107,8 @@ final class CatchUpListener implements SessionListener {
        _maxPageEvents = config.syncMaxPageEvents,
        _maxHeldFrames = config.syncMaxHeldFrames,
        _openThreads = openThreads ?? (() => const <ThreadId>[]),
-       _onLive = onLive ?? _noop {
+       _onLive = onLive ?? _noop,
+       _onWipe = onWipe ?? _noop {
     ephemeral = EphemeralStore(clock: clock, typingTtl: config.typingTtl);
     _sync = SyncContext(
       db: db,
@@ -146,6 +148,10 @@ final class CatchUpListener implements SessionListener {
   final int _maxHeldFrames;
   final Iterable<ThreadId> Function() _openThreads;
   final void Function() _onLive;
+
+  /// Called when a wipe begins, before the database closes, so its readers can let go of it
+  /// (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md, LDO/5).
+  final void Function() _onWipe;
   final void Function(String line)? _logHook;
   late final SyncContext _sync;
   late final Dispatcher _dispatcher;
@@ -968,6 +974,7 @@ final class CatchUpListener implements SessionListener {
   Future<void> _wipe() async {
     if (_wiped) return;
     _wiped = true;
+    _onWipe();
     _page.clear();
     ephemeral.clearTyping();
     try {

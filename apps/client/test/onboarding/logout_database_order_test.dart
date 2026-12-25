@@ -135,6 +135,39 @@ void main() {
     await pumpEventQueue();
   });
 
+  test('the dependents drop the database before the engine wipes it after a '
+      'revocation', () async {
+    await signedIn();
+    c.listen(newAgentOfferProvider, (_, _) {});
+    await c.read(newAgentOfferProvider.future);
+    final engine = c.read(syncEngineProvider)!;
+    final left = Completer<LocalDatabase?>();
+    // Heard right after the engine heard it and began its own wipe (`4012`, which a logout
+    // brings as well); the account ends in the app only after that wipe.
+    final states = engine.states.listen((state) {
+      if (state.phase == ConnectionPhase.signedOut && !left.isCompleted) {
+        left.complete(c.read(localDatabaseProvider));
+      }
+    });
+    addTearDown(states.cancel);
+
+    final deviceId = c.read(signedInServicesProvider)!.auth.session!.deviceId;
+    f.server.faults.revoke(deviceId: deviceId.value);
+    expect(await left.future.timeout(const Duration(seconds: 10)), isNull);
+    expect(c.read(onboardingControllerProvider).step, OnboardingStep.signedIn);
+    lifecycle
+      ..set(AppActivity.background)
+      ..set(AppActivity.foreground);
+    await pumpEventQueue();
+    keys.release.complete();
+    await eventually(
+      'E7',
+      () =>
+          c.read(onboardingControllerProvider).step == OnboardingStep.signedOut,
+    );
+    expect(await f.wiped(), isTrue);
+  });
+
   test('a paused provider does not hold the wipe', () async {
     final control = await signedIn();
     // riverpod pauses the providers of a screen under another one.
