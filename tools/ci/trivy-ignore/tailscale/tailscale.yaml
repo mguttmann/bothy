@@ -1,34 +1,78 @@
 # SPDX-License-Identifier: Apache-2.0
 # Accepted findings of tailscale/tailscale without a fixed release (docs/quality/gates.md
-# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+# "Advisories", rulings RED-RUNS-2026-12-01/3 and IMAGES-SCAN-2026-12-25/3). Each entry expires
+# and then fails the scan again.
 vulnerabilities:
-  - id: CVE-2026-78661
+  - id: CVE-2026-124747
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
     statement: >-
-      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0. No
-      Tailscale release up to v1.104.7 (checked 2026-12-01) is built with it. The
-      sidecar publishes no host port and serves the api only to the tailnet.
-    expired_at: 2026-12-15
-  - id: CVE-2026-124709
+      Heap overflow in the wget applet of BusyBox when it resumes an FTP download; fixed in
+      the BusyBox packages of Alpine 3.24 at 1.37.0-r35. The newest image, v1.106.6 (checked
+      2026-12-25), has 1.37.0-r32. The sidecar uses wget only in its health check, over HTTP
+      to 127.0.0.1, never FTP.
+    expired_at: 2027-01-22
+  - id: CVE-2026-38754
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
     statement: >-
-      Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3,
-      libssl3 3.5.9-r0 of Alpine 3.22; fixed in 3.5.9-r2). No image of Tailscale up to v1.104.7
-      (checked 2026-12-01) has the fixed packages; the Tailscale programs are Go binaries with
-      their own TLS and QUIC code, and the sidecar publishes no host port.
-    expired_at: 2026-12-15
-  - id: CVE-2026-107494
+      Heap overflow in the shell (ash, ifsbreakup) of BusyBox through crafted input; fixed in
+      1.37.0-r33 of Alpine 3.24. The newest image, v1.106.6 (checked 2026-12-25), has
+      1.37.0-r32. The sidecar runs `containerboot` and `tailscaled`; no request reaches a
+      shell.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97044
+    purls:
+      - pkg:golang/stdlib
+      - pkg:golang/golang.org/x/net
     statement: >-
-      Denial of service through QUIC frames that OpenSSL queues without a bound (libcrypto3 and
-      libssl3 of Alpine 3.22 at 3.5.9-r0; fixed in 3.5.10-r0, a build newer than the image). No
-      image of Tailscale up to v1.106.3 (checked 2026-12-03) has the fixed packages. The sidecar of
-      the `tailscale` profile (infra/compose/compose.yaml) joins the instance to the tailnet and
-      forwards it to the api with `tailscale serve`; `tailscaled`, `tailscale` and `containerboot`
-      are statically linked Go programs with their own TLS code that load no OpenSSL library, so no
-      QUIC frame reaches this OpenSSL, and the sidecar publishes no host port.
-    expired_at: 2026-12-17
-  - id: CVE-2026-140044
+      Denial of service through an unbounded label length when a Unicode host name is
+      converted (net/http and golang.org/x/net/idna); fixed in Go 1.26.12 and 1.27.5 and in
+      x/net 0.64.0. The newest image, v1.106.6 (checked 2026-12-25), is built with Go 1.27.4
+      and x/net 0.62.0. The host names it looks up come from the coordination server and the
+      configuration of the operator.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97048
+    purls:
+      - pkg:golang/stdlib
     statement: >-
-      Information disclosure through the httpd applet of BusyBox without a configured document root
-      (busybox, busybox-binsh and ssl_client 1.37.0-r20; fixed in 1.37.0-r21). No image of Tailscale
-      up to v1.106.3 (checked 2026-12-03) has the fixed packages; the sidecar runs `containerboot`
-      and `tailscaled`, not the httpd applet of BusyBox, which the image does not contain.
-    expired_at: 2026-12-17
+      Denial of service through many RFC 2231 continuation parameters in a Content-Type or
+      Content-Disposition header (mime, net/http form parsing, httputil.ReverseProxy); fixed
+      in Go 1.26.12 and 1.27.5. The newest image, v1.106.6 (checked 2026-12-25), is built with
+      Go 1.27.4 and x/net 0.62.0. The sidecar publishes no host port; only devices that the
+      policy of the tailnet admits reach `tailscale serve`, whose reverse proxy reads this
+      header, so an admitted device could at worst exhaust its memory and make the instance
+      unreachable until the sidecar and `api-tailscale`, which shares its network namespace,
+      are restarted.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97049
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      Denial of service through multipart headers that stay in memory uncounted
+      (mime/multipart); fixed in Go 1.26.12 and 1.27.5. The newest image, v1.106.6 (checked
+      2026-12-25), is built with Go 1.27.4 and x/net 0.62.0. The sidecar publishes no host
+      port; `tailscale serve` passes a request body on to the api without parsing it as
+      multipart.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97050
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      Denial of service through many error values in encoding/json; fixed in Go 1.27.5. The
+      newest image, v1.106.6 (checked 2026-12-25), is built with Go 1.27.4 and x/net 0.62.0.
+      The JSON it reads comes from the coordination server and its own local API.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97053
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      An https:// proxy can see requests of a net/http client that uses it for both http and
+      https targets; fixed in Go 1.26.12 and 1.27.5. The newest image, v1.106.6 (checked
+      2026-12-25), is built with Go 1.27.4 and x/net 0.62.0. The Compose stack configures no
+      proxy for this service.
+    expired_at: 2027-01-22

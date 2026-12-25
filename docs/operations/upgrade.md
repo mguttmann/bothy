@@ -76,7 +76,12 @@ refusal; run the steps below on the server. `<dir>` is the folder of the install
    `diff <dir>.before-<new>/infra/compose/.env.example <dir>/infra/compose/.env.example`, add
    every new variable to `infra/compose/.env` with its value, and copy the value of
    `BOTHY_VERSION` from the new `.env.example` into `.env`: it is the server version the product
-   release pins, which can differ from `<new>`, the version of the product release.
+   release pins, which can differ from `<new>`, the version of the product release. Raise every
+   other image pin in `.env` that differs from the new `.env.example` (`BOTHY_GRAFANA_VERSION`,
+   `BOTHY_CLAMAV_VERSION` and so on) to the new value too, or remove its line: a pin left in
+   `.env` wins over the default of `compose.yaml`, so the service would miss the security fixes of
+   the new image, and an older Grafana can fall below the version the Bothy Live panel of the
+   bundle requires.
 6. Advance the marker: `printf 'version=%s\n' <new> > <dir>/.bothy-install`.
 7. In `<dir>/infra/compose` run the procedure of section 2 and its checks. Then recreate the
    services that read files of the bundle only at their start, because Compose keeps a container

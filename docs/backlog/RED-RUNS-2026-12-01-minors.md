@@ -10,13 +10,6 @@ the named area reads and takes them along.
   as did every earlier scheduled run of the workflow. A flake; its cause is not in the log,
   because `flutter build` prints no output of the failed build hook without `--verbose`. Should it
   come again, run the first build of that step with `--verbose` to see which hook failed.
-- `services/server/images/bothy-postgres/Dockerfile`, stage `gosu`: nothing compares
-  `GOSU_VERSION` with `ENV GOSU_VERSION` of the base image, so a later base digest with a newer
-  gosu would be replaced by the older pinned one without notice. A test that reads the base
-  image's environment would close this.
-- `tools/ci/trivy-ignore/*.yaml`: an entry accepts its advisory id anywhere in the image, not
-  only in the package its statement names; Trivy's `paths` or `purls` could narrow it. Check at
-  the expiry of the entries.
 - Not covered by `tools/ci/native_assets.py` (RED-RUNS-2026-12-01/7): the release builds of
   `release.yml` (`make -C apps/client release-*`), which run without `make bootstrap-ci`; the
   jobs `desktop-trial-macos`, `desktop-trial-windows`, `mobile-trial-ios` and

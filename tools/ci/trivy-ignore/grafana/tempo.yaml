@@ -1,27 +1,66 @@
 # SPDX-License-Identifier: Apache-2.0
 # Accepted findings of grafana/tempo without a fixed release (docs/quality/gates.md
-# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+# "Advisories", rulings RED-RUNS-2026-12-01/3 and IMAGES-SCAN-2026-12-25/3). Each entry expires
+# and then fails the scan again.
 vulnerabilities:
-  - id: CVE-2026-78661
+  - id: CVE-2026-97044
+    purls:
+      - pkg:golang/stdlib
+      - pkg:golang/golang.org/x/net
     statement: >-
-      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0. No
-      Tempo release up to v3.1.1 (checked 2026-12-01) is built with it. Tempo is only on the
-      internal network of the stack and publishes no port.
-    expired_at: 2026-12-15
-  - id: CVE-2026-116587
+      Denial of service through an unbounded label length when a Unicode host name is
+      converted (net/http and golang.org/x/net/idna); fixed in Go 1.26.12 and 1.27.5 and in
+      x/net 0.64.0. The newest release, 3.1.2 (checked 2026-12-25), is built with Go 1.27.4
+      and x/net 0.62.0. The host names it looks up come from the configuration of the
+      repository.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97048
+    purls:
+      - pkg:golang/stdlib
     statement: >-
-      Denial of service in go-jose when it parses a JWK with crafted RSA parameters; fixed in
-      go-jose 4.1.6. No Tempo release up to v3.1.1 (checked 2026-12-01) is built with it. Tempo
-      is only on the internal network of the stack and publishes no port.
-    expired_at: 2026-12-15
+      Denial of service through many RFC 2231 continuation parameters in a Content-Type or
+      Content-Disposition header (mime, net/http form parsing, httputil.ReverseProxy); fixed
+      in Go 1.26.12 and 1.27.5. The newest release, 3.1.2 (checked 2026-12-25), is built with
+      Go 1.27.4 and x/net 0.62.0. Tempo publishes no host port and is only on the internal
+      network of the stack.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97049
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      Denial of service through multipart headers that stay in memory uncounted
+      (mime/multipart); fixed in Go 1.26.12 and 1.27.5. The newest release, 3.1.2 (checked
+      2026-12-25), is built with Go 1.27.4 and x/net 0.62.0. Tempo publishes no host port and
+      is only on the internal network of the stack.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97050
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      Denial of service through many error values in encoding/json; fixed in Go 1.27.5. The
+      newest release, 3.1.2 (checked 2026-12-25), is built with Go 1.27.4 and x/net 0.62.0.
+      Tempo publishes no host port and is only on the internal network of the stack.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97053
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      An https:// proxy can see requests of a net/http client that uses it for both http and
+      https targets; fixed in Go 1.26.12 and 1.27.5. The newest release, 3.1.2 (checked
+      2026-12-25), is built with Go 1.27.4 and x/net 0.62.0. The Compose stack configures no
+      proxy for this service.
+    expired_at: 2027-01-22
   - id: GHSA-vf52-ppm4-c35w
+    purls:
+      - pkg:golang/go.opentelemetry.io/collector/config/configgrpc
+      - pkg:golang/go.opentelemetry.io/collector/config/confighttp
     statement: >-
-      Memory exhaustion before authentication in the zstd decoder of the gRPC and HTTP servers of
-      the OpenTelemetry Collector libraries (configgrpc and confighttp); fixed in 1.71.0,
-      published 2026-12-02. No Tempo release up to v3.1.1 (checked 2026-12-03) is built with it.
-      Tempo publishes no host port and is only on the internal network of the stack, so only
-      services of the stack reach it, and none of them forwards a request body from outside to
-      its OTLP receiver: only the collector sends to it, traces it decoded and encoded again
-      itself (from the server and from adapters on the same host through its port on 127.0.0.1);
-      the server sends OTLP to the collector, not to Tempo, and Grafana uses Tempo's query API.
-    expired_at: 2026-12-17
+      Memory exhaustion before authentication in the zstd decoder of the gRPC and HTTP servers
+      of the OpenTelemetry Collector libraries (configgrpc and confighttp); fixed in 1.71.0.
+      The newest release, 3.1.2 (checked 2026-12-25), is built with 0.153.0. Tempo publishes
+      no host port and is only on the internal network of the stack, so only services of the
+      stack reach it, and none of them forwards a request body from outside to its OTLP
+      receiver: only the collector sends to it, traces it decoded and encoded again itself
+      (from the server and from adapters on the same host through its port on 127.0.0.1); the
+      server sends OTLP to the collector, not to Tempo, and Grafana uses Tempo's query API.
+    expired_at: 2027-01-22

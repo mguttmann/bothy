@@ -531,14 +531,41 @@ func TestGosuRebuilt(t *testing.T) {
 	if stage == nil || version == nil {
 		t.Fatal("the Dockerfile has no stage gosu with a golang image and GOSU_VERSION")
 	}
+	// The base image names the version of its own gosu; the rebuilt one must not fall behind it.
+	out, errOut, code := docker(t, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", "printenv", image, "GOSU_VERSION")
+	if code != 0 || strings.TrimSpace(out) != string(version[1]) {
+		t.Errorf("GOSU_VERSION of the base image = %q (exit %d, %s), the Dockerfile pins %q", strings.TrimSpace(out), code, errOut, version[1])
+	}
 	want := fmt.Sprintf("%s (go%s on linux/", version[1], stage[1])
-	out, errOut, code := docker(t, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", "gosu", image, "--version")
+	out, errOut, code = docker(t, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", "gosu", image, "--version")
 	if code != 0 || !strings.HasPrefix(strings.TrimSpace(out), want) {
 		t.Errorf("gosu --version = %q (exit %d, %s), want the prefix %q", strings.TrimSpace(out), code, errOut, want)
 	}
 	out, errOut, code = docker(t, "run", "--rm", "--pull=never", "--network", "none", "--user", "0:0", "--entrypoint", "gosu", image, "postgres", "id", "-u")
 	if code != 0 || strings.TrimSpace(out) != "999" {
 		t.Errorf("gosu postgres id -u as root = %q (exit %d, %s), want 999", strings.TrimSpace(out), code, errOut)
+	}
+}
+
+// TestResticRebuilt checks that restic is the one of the stage restic, not the release binary: the
+// version of RESTIC_VERSION built with the Go of that stage's golang image (the release binary
+// carries a Go whose standard library the image scan of images.yml reports). The backup tests of
+// this package run it against its repositories.
+func TestResticRebuilt(t *testing.T) {
+	image := env(t, "BOTHY_TEST_IMAGE")
+	dockerfile, err := os.ReadFile(filepath.Join("..", "..", "images", "bothy-postgres", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := regexp.MustCompile(`(?m)^FROM --platform=\$BUILDPLATFORM golang:([0-9.]+)-\S+ AS restic$`).FindSubmatch(dockerfile)
+	version := regexp.MustCompile(`(?m)^ARG RESTIC_VERSION=(\S+)$`).FindSubmatch(dockerfile)
+	if stage == nil || version == nil {
+		t.Fatal("the Dockerfile has no stage restic with a golang image and RESTIC_VERSION")
+	}
+	want := fmt.Sprintf("restic %s compiled with go%s on linux/", version[1], stage[1])
+	out, errOut, code := docker(t, "run", "--rm", "--pull=never", "--network", "none", "--cap-add", "DAC_READ_SEARCH", "--entrypoint", "restic", image, "version")
+	if code != 0 || !strings.HasPrefix(strings.TrimSpace(out), want) {
+		t.Errorf("restic version = %q (exit %d, %s), want the prefix %q", strings.TrimSpace(out), code, errOut, want)
 	}
 }
 

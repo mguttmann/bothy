@@ -1,71 +1,129 @@
 # SPDX-License-Identifier: Apache-2.0
 # Accepted findings of grafana/grafana without a fixed release (docs/quality/gates.md
-# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
-# No Grafana release up to 13.3.2 (checked 2026-12-01) has a fix for any of them: they are in
-# the Grafana binary and in its bundled data source plugins (Go modules and the Go standard
-# library they were built with). Grafana publishes its port on 127.0.0.1 only, without
-# anonymous access or sign-up.
+# "Advisories", rulings RED-RUNS-2026-12-01/3 and IMAGES-SCAN-2026-12-25/3). Each entry expires
+# and then fails the scan again.
+# The Go findings are in the bundled data source plugins, not in the Grafana binary.
 vulnerabilities:
-  - id: CVE-2026-78661
+  - id: CVE-2026-97044
+    purls:
+      - pkg:golang/stdlib
+      - pkg:golang/golang.org/x/net
     statement: >-
-      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0.
-    expired_at: 2026-12-15
-  - id: CVE-2026-78667
+      Denial of service through an unbounded label length when a Unicode host name is
+      converted (net/http and golang.org/x/net/idna); fixed in Go 1.26.12 and 1.27.5 and in
+      x/net 0.64.0. The bundled data source plugins of 13.2.9, 13.3.4 and 13.4.1 (all checked
+      2026-12-25) are built with Go 1.27.3 or 1.27.4 and x/net 0.62.0 or 0.63.0. The host
+      names they look up are the data sources provisioned by the repository.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97048
+    purls:
+      - pkg:golang/stdlib
     statement: >-
-      Denial of service in net/http of the Go standard library through a crafted HTTP request;
-      fixed in Go 1.26.9 and 1.27.2. Bundled data source plugins are built with an older Go.
-    expired_at: 2026-12-15
-  - id: CVE-2026-78669
+      Denial of service through many RFC 2231 continuation parameters in a Content-Type or
+      Content-Disposition header (mime, net/http form parsing, httputil.ReverseProxy); fixed
+      in Go 1.26.12 and 1.27.5. The bundled data source plugins of 13.2.9, 13.3.4 and 13.4.1
+      (all checked 2026-12-25) are built with Go 1.27.3 or 1.27.4 and x/net 0.62.0 or 0.63.0.
+      The plugins get their requests only from the Grafana server, which publishes its port on
+      127.0.0.1 only and requires a sign-in.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97049
+    purls:
+      - pkg:golang/stdlib
     statement: >-
-      Denial of service in the HTTP/2 implementation of Go (net/http and x/net/http2); fixed in
-      x/net 0.60.0 and the matching Go releases. Bundled data source plugins carry older ones.
-    expired_at: 2026-12-15
-  - id: CVE-2026-97031
+      Denial of service through multipart headers that stay in memory uncounted
+      (mime/multipart); fixed in Go 1.26.12 and 1.27.5. The bundled data source plugins of
+      13.2.9, 13.3.4 and 13.4.1 (all checked 2026-12-25) are built with Go 1.27.3 or 1.27.4
+      and x/net 0.62.0 or 0.63.0. The plugins get their requests only from the Grafana server,
+      which publishes its port on 127.0.0.1 only and requires a sign-in.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97050
+    purls:
+      - pkg:golang/stdlib
     statement: >-
-      Denial of service in crypto/tls of the Go standard library. Bundled data source plugins
-      are built with a Go release without the fix.
-    expired_at: 2026-12-15
-  - id: CVE-2026-111943
+      Denial of service through many error values in encoding/json; fixed in Go 1.27.5. The
+      bundled data source plugins of 13.2.9, 13.3.4 and 13.4.1 (all checked 2026-12-25) are
+      built with Go 1.27.3 or 1.27.4 and x/net 0.62.0 or 0.63.0. The stack provisions only its
+      own Prometheus, Loki, Tempo and Alertmanager as data sources, so the JSON they read
+      comes from these.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97053
+    purls:
+      - pkg:golang/stdlib
     statement: >-
-      crypto/x509 of the Go standard library (man in the middle); fixed in Go 1.26.10 and
-      1.27.3. A bundled data source plugin is built with Go 1.26.7; the stack provisions only
-      the Prometheus, Loki, Tempo and Alertmanager data sources on its internal network.
-    expired_at: 2026-12-15
-  - id: CVE-2026-137181
-    statement: >-
-      OpenFGA embedded in Grafana may grant access when a request times out; fixed in OpenFGA
-      1.23.0. Grafana is the operator's dashboard on 127.0.0.1 without anonymous access.
-    expired_at: 2026-12-15
+      An https:// proxy can see requests of a net/http client that uses it for both http and
+      https targets; fixed in Go 1.26.12 and 1.27.5. The bundled data source plugins of
+      13.2.9, 13.3.4 and 13.4.1 (all checked 2026-12-25) are built with Go 1.27.3 or 1.27.4
+      and x/net 0.62.0 or 0.63.0. The Compose stack configures no proxy for this service.
+    expired_at: 2027-01-22
   - id: CVE-2026-21728
+    purls:
+      - pkg:golang/github.com/grafana/tempo
     statement: >-
-      Unbounded memory use of a Tempo query limit in the Tempo module that the bundled Tempo
-      data source compiles in; fixed in Tempo 2.8.4 and later.
-    expired_at: 2026-12-15
+      Unbounded memory use of a query limit of the Tempo server, reported for the Tempo module
+      that the bundled Tempo data source compiles in; fixed in Tempo 2.8.4 and later. 13.2.9,
+      13.3.4 and 13.4.1 (all checked 2026-12-25) carry the same module. The plugin is a client
+      and runs no Tempo server.
+    expired_at: 2027-01-22
   - id: CVE-2026-28377
+    purls:
+      - pkg:golang/github.com/grafana/tempo
     statement: >-
-      Information disclosure of S3 settings in the Tempo module that the bundled Tempo data
-      source compiles in; fixed in Tempo 2.10.3.
-    expired_at: 2026-12-15
+      Information disclosure of S3 settings on the status endpoint of the Tempo server,
+      reported for the Tempo module that the bundled Tempo data source compiles in; fixed in
+      Tempo 2.10.3. 13.2.9, 13.3.4 and 13.4.1 (all checked 2026-12-25) carry the same module.
+      The plugin is a client and serves no such endpoint.
+    expired_at: 2027-01-22
   - id: CVE-2026-124709
+    purls:
+      - pkg:apk/alpine/libcrypto3
+      - pkg:apk/alpine/libssl3
     statement: >-
-      Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3 and
-      libssl3 of Alpine 3.24 before 3.5.9-r2, a fix newer than the image). The newest
-      images of Grafana 13.2.7 and of the next minor line, 13.3.2 (both checked 2026-12-01),
-      have the old packages; Grafana is a Go program with its own TLS code, serves no QUIC and
-      publishes its port on 127.0.0.1 only.
-    expired_at: 2026-12-15
+      Denial of service through memory kept for rejected QUIC streams in OpenSSL; fixed in
+      3.5.9-r2 of Alpine 3.24. The newest images of 13.2, 13.3 and 13.4 (13.2.9, 13.3.4 and
+      13.4.1, all checked 2026-12-25) have the old packages. Grafana is a Go program with its
+      own TLS code that loads no OpenSSL library and serves no QUIC.
+    expired_at: 2027-01-22
   - id: CVE-2026-107494
+    purls:
+      - pkg:apk/alpine/libcrypto3
+      - pkg:apk/alpine/libssl3
     statement: >-
-      Denial of service through QUIC frames that OpenSSL queues without a bound (libcrypto3 and
-      libssl3 of Alpine 3.24 at 3.5.9-r0; fixed in 3.5.10-r0, a build newer than the image). The
-      newest images of Grafana 13.2.7 and of the next minor line, 13.3.2 (both checked 2026-12-03),
-      have the old packages; Grafana is a statically linked Go program that loads no OpenSSL
-      library, serves no QUIC and publishes its port on 127.0.0.1 only.
-    expired_at: 2026-12-17
+      Denial of service through QUIC frames that OpenSSL queues without a bound; fixed in
+      3.5.10-r0 of Alpine 3.24. The newest images of 13.2, 13.3 and 13.4 (13.2.9, 13.3.4 and
+      13.4.1, all checked 2026-12-25) have the old packages. Grafana is a Go program with its
+      own TLS code that loads no OpenSSL library and serves no QUIC.
+    expired_at: 2027-01-22
+  - id: CVE-2026-124747
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
+    statement: >-
+      Heap overflow in the wget applet of BusyBox when it resumes an FTP download; fixed in
+      the BusyBox packages of Alpine 3.24 at 1.37.0-r35. The newest images of 13.2, 13.3 and
+      13.4 (13.2.9, 13.3.4 and 13.4.1, all checked 2026-12-25) have the old packages. The
+      stack runs the Grafana server; its health check asks 127.0.0.1 over HTTP, never FTP.
+    expired_at: 2027-01-22
+  - id: CVE-2026-38754
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
+    statement: >-
+      Heap overflow in the shell (ash, ifsbreakup) of BusyBox through crafted input; fixed in
+      1.37.0-r33 of Alpine 3.24. The newest images of 13.2, 13.3 and 13.4 (13.2.9, 13.3.4 and
+      13.4.1, all checked 2026-12-25) have the old packages. The shell only runs the start
+      script and the health check, whose input is the configuration of the operator; no
+      request reaches a shell.
+    expired_at: 2027-01-22
   - id: CVE-2026-140044
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
     statement: >-
-      Information disclosure through the httpd applet of BusyBox without a configured document root
-      (busybox, busybox-binsh and ssl_client 1.37.0-r31; fixed in 1.37.0-r32). The newest images of
-      Grafana 13.2.7 and 13.3.2 (both checked 2026-12-03) have the old packages; the stack runs the
-      Grafana server, not the httpd applet of BusyBox, which the image does not contain.
-    expired_at: 2026-12-17
+      Information disclosure through the httpd applet of BusyBox without a configured document
+      root; fixed in 1.37.0-r32 of Alpine 3.24. The newest images of 13.2, 13.3 and 13.4
+      (13.2.9, 13.3.4 and 13.4.1, all checked 2026-12-25) have the old packages. The stack
+      runs the Grafana server, not the httpd applet, which the image does not contain.
+    expired_at: 2027-01-22
