@@ -151,9 +151,9 @@ RUN set -eu; \
 # release binary is built with a Go and a golang.org/x/net that the image scan of images.yml and
 # of the release reports (docs/decisions.d/IMAGES-SCAN-2026-12-25.md). The source is pinned by the
 # commit of the release tag and verified by the Go module checksum database; restic's own go.mod
-# and go.sum choose every dependency except golang.org/x/net, which RESTIC_XNET_VERSION raises with
-# the golang.org/x modules that version requires (the build fails once restic itself requires that
-# version or a newer one; then the argument goes).
+# and go.sum lock every dependency, and restic-deps.patch raises golang.org/x/net in both files with
+# the golang.org/x modules that version requires (the build fails once restic itself changes these
+# lines; then the patch is written again or goes).
 # The build fails when the source names another version than RESTIC_VERSION. An update changes
 # RESTIC_VERSION and RESTIC_COMMIT together: Renovate raises only the version, so the build fails
 # until a maintainer raises the commit in the same pull request. The build tag is the one of the
@@ -168,9 +168,8 @@ ARG TARGETOS TARGETARCH
 # renovate: datasource=github-releases depName=restic/restic
 ARG RESTIC_VERSION=0.20.0
 ARG RESTIC_COMMIT=9c88ff768f10c192dc6a87619a65a16374080e33
-# renovate: datasource=go depName=golang.org/x/net
-ARG RESTIC_XNET_VERSION=0.65.0
 WORKDIR /src/restic
+COPY services/server/images/bothy-postgres/restic-deps.patch /src/
 # Only setcap is installed; this stage never ends in a final image layer.
 RUN set -eu; \
     apt-get update -qq; \
@@ -188,16 +187,14 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     cp -R "$dir/." .; chmod -R u+w .; \
     grep -q "^const Version = \"$RESTIC_VERSION\"$" internal/global/global.go \
       || { echo "restic at $RESTIC_COMMIT is not version $RESTIC_VERSION" >&2; exit 1; }; \
-    own="$(go list -m -f '{{.Version}}' golang.org/x/net)"; \
-    [ "$(printf '%s\n' "$own" "v$RESTIC_XNET_VERSION" | sort -V | tail -n 1)" != "$own" ] \
-      || { echo "restic requires golang.org/x/net $own itself: drop RESTIC_XNET_VERSION" >&2; exit 1; }; \
+    git apply --unidiff-zero /src/restic-deps.patch; \
     for attempt in 1 2 3; do \
-      go get "golang.org/x/net@v$RESTIC_XNET_VERSION" ./cmd/restic && break; \
+      go mod download && break; \
       [ "$attempt" = 3 ] && exit 1; \
-      echo "go get golang.org/x/net failed (attempt $attempt of 3), retrying" >&2; sleep 10; \
+      echo "go mod download failed (attempt $attempt of 3), retrying" >&2; sleep 10; \
     done; \
     install -D -m 0444 LICENSE /out/doc/restic/LICENSE; \
-    go build -trimpath -buildvcs=false -tags disable_grpc_modules -ldflags "-s -w" -o /out/restic ./cmd/restic; \
+    go build -mod=readonly -trimpath -buildvcs=false -tags disable_grpc_modules -ldflags "-s -w" -o /out/restic ./cmd/restic; \
     chmod 0555 /out/restic; \
     setcap cap_dac_read_search=+ep /out/restic; \
     getcap /out/restic | grep -q cap_dac_read_search

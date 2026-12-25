@@ -3,8 +3,8 @@
 # Build context of services/server/images/bothy-postgres/Dockerfile (the repository root).
 # BuildKit reads this file instead of a root .dockerignore, so other builds are not affected.
 # Everything is ignored except what the image is built from: the sources of bothy-backupd (its
-# command and the packages it imports: internal/, api/ and migrations/) and the scripts of the image. Tests and test data
-# never enter the context.
+# command and the packages it imports: internal/, api/ and migrations/), the scripts of the
+# image and the patch of restic's modules. Tests and test data never enter the context.
 *
 !services/server/go.mod
 !services/server/go.sum
@@ -15,6 +15,7 @@
 !services/server/migrations/
 !services/server/images/bothy-postgres/entrypoint.sh
 !services/server/images/bothy-postgres/check-pgbackrest-version.sh
+!services/server/images/bothy-postgres/restic-deps.patch
 **/*_test.go
 **/testdata/
 **/README.md
