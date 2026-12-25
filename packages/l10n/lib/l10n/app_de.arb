@@ -420,6 +420,7 @@
   "onboardingAddressInvalid": "Gib die vollständige Adresse der Instanz ein, zum Beispiel https://chat.example.com.",
   "onboardingNoInstance": "Unter dieser Adresse gibt es keine Instanz. Prüfe die Adresse und versuche es erneut.",
   "onboardingKeychainUnavailable": "Der Schlüsselbund dieses Geräts hat die Schlüssel der App für diese Instanz abgelehnt. Entsperre den Schlüsselbund oder nutze eine signierte Version der App und versuche es erneut.",
+  "onboardingDeviceKeyUnusable": "Der Schlüssel dieses Geräts ist gerade nicht nutzbar, zum Beispiel weil der Sicherheitschip (TPM) nach dem Start des Computers noch nicht bereit ist. Die App versucht es von selbst erneut. Wenn das so bleibt, melde dich erneut an: Damit wird das Gerät neu registriert, und noch nicht gesendete Nachrichten und Entwürfe gehen verloren.",
   "onboardingOpenFailed": "Die App konnte ihre lokalen Daten für diese Instanz auf diesem Gerät nicht öffnen. Versuche es erneut.",
   "onboardingLocalDataUnreadable": "Die App kann ihre lokalen Daten für diese Instanz auf diesem Gerät nicht lesen. Versuche es erneut oder setze die lokalen Daten zurück: Die App lädt dann alles neu von der Instanz, und noch nicht gesendete Nachrichten und Entwürfe gehen verloren.",
   "onboardingResetLocalData": "Lokale Daten zurücksetzen",

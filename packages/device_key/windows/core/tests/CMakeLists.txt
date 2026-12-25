@@ -14,6 +14,9 @@ foreach(test_name IN ITEMS
     scopes_are_separated
     signature_is_raw_and_verifies
     tpm_path_when_available
+    tpm_key_is_deleted_without_flags
+    tpm_that_is_not_ready_loses_no_key
+    delete_goes_on_after_a_failure
     software_fallback_without_tpm
     keys_are_not_exportable
     step_up_binding

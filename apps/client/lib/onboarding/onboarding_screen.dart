@@ -63,6 +63,7 @@ class OnboardingScreen extends ConsumerWidget {
               ? () => unawaited(openUpdatePath(ref, context))
               : null,
           onReset: () => unawaited(control.resetLocalData()),
+          onLogInAgain: () => unawaited(control.giveUpDeviceKeys()),
         );
       case OnboardingStep.login:
         if (instance == null) return const SizedBox.shrink();

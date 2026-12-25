@@ -28,7 +28,8 @@ import '../app/bootstrap.dart';
 import '../app/discovery.dart';
 import '../app/providers/ports.dart';
 import '../app/router.dart';
-import '../platform/device_key_signer.dart' show DeviceKeyLost;
+import '../platform/device_key_signer.dart'
+    show DeviceKeyLost, DeviceKeyUnusable;
 import '../platform/secure_store.dart';
 import 'start_route.dart';
 
@@ -266,6 +267,16 @@ class OnboardingController extends _$OnboardingController {
   UnfinishedWipe? _unfinished;
   bool _unfinishedRead = false;
 
+  /// The instance whose stored session waits for its device keys, and their scope
+  /// ([ServerStatus.deviceKeyUnusable]).
+  ({InstanceInfo instance, String keyScope})? _waiting;
+  Timer? _keyRetry;
+  bool _checkingKeys = false;
+
+  /// The running [_renewDevice], or null. A change of the server waits for it, so the two never
+  /// open and close services at the same time.
+  Future<bool>? _renewing;
+
   @override
   OnboardingState build() {
     _ports = ref.watch(appPortsProvider);
@@ -275,6 +286,7 @@ class OnboardingController extends _$OnboardingController {
       unawaited(_notices?.cancel());
       unawaited(_versions?.cancel());
       unawaited(_keyLost?.cancel());
+      _keyRetry?.cancel();
       // The app quits (or a test ends): the running polls stop, the engine stops and the
       // database closes; nothing is deleted.
       _flow++;
@@ -435,7 +447,9 @@ class OnboardingController extends _$OnboardingController {
 
   /// Deletes what an incomplete wipe left on the device (R-SY-14): at the start and before
   /// the services of an instance are composed again. A failure goes to the log and the entry
-  /// stays for the next start; it never holds the app back.
+  /// stays for the next start; it never holds the app back. Once only the device keys are left
+  /// just their deletion is tried again, at most [UnfinishedWipe.maxKeyTries] times: they are
+  /// never used again, so the wipe ends without them.
   Future<void> _finishWipe() async {
     try {
       if (!_unfinishedRead) {
@@ -446,23 +460,47 @@ class OnboardingController extends _$OnboardingController {
       }
       final left = _unfinished;
       if (left == null) return;
-      final wiper = await InstanceServices.leftoverWiper(
-        _ports,
-        instanceId: left.instanceId,
-        keyScope: left.keyScope,
-      );
-      await wiper.wipe();
-      _unfinished = null;
-      await _prefs.setUnfinishedWipe(null);
+      try {
+        if (left.keyTries != null) {
+          await _ports.deviceKeys.delete(left.keyScope);
+        } else {
+          final wiper = await InstanceServices.leftoverWiper(
+            _ports,
+            instanceId: left.instanceId,
+            keyScope: left.keyScope,
+          );
+          await wiper.wipe();
+        }
+      } on Object catch (error) {
+        if (left.keyTries != null ||
+            (error is WipeIncomplete && error.onlyDeviceKeys)) {
+          await _storeUnfinished(left.afterKeyFailure());
+        }
+        rethrow;
+      }
+      await _storeUnfinished(null);
     } on Object catch (error, stack) {
       _logWipeFailure(error, stack);
     }
   }
 
+  Future<void> _storeUnfinished(UnfinishedWipe? left) async {
+    _unfinished = left;
+    _unfinishedRead = true;
+    await _prefs.setUnfinishedWipe(
+      left == null ? null : jsonEncode(left.toJson()),
+    );
+  }
+
   /// A session of the instance of [services] exists again: what an incomplete wipe left
-  /// there is in use, so no later start deletes it.
+  /// there is in use, so no later start deletes it. Keys left under another scope than the
+  /// session's are not in use and stay to be deleted.
   void _sessionBegan(InstanceServices services) {
-    if (_unfinished?.instanceId != services.instance.instanceId) return;
+    final left = _unfinished;
+    if (left == null || left.instanceId != services.instance.instanceId) return;
+    if (left.keyTries != null && left.keyScope != services.wiper.keyScope) {
+      return;
+    }
     _unfinished = null;
     unawaited(_prefs.setUnfinishedWipe(null).catchError(_logWipeFailure));
   }
@@ -476,7 +514,10 @@ class OnboardingController extends _$OnboardingController {
       error: error,
       stackTrace: stack,
     );
-    _ports.diagnostics.error('onboarding', error, stack, 'wipe incomplete');
+    final step = error is WipeIncomplete
+        ? 'wipe incomplete (${error.steps.join(', ')})'
+        : 'wipe incomplete';
+    _ports.diagnostics.error('onboarding', error, stack, step);
   }
 
   /// E1 "Connect": discovery at [typed]; on success the address and the instance are
@@ -504,6 +545,7 @@ class OnboardingController extends _$OnboardingController {
 
   Future<void> _guardedConnect(String typed) async {
     try {
+      await _renewing;
       await _connect(typed);
     } on Object catch (error, stack) {
       _logOpenFailure(error, stack);
@@ -621,6 +663,7 @@ class OnboardingController extends _$OnboardingController {
         return null;
       }
       _unreadable = null;
+      _waiting = null;
       _watch(services);
       return services;
     } on DeviceKeyLost catch (lost, stack) {
@@ -638,7 +681,78 @@ class OnboardingController extends _$OnboardingController {
             serverStatus: openFailureStatus(error),
             clearServices: true,
           );
+      _waiting = null;
+      if (error is DeviceKeyUnusable) _waitForKeys(instance, error.keyScope);
       return null;
+    }
+  }
+
+  /// Looks for the device keys of the stored session of [instance] again every
+  /// [AppPorts.deviceKeyRetry] while E1 shows [ServerStatus.deviceKeyUnusable], and connects
+  /// once they can be used.
+  void _waitForKeys(InstanceInfo instance, String keyScope) {
+    final waiting = (instance: instance, keyScope: keyScope);
+    _waiting = waiting;
+    bool waits() =>
+        ref.mounted &&
+        _waiting == waiting &&
+        state.serverStatus == ServerStatus.deviceKeyUnusable;
+    _keyRetry?.cancel();
+    _keyRetry = Timer(_ports.deviceKeyRetry, () async {
+      if (!waits()) return;
+      final usable = await InstanceServices.sessionKeysUsable(_ports, instance);
+      if (!waits()) return;
+      if (usable) {
+        await connect(instance.address.toString());
+      } else {
+        _waitForKeys(instance, keyScope);
+      }
+    });
+  }
+
+  /// E1 "Log in again" ([ServerStatus.deviceKeyUnusable]): the person does not wait for the
+  /// device keys any longer. The account ends on the device as with lost keys
+  /// ([_endForLostKeys]), unless the keys can be used again by now.
+  Future<void> giveUpDeviceKeys() async {
+    final waiting = _waiting;
+    if (waiting == null) return;
+    _waiting = null;
+    _keyRetry?.cancel();
+    final (:instance, :keyScope) = waiting;
+    state = state.next(serverStatus: ServerStatus.connecting, busy: true);
+    if (await InstanceServices.sessionKeysUsable(_ports, instance)) {
+      await connect(instance.address.toString());
+      return;
+    }
+    await _endForLostKeys(instance, DeviceKeyLost(keyScope));
+  }
+
+  /// A device key stopped signing while the app ran, on Windows, where that need not be final:
+  /// unless the keys can be used, the services close without deleting anything and E1 waits
+  /// for them ([_waitForKeys]).
+  Future<void> _keysUnusable(InstanceServices services) async {
+    if (_checkingKeys || _ending || _services != services) return;
+    _checkingKeys = true;
+    try {
+      final instance = services.instance;
+      if (await InstanceServices.sessionKeysUsable(_ports, instance)) return;
+      if (_ending || !ref.mounted || _services != services) return;
+      // The engine wipes after a revocation: its notice ends the whole account.
+      if (services.ending.value) return;
+      _flow++;
+      await _closeServices();
+      if (!ref.mounted) return;
+      state = state
+          .withInstance(null)
+          .next(
+            step: OnboardingStep.server,
+            clearServices: true,
+            address: instance.address.toString(),
+            serverStatus: ServerStatus.deviceKeyUnusable,
+          );
+      _waitForKeys(instance, services.wiper.keyScope);
+    } finally {
+      _checkingKeys = false;
     }
   }
 
@@ -691,10 +805,9 @@ class OnboardingController extends _$OnboardingController {
     StackTrace stack,
   ) async {
     _logWipeFailure(error, stack);
-    _unfinished = left;
-    _unfinishedRead = true;
+    final onlyKeys = error is WipeIncomplete && error.onlyDeviceKeys;
     try {
-      await _prefs.setUnfinishedWipe(jsonEncode(left.toJson()));
+      await _storeUnfinished(onlyKeys ? left.afterKeyFailure() : left);
     } on Object catch (error, stack) {
       _logWipeFailure(error, stack);
     }
@@ -751,6 +864,7 @@ class OnboardingController extends _$OnboardingController {
   /// E2 "Change": back to E1 with the current address.
   Future<void> changeServer() async {
     _flow++;
+    await _renewing;
     await _closeServices();
     state = state
         .withInstance(null)
@@ -989,9 +1103,52 @@ class OnboardingController extends _$OnboardingController {
         }
       case LoginNeedsSecondFactor():
         state = state.next(step: step, notice: LoginNotice.failed);
-      case LoginFailed(:final reason):
+      case LoginFailed(:final reason, :final problem):
+        if (_deviceTaken(problem) && !await _renewDevice(flow)) return;
         state = state.next(step: step, notice: _noticeOf(reason));
     }
+  }
+
+  /// Whether the server refused a login because it knows the ID or the key of this device
+  /// already (409 on `device_id` or `public_jwk`), for example because the device an expired
+  /// session kept was revoked meanwhile: no later try with them can succeed (08 5.1).
+  static bool _deviceTaken(ApiProblem? problem) =>
+      problem != null &&
+      problem.status == 409 &&
+      problem.errors.any(
+        (e) =>
+            e.pointer.endsWith('/device_id') ||
+            e.pointer.endsWith('/public_jwk'),
+      );
+
+  /// Opens the services again with new device keys, so the next try of the person registers a
+  /// new device; false when another flow took over or they did not open. A failure ends on E1
+  /// with its text.
+  Future<bool> _renewDevice(int flow) async {
+    try {
+      return await (_renewing = _openAsNewDevice(flow));
+    } finally {
+      _renewing = null;
+    }
+  }
+
+  Future<bool> _openAsNewDevice(int flow) async {
+    final instance = state.instance;
+    if (instance == null) return false;
+    try {
+      await _closeServices();
+      await InstanceServices.forgetDevice(_ports, instance);
+    } on Object catch (error, stack) {
+      _logOpenFailure(error, stack);
+      if (ref.mounted) await _failToServer(error);
+      return false;
+    }
+    if (!ref.mounted) return false;
+    final services = await _openServices(instance);
+    if (services == null || _open != services) return false;
+    // Also after "Back" or "Cancel" meanwhile: the screen shown now needs the open services.
+    state = state.next(step: state.step, services: services);
+    return flow == _flow;
   }
 
   static LoginNotice _noticeOf(String reason) => switch (reason) {
@@ -1168,7 +1325,11 @@ class OnboardingController extends _$OnboardingController {
     unawaited(_keyLost?.cancel());
     // A device key the system no longer accepts (`key_invalidated` at a signature, 08 5.4).
     _keyLost = services.deviceKeyLost.listen((_) {
-      unawaited(_endAccount(SignOutCause.deviceKeyLost));
+      unawaited(
+        _ports.platform == AppPlatform.windows
+            ? _keysUnusable(services)
+            : _endAccount(SignOutCause.deviceKeyLost),
+      );
     });
   }
 

@@ -60,6 +60,13 @@ good and counts its step-up confirmations as wrong (08 6.2, 7.4). So:
   mean the registration is lost: the caller deletes the keys (`delete`) and registers as a new
   device (08 5.4).
 
+On Windows a missing or different key need not be final: after a boot a TPM can be not ready, or
+answer with another identity, for a while. There the app waits and looks again, and the person
+decides when to register anew (docs/decisions.d/FIX-WIN-KEY-WIPE.md).
+
+A server takes a key once for good. A new registration therefore starts with `delete`, or with a
+scope no key was created under; it never takes over what `ensure` finds.
+
 The app does this in `RegisteredDeviceKeys` (`apps/client/lib/platform/device_key_signer.dart`):
 it records the thumbprints with the secrets of the instance when it creates the keys, compares
 at every start with a stored session, and ends the account on the device with the reason "The
@@ -144,6 +151,9 @@ Credential Manager (generic credential named like the key, `CRED_PERSIST_LOCAL_M
 material): a marker without an openable key (for example after a TPM clear) reports
 `keyInvalidated` and the key is never recreated silently; the app registers as a new device
 (08 5.4). The `dpop` key signs with `NCRYPT_SILENT_FLAG`, so it can never show a dialog.
+`delete` passes that flag only to the software provider: the Platform Crypto Provider refuses it
+there with `NTE_BAD_FLAGS`. It goes on after a failure and throws the first one; a key that stays
+keeps its marker, and a marked key whose provider does not open is `notAvailable`.
 
 A key under the plugin's name without a marker is what a stop between `NCryptFinalizeKey` and
 the marker leaves. It is taken over only with the export policy the plugin sets (`0`): a key

@@ -25,7 +25,7 @@ class CngKeyProvider : public KeyProvider {
   SECURITY_STATUS ExportKey(NCRYPT_KEY_HANDLE key, LPCWSTR blob_type, Bytes* blob) override;
   SECURITY_STATUS SignHash(NCRYPT_KEY_HANDLE key, const Bytes& hash, DWORD flags,
                            Bytes* signature) override;
-  SECURITY_STATUS DeleteKey(NcryptHandle* key) override;
+  SECURITY_STATUS DeleteKey(NcryptHandle* key, DWORD flags) override;
   SECURITY_STATUS Sha256(const Bytes& data, Bytes* digest) override;
 };
 

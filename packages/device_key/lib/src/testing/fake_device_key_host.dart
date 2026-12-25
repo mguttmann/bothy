@@ -89,6 +89,17 @@ final class FakeDeviceKeyHost {
   void replace(String scope, KeyPurpose purpose) =>
       _keys[(scope, purpose)] = newKey(scope, purpose, _generation++);
 
+  /// Takes the key out of the storage, as a TPM that answers with another identity does
+  /// (docs/decisions.d/FIX-WIN-KEY-WIPE.md); [put] brings it back. Null when there is none.
+  FakeHostKey? take(String scope, KeyPurpose purpose) =>
+      _keys.remove((scope, purpose));
+
+  /// Puts [key] under the name, and ends [loseKeepingMarker].
+  void put(String scope, KeyPurpose purpose, FakeHostKey key) {
+    _markerOnly.remove((scope, purpose));
+    _keys[(scope, purpose)] = key;
+  }
+
   /// Loses the key but keeps the record that the plugin created it (Windows:
   /// a marker whose key is gone, for example after a TPM clear): `ensureKey`,
   /// `keyInfo` and `sign` answer `key_invalidated` until `deleteKeys`.

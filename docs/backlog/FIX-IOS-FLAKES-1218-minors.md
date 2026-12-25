@@ -18,3 +18,7 @@ in the post list or the integration test support reads and takes them along.
   right after a route transition can miss there the same way (seen once more for "Log out" on
   macOS in the CI of this change, now routed through `TestApp.tap`). Move such taps over when a
   test in that area is touched.
+- The run graph test of M12 failed once more on "A RenderFlex overflowed" in the job "apps (iOS)" of
+  a pull request that does not touch the view (2026-12-25): 51 pixels at 390 x 751, by its creator
+  chain a column of a phone page, probably the chat page M3 (`HistoryColumn`), for which FIF/2 set
+  no least height. Not reproduced locally.

@@ -17,6 +17,7 @@ import 'package:client/platform/device_key_signer.dart';
 import 'package:client/platform/secure_store.dart';
 import 'package:client/telemetry/client_metrics.dart';
 import 'package:client/telemetry/telemetry_providers.dart';
+import 'package:device_key/device_key.dart' as dk;
 import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +42,7 @@ class _StubbornKeys implements DeviceKeyStore {
 
   @override
   Future<void> delete(String scope) async {
-    if (refuse) throw StateError('the key store refuses the delete');
+    if (refuse) throw const dk.DeviceKeyException(dk.DeviceKeyError.internal);
     await inner.delete(scope);
   }
 }
@@ -164,7 +165,10 @@ void main() {
 
     test('a new session keeps what a later start must not delete', () async {
       final control = await signedIn();
-      keys.refuse = true;
+      // The folder of the instance empties but does not go: the folder above is read-only.
+      final above = f.instanceFolder.parent.path;
+      await Process.run('chmod', ['555', above]);
+      addTearDown(() => Process.run('chmod', ['755', above]));
       await control.logout();
       expect(await remembered(), isNotNull);
       // The rest stays undeletable; the person logs in again on top of it.
@@ -184,7 +188,7 @@ void main() {
       final closing = state().services!.close();
       c.dispose();
       await closing;
-      keys.refuse = false;
+      await Process.run('chmod', ['755', above]);
       c = appContainer(f);
       c.read(onboardingControllerProvider);
       await eventually(
@@ -192,7 +196,33 @@ void main() {
         () => state().step == OnboardingStep.signedIn,
       );
       expect(keys.inner.scopes, {f.server.world.instanceId});
-    });
+    }, testOn: '!windows');
+
+    test(
+      'a key the store does not delete is not used for the next login',
+      () async {
+        final control = await signedIn();
+        final old = await keys.inner.ensure(f.server.world.instanceId);
+        keys.refuse = true;
+        await control.logout();
+        await control.loginAgain();
+        // The store belongs to the app alone, so the new key would need the name of the old one.
+        expect(state().step, OnboardingStep.server);
+        expect(state().serverStatus, ServerStatus.keychainUnavailable);
+
+        keys.refuse = false;
+        await control.connect(f.server.baseUri.toString());
+        await control.loginWithPassword(
+          WorldSeed.alexLogin,
+          WorldSeed.password,
+          WorldSeed.totp,
+        );
+        expect(state().step, OnboardingStep.signedIn);
+        final now = await keys.inner.ensure(f.server.world.instanceId);
+        expect(now.dpop.thumbprint, isNot(old.dpop.thumbprint));
+        expect(await remembered(), isNull);
+      },
+    );
 
     test('a complete wipe remembers nothing', () async {
       final control = await signedIn();

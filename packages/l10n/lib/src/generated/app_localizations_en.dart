@@ -1588,6 +1588,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This device\'s keychain refused the app\'s keys for this instance. Unlock the keychain or use a signed build of the app, then try again.';
 
   @override
+  String get onboardingDeviceKeyUnusable =>
+      'The key of this device cannot be used right now, for example because the security chip (TPM) is not ready yet after the computer started. The app tries again by itself. If this stays, log in again: this registers the device anew, and messages and drafts that were not sent yet are lost.';
+
+  @override
   String get onboardingOpenFailed =>
       'The app could not open its local data for this instance on this device. Try again.';
 

@@ -55,10 +55,15 @@ void main() {
     _instance(),
   );
 
+  // The scope of an enrollment of the new app: its own for every enrollment.
+  Matcher enrolled() =>
+      matches(RegExp('^$_newApp/$_instanceId/[0-9a-f]{32}\$'));
+
   test('a new app identity enrolls with keys of its own and its wipe keeps the old app keys', () async {
     final services = await open(MemorySecureBackend());
-    expect(shared.scopes, {_instanceId, '$_newApp/$_instanceId'});
-    final keys = await shared.ensure('$_newApp/$_instanceId');
+    expect(shared.scopes, unorderedMatches([_instanceId, enrolled()]));
+    final scope = shared.scopes.singleWhere((s) => s != _instanceId);
+    final keys = await shared.ensure(scope);
     expect(keys.dpop.thumbprint, isNot(oldThumbprint));
 
     await services.wiper.wipe();
@@ -75,8 +80,10 @@ void main() {
     await first.engine.dispose();
     await first.database.close();
 
+    final scopes = {...shared.scopes};
+    expect(scopes, unorderedMatches([_instanceId, enrolled()]));
     final second = await open(backend);
-    expect(shared.scopes, {_instanceId, '$_newApp/$_instanceId'});
+    expect(shared.scopes, scopes);
     await second.auth.dispose();
   });
 
@@ -84,11 +91,10 @@ void main() {
     'the same app after an update keeps the keys of its session and wipes them',
     () async {
       final backend = MemorySecureBackend();
-      // The secrets of the earlier build, already moved into this app's scope.
-      await InstanceSecrets(
-        backend,
-        _instanceId,
-      ).write('auth/https://chat.example.com/device_id', 'd-1');
+      // The secrets of the earlier build's session, already moved into this app's scope.
+      final secrets = InstanceSecrets(backend, _instanceId);
+      await secrets.write('auth/https://chat.example.com/device_id', 'd-1');
+      await secrets.write('auth/https://chat.example.com/refresh_token', 'rt');
 
       final services = await open(backend);
       expect(shared.scopes, {_instanceId});

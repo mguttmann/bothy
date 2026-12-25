@@ -31,6 +31,10 @@ bool IsMissingKey(SECURITY_STATUS status) {
   return status == NTE_BAD_KEYSET || status == NTE_NO_KEY || status == NTE_NOT_FOUND;
 }
 
+DWORD DeleteFlags(ProviderKind kind) {
+  return kind == ProviderKind::kPlatform ? 0 : NCRYPT_SILENT_FLAG;
+}
+
 const char* Status::wire() const {
   switch (code) {
     case ErrorCode::kOk:
@@ -130,7 +134,7 @@ Status DeviceKeyStore::Locate(const std::wstring& name, std::optional<OpenedKey>
     DWORD policy = 0;
     status = provider_.GetDwordProperty(opened.key.get(), NCRYPT_EXPORT_POLICY_PROPERTY, &policy);
     if (status != ERROR_SUCCESS || policy != 0) {
-      status = provider_.DeleteKey(&opened.key);
+      status = provider_.DeleteKey(&opened.key, DeleteFlags(kind));
       if (status != ERROR_SUCCESS) return Status::Fail(ErrorCode::kInternal, status);
       continue;
     }
@@ -210,14 +214,15 @@ Status DeviceKeyStore::Create(const std::wstring& name, KeyInfo* info) {
   status = provider_.SetDwordProperty(key.get(), NCRYPT_EXPORT_POLICY_PROPERTY, 0);
   if (status == ERROR_SUCCESS) status = provider_.FinalizeKey(key.get());
   if (status != ERROR_SUCCESS) {
-    provider_.DeleteKey(&key);  // a key that is not finalized is not usable; leave nothing behind
+    // A key that is not finalized is not usable; leave nothing behind.
+    provider_.DeleteKey(&key, DeleteFlags(kind));
     return Status::Fail(ErrorCode::kInternal, status);
   }
   Status described = DescribeKey(key.get(), kind == ProviderKind::kPlatform, KeyPurpose::kDpop,
                                  info);
   DWORD written = described.ok() ? markers_.Write(name, kind) : ERROR_SUCCESS;
   if (!described.ok() || written != ERROR_SUCCESS) {
-    provider_.DeleteKey(&key);
+    provider_.DeleteKey(&key, DeleteFlags(kind));
     return described.ok() ? Status::Fail(ErrorCode::kInternal, HRESULT_FROM_WIN32(written))
                           : described;
   }
@@ -317,28 +322,46 @@ Status DeviceKeyStore::Attestation(const std::string& scope, KeyPurpose purpose,
   return Status::Ok();  // TPM key attestation is out of scope of M4-11; the field stays empty
 }
 
+Status DeviceKeyStore::DeleteNamed(const std::wstring& name) {
+  std::optional<ProviderKind> marker;
+  // An unreadable marker counts as none here; it goes with the keys below.
+  markers_.Read(name, &marker);
+  Status failed = Status::Ok();
+  // Both providers, whatever the marker says, so no key of the scope survives.
+  for (ProviderKind kind : {ProviderKind::kPlatform, ProviderKind::kSoftware}) {
+    NcryptHandle provider;
+    SECURITY_STATUS result = provider_.OpenProvider(kind, &provider);
+    if (result != ERROR_SUCCESS) {
+      // A machine without a TPM has no key there; a marker says that there is one.
+      if (marker == kind && failed.ok()) failed = Status::Fail(ErrorCode::kNotAvailable, result);
+      continue;
+    }
+    NcryptHandle key;
+    result = provider_.OpenKey(provider.get(), name.c_str(), &key);
+    if (IsMissingKey(result)) continue;
+    if (result == ERROR_SUCCESS) result = provider_.DeleteKey(&key, DeleteFlags(kind));
+    if (result != ERROR_SUCCESS && failed.ok()) failed = Status::Fail(ErrorCode::kInternal, result);
+  }
+  if (!failed.ok()) return failed;
+  DWORD removed = markers_.Remove(name);
+  if (removed != ERROR_SUCCESS) {
+    return Status::Fail(ErrorCode::kInternal, HRESULT_FROM_WIN32(removed));
+  }
+  return Status::Ok();
+}
+
 Status DeviceKeyStore::Delete(const std::string& scope) {
+  Status failed = Status::Ok();
   for (KeyPurpose purpose : {KeyPurpose::kDpop, KeyPurpose::kStepUp}) {
     std::wstring name;
     Status status = KeyName(scope, purpose, &name);
-    if (!status.ok()) return status;
-    Forget(name);
-    // Both providers, whatever the marker says, so no key of the scope survives.
-    for (ProviderKind kind : {ProviderKind::kPlatform, ProviderKind::kSoftware}) {
-      NcryptHandle provider;
-      if (provider_.OpenProvider(kind, &provider) != ERROR_SUCCESS) continue;
-      NcryptHandle key;
-      SECURITY_STATUS result = provider_.OpenKey(provider.get(), name.c_str(), &key);
-      if (IsMissingKey(result)) continue;
-      if (result == ERROR_SUCCESS) result = provider_.DeleteKey(&key);
-      if (result != ERROR_SUCCESS) return Status::Fail(ErrorCode::kInternal, result);
+    if (status.ok()) {
+      Forget(name);
+      status = DeleteNamed(name);
     }
-    DWORD removed = markers_.Remove(name);
-    if (removed != ERROR_SUCCESS) {
-      return Status::Fail(ErrorCode::kInternal, HRESULT_FROM_WIN32(removed));
-    }
+    if (!status.ok() && failed.ok()) failed = status;
   }
-  return Status::Ok();
+  return failed;
 }
 
 }  // namespace device_key

@@ -539,7 +539,11 @@ foreign code never binds a foreign device without the person's step-up.
   account ([04](04-sync-protocol.md), section 8.5, R-SY-14) and shows the reason on the
   logged-out screen ([15](15-client-architecture.md), section 9; addendum of 2026-11-12,
   docs/decisions.d/AUD-pkg-device-key-01.md; reason: a key store creates a missing key without a
-  word, so the app kept a session whose proofs the server refused for good).
+  word, so the app kept a session whose proofs the server refused for good). On Windows none of
+  this counts as lost: with a missing, different or invalidated key and with a key storage that
+  fails, the app deletes nothing, waits and lets the person decide, because a TPM can be not
+  ready after a boot; and on every platform a new registration has keys of its own, never the leftover
+  of an earlier one (addendum of 2026-12-25, docs/decisions.d/FIX-WIN-KEY-WIPE.md).
 
 ## 6. Device keys and step-up
 

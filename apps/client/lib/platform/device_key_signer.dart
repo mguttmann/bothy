@@ -5,6 +5,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:auth/auth.dart';
@@ -22,7 +23,8 @@ abstract interface class DeviceKeyStore {
   /// Throws a `DeviceKeyException` when the platform cannot create a key it should have.
   ///
   /// Only a device without a session calls this ([RegisteredDeviceKeys.forLogin]): a key
-  /// created in the place of a registered one is another key (08 5.4).
+  /// created in the place of a registered one is another key (08 5.4), and a key an earlier
+  /// registration left behind is one the server refuses for good.
   Future<DeviceKeys> ensure(String scope);
 
   /// The `dpop` key of [scope], or with [stepUp] its `step_up` key, as the store holds it
@@ -39,8 +41,11 @@ abstract interface class DeviceKeyStore {
 ///
 /// Where the keys lie in a store every app of the person reaches (the macOS login keychain of a
 /// debug or profile build, the Windows key storage of the user; [shared] says so, none: always),
-/// [appId] is the app identity and a new enrollment gets the scope `<appId>/<instance_id>`, so another bundle identifier never
-/// signs with, or deletes, this app's keys. An instance copied from a build before this rule
+/// [appId] is the app identity and every new enrollment gets a scope of its own,
+/// `<appId>/<instance_id>/<128 random bits in hex>`: another bundle identifier never signs with,
+/// or deletes, this app's keys, and a key of an earlier enrollment that could not be deleted
+/// (a TPM that refuses, or that answers with another identity for a while) is never found
+/// again (docs/decisions.d/FIX-WIN-KEY-WIPE.md). An instance copied from a build before this rule
 /// keeps its keys under the `instance_id`, which the copy records as its scope
 /// (docs/decisions.d/FIX-secure-store-migration.md FIX-SSM/2), so an update signs no one out; an
 /// instance that already has other secrets keeps the `instance_id` as well. The choice is stored with the instance's secrets and goes with
@@ -72,9 +77,32 @@ final class DeviceKeyScopes {
     }
     final stored = await secrets.read(keyName);
     if (stored != null) return stored;
-    final scope = await secrets.isEmpty() ? '$id/$instanceId' : instanceId;
+    final scope = await secrets.isEmpty() ? _fresh(id, instanceId) : instanceId;
     await secrets.write(keyName, scope);
     return scope;
+  }
+
+  /// The scope for the keys of a new registration: in a shared store one that no key was ever
+  /// created under, stored in the place of the old one; in a store of the app's own the
+  /// `instance_id` as always, whose old keys the caller deletes first.
+  Future<String> renew(InstanceSecrets secrets) async {
+    final id = appId;
+    final isShared = shared;
+    if (id == null || (isShared != null && !await isShared())) {
+      return secrets.instanceId;
+    }
+    final scope = _fresh(id, secrets.instanceId);
+    await secrets.write(keyName, scope);
+    return scope;
+  }
+
+  static String _fresh(String appId, String instanceId) {
+    final random = Random.secure();
+    final nonce = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    return '$appId/$instanceId/$nonce';
   }
 }
 
@@ -187,6 +215,25 @@ final class DeviceKeyLost implements Exception {
       'DeviceKeyLost: a registered device key is no longer there';
 }
 
+/// The device keys of the stored session cannot be used right now, on a platform where that
+/// need not be final ([RegisteredDeviceKeys.lossIsDefinite]): a TPM that is not ready after the
+/// boot, or that answers with another identity for a while. Nothing is deleted; the app looks
+/// again, and the person can decide to register anew.
+final class DeviceKeyUnusable implements Exception {
+  /// Creates the error for the keys of [keyScope]; [cause] is what the store answered.
+  const DeviceKeyUnusable(this.keyScope, this.cause);
+
+  /// The scope of the instance's device keys ([DeviceKeyScopes]).
+  final String keyScope;
+
+  /// The [DeviceKeyLost] or `DeviceKeyException` behind it.
+  final Object cause;
+
+  @override
+  String toString() =>
+      'DeviceKeyUnusable: a registered device key cannot be used now ($cause)';
+}
+
 /// The device keys an instance registered with, compared at every start with what the key
 /// store holds (08 5.4, R-ID-11; docs/decisions.d/AUD-pkg-device-key-01.md).
 ///
@@ -202,30 +249,89 @@ final class DeviceKeyLost implements Exception {
 /// Example: `final keys = await RegisteredDeviceKeys(store, secrets, scope).ofSession();`
 final class RegisteredDeviceKeys {
   /// Creates the rule for the keys of [_scope] in [_store], recorded in [_secrets].
-  const RegisteredDeviceKeys(this._store, this._secrets, this._scope);
+  const RegisteredDeviceKeys(
+    this._store,
+    this._secrets,
+    this._scope, {
+    this.lossIsDefinite = true,
+  });
 
   /// The name of the record in an instance's secrets: a JSON object with the thumbprint
   /// `dpop` and, for a device that has one, `step_up`. It goes with the secrets on a wipe.
   static const String keyName = 'device_keys';
 
+  /// Whether a missing or different key is gone for good. Not on Windows: after a boot a TPM
+  /// can answer with another identity for a while, and then the store finds no key, or an
+  /// older one, although the registered key is still there
+  /// (docs/decisions.d/FIX-WIN-KEY-WIPE.md).
+  final bool lossIsDefinite;
+
   final DeviceKeyStore _store;
-  final SecretStore _secrets;
+  final InstanceSecrets _secrets;
   final String _scope;
 
-  /// The keys for a login of a device without a session: created where they are missing and
-  /// recorded. What a lost key left behind (`keyInvalidated`: a marker without its key on
-  /// Windows) is deleted first, because no session uses it.
-  Future<DeviceKeys> forLogin() async {
-    DeviceKeys keys;
-    try {
-      keys = await _store.ensure(_scope);
-    } on dk.DeviceKeyException catch (e) {
-      if (e.code != dk.DeviceKeyError.keyInvalidated) rethrow;
-      await _store.delete(_scope);
-      keys = await _store.ensure(_scope);
+  /// The scope of the keys ([DeviceKeyScopes]).
+  String get scope => _scope;
+
+  /// The keys for a login of a device without a session, and their scope.
+  ///
+  /// The recorded keys while the store still holds exactly them: keys of an earlier start that
+  /// no login used, or the device an expired session kept. Anything else the store holds was
+  /// left behind by an earlier registration and is never offered to the server, which takes a
+  /// thumbprint once for good (08 5.1): the leftover is deleted, [deviceIdKey] (the ID it was
+  /// registered with) is dropped, and new keys are created under the scope of
+  /// [DeviceKeyScopes.renew] and recorded. A leftover the store does not delete stays unused
+  /// under its old scope; where the scope cannot change the failure is thrown instead.
+  Future<({DeviceKeys keys, String scope})> forLogin(
+    DeviceKeyScopes scopes, {
+    required String deviceIdKey,
+  }) async {
+    if (await _holdsRecorded()) {
+      // A step-up key that became possible since (biometrics enrolled) is created here.
+      final keys = await _store.ensure(_scope);
+      await _record(keys);
+      return (keys: keys, scope: _scope);
     }
+    await _secrets.delete(keyName);
+    await _secrets.delete(deviceIdKey);
+    final scope = await scopes.renew(_secrets);
+    try {
+      if (await _holdsAny()) await _store.delete(_scope);
+    } on Object {
+      if (scope == _scope) rethrow;
+    }
+    final keys = await _store.ensure(scope);
     await _record(keys);
-    return keys;
+    return (keys: keys, scope: scope);
+  }
+
+  /// Whether the store holds anything under the scope; a store that cannot tell counts as yes.
+  Future<bool> _holdsAny() async {
+    try {
+      return await _store.existing(_scope, stepUp: false) != null ||
+          await _store.existing(_scope, stepUp: true) != null;
+    } on dk.DeviceKeyException {
+      return true;
+    }
+  }
+
+  /// Whether the store holds the keys of the record. A store that cannot tell throws where a
+  /// loss is definite; elsewhere it counts as no, so a login never waits for a TPM.
+  Future<bool> _holdsRecorded() async {
+    final recorded = _decode(await _secrets.read(keyName));
+    if (recorded == null) return false;
+    try {
+      final dpop = await _store.existing(_scope, stepUp: false);
+      if (dpop?.thumbprint != recorded.dpop) return false;
+      if (recorded.stepUp == null) return true;
+      final stepUp = await _store.existing(_scope, stepUp: true);
+      return stepUp?.thumbprint == recorded.stepUp;
+    } on dk.DeviceKeyException catch (e) {
+      if (e.code == dk.DeviceKeyError.keyInvalidated || !lossIsDefinite) {
+        return false;
+      }
+      rethrow;
+    }
   }
 
   /// The keys of the stored session; never creates one.
@@ -237,7 +343,20 @@ final class RegisteredDeviceKeys {
   /// the store holds. A step-up key the store cannot read right now (`notAvailable`: a locked
   /// device) is no loss: this run has no step-up key, and the next start looks again. Every
   /// other failure of the store throws its `DeviceKeyException`, and nothing is deleted.
+  ///
+  /// Without [lossIsDefinite] all of these throw [DeviceKeyUnusable] instead.
   Future<DeviceKeys> ofSession() async {
+    if (lossIsDefinite) return _ofSession();
+    try {
+      return await _ofSession();
+    } on DeviceKeyLost catch (e) {
+      throw DeviceKeyUnusable(_scope, e);
+    } on dk.DeviceKeyException catch (e) {
+      throw DeviceKeyUnusable(_scope, e);
+    }
+  }
+
+  Future<DeviceKeys> _ofSession() async {
     final recorded = _decode(await _secrets.read(keyName));
     final dpop = await _existing(stepUp: false);
     if (dpop == null ||

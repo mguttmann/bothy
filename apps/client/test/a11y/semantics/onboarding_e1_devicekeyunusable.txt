@@ -1,0 +1,5 @@
+header, label "Connect to your instance"
+text field, label "Server address", value "https://chat.example.com", action tap
+button, label "Connect", action tap
+live region, label "The key of this device cannot be used right now, for example because the security chip (TPM) is not ready yet after the computer started. The app tries again by itself. If this stays, log in again: this registers the device anew, and messages and drafts that were not sent yet are lost."
+button, label "Log in again", action tap

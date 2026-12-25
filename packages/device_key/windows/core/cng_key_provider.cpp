@@ -98,9 +98,8 @@ SECURITY_STATUS CngKeyProvider::SignHash(NCRYPT_KEY_HANDLE key, const Bytes& has
   return ERROR_SUCCESS;
 }
 
-SECURITY_STATUS CngKeyProvider::DeleteKey(NcryptHandle* key) {
-  SECURITY_STATUS status = NCryptDeleteKey(static_cast<NCRYPT_KEY_HANDLE>(key->get()),
-                                           NCRYPT_SILENT_FLAG);
+SECURITY_STATUS CngKeyProvider::DeleteKey(NcryptHandle* key, DWORD flags) {
+  SECURITY_STATUS status = NCryptDeleteKey(static_cast<NCRYPT_KEY_HANDLE>(key->get()), flags);
   // On success NCryptDeleteKey frees the handle itself; freeing it again would be a double free.
   if (status == ERROR_SUCCESS) key->Release();
   return status;

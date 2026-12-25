@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/native.dart';
 import 'package:local_store/local_store.dart';
 import 'package:test/test.dart';
 
@@ -70,6 +71,27 @@ void main() {
       await other.cancel();
     });
   }
+
+  test(
+    'two ends of one account that delete the same files both succeed',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('local_store_wipe');
+      addTearDown(() => folder.delete(recursive: true));
+      final path = '${folder.path}/local.db';
+      for (var i = 0; i < 20; i++) {
+        final files = [
+          for (final s in ['', '-wal', '-shm']) File('$path$s'),
+        ];
+        for (final file in files) {
+          await file.writeAsString('x');
+        }
+        LocalDatabase database() =>
+            LocalDatabase(NativeDatabase.memory(), file: File(path));
+        await Future.wait([database().wipe(), database().wipe()]);
+        expect(folder.listSync(), isEmpty);
+      }
+    },
+  );
 
   // A widget test runs in fake time: a timer made there fires only when the test advances it.
   // drift removes a stream that lost its last listener on a timer and its close waits for that

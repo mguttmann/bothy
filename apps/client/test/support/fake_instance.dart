@@ -17,7 +17,8 @@ import 'package:client/files/file_ports.dart';
 import 'package:client/lock/app_lock_port.dart';
 import 'package:client/notifications/notification_presenter.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
-import 'package:client/platform/device_key_signer.dart' show DeviceKeyStore;
+import 'package:client/platform/device_key_signer.dart'
+    show DeviceKeyScopes, DeviceKeyStore;
 import 'package:client/platform/push_platform.dart';
 import 'package:client/share/share_android.dart';
 import 'package:client/share/share_apple.dart';
@@ -73,9 +74,11 @@ class FakeInstance {
     AppleShare? appleShare,
     AndroidShare? androidShare,
     DeviceKeyStore? deviceKeys,
+    DeviceKeyScopes deviceKeyScopes = const DeviceKeyScopes(),
     BuildBranding branding = testBranding,
     UpdateLauncher updateLauncher = const NoUpdateLauncher(),
     Duration serverLogoutLimit = AppPorts.defaultServerLogoutLimit,
+    Duration deviceKeyRetry = AppPorts.defaultDeviceKeyRetry,
     RedirectReceiver Function()? redirects,
   }) async {
     final server = await FakeServer.start(
@@ -101,9 +104,11 @@ class FakeInstance {
       appleShare: appleShare,
       androidShare: androidShare,
       deviceKeys: deviceKeys,
+      deviceKeyScopes: deviceKeyScopes,
       branding: branding,
       updateLauncher: updateLauncher,
       serverLogoutLimit: serverLogoutLimit,
+      deviceKeyRetry: deviceKeyRetry,
       redirects: redirects,
     );
   }
@@ -134,9 +139,11 @@ class FakeInstance {
     AppleShare? appleShare,
     AndroidShare? androidShare,
     DeviceKeyStore? deviceKeys,
+    DeviceKeyScopes deviceKeyScopes = const DeviceKeyScopes(),
     BuildBranding branding = testBranding,
     UpdateLauncher updateLauncher = const NoUpdateLauncher(),
     Duration serverLogoutLimit = AppPorts.defaultServerLogoutLimit,
+    Duration deviceKeyRetry = AppPorts.defaultDeviceKeyRetry,
     RedirectReceiver Function()? redirects,
   }) async {
     final root = await Directory.systemTemp.createTemp('client-flow');
@@ -155,6 +162,7 @@ class FakeInstance {
       // The share device tests (M5-06) use the platform's keys: the Share Extension signs with
       // the `dpop` key of the shared keychain group.
       deviceKeys: deviceKeys ?? keys,
+      deviceKeyScopes: deviceKeyScopes,
       discovery: discovery == null ? real : discovery(real),
       stepUpPrompt: stepUpPrompt,
       files: files,
@@ -170,6 +178,7 @@ class FakeInstance {
       branding: branding,
       updateLauncher: updateLauncher,
       serverLogoutLimit: serverLogoutLimit,
+      deviceKeyRetry: deviceKeyRetry,
       redirects: redirects,
     );
     return FakeInstance._(server, seed, root, ports, keys, secure);

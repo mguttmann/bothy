@@ -2627,6 +2627,12 @@ abstract class AppLocalizations {
   /// **'This device\'s keychain refused the app\'s keys for this instance. Unlock the keychain or use a signed build of the app, then try again.'**
   String get onboardingKeychainUnavailable;
 
+  /// E1 result on Windows when the device key of the stored session is missing or cannot be read right now; nothing is deleted, the app looks again, and the result line offers to log in again as a new device (08 section 5.4).
+  ///
+  /// In en, this message translates to:
+  /// **'The key of this device cannot be used right now, for example because the security chip (TPM) is not ready yet after the computer started. The app tries again by itself. If this stays, log in again: this registers the device anew, and messages and drafts that were not sent yet are lost.'**
+  String get onboardingDeviceKeyUnusable;
+
   /// E1 result when discovery found the instance but its local folder or database could not be opened.
   ///
   /// In en, this message translates to:

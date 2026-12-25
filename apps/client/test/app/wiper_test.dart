@@ -44,6 +44,31 @@ void main() {
     }
   });
 
+  test('a failed deletion of the device keys is counted and given up', () {
+    UnfinishedWipe? left = const UnfinishedWipe(
+      instanceId: instanceId,
+      keyScope: instanceId,
+    );
+    expect(UnfinishedWipe.fromJson(left.toJson())?.keyTries, isNull);
+    for (var i = 1; i < UnfinishedWipe.maxKeyTries; i++) {
+      left = left!.afterKeyFailure();
+      expect(UnfinishedWipe.fromJson(left!.toJson())?.keyTries, i);
+    }
+    expect(left!.afterKeyFailure(), isNull);
+  });
+
+  test('an entry with only device keys left names no instance to an app from '
+      'before the count, which would wipe the instance', () {
+    final keysOnly = const UnfinishedWipe(
+      instanceId: instanceId,
+      keyScope: 'com.example.chat/$instanceId',
+    ).afterKeyFailure()!;
+    expect(keysOnly.toJson(), isNot(contains('instance_id')));
+    final read = UnfinishedWipe.fromJson(keysOnly.toJson())!;
+    expect(read.instanceId, instanceId);
+    expect(read.keyScope, 'com.example.chat/$instanceId');
+  });
+
   late Directory root;
 
   setUp(() async => root = await Directory.systemTemp.createTemp('wiper'));

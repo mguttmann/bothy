@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:auth/auth.dart' show DeviceKeySigner, DeviceKeys;
+import 'package:client/app/account_wiper.dart' show SignOutCause;
 import 'package:client/app/providers/session.dart';
 import 'package:client/new_agent/new_agent_entry.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
@@ -133,6 +134,68 @@ void main() {
       ..set(AppActivity.foreground);
     await closing;
     await pumpEventQueue();
+  });
+
+  test('the dependents drop the database before the engine wipes it after a '
+      'revocation', () async {
+    await signedIn();
+    c.listen(newAgentOfferProvider, (_, _) {});
+    await c.read(newAgentOfferProvider.future);
+    final engine = c.read(syncEngineProvider)!;
+    final left = Completer<LocalDatabase?>();
+    // Heard right after the engine heard it and began its own wipe (`4012`, which a logout
+    // brings as well); the account ends in the app only after that wipe.
+    final states = engine.states.listen((state) {
+      if (state.phase == ConnectionPhase.signedOut && !left.isCompleted) {
+        left.complete(c.read(localDatabaseProvider));
+      }
+    });
+    addTearDown(states.cancel);
+
+    final deviceId = c.read(signedInServicesProvider)!.auth.session!.deviceId;
+    f.server.faults.revoke(deviceId: deviceId.value);
+    expect(await left.future.timeout(const Duration(seconds: 10)), isNull);
+    expect(c.read(onboardingControllerProvider).step, OnboardingStep.signedIn);
+    lifecycle
+      ..set(AppActivity.background)
+      ..set(AppActivity.foreground);
+    await pumpEventQueue();
+    keys.release.complete();
+    await eventually(
+      'E7',
+      () =>
+          c.read(onboardingControllerProvider).step == OnboardingStep.signedOut,
+    );
+    expect(await f.wiped(), isTrue);
+  });
+
+  test('a logout whose answer is still open ends as a logout after the engine '
+      'wiped the database', () async {
+    final control = await signedIn();
+    c.listen(newAgentOfferProvider, (_, _) {});
+    await c.read(newAgentOfferProvider.future);
+    keys.release.complete();
+
+    // The server ends the session and closes the socket with `4012` before the app has the
+    // answer of its logout.
+    final engine = c.read(syncEngineProvider)!;
+    f.server.faults.holdResponse('logout');
+    final logout = control.logout();
+    await eventually('the wipe of the engine', () => engine.catchUp.wiped);
+    expect(c.read(localDatabaseProvider), isNull);
+    expect(c.read(onboardingControllerProvider).step, OnboardingStep.signedIn);
+    lifecycle
+      ..set(AppActivity.background)
+      ..set(AppActivity.foreground);
+    await pumpEventQueue();
+
+    f.server.faults.releaseResponses();
+    await logout;
+    final ended = c.read(onboardingControllerProvider);
+    expect(ended.step, OnboardingStep.signedOut);
+    expect(ended.cause, SignOutCause.loggedOut);
+    expect(ended.wipeIncomplete, isFalse);
+    expect(await f.wiped(), isTrue);
   });
 
   test('a paused provider does not hold the wipe', () async {

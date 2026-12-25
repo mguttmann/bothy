@@ -1600,6 +1600,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Schlüsselbund dieses Geräts hat die Schlüssel der App für diese Instanz abgelehnt. Entsperre den Schlüsselbund oder nutze eine signierte Version der App und versuche es erneut.';
 
   @override
+  String get onboardingDeviceKeyUnusable =>
+      'Der Schlüssel dieses Geräts ist gerade nicht nutzbar, zum Beispiel weil der Sicherheitschip (TPM) nach dem Start des Computers noch nicht bereit ist. Die App versucht es von selbst erneut. Wenn das so bleibt, melde dich erneut an: Damit wird das Gerät neu registriert, und noch nicht gesendete Nachrichten und Entwürfe gehen verloren.';
+
+  @override
   String get onboardingOpenFailed =>
       'Die App konnte ihre lokalen Daten für diese Instanz auf diesem Gerät nicht öffnen. Versuche es erneut.';
 
