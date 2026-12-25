@@ -110,10 +110,10 @@
     ]
   },
   "egress": [],
-  "inputs_sha256": "7b6dcdac603fe5d6952bd3ccb2d30b30c57f3a133a3a3e788fba1610433de070",
+  "inputs_sha256": "bc670a1675cbe0eff872ad86f9a52e1b276fd04cb08f2839c385eaba85ca26d8",
   "pin": {
-    "commit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
-    "tag": "v1.1.0"
+    "commit": "4f19896848cf7d09d934ec99c12f1c2e6c7de6ec",
+    "tag": "v1.1.1"
   },
   "plugin_discovery": {
     "enabled_through": "plugins.enabled",
@@ -418,7 +418,7 @@
       "holds": false
     }
   },
-  "recorded_on": "2026-12-24",
+  "recorded_on": "2026-12-25",
   "surface": {
     "base.MAX_MESSAGE_LENGTH": {
       "present": false
