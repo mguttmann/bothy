@@ -251,26 +251,21 @@ public final class NotificationProcessor: @unchecked Sendable {
         }
     }
 
-    /// Delivers the placeholder `content` and records `reason` once, when this delivery is the
-    /// first (15 16.1): the line names the class, never the push.
+    /// Delivers the placeholder `content` for `reason`.
     private func keep(_ content: UNNotificationContent, _ reason: PlaceholderReason) -> DisplayOutcome {
-        let outcome = finish(.placeholder, content: content)
-        let first = locked { () -> Bool in
-            guard self.reason == nil, delivered == .placeholder else { return false }
-            self.reason = reason
-            return true
-        }
-        if first {
-            environment.diagnostics.record(.push, reason.description)
-        }
-        return outcome
+        finish(.placeholder, content: content, reason: reason)
     }
 
-    /// Delivers `content` unless something was delivered already; counts the delivery.
+    /// Delivers `content` unless something was delivered already; counts the delivery and records
+    /// `reason`, why the placeholder stayed (15 16.1): the line names the class, never the push.
+    /// Both come before the content handler, because the system may suspend the extension as soon
+    /// as it was called.
     ///
     /// - Returns: the outcome that was delivered, which is the earlier one when the time ran
     ///   out first.
-    private func finish(_ outcome: DisplayOutcome, content: UNNotificationContent) -> DisplayOutcome {
+    private func finish(
+        _ outcome: DisplayOutcome, content: UNNotificationContent, reason: PlaceholderReason? = nil
+    ) -> DisplayOutcome {
         lock.lock()
         guard let deliver else {
             let earlier = delivered ?? outcome
@@ -279,6 +274,7 @@ public final class NotificationProcessor: @unchecked Sendable {
         }
         self.deliver = nil
         delivered = outcome
+        self.reason = reason
         let started = receivedAt
         let pending = tasks
         tasks = []
@@ -287,6 +283,9 @@ public final class NotificationProcessor: @unchecked Sendable {
         if outcome != .unchanged {
             environment.counters?.record(
                 duration: environment.now().timeIntervalSince(started), placeholder: outcome == .placeholder)
+        }
+        if let reason {
+            environment.diagnostics.record(.push, reason.description)
         }
         deliver(content)
         return outcome

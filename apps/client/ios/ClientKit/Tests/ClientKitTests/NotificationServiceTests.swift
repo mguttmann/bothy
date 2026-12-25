@@ -343,6 +343,19 @@ private func run(_ world: World, _ content: UNNotificationContent) async -> UNNo
     }
 }
 
+/// The system may suspend the extension as soon as the content handler was called, so the line of
+/// the placeholder and its reason are there by then.
+@Test func testPlaceholderReasonIsLoggedBeforeTheDelivery() async {
+    let world = World(mode: PreviewMode.none) { _ in nil }
+    let processor = NotificationProcessor(environment: world.environment)
+    var atDelivery: (lines: [String], reason: PlaceholderReason?)?
+    await processor.process(pushContent()) { _ in
+        atDelivery = (world.diagnostics.lines, processor.placeholderReason)
+    }
+    #expect(atDelivery?.lines == ["push: placeholder: preview off"])
+    #expect(atDelivery?.reason == .previewOff)
+}
+
 @Test func testTimeoutIsLoggedOnce() async {
     let world = World { _ in nil }
     let delivery = Delivery()
