@@ -66,7 +66,7 @@ final class OnboardingControllerProvider
 }
 
 String _$onboardingControllerHash() =>
-    r'd888062b5a29fb96cedf0414bbfec65ce5132c51';
+    r'0235e6842864ecff7c57d0fdd6b52e0f2c9c58ac';
 
 /// Drives E1 to E7 from the outcomes of `LoginService` (Design note 3).
 ///

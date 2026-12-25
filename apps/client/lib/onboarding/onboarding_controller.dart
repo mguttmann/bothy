@@ -1121,9 +1121,10 @@ class OnboardingController extends _$OnboardingController {
     await _closeServices();
     await InstanceServices.forgetDevice(_ports, instance);
     final services = await _openServices(instance);
-    if (services == null || flow != _flow) return false;
+    if (services == null || _open != services) return false;
+    // Also after "Back" or "Cancel" meanwhile: the screen shown now needs the open services.
     state = state.next(step: state.step, services: services);
-    return true;
+    return flow == _flow;
   }
 
   static LoginNotice _noticeOf(String reason) => switch (reason) {

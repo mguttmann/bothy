@@ -287,6 +287,32 @@ void main() {
     });
   }
 
+  test(
+    '"Back" while the new keys are created leaves a login that works',
+    () async {
+      await startWindows();
+      final old = await signIn();
+      await expireSession();
+      f.server.world.revokeDevice(old);
+      await control().loginAgain();
+      final before = state().services;
+      final record = secretKey(RegisteredDeviceKeys.keyName);
+      final kept = f.secure.values[record];
+      final refused = logIn();
+      // The new keys are recorded; the database and the other services still open.
+      while (f.secure.values[record] == kept) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(state().services, same(before));
+      control().backToLogin();
+      await refused;
+
+      await logIn();
+      expect(state().step, OnboardingStep.signedIn);
+      expect(state().services!.auth.session!.deviceId.value, isNot(old));
+    },
+  );
+
   group('Windows: a key that cannot be used right now', () {
     late String device;
     late FakeHostKey key;
@@ -364,6 +390,95 @@ void main() {
         expect(f.server.violations, isEmpty);
       },
     );
+
+    // A TPM that was cleared never brings its keys back.
+    for (final (name, lose, deletable) in [
+      (
+        'whose key is gone',
+        (String s) => plugin.host.loseKeepingMarker(s, dk.KeyPurpose.dpop),
+        true,
+      ),
+      (
+        'with an older key under the name',
+        (String s) => plugin.host.replace(s, dk.KeyPurpose.dpop),
+        true,
+      ),
+      (
+        'whose key the store neither opens nor deletes',
+        (String s) {
+          plugin.host.failWith(
+            s,
+            dk.KeyPurpose.dpop,
+            dk.DeviceKeyError.internal,
+          );
+          plugin.host.deleteError = dk.DeviceKeyError.internal;
+        },
+        false,
+      ),
+    ]) {
+      test('a cleared TPM $name: after any number of starts "Log in again" '
+          'wipes everything and registers a fresh key', () async {
+        await startWindows();
+        device = await signIn();
+        final old = scope();
+        await quit();
+        lose(old);
+        for (var start = 0; start < 3; start++) {
+          await startAgain();
+          expectWaiting();
+          if (start < 2) await quit();
+        }
+
+        await control().giveUpDeviceKeys();
+
+        expect(state().step, OnboardingStep.signedOut);
+        expect(state().cause, SignOutCause.deviceKeyLost);
+        expect(state().wipeIncomplete, !deletable);
+        expect(f.instanceFolder.existsSync(), isFalse);
+        expect(
+          f.secure.values.keys.where((k) => k.startsWith('instance/')),
+          isEmpty,
+        );
+        if (deletable) {
+          expect(plugin.host.has(old, dk.KeyPurpose.dpop), isFalse);
+          expect(f.secure.values['app/unfinished_wipe'], isNull);
+        }
+        await expectNewDevice(device);
+        final fresh = state().services!.auth.session!.deviceId.value;
+        expect(scope(), isNot(old));
+
+        // The new session survives the later starts, and the wipe comes to its end.
+        for (var start = 0; start < UnfinishedWipe.maxKeyTries; start++) {
+          await quit();
+          await startAgain();
+          await eventually(
+            'the session',
+            () => state().services?.auth.session != null,
+          );
+        }
+        expect(state().step, OnboardingStep.signedIn);
+        expect(state().services!.auth.session!.deviceId.value, fresh);
+        expect(f.secure.values['app/unfinished_wipe'], isNull);
+      });
+    }
+
+    test('a TPM that is cleared again and again needs only a new login each '
+        'time', () async {
+      await startWindows();
+      device = await signIn();
+      final scopes = {scope()};
+      for (var clear = 0; clear < 3; clear++) {
+        await quit();
+        plugin.host.loseKeepingMarker(scope(), dk.KeyPurpose.dpop);
+        await startAgain();
+        expectWaiting();
+        await control().giveUpDeviceKeys();
+        expect(state().wipeIncomplete, isFalse);
+        await expectNewDevice(device);
+        device = state().services!.auth.session!.deviceId.value;
+        expect(scopes.add(scope()), isTrue);
+      }
+    });
 
     test(
       'a lost key while the app runs closes the session without deleting it',

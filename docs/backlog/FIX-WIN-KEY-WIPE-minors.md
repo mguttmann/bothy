@@ -10,3 +10,14 @@ wipe reads and takes them along.
   older key of the same name; the server refuses that proof, so nothing but the message differs.
 - Key files of an earlier TPM identity stay on the disk of a Windows device, unused.
 - The CI has no TPM, so `tpm_path_when_available` never ran on one there.
+- A key that answers `internal` or `not_available` while the app runs leaves the main view with
+  failing requests; E1 with the wait comes at the next start (only `key_invalidated` ends the run).
+- `InstanceServices.sessionKeysUsable` reads the key and does not sign with it. A key that opens but
+  never signs would not lead to E1; whether a TPM does that is not known. Logging out helps.
+- "Log in again" on E1 is not remembered before the wipe starts: an app that stops in the middle of
+  it asks again at the next start, and a key that is back by then opens the session with an empty
+  local database, which it loads again.
+- A failure of the secret store in `_renewDevice` is not caught, so the login screen stays busy.
+- An unreadable marker together with a provider that does not open lets `DeviceKeyStore::Delete`
+  report success although the key stays; the new scope makes that harmless.
+- One start can use two of the tries of `UnfinishedWipe.maxKeyTries`; the cost is an unused key.
