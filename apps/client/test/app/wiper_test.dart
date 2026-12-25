@@ -44,6 +44,19 @@ void main() {
     }
   });
 
+  test('a failed deletion of the device keys is counted and given up', () {
+    UnfinishedWipe? left = const UnfinishedWipe(
+      instanceId: instanceId,
+      keyScope: instanceId,
+    );
+    expect(UnfinishedWipe.fromJson(left.toJson())?.keyTries, isNull);
+    for (var i = 1; i < UnfinishedWipe.maxKeyTries; i++) {
+      left = left!.afterKeyFailure();
+      expect(UnfinishedWipe.fromJson(left!.toJson())?.keyTries, i);
+    }
+    expect(left!.afterKeyFailure(), isNull);
+  });
+
   late Directory root;
 
   setUp(() async => root = await Directory.systemTemp.createTemp('wiper'));

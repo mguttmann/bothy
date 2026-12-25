@@ -2282,6 +2282,10 @@
   "@onboardingKeychainUnavailable": {
     "description": "E1 result when discovery found the instance but the device keys or the keychain failed (for example a build without keychain entitlements and a locked login keychain)."
   },
+  "onboardingDeviceKeyUnusable": "The key of this device cannot be used right now, for example because the security chip (TPM) is not ready yet after the computer started. The app tries again by itself. If this stays, log in again: this registers the device anew, and messages and drafts that were not sent yet are lost.",
+  "@onboardingDeviceKeyUnusable": {
+    "description": "E1 result on Windows when the device key of the stored session is missing or cannot be read right now; nothing is deleted, the app looks again, and the result line offers to log in again as a new device (08 section 5.4)."
+  },
   "onboardingOpenFailed": "The app could not open its local data for this instance on this device. Try again.",
   "@onboardingOpenFailed": {
     "description": "E1 result when discovery found the instance but its local folder or database could not be opened."

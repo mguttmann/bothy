@@ -128,8 +128,11 @@ extension LocalStoreRemoval on LocalDatabase {
     final path = file?.path;
     if (path == null) return;
     for (final name in [path, '$path-wal', '$path-shm', '$path-journal']) {
-      final target = File(name);
-      if (await target.exists()) await target.delete();
+      try {
+        await File(name).delete();
+      } on PathNotFoundException {
+        // Not there, or another end of the same account deleted it first: nothing is left.
+      }
     }
   }
 

@@ -150,6 +150,9 @@ const Map<String, Set<int>> undocumentedServerStatuses = {
   // authz/resolvei1.go: an ID of `resolve_i1` without an agents row is `404 not_found`, and
   // so is an unknown target (10 11).
   'createGrant': {404},
+  // identity/app/devices.go `Register`: a device ID or a key the server knows from another
+  // registration is `409 conflict`, also when that one is revoked.
+  'loginWithPassword': {409},
 };
 
 /// One request as the fake answered it, for assertions.

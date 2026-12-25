@@ -121,6 +121,72 @@ TEST(tpm_path_when_available) {
   dk::Bytes data = dkt::ToBytes("tpm");
   REQUIRE(f.store.Sign(kScopeA, KeyPurpose::kDpop, data, &signature).ok());
   CHECK(dkt::Verifies(info, data, signature));
+  key.Reset();
+  CHECK(f.store.Delete(kScopeA).ok());
+  CHECK(dk::IsMissingKey(dkt::OpenRealKey(
+      ProviderKind::kPlatform, NameOf(f.store, kScopeA, KeyPurpose::kDpop), &key)));
+}
+
+TEST(tpm_key_is_deleted_without_flags) {
+  // The Platform Crypto Provider refuses NCRYPT_SILENT_FLAG for NCryptDeleteKey, which the
+  // software provider takes: with the flag no TPM key was ever deleted, the wipe stayed
+  // incomplete and the next registration got the old key.
+  dkt::FakeKeyProvider fake(dkt::PlatformMode::kSimulated);
+  Fixture f(fake);
+  KeyInfo first;
+  REQUIRE(f.store.Ensure(kScopeA, KeyPurpose::kDpop, &first).ok());
+  REQUIRE(first.hardware_bound);
+  CHECK(f.store.Delete(kScopeA).ok());
+  REQUIRE(fake.delete_flags.size() == 1);
+  CHECK(fake.delete_flags[0] == 0);
+  std::optional<KeyInfo> found;
+  REQUIRE(f.store.Info(kScopeA, KeyPurpose::kDpop, &found).ok());
+  CHECK(!found.has_value());
+  KeyInfo second;
+  REQUIRE(f.store.Ensure(kScopeA, KeyPurpose::kDpop, &second).ok());
+  CHECK(!SameKey(first, second));
+}
+
+TEST(tpm_that_is_not_ready_loses_no_key) {
+  dkt::FakeKeyProvider fake(dkt::PlatformMode::kSimulated);
+  Fixture f(fake);
+  KeyInfo info;
+  REQUIRE(f.store.Ensure(kScopeA, KeyPurpose::kDpop, &info).ok());
+  std::wstring name = NameOf(f.store, kScopeA, KeyPurpose::kDpop);
+  fake.platform_not_ready = true;
+  std::optional<KeyInfo> found;
+  CHECK(f.store.Info(kScopeA, KeyPurpose::kDpop, &found).code == ErrorCode::kNotAvailable);
+  // A key in a provider that does not open is not deleted: the call says so and keeps the marker.
+  CHECK(f.store.Delete(kScopeB).ok());
+  CHECK(f.store.Delete(kScopeA).code == ErrorCode::kNotAvailable);
+  std::optional<ProviderKind> marker;
+  REQUIRE(f.markers.Read(name, &marker) == ERROR_SUCCESS);
+  CHECK(marker == ProviderKind::kPlatform);
+  fake.platform_not_ready = false;
+  REQUIRE(f.store.Info(kScopeA, KeyPurpose::kDpop, &found).ok());
+  REQUIRE(found.has_value());
+  CHECK(SameKey(*found, info));
+  CHECK(f.store.Delete(kScopeA).ok());
+}
+
+TEST(delete_goes_on_after_a_failure) {
+  dkt::FakeKeyProvider fake(dkt::PlatformMode::kMissing);
+  Fixture f(fake);
+  KeyInfo info;
+  REQUIRE(f.store.Ensure(kScopeA, KeyPurpose::kDpop, &info).ok());
+  std::wstring step_up = NameOf(f.store, kScopeA, KeyPurpose::kStepUp);
+  REQUIRE(f.markers.Write(step_up, ProviderKind::kSoftware) == ERROR_SUCCESS);
+  fake.delete_failure = NTE_FAIL;
+  dk::Status status = f.store.Delete(kScopeA);
+  CHECK(status.code == ErrorCode::kInternal);
+  CHECK(status.hresult == NTE_FAIL);
+  std::optional<ProviderKind> marker;
+  REQUIRE(f.markers.Read(step_up, &marker) == ERROR_SUCCESS);
+  CHECK(!marker.has_value());  // the second purpose was still cleaned
+  REQUIRE(f.markers.Read(NameOf(f.store, kScopeA, KeyPurpose::kDpop), &marker) == ERROR_SUCCESS);
+  CHECK(marker == ProviderKind::kSoftware);  // the key that stayed keeps its marker
+  fake.delete_failure = 0;
+  CHECK(f.store.Delete(kScopeA).ok());
 }
 
 TEST(software_fallback_without_tpm) {
@@ -243,7 +309,8 @@ TEST(marker_without_key_is_invalidated) {
   REQUIRE(dkt::OpenRealKey(ProviderKind::kSoftware, NameOf(f.store, kScopeA, KeyPurpose::kDpop),
                            &key) == ERROR_SUCCESS);
   dk::CngKeyProvider cng;
-  REQUIRE(cng.DeleteKey(&key) == ERROR_SUCCESS);  // lost behind the plugin, as after a TPM clear
+  // Lost behind the plugin, as after a TPM clear.
+  REQUIRE(cng.DeleteKey(&key, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS);
   CHECK(f.store.Ensure(kScopeA, KeyPurpose::kDpop, &info).code == ErrorCode::kKeyInvalidated);
   std::optional<KeyInfo> found;
   CHECK(f.store.Info(kScopeA, KeyPurpose::kDpop, &found).code == ErrorCode::kKeyInvalidated);
@@ -323,7 +390,7 @@ TEST(sign_keeps_the_opened_key) {
   REQUIRE(dkt::OpenRealKey(ProviderKind::kSoftware, NameOf(f.store, kScopeA, KeyPurpose::kDpop),
                            &key) == ERROR_SUCCESS);
   dk::CngKeyProvider cng;
-  REQUIRE(cng.DeleteKey(&key) == ERROR_SUCCESS);
+  REQUIRE(cng.DeleteKey(&key, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS);
   fake.sign_failure_once = NTE_INVALID_HANDLE;
   dk::Bytes signature;
   CHECK(f.store.Sign(kScopeA, KeyPurpose::kDpop, dkt::ToBytes("x"), &signature).code ==

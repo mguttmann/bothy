@@ -27,6 +27,7 @@ class ServerAddressScreen extends StatefulWidget {
     this.minVersion,
     this.onUpdate,
     this.onReset,
+    this.onLogInAgain,
   });
 
   /// The address to show in the field.
@@ -48,6 +49,10 @@ class ServerAddressScreen extends StatefulWidget {
   /// Resets the local data of the instance, or null; offered with
   /// [ServerStatus.localDataUnreadable] only.
   final VoidCallback? onReset;
+
+  /// Ends the stored session, so the person logs in as a new device, or null; offered with
+  /// [ServerStatus.deviceKeyUnusable] only.
+  final VoidCallback? onLogInAgain;
 
   @override
   State<ServerAddressScreen> createState() => _ServerAddressScreenState();
@@ -94,6 +99,10 @@ class _ServerAddressScreenState extends State<ServerAddressScreen> {
         DsTone.danger,
         l.onboardingKeychainUnavailable,
       ),
+      ServerStatus.deviceKeyUnusable => (
+        DsTone.warning,
+        l.onboardingDeviceKeyUnusable,
+      ),
       ServerStatus.openFailed => (DsTone.danger, l.onboardingOpenFailed),
       ServerStatus.localDataUnreadable => (
         DsTone.danger,
@@ -109,12 +118,17 @@ class _ServerAddressScreenState extends State<ServerAddressScreen> {
         l.onboardingAppTooOld(widget.minVersion ?? ''),
       ),
     };
-    // The one action of the result line: the update path or the reset of the local data.
+    // The one action of the result line: the update path, the reset of the local data or the
+    // new registration.
     final (action, actionLabel) = switch (widget.status) {
       ServerStatus.appTooOld => (widget.onUpdate, l.updateGet),
       ServerStatus.localDataUnreadable => (
         widget.onReset,
         l.onboardingResetLocalData,
+      ),
+      ServerStatus.deviceKeyUnusable => (
+        widget.onLogInAgain,
+        l.onboardingLogInAgain,
       ),
       _ => (null, null),
     };

@@ -57,10 +57,12 @@ class SoftwareP256Signer implements DeviceKeySigner {
 }
 
 /// A [DeviceKeyStore] with software keys: a new pair per scope and generation, so the keys
-/// after a wipe differ from the keys before it.
+/// after a wipe differ from the keys before it, and the keys of two devices from each other.
 class SoftwareKeyStore implements DeviceKeyStore {
   final Map<String, DeviceKeys> _keys = {};
   int _generation = 0;
+  static int _stores = 0;
+  final int _store = _stores++;
 
   /// The scopes that currently hold keys.
   Set<String> get scopes => _keys.keys.toSet();
@@ -72,8 +74,8 @@ class SoftwareKeyStore implements DeviceKeyStore {
   Future<DeviceKeys> ensure(String scope) async => _keys[scope] ??= () {
     final g = _generation++;
     return DeviceKeys(
-      dpop: SoftwareP256Signer.seeded('$scope/$g/dpop'),
-      stepUp: SoftwareP256Signer.seeded('$scope/$g/step_up'),
+      dpop: SoftwareP256Signer.seeded('$_store/$scope/$g/dpop'),
+      stepUp: SoftwareP256Signer.seeded('$_store/$scope/$g/step_up'),
     );
   }();
 

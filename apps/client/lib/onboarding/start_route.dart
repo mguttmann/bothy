@@ -13,6 +13,7 @@ import 'package:local_store/local_store.dart'
 
 import '../app/discovery.dart';
 import '../app/router.dart' show OnboardingStep;
+import '../platform/device_key_signer.dart' show DeviceKeyUnusable;
 
 /// What the app holds for the instance at the address.
 enum StoredAccount {
@@ -46,6 +47,11 @@ enum ServerStatus {
   /// cause goes to the local diagnostic log (15 16.1), its text only to the developer log.
   keychainUnavailable,
 
+  /// The device keys of the stored session cannot be used right now ([DeviceKeyUnusable]); the
+  /// app looks again by itself, and E1 offers to log in again as a new device
+  /// (docs/decisions.d/FIX-WIN-KEY-WIPE.md).
+  deviceKeyUnusable,
+
   /// The local data of the instance could not be opened on this device
   /// (folder or database); the type of the cause goes to the local diagnostic log (15 16.1),
   /// its text only to the developer log.
@@ -69,6 +75,7 @@ enum ServerStatus {
 /// The E1 status of a failure to open the services of an instance: the device keys
 /// ([DeviceKeyException]) and the keychain of the secrets (a [PlatformException] of
 /// `flutter_secure_storage`, code [keychainErrorCode]) are [ServerStatus.keychainUnavailable],
+/// keys that a session waits for ([DeviceKeyUnusable]) are [ServerStatus.deviceKeyUnusable],
 /// a database the stored key does not open or whose key is gone ([LocalStoreKeyError]) is
 /// [ServerStatus.localDataUnreadable], everything else (the instance folder, its file
 /// protection, a database the device cannot read at the moment
@@ -76,6 +83,7 @@ enum ServerStatus {
 /// [ServerStatus.openFailed], which "Connect" retries without deleting anything. Never
 /// [ServerStatus.noInstance]: the address was not the problem.
 ServerStatus openFailureStatus(Object error) {
+  if (error is DeviceKeyUnusable) return ServerStatus.deviceKeyUnusable;
   if (error is DeviceKeyException ||
       (error is PlatformException && error.code == keychainErrorCode)) {
     return ServerStatus.keychainUnavailable;

@@ -163,8 +163,10 @@ class KeyProvider {
   /// `NCryptDeleteKey`; on success the handle is freed by the call, so [key] is released.
   ///
   /// @param key an open key.
+  /// @param flags `NCRYPT_SILENT_FLAG`, or 0 for a key of the Platform Crypto Provider, which
+  ///     refuses that flag here (DeleteFlags).
   /// @return `ERROR_SUCCESS` or the failure.
-  virtual SECURITY_STATUS DeleteKey(NcryptHandle* key) = 0;
+  virtual SECURITY_STATUS DeleteKey(NcryptHandle* key, DWORD flags) = 0;
 
   /// SHA-256 with `BCryptOpenAlgorithmProvider(BCRYPT_SHA256_ALGORITHM)` and `BCryptHash`.
   ///

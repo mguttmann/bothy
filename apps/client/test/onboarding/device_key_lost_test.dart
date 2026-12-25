@@ -322,20 +322,6 @@ void main() {
   });
 
   group('Windows: a marker whose key is gone', () {
-    test('with a session the account ends with the reason of the lost key, '
-        'not on E1 with the keychain text', () async {
-      await startInstance(stepUpKey: false, platform: 'windows');
-      final old = await signIn();
-      await quit();
-      // After a TPM clear the plugin answers key_invalidated and never creates the key again.
-      plugin.host.loseKeepingMarker(scope(), dk.KeyPurpose.dpop);
-
-      await startAgain();
-
-      expectEndedForLostKey();
-      await expectRegistersAnew(old);
-    });
-
     test('without a session the leftover is deleted and E2 shows', () async {
       await startInstance(stepUpKey: false, platform: 'windows');
       plugin.host.loseKeepingMarker(scope(), dk.KeyPurpose.dpop);

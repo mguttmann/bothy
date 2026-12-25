@@ -38,6 +38,7 @@ Map<String, Widget Function()> screens() => {
         minVersion: '2.0.0',
         onConnect: (_) {},
         onReset: noop,
+        onLogInAgain: noop,
       ),
   'e1_connecting': () => const ServerAddressScreen(
     address: 'https://chat.example.com',

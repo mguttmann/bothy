@@ -3,7 +3,8 @@
 Six findings of the audit of 2026-11-11 against `packages/device_key` and its callers
 (`client-core-packages-3`, `-7`, `-12`, `-13`, `-14`, `-15`). The first is a fault a person runs
 into: a device that lost a key of its registration got another key without a word and kept a
-session the server refused for good.
+session the server refused for good. AUD-DK1/1 to AUD-DK1/3 are changed for Windows, and for the
+keys of a login on every platform, by docs/decisions.d/FIX-WIN-KEY-WIPE.md.
 
 | No | Date | Ruling | Reason |
 |---|---|---|---|

@@ -116,6 +116,7 @@ final class AppPorts {
     this.clock = const SystemClock(),
     this.openDatabase = _openEncrypted,
     this.serverLogoutLimit = defaultServerLogoutLimit,
+    this.deviceKeyRetry = defaultDeviceKeyRetry,
     this.allowPlainHttpForTests = false,
     GlobalKey<NavigatorState>? navigatorKey,
     this._stepUpPrompt,
@@ -250,6 +251,13 @@ final class AppPorts {
 
   /// The [serverLogoutLimit] of a build.
   static const Duration defaultServerLogoutLimit = Duration(seconds: 10);
+
+  /// How long the app waits before it looks again for device keys that cannot be used right now
+  /// ([DeviceKeyUnusable]); [defaultDeviceKeyRetry] unless a test shortens it.
+  final Duration deviceKeyRetry;
+
+  /// The [deviceKeyRetry] of a build.
+  static const Duration defaultDeviceKeyRetry = Duration(seconds: 10);
 
   /// Whether `http` servers are accepted: only the integration test entry sets it, so no
   /// release build can talk plain HTTP (D-M4-17-6).
@@ -612,6 +620,40 @@ final class InstanceServices {
     forgetShare: ports.appleShare?.forget,
   );
 
+  static Future<RegisteredDeviceKeys> _registeredKeys(
+    AppPorts ports,
+    InstanceSecrets secrets,
+  ) async => RegisteredDeviceKeys(
+    ports.deviceKeys,
+    secrets,
+    await ports.deviceKeyScopes.resolve(secrets),
+    lossIsDefinite: ports.platform != AppPlatform.windows,
+  );
+
+  /// Whether the device keys of the stored session of [instance] can be used now; opens and
+  /// changes nothing.
+  static Future<bool> sessionKeysUsable(
+    AppPorts ports,
+    InstanceInfo instance,
+  ) async {
+    final secrets = InstanceSecrets(ports.secureBackend, instance.instanceId);
+    try {
+      await (await _registeredKeys(ports, secrets)).ofSession();
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Forgets the device [instance] was registered as, for a login the server refused because
+  /// its ID or key is taken: without the record the next [open] creates new keys
+  /// ([RegisteredDeviceKeys.forLogin]). The services must be closed.
+  static Future<void> forgetDevice(AppPorts ports, InstanceInfo instance) =>
+      InstanceSecrets(
+        ports.secureBackend,
+        instance.instanceId,
+      ).delete(RegisteredDeviceKeys.keyName);
+
   /// Builds the services of [instance] (Design note 1): the device keys with the scope of
   /// [AppPorts.deviceKeyScopes] ([RegisteredDeviceKeys]: created and recorded while no session
   /// is stored, only read and compared with the record while one is), the secrets prefixed
@@ -627,7 +669,8 @@ final class InstanceServices {
   ///
   /// Throws [DeviceKeyLost], before anything of the instance is open, when the stored session
   /// belongs to device keys this device no longer has (08 5.4); the caller ends the account
-  /// on the device. Throws what the device keys or the database throw otherwise; the caller
+  /// on the device. On Windows it throws [DeviceKeyUnusable] instead, and the caller looks
+  /// again later. Throws what the device keys or the database throw otherwise; the caller
   /// shows E1 again.
   static Future<InstanceServices> open(
     AppPorts ports,
@@ -635,15 +678,16 @@ final class InstanceServices {
     ClientVersionDecision version = const ClientVersionAllowed(),
   }) async {
     final secrets = InstanceSecrets(ports.secureBackend, instance.instanceId);
-    final keyScope = await ports.deviceKeyScopes.resolve(secrets);
-    final registered = RegisteredDeviceKeys(
-      ports.deviceKeys,
-      secrets,
-      keyScope,
-    );
-    final stored = await _sessionStored(secrets, instance)
-        ? await registered.ofSession()
-        : await registered.forLogin();
+    final registered = await _registeredKeys(ports, secrets);
+    final (
+      keys: stored,
+      scope: keyScope,
+    ) = await _sessionStored(secrets, instance)
+        ? (keys: await registered.ofSession(), scope: registered.scope)
+        : await registered.forLogin(
+            ports.deviceKeyScopes,
+            deviceIdKey: SessionSecretKeys.deviceId(instance.address),
+          );
     // A key that stops signing while the app runs (`key_invalidated`) ends the account as a
     // key that was gone at the start does ([deviceKeyLost]).
     final keyLost = StreamController<void>.broadcast();

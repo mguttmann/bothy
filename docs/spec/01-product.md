@@ -1451,6 +1451,9 @@ main view from the local data, before the instance is asked (3.6); otherwise E1.
 cannot read the local data of a stored login, E1 says so and offers "Reset local data": the app
 deletes the local database and the file cache of this device, keeps the login and loads
 everything again from the instance; messages and drafts that were not sent yet are lost.
+On Windows, when the device key of the stored login cannot be used right now (a security chip that
+is not ready yet after the boot), E1 says so, goes on by itself once the key answers, and offers
+"Log in again", which registers the device anew (docs/decisions.d/FIX-WIN-KEY-WIPE.md).
 
 ```text
 +--------------------------------------+

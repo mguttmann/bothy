@@ -283,7 +283,9 @@ AppPorts testPorts({
   TerminalPlatformGuard? terminalGuard,
   UpdateLauncher updateLauncher = const NoUpdateLauncher(),
   Duration serverLogoutLimit = AppPorts.defaultServerLogoutLimit,
+  Duration deviceKeyRetry = AppPorts.defaultDeviceKeyRetry,
 }) => AppPorts(
+  deviceKeyRetry: deviceKeyRetry,
   serverLogoutLimit: serverLogoutLimit,
   terminalGuard: terminalGuard,
   updateLauncher: updateLauncher,

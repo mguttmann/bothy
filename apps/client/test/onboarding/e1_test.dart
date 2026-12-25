@@ -25,6 +25,7 @@ Future<void> pumpE1(
   String? minVersion,
   ValueChanged<String>? onConnect,
   VoidCallback? onReset,
+  VoidCallback? onLogInAgain,
 }) async {
   desktopWindow(tester);
   await tester.pumpWidget(
@@ -35,6 +36,7 @@ Future<void> pumpE1(
         minVersion: minVersion,
         onConnect: onConnect ?? (_) {},
         onReset: onReset,
+        onLogInAgain: onLogInAgain,
       ),
     ),
   );
@@ -69,6 +71,7 @@ void main() {
       ServerStatus.invalidAddress: en.onboardingAddressInvalid,
       ServerStatus.noInstance: en.onboardingNoInstance,
       ServerStatus.keychainUnavailable: en.onboardingKeychainUnavailable,
+      ServerStatus.deviceKeyUnusable: en.onboardingDeviceKeyUnusable,
       ServerStatus.openFailed: en.onboardingOpenFailed,
       ServerStatus.localDataUnreadable: en.onboardingLocalDataUnreadable,
       ServerStatus.certificateInvalid: en.onboardingCertificateInvalid,
@@ -106,6 +109,29 @@ void main() {
     await tester.tap(find.text(en.onboardingResetLocalData));
     expect(resets, 1);
     // Enter still connects: "Try again" stays the main action.
+    expect(find.byKey(const ValueKey('e1.connect')), findsOneWidget);
+  });
+
+  testWidgets('an unusable device key offers to log in again, no other result '
+      'does', (tester) async {
+    var logins = 0;
+    for (final status in ServerStatus.values) {
+      await pumpE1(tester, status, onLogInAgain: () => logins++);
+      expect(
+        find.text(en.onboardingLogInAgain),
+        status == ServerStatus.deviceKeyUnusable
+            ? findsOneWidget
+            : findsNothing,
+        reason: status.name,
+      );
+    }
+    await pumpE1(
+      tester,
+      ServerStatus.deviceKeyUnusable,
+      onLogInAgain: () => logins++,
+    );
+    await tester.tap(find.text(en.onboardingLogInAgain));
+    expect(logins, 1);
     expect(find.byKey(const ValueKey('e1.connect')), findsOneWidget);
   });
 

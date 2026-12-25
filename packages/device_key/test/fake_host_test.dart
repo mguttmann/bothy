@@ -59,6 +59,18 @@ void main() {
     ]);
   });
 
+  test(
+    'a key taken out of the storage is missing until it is put back',
+    () async {
+      final created = await client.ensure(scope, KeyPurpose.dpop);
+      final key = host.take(scope, KeyPurpose.dpop)!;
+      expect(host.take(scope, KeyPurpose.dpop), isNull);
+      expect(await client.keyInfo(scope, KeyPurpose.dpop), isNull);
+      host.put(scope, KeyPurpose.dpop, key);
+      expect(await client.keyInfo(scope, KeyPurpose.dpop), created);
+    },
+  );
+
   test('sign, attestation and delete pass through the channel', () async {
     await expectLater(
       client.sign(scope, KeyPurpose.dpop, Uint8List(3)),

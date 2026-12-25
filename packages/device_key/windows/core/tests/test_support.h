@@ -31,9 +31,9 @@ inline bool IsTestName(const wchar_t* text) {
 /// Deletes every key of the current user whose name starts with kTestPrefixRoot in both
 /// providers, and every such credential marker. Runs before and after each test.
 inline void DeleteLeftovers() {
-  for (LPCWSTR provider_name : {MS_PLATFORM_CRYPTO_PROVIDER, MS_KEY_STORAGE_PROVIDER}) {
+  for (ProviderKind kind : {ProviderKind::kPlatform, ProviderKind::kSoftware}) {
     NCRYPT_PROV_HANDLE provider = 0;
-    if (NCryptOpenStorageProvider(&provider, provider_name, 0) != ERROR_SUCCESS) continue;
+    if (NCryptOpenStorageProvider(&provider, ProviderName(kind), 0) != ERROR_SUCCESS) continue;
     std::vector<std::wstring> names;
     NCryptKeyName* key_name = nullptr;
     PVOID state = nullptr;
@@ -47,7 +47,7 @@ inline void DeleteLeftovers() {
     for (const std::wstring& name : names) {
       NCRYPT_KEY_HANDLE key = 0;
       if (NCryptOpenKey(provider, &key, name.c_str(), 0, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS &&
-          NCryptDeleteKey(key, NCRYPT_SILENT_FLAG) != ERROR_SUCCESS) {
+          NCryptDeleteKey(key, DeleteFlags(kind)) != ERROR_SUCCESS) {
         NCryptFreeObject(key);
       }
     }

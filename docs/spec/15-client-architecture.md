@@ -819,8 +819,9 @@ the database is `<application support>/instances/<instance_id>/local.db`, the fi
 in the same folder, and the device keys of `packages/device_key` use the `instance_id` as scope.
 Where the key store is shared between apps (the macOS login keychain of a debug or profile build,
 the key storage of the Windows user), a new enrollment uses the scope
-`<bundle identifier>/<instance_id>` instead, so another app identity never signs with or deletes
-these keys; an instance copied from a build before this rule keeps its keys under the
+`<bundle identifier>/<instance_id>/<128 random bits in hex>` instead, so another app identity never
+signs with or deletes these keys, and a key of an earlier registration that could not be deleted is
+never found again (docs/decisions.d/FIX-WIN-KEY-WIPE.md FIX-WKW/4); an instance copied from a build before this rule keeps its keys under the
 `instance_id`, which the copy records as its scope. The scope is stored with the instance's secrets
 (docs/decisions.d/FIX-app-logout.md FIX-AL/4).
 A wipe (R-SY-14) deletes that folder, both device keys and every secret with the prefix. From the
@@ -846,7 +847,14 @@ nothing: without the DPoP key E1 shows its keychain text, without the step-up ke
 none. A session of a build before the record keeps the keys the storage holds and gets its
 record at the next start; a device recorded without a step-up key has none, whatever the
 storage holds. Without a session, what a lost key left behind (on Windows a marker whose key is
-gone) is deleted and new keys are created, so E1 leads on to the login. Not covered: a session
+gone) is deleted and new keys are created, so E1 leads on to the login. Addendum of 2026-12-25
+(docs/decisions.d/FIX-WIN-KEY-WIPE.md): a login uses keys of the storage only when they are exactly
+the recorded ones, the device an expired session kept; anything else there is deleted and replaced,
+because the server takes a thumbprint once for good, and a login it refuses with 409 on
+`device_id` or `public_jwk` makes the app create new keys for the next try. On Windows no answer
+about the keys of a session ends it: a TPM can be not ready, or answer with another identity, for a
+while after a boot. E1 then says that the key cannot be used right now, the app looks again by
+itself, and "Log in again" registers a new device. Not covered: a session
 whose key was already replaced before the record existed keeps failing as before, until the
 person logs out or the server ends the session.
 
@@ -873,7 +881,8 @@ that fails is logged; the app remembers the instance and
 the scope of its device keys outside the instance's secrets (`app/unfinished_wipe`), E7 says
 that not everything was deleted, and the app deletes the rest at its next start and before it
 composes the services of an instance again. The entry goes with the rest, or when a session
-begins on that instance again. A logout waits for the instance (`unregisterPush`, `logout`) at
+begins on that instance again. When only the device keys are left the app stops after a few tries:
+no login uses them again (docs/decisions.d/FIX-WIN-KEY-WIPE.md FIX-WKW/5). A logout waits for the instance (`unregisterPush`, `logout`) at
 most `AppPorts.serverLogoutLimit`, then cuts the connections of the session's REST client and
 deletes the local data.
 

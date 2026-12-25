@@ -227,6 +227,40 @@ func TestLifecycle_RevokeDeviceUseCase(t *testing.T) {
 	}
 }
 
+// TestLifecycle_RevokedDeviceKeyStaysTaken (08 5.1, 5.4): the key of a revoked device registers
+// no other device, and its device ID takes no other key, so a client creates a key of its own for
+// every registration (docs/decisions.d/FIX-WIN-KEY-WIPE.md).
+func TestLifecycle_RevokedDeviceKeyStaysTaken(t *testing.T) {
+	t.Parallel()
+	w := newLifeWorld(t)
+	devs := newDevices(t, &fixture{t: t, repo: w.repo, uow: w.uow, owner: w.owner})
+	w.person("owner", "active", true)
+	alex := w.person("alex", "active", false)
+	first, _, _ := registration(alex.ID)
+	if _, err := devs.Register(ctxOf(alex), first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.l.RevokeDevice(ctxOf(alex), identity.RevokeDeviceCmd{Actor: alex, DeviceID: first.DeviceID, Reason: "Lost"}); err != nil {
+		t.Fatal(err)
+	}
+
+	sameKey, _, _ := registration(alex.ID)
+	sameKey.DPoPKey = first.DPoPKey
+	sameID, _, _ := registration(alex.ID)
+	sameID.DeviceID = first.DeviceID
+	for pointer, r := range map[string]identity.RegisterDevice{"/public_jwk": sameKey, "/device_id": sameID} {
+		_, err := devs.Register(ctxOf(alex), r)
+		wantCode(t, err, errs.CodeConflict)
+		if e, ok := errs.As(err); !ok || len(e.Fields) != 1 || e.Fields[0].Pointer != pointer {
+			t.Errorf("register again: %+v, want one field %s", err, pointer)
+		}
+	}
+	fresh, _, _ := registration(alex.ID)
+	if _, err := devs.Register(ctxOf(alex), fresh); err != nil {
+		t.Errorf("a fresh key: %v", err)
+	}
+}
+
 // TestLifecycle_RevokeSessionUseCase (M1-45, 05 session.revoke): the own session and its child
 // end with logout, a session ended by the owner with admin; a repeat is without effect and an
 // unknown session is not_found.

@@ -63,7 +63,11 @@ enum SignOutCause {
 /// the rest at its next start (R-SY-14; docs/decisions.d/AUD-client-onboarding-01.md).
 final class UnfinishedWipe {
   /// Creates the entry.
-  const UnfinishedWipe({required this.instanceId, required this.keyScope});
+  const UnfinishedWipe({
+    required this.instanceId,
+    required this.keyScope,
+    this.keyTries,
+  });
 
   /// The instance whose account ended.
   final String instanceId;
@@ -71,10 +75,33 @@ final class UnfinishedWipe {
   /// The scope of its device keys ([AccountWiper.keyScope]).
   final String keyScope;
 
+  /// How often the deletion of the device keys failed since everything else was deleted, or
+  /// null while more than the keys is left. The keys sign nothing the server accepts without
+  /// the deleted tokens, and no login offers them again
+  /// ([RegisteredDeviceKeys.forLogin]), so the wipe ends after [maxKeyTries]
+  /// (docs/decisions.d/FIX-WIN-KEY-WIPE.md).
+  final int? keyTries;
+
+  /// The failed tries after which the app stops deleting leftover device keys.
+  static const int maxKeyTries = 5;
+
+  /// The entry after one more failed deletion of the keys, or null when it was the last.
+  UnfinishedWipe? afterKeyFailure() {
+    final tries = (keyTries ?? 0) + 1;
+    return tries >= maxKeyTries
+        ? null
+        : UnfinishedWipe(
+            instanceId: instanceId,
+            keyScope: keyScope,
+            keyTries: tries,
+          );
+  }
+
   /// The stored form.
   Map<String, Object?> toJson() => {
     'instance_id': instanceId,
     'key_scope': keyScope,
+    'key_tries': ?keyTries,
   };
 
   /// Reads [toJson]; null for anything else. The ID names the folder the wipe deletes, so
@@ -83,16 +110,38 @@ final class UnfinishedWipe {
     if (json is! Map) return null;
     final id = json['instance_id'];
     final scope = json['key_scope'];
+    final tries = json['key_tries'];
     if (id is! String || scope is! String) return null;
     try {
       return UnfinishedWipe(
         instanceId: canonicalUuid(id, 'instance ID'),
         keyScope: scope,
+        keyTries: tries is int ? tries : null,
       );
     } on FormatException {
       return null;
     }
   }
+}
+
+/// A wipe whose [steps] failed; every other step ran.
+final class WipeIncomplete extends StateError {
+  /// Creates the error for the failed [steps] with the types of their [failures].
+  WipeIncomplete(this.steps, List<Object> failures)
+    : super(
+        'wipe incomplete: '
+        '${[for (final (i, f) in failures.indexed) '${steps[i]} (${f.runtimeType})'].join(', ')}',
+      );
+
+  /// The step that deletes the device keys.
+  static const String deviceKeysStep = 'device_keys';
+
+  /// The names of the failed steps, fixed words for the diagnostic log.
+  final List<String> steps;
+
+  /// Whether only the device keys are left.
+  bool get onlyDeviceKeys =>
+      steps.length == 1 && steps.single == deviceKeysStep;
 }
 
 /// Deletes every local datum of one instance's account, for every sign-out cause: logout, E4
@@ -108,7 +157,7 @@ final class UnfinishedWipe {
 /// expired session the device keys and the device ID stay too ([wipe] with `keepDevice`). Each
 /// step runs even when an earlier one failed, so a broken database never keeps a key alive.
 ///
-/// [wipe] throws a [StateError] that names the failed steps; the caller keeps an
+/// [wipe] throws a [WipeIncomplete] that names the failed steps; the caller keeps an
 /// [UnfinishedWipe] then.
 ///
 /// Example: `await wiper.wipe(); showSignedOut(cause);`
@@ -153,41 +202,44 @@ final class AccountWiper {
       _running ??= _wipe(keepDevice);
 
   /// Whether the secret [key] of the instance belongs to the device that [wipe] keeps with
-  /// `keepDevice`: the device ID of the session and the record of the device keys.
+  /// `keepDevice`: the device ID of the session, the record of the device keys and their scope,
+  /// without which the next login would not find them.
   static bool isDeviceSecret(String key) =>
       key == RegisteredDeviceKeys.keyName ||
+      key == DeviceKeyScopes.keyName ||
       (key.startsWith('${SessionSecretKeys.root}/') &&
           key.endsWith('/${SessionSecretKeys.deviceIdName}'));
 
   Future<void> _wipe(bool keepDevice) async {
+    final steps = <String>[];
     final failures = <Object>[];
-    Future<void> step(Future<void> Function() body) async {
+    Future<void> step(String name, Future<void> Function() body) async {
       try {
         await body();
       } on Object catch (e) {
+        steps.add(name);
         failures.add(e);
       }
     }
 
-    await step(_stop);
-    await step(_wipeDatabase);
-    await step(() async {
+    await step('engine', _stop);
+    await step('database', _wipeDatabase);
+    await step('folder', () async {
       if (await folder.exists()) await folder.delete(recursive: true);
     });
-    if (!keepDevice) await step(() => _keys.delete(keyScope));
+    if (!keepDevice) {
+      await step(WipeIncomplete.deviceKeysStep, () => _keys.delete(keyScope));
+    }
     final forgetPush = _forgetPush;
-    if (forgetPush != null) await step(() => forgetPush(instanceId));
+    if (forgetPush != null) await step('push', () => forgetPush(instanceId));
     final forgetShare = _forgetShare;
-    if (forgetShare != null) await step(() => forgetShare(instanceId));
+    if (forgetShare != null) await step('share', () => forgetShare(instanceId));
     await step(
+      'secrets',
       keepDevice
           ? () => _secrets.deleteAllExcept(isDeviceSecret)
           : _secrets.deleteAll,
     );
-    if (failures.isNotEmpty) {
-      throw StateError(
-        'wipe incomplete: ${failures.map((f) => f.runtimeType).join(', ')}',
-      );
-    }
+    if (steps.isNotEmpty) throw WipeIncomplete(steps, failures);
   }
 }

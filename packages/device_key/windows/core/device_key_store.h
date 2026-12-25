@@ -171,13 +171,19 @@ class DeviceKeyStore {
 
   /// Deletes both keys of [scope] in both providers and their markers; missing keys are fine.
   ///
+  /// A failure stops nothing: every other key and marker still goes. A key that stays keeps its
+  /// marker, so a later call finds its provider again.
+  ///
   /// @param scope separates the keys per server.
-  /// @return kOk or kInternal.
+  /// @return kOk; kNotAvailable when the provider of a marked key does not open; kInternal; with
+  ///     several failures the first one.
   Status Delete(const std::string& scope);
 
  private:
   struct OpenedKey;
   Status Locate(const std::wstring& name, std::optional<OpenedKey>* key);
+  /// Deletes the key [name] in both providers, then its marker unless a key stayed.
+  Status DeleteNamed(const std::wstring& name);
   /// The kept key of [name], or the result of Locate, which is then kept; [key] stays null when
   /// there is no key, and [was_kept] tells whether the key was opened by an earlier call.
   Status Opened(const std::wstring& name, std::shared_ptr<OpenedKey>* key, bool* was_kept);
@@ -193,6 +199,13 @@ class DeviceKeyStore {
   std::mutex kept_mutex_;
   std::map<std::wstring, std::shared_ptr<OpenedKey>> kept_;
 };
+
+/// The flags of `NCryptDeleteKey` for a key of [kind].
+///
+/// The Platform Crypto Provider refuses `NCRYPT_SILENT_FLAG` there with `NTE_BAD_FLAGS`, although
+/// the software provider takes it (docs/decisions.d/FIX-WIN-KEY-WIPE.md), so a TPM key is deleted
+/// without flags. The plugin sets no UI policy, so there is no dialog to suppress.
+DWORD DeleteFlags(ProviderKind kind);
 
 /// Whether [status] means "no such key" (`NTE_BAD_KEYSET`, `NTE_NO_KEY`, `NTE_NOT_FOUND`).
 bool IsMissingKey(SECURITY_STATUS status);

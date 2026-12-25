@@ -284,10 +284,37 @@ FakeDevice _register(
   final id = registration['device_id']! as String;
   final known = world.devices[id];
   if (known != null) {
-    if (known.jkt != key || known.userId != userId) {
-      throw const FakeProblem(409, 'conflict');
+    if (known.jkt != key ||
+        known.userId != userId ||
+        known.state == 'revoked') {
+      throw const FakeProblem(
+        409,
+        'conflict',
+        errors: [
+          {
+            'pointer': '/device_id',
+            'code': 'taken',
+            'detail': 'The device id is taken.',
+          },
+        ],
+      );
     }
     return known;
+  }
+  // As the server (`device_keys_jkt_key`): a thumbprint belongs to one device for good, also
+  // after its revocation.
+  if (world.devices.values.any((d) => d.jkt == key)) {
+    throw const FakeProblem(
+      409,
+      'conflict',
+      errors: [
+        {
+          'pointer': '/public_jwk',
+          'code': 'taken',
+          'detail': 'The key is taken.',
+        },
+      ],
+    );
   }
   final device = FakeDevice(
     id: id,
