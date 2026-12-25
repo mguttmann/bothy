@@ -179,14 +179,11 @@ RUN set -eu; \
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eu; export GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH; \
-    retry() { \
-      for attempt in 1 2 3; do \
-        "$@" && return 0; \
-        [ "$attempt" = 3 ] && return 1; \
-        echo "$* failed (attempt $attempt of 3), retrying" >&2; sleep 10; \
-      done; \
-    }; \
-    retry go mod download "github.com/restic/restic@$RESTIC_COMMIT"; \
+    for attempt in 1 2 3; do \
+      go mod download "github.com/restic/restic@$RESTIC_COMMIT" && break; \
+      [ "$attempt" = 3 ] && exit 1; \
+      echo "go mod download restic failed (attempt $attempt of 3), retrying" >&2; sleep 10; \
+    done; \
     dir="$(go list -m -f '{{.Dir}}' "github.com/restic/restic@$RESTIC_COMMIT")"; \
     cp -R "$dir/." .; chmod -R u+w .; \
     grep -q "^const Version = \"$RESTIC_VERSION\"$" internal/global/global.go \
@@ -194,7 +191,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     own="$(go list -m -f '{{.Version}}' golang.org/x/net)"; \
     [ "$(printf '%s\n' "$own" "v$RESTIC_XNET_VERSION" | sort -V | tail -n 1)" != "$own" ] \
       || { echo "restic requires golang.org/x/net $own itself: drop RESTIC_XNET_VERSION" >&2; exit 1; }; \
-    retry go get "golang.org/x/net@v$RESTIC_XNET_VERSION" ./cmd/restic; \
+    for attempt in 1 2 3; do \
+      go get "golang.org/x/net@v$RESTIC_XNET_VERSION" ./cmd/restic && break; \
+      [ "$attempt" = 3 ] && exit 1; \
+      echo "go get golang.org/x/net failed (attempt $attempt of 3), retrying" >&2; sleep 10; \
+    done; \
     install -D -m 0444 LICENSE /out/doc/restic/LICENSE; \
     go build -trimpath -buildvcs=false -tags disable_grpc_modules -ldflags "-s -w" -o /out/restic ./cmd/restic; \
     chmod 0555 /out/restic; \
