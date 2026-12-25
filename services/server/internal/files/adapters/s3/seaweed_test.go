@@ -34,7 +34,7 @@ import (
 // digest through the custom manager in renovate.json, which reads the comment on the next line.
 //
 // renovate: datasource=docker depName=chrislusf/seaweedfs
-const seaweedImage = "chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d"
+const seaweedImage = "chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef"
 
 // The label of every SeaweedFS test container; `docker ps --filter label=org.bothy.test=seaweedfs`
 // finds one that a killed test binary left behind.

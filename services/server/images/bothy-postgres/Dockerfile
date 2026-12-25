@@ -86,7 +86,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # (trixie-pgdg-archive), which keeps every version and is signed with the same key. The pgBackRest
 # version is exact; libssh2 is its one dependency the base image lacks and comes from the signed
 # Debian archive of the same release (docs/DECISIONS.md D-M7-01-2).
-FROM --platform=$BUILDPLATFORM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS packages
+FROM --platform=$BUILDPLATFORM postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 AS packages
 ARG TARGETARCH
 # renovate: datasource=deb depName=pgbackrest registryUrl=https://apt.postgresql.org/pub/repos/apt?suite=trixie-pgdg&components=main&binaryArch=amd64
 ARG PGBACKREST_VERSION=2.59.3-1.pgdg13+1
@@ -147,49 +147,61 @@ RUN set -eu; \
     ln -s /tmp/bothy-pgbackrest /link/etc/pgbackrest
 
 # restic (BSD-2-Clause) for the logical and the object backup (docs/spec/16-operations.md 8.1,
-# brief M7-02): the release binary of the target architecture, checked against the SHA-256 of
-# that architecture pinned here (from the release's SHA256SUMS), so a changed download fails the
-# build; a transient error of the release host is retried (docs/DECISIONS.md PL/33). A version
-# update changes RESTIC_VERSION and both checksums together; Renovate raises only the version, so
-# the build fails until a maintainer raises the checksums in the same pull request. The license
-# text (BSD-2-Clause) comes from the same release tag and is checked against its own SHA-256,
-# which changes only when restic changes its license file. The binary gets the
-# file capability cap_dac_read_search (restic's documented way to back up as a user that does not
-# own the files): the volume files belongs to the server's user 65532 with mode 0700, and the
-# service backup runs as 999 with cap_add DAC_READ_SEARCH (infra/compose/compose.yaml); without
-# that capability in the container the kernel refuses to start restic (docs/decisions.d/M7-02.md
-# D-M7-02-10).
-FROM --platform=$BUILDPLATFORM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS restic
-ARG TARGETARCH
+# brief M7-02), cross compiled from the source of its release tag like gosu above: the newest
+# release binary is built with a Go and a golang.org/x/net that the image scan of images.yml and
+# of the release reports (docs/decisions.d/IMAGES-SCAN-2026-12-25.md). The source is pinned by the
+# commit of the release tag and verified by the Go module checksum database; restic's own go.mod
+# and go.sum choose every dependency except golang.org/x/net, which RESTIC_XNET_VERSION raises with
+# the golang.org/x modules that version requires (the build fails once restic itself requires that
+# version or a newer one; then the argument goes).
+# The build fails when the source names another version than RESTIC_VERSION. An update changes
+# RESTIC_VERSION and RESTIC_COMMIT together: Renovate raises only the version, so the build fails
+# until a maintainer raises the commit in the same pull request. The build tag is the one of the
+# release build without selfupdate, which would replace this binary by the release binary.
+# The binary gets the file capability cap_dac_read_search (restic's documented way to back up as a
+# user that does not own the files): the volume files belongs to the server's user 65532 with mode
+# 0700, and the service backup runs as 999 with cap_add DAC_READ_SEARCH (infra/compose/compose.yaml);
+# without that capability in the container the kernel refuses to start restic
+# (docs/decisions.d/M7-02.md D-M7-02-10).
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS restic
+ARG TARGETOS TARGETARCH
 # renovate: datasource=github-releases depName=restic/restic
 ARG RESTIC_VERSION=0.20.0
-ARG RESTIC_SHA256_AMD64=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
-ARG RESTIC_SHA256_ARM64=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef
-ARG RESTIC_LICENSE_SHA256=6f08a01a9fab5b24e139a09f15cc24a73087c7bc09e3bacf099fdf2d767bf897
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# Only the downloader and bzip2 of the build platform are installed; this stage never ends in a
-# final image layer.
+ARG RESTIC_COMMIT=9c88ff768f10c192dc6a87619a65a16374080e33
+# renovate: datasource=go depName=golang.org/x/net
+ARG RESTIC_XNET_VERSION=0.65.0
+WORKDIR /src/restic
+# Only setcap is installed; this stage never ends in a final image layer.
 RUN set -eu; \
-    case "$TARGETARCH" in \
-      amd64) want="$RESTIC_SHA256_AMD64" ;; \
-      arm64) want="$RESTIC_SHA256_ARM64" ;; \
-      *) echo "no restic checksum for $TARGETARCH" >&2; exit 1 ;; \
-    esac; \
     apt-get update -qq; \
-    apt-get install -y -qq --no-install-recommends curl ca-certificates bzip2 libcap2-bin >/dev/null; \
-    curl -fsSL --proto '=https' --retry 5 --retry-all-errors -o /tmp/restic.bz2 \
-      "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_${TARGETARCH}.bz2"; \
-    echo "$want  /tmp/restic.bz2" | sha256sum -c -; \
-    curl -fsSL --proto '=https' --retry 5 --retry-all-errors -o /tmp/LICENSE \
-      "https://raw.githubusercontent.com/restic/restic/v${RESTIC_VERSION}/LICENSE"; \
-    echo "$RESTIC_LICENSE_SHA256  /tmp/LICENSE" | sha256sum -c -; \
-    install -D -m 0444 /tmp/LICENSE /out/doc/restic/LICENSE; \
-    bunzip2 /tmp/restic.bz2; \
-    install -D -m 0555 /tmp/restic /out/restic; \
+    apt-get install -y -qq --no-install-recommends libcap2-bin >/dev/null
+# A transient error of the module proxy is retried (docs/DECISIONS.md PL/33).
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    set -eu; export GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH; \
+    retry() { \
+      for attempt in 1 2 3; do \
+        "$@" && return 0; \
+        [ "$attempt" = 3 ] && return 1; \
+        echo "$* failed (attempt $attempt of 3), retrying" >&2; sleep 10; \
+      done; \
+    }; \
+    retry go mod download "github.com/restic/restic@$RESTIC_COMMIT"; \
+    dir="$(go list -m -f '{{.Dir}}' "github.com/restic/restic@$RESTIC_COMMIT")"; \
+    cp -R "$dir/." .; chmod -R u+w .; \
+    grep -q "^const Version = \"$RESTIC_VERSION\"$" internal/global/global.go \
+      || { echo "restic at $RESTIC_COMMIT is not version $RESTIC_VERSION" >&2; exit 1; }; \
+    own="$(go list -m -f '{{.Version}}' golang.org/x/net)"; \
+    [ "$(printf '%s\n' "$own" "v$RESTIC_XNET_VERSION" | sort -V | tail -n 1)" != "$own" ] \
+      || { echo "restic requires golang.org/x/net $own itself: drop RESTIC_XNET_VERSION" >&2; exit 1; }; \
+    retry go get "golang.org/x/net@v$RESTIC_XNET_VERSION" ./cmd/restic; \
+    install -D -m 0444 LICENSE /out/doc/restic/LICENSE; \
+    go build -trimpath -buildvcs=false -tags disable_grpc_modules -ldflags "-s -w" -o /out/restic ./cmd/restic; \
+    chmod 0555 /out/restic; \
     setcap cap_dac_read_search=+ep /out/restic; \
     getcap /out/restic | grep -q cap_dac_read_search
 
-FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+FROM postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
 ARG VERSION REVISION
 ARG SOURCE_URL=https://github.com/OWNER/bothy
 # The label licenses names the license of the project's own content (bothy-backupd and the scripts), as

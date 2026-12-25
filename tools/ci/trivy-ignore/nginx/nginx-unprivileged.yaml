@@ -1,30 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
 # Accepted findings of nginx/nginx-unprivileged without a fixed release (docs/quality/gates.md
-# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+# "Advisories", rulings RED-RUNS-2026-12-01/3 and IMAGES-SCAN-2026-12-25/3). Each entry expires
+# and then fails the scan again.
 vulnerabilities:
-  - id: CVE-2026-124709
+  - id: CVE-2026-124747
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
     statement: >-
-      Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3 and
-      libssl3 of Alpine 3.24 before 3.5.9-r2, a fix newer than the image). The newest
-      image 1.30.8-alpine and the newest of the mainline, 1.31.10-alpine (both checked
-      2026-12-01), have the old packages. The example edge listens on plain HTTP
-      (infra/compose/edge/nginx.conf), serves no QUIC and is published on 127.0.0.1:8090 only
-      (BOTHY_HTTP_PUBLISH_PORT).
-    expired_at: 2026-12-15
-  - id: CVE-2026-107494
+      Heap overflow in the wget applet of BusyBox when it resumes an FTP download; fixed in
+      the BusyBox packages of Alpine 3.24 at 1.37.0-r35. Neither 1.30.9-alpine nor the newest
+      of the mainline, 1.31.11-alpine (both checked 2026-12-25), has the fixed packages. The
+      image runs nginx; its start scripts download nothing.
+    expired_at: 2027-01-22
+  - id: CVE-2026-38754
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
     statement: >-
-      Denial of service through QUIC frames that OpenSSL queues without a bound (libcrypto3 and
-      libssl3 of Alpine 3.24 at 3.5.9-r1; fixed in 3.5.10-r0, a build newer than the image). The
-      newest image 1.30.8-alpine and the newest of the mainline, 1.31.10-alpine (both checked
-      2026-12-03), have the old packages. nginx links this OpenSSL and is built with the HTTP/3
-      module, but the example edge listens on plain HTTP (infra/compose/edge/nginx.conf, `listen
-      8080`) and the TLS front of the terminal tests listens with `ssl` only; no `quic` listener
-      exists, and the edge is published on 127.0.0.1:8090 only (BOTHY_HTTP_PUBLISH_PORT).
-    expired_at: 2026-12-17
+      Heap overflow in the shell (ash, ifsbreakup) of BusyBox through crafted input; fixed in
+      1.37.0-r33 of Alpine 3.24. Neither 1.30.9-alpine nor the newest of the mainline,
+      1.31.11-alpine (both checked 2026-12-25), has the fixed packages. The shell only runs
+      the start scripts of the image, whose input is the configuration of the operator; no
+      request reaches a shell.
+    expired_at: 2027-01-22
   - id: CVE-2026-140044
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
     statement: >-
-      Information disclosure through the httpd applet of BusyBox without a configured document root
-      (busybox, busybox-binsh and ssl_client 1.37.0-r31; fixed in 1.37.0-r32). The newest images
-      1.30.8-alpine and 1.31.10-alpine (both checked 2026-12-03) have the old packages; the image
-      runs nginx, not the httpd applet of BusyBox, which it does not contain.
-    expired_at: 2026-12-17
+      Information disclosure through the httpd applet of BusyBox without a configured document
+      root; fixed in 1.37.0-r32 of Alpine 3.24. Neither 1.30.9-alpine nor the newest of the
+      mainline, 1.31.11-alpine (both checked 2026-12-25), has the fixed packages. The image
+      runs nginx, not the httpd applet, which it does not contain.
+    expired_at: 2027-01-22

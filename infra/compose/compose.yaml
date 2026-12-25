@@ -247,7 +247,7 @@ services:
     network_mode: service:tailscale
 
   tailscale:
-    image: tailscale/tailscale:${BOTHY_TAILSCALE_VERSION:-v1.104.7}
+    image: tailscale/tailscale:${BOTHY_TAILSCALE_VERSION:-v1.106.6}
     profiles: [tailscale]
     restart: unless-stopped
     logging: *logging
@@ -364,7 +364,7 @@ services:
         condition: service_healthy
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:${BOTHY_OTELCOL_VERSION:-0.166.0}
+    image: otel/opentelemetry-collector-contrib:${BOTHY_OTELCOL_VERSION:-0.167.0}
     command:
       - "--config=/etc/otelcol/collector.yaml"
       - "--config=/etc/otelcol/exporters/${BOTHY_OTEL_EXPORTER:-none}.yaml"
@@ -440,7 +440,7 @@ services:
           memory: ${BOTHY_CLAMAV_MEMORY_LIMIT:-4g}
 
   seaweedfs:
-    image: chrislusf/seaweedfs:${BOTHY_SEAWEEDFS_VERSION:-4.56}
+    image: chrislusf/seaweedfs:${BOTHY_SEAWEEDFS_VERSION:-4.59}
     profiles: [s3]
     restart: unless-stopped
     logging: *logging
@@ -470,7 +470,7 @@ services:
         condition: service_completed_successfully
 
   prometheus:
-    image: prom/prometheus:${BOTHY_PROMETHEUS_VERSION:-v3.15.1}
+    image: prom/prometheus:${BOTHY_PROMETHEUS_VERSION:-v3.17.0}
     profiles: [observability]
     restart: unless-stopped
     logging: *logging
@@ -494,7 +494,7 @@ services:
       start_period: 60s
 
   alertmanager:
-    image: prom/alertmanager:${BOTHY_ALERTMANAGER_VERSION:-v0.34.2}
+    image: prom/alertmanager:${BOTHY_ALERTMANAGER_VERSION:-v0.35.1}
     profiles: [observability]
     restart: unless-stopped
     logging: *logging
@@ -542,7 +542,7 @@ services:
     # job loki of Prometheus sees whether it answers.
 
   tempo:
-    image: grafana/tempo:${BOTHY_TEMPO_VERSION:-3.1.1}
+    image: grafana/tempo:${BOTHY_TEMPO_VERSION:-3.1.2}
     profiles: [observability]
     restart: unless-stopped
     logging: *logging
@@ -562,7 +562,7 @@ services:
       start_period: 60s
 
   grafana:
-    image: grafana/grafana:${BOTHY_GRAFANA_VERSION:-13.2.7}
+    image: grafana/grafana:${BOTHY_GRAFANA_VERSION:-13.2.9}
     profiles: [observability]
     restart: unless-stopped
     logging: *logging

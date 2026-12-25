@@ -4,8 +4,9 @@
 `make trivy-image` passes `tools/ci/trivy-ignore/<repository>.yaml` to Trivy when the scanned
 image's repository has such a file (docs/quality/gates.md "Advisories", ruling
 RED-RUNS-2026-12-01/3). Trivy skips an entry after its `expired_at`, so the scan fails again
-and forces a new check. The test holds every entry to one advisory id, a statement and an
-expiry date at most 92 days ahead (MAX_AHEAD), every file to a third-party image of the Compose
+and forces a new check. The test holds every entry to one advisory id, the packages it accepts
+the advisory for (`purls`, without a version), a statement and an expiry date at most 92 days
+ahead (MAX_AHEAD), every file to a third-party image of the Compose
 stack or to the scan image bothy-postgres of images.yml, and the recipe to pass the file of the
 scanned repository only, so the registry references of the release scan get none.
 """
@@ -44,14 +45,24 @@ def third_party_repositories() -> set[str]:
     return {image.rsplit(":", 1)[0] for image in listed}
 
 
+# A package URL without a version, qualifiers or wildcard: Trivy then matches every version of it.
+PACKAGE = re.compile(r"^pkg:(golang|apk/alpine|deb/debian)/[^@?#*\s]+$")
+
 # How far ahead an expiry may lie: an entry must be checked again within this time.
 MAX_AHEAD = datetime.timedelta(days=92)
 
 
 def check_entry(where: str, entry: dict, today: datetime.date) -> None:
-    """Fails unless [entry] is one advisory id with a statement and an expiry date not far off."""
-    assert set(entry) == {"id", "statement", "expired_at"}, f"{where}: keys {sorted(entry)}"
+    """Fails unless [entry] is one advisory id with packages, a statement and a near expiry."""
+    assert set(entry) == {"id", "purls", "statement", "expired_at"}, (
+        f"{where}: keys {sorted(entry)}"
+    )
     assert ADVISORY_ID.match(str(entry["id"])), f"{where}: id must be one advisory id"
+    purls = entry["purls"]
+    assert isinstance(purls, list), f"{where}: purls must be a list"
+    assert purls, f"{where}: purls must name the accepted packages"
+    for purl in purls:
+        assert PACKAGE.match(str(purl)), f"{where}: {purl} is no package URL without a version"
     assert isinstance(entry["expired_at"], datetime.date), f"{where}: expired_at must be a date"
     statement = entry["statement"]
     assert isinstance(statement, str), f"{where}: statement must be text"
@@ -87,9 +98,30 @@ def test_entry_is_one_advisory_with_statement_and_expiry(where: str, entry: dict
     check_entry(where, entry, datetime.date.today())
 
 
+ENTRY = {
+    "id": "CVE-2026-124709",
+    "purls": ["pkg:apk/alpine/libssl3"],
+    "statement": "reason",
+    "expired_at": datetime.date(2026, 12, 1),
+}
+
+
+def test_an_entry_without_a_package_is_refused() -> None:
+    today = ENTRY["expired_at"]
+    check_entry("ok", ENTRY, today)
+    without = {key: value for key, value in ENTRY.items() if key != "purls"}
+    with pytest.raises(AssertionError, match="keys"):
+        check_entry("missing", without, today)
+    with pytest.raises(AssertionError, match="must name the accepted packages"):
+        check_entry("empty", {**ENTRY, "purls": []}, today)
+    for purl in ("libssl3", "pkg:apk/alpine/libssl3@3.5.9-r0", "pkg:golang/*"):
+        with pytest.raises(AssertionError, match="no package URL without a version"):
+            check_entry("form", {**ENTRY, "purls": [purl]}, today)
+
+
 def test_an_expiry_far_in_the_future_is_refused() -> None:
     today = datetime.date(2026, 12, 1)
-    entry = {"id": "CVE-2026-124709", "statement": "reason", "expired_at": today}
+    entry = {**ENTRY, "expired_at": today}
     check_entry("near", {**entry, "expired_at": today + MAX_AHEAD}, today)
     with pytest.raises(AssertionError, match="expired_at more than"):
         check_entry("far", {**entry, "expired_at": datetime.date(2099, 1, 1)}, today)
@@ -116,9 +148,9 @@ def _recipe_arguments(tmp_path: Path, image: str) -> list[str]:
 
 
 def test_the_recipe_passes_the_file_of_the_scanned_repository(tmp_path: Path) -> None:
-    args = _recipe_arguments(tmp_path, "prom/prometheus:v3.15.1@sha256:" + "0" * 64)
+    args = _recipe_arguments(tmp_path, "prom/prometheus:v3.17.0@sha256:" + "0" * 64)
     assert args[args.index("--ignorefile") + 1] == "tools/ci/trivy-ignore/prom/prometheus.yaml"
-    assert args[-1] == "prom/prometheus:v3.15.1@sha256:" + "0" * 64
+    assert args[-1] == "prom/prometheus:v3.17.0@sha256:" + "0" * 64
 
 
 @pytest.mark.parametrize(

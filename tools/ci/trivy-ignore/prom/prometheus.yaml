@@ -1,10 +1,53 @@
 # SPDX-License-Identifier: Apache-2.0
 # Accepted findings of prom/prometheus without a fixed release (docs/quality/gates.md
-# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+# "Advisories", rulings RED-RUNS-2026-12-01/3 and IMAGES-SCAN-2026-12-25/3). Each entry expires
+# and then fails the scan again.
 vulnerabilities:
-  - id: CVE-2026-78661
+  - id: CVE-2026-97044
+    purls:
+      - pkg:golang/stdlib
+      - pkg:golang/golang.org/x/net
     statement: >-
-      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0. No
-      Prometheus release up to v3.16.0 (checked 2026-12-01) is built with it. Prometheus listens
-      on the internal network of the stack and publishes its port on 127.0.0.1 only.
-    expired_at: 2026-12-15
+      Denial of service through an unbounded label length when a Unicode host name is
+      converted (net/http and golang.org/x/net/idna); fixed in Go 1.26.12 and 1.27.5 and in
+      x/net 0.64.0. The newest release, v3.17.0 (checked 2026-12-25), is built with Go 1.27.4
+      and x/net 0.63.0. The host names it looks up come from the scrape configuration of the
+      repository.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97048
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      Denial of service through many RFC 2231 continuation parameters in a Content-Type or
+      Content-Disposition header (mime, net/http form parsing, httputil.ReverseProxy); fixed
+      in Go 1.26.12 and 1.27.5. The newest release, v3.17.0 (checked 2026-12-25), is built
+      with Go 1.27.4 and x/net 0.63.0. Prometheus publishes its port on 127.0.0.1 only and is
+      otherwise reached by the services of the stack.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97049
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      Denial of service through multipart headers that stay in memory uncounted
+      (mime/multipart); fixed in Go 1.26.12 and 1.27.5. The newest release, v3.17.0 (checked
+      2026-12-25), is built with Go 1.27.4 and x/net 0.63.0. Prometheus publishes its port on
+      127.0.0.1 only and is otherwise reached by the services of the stack.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97050
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      Denial of service through many error values in encoding/json; fixed in Go 1.27.5. The
+      newest release, v3.17.0 (checked 2026-12-25), is built with Go 1.27.4 and x/net 0.63.0.
+      Prometheus publishes its port on 127.0.0.1 only and is otherwise reached by the services
+      of the stack. It reads JSON only from them.
+    expired_at: 2027-01-22
+  - id: CVE-2026-97053
+    purls:
+      - pkg:golang/stdlib
+    statement: >-
+      An https:// proxy can see requests of a net/http client that uses it for both http and
+      https targets; fixed in Go 1.26.12 and 1.27.5. The newest release, v3.17.0 (checked
+      2026-12-25), is built with Go 1.27.4 and x/net 0.63.0. The Compose stack configures no
+      proxy for this service.
+    expired_at: 2027-01-22

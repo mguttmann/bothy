@@ -20,8 +20,8 @@
   },
   "dependencies": {
     "@emotion/css": "11.10.6",
-    "@grafana/data": "13.2.7",
-    "@grafana/ui": "13.2.7",
+    "@grafana/data": "13.2.9",
+    "@grafana/ui": "13.2.9",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

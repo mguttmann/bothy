@@ -12,7 +12,7 @@ are documented in this file. The format is based on
 ### Added
 
 - Panel plugin `bothy-live-panel`, scaffolded with `@grafana/create-plugin` 7.13.0 (TypeScript,
-  React), unsigned; it needs Grafana 13.2.7 or later (`grafanaDependency`).
+  React), unsigned; it needs Grafana 13.2.9 or later (`grafanaDependency`).
 - Five views from metrics only (docs/spec/25-visualization.md section 8.2): live topology as
   lanes per agent, backend view, delivery and sync, executive page with the SLO traffic light
   from the Sloth recording rules, and the timeline as playback over the dashboard period.

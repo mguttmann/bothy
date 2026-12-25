@@ -53,9 +53,9 @@ Exceptions:
   `tools/bin/tools.lock.json`) are switched off for Renovate; the maintainer updates them in the
   same pull request with `make tools-lock`. Until then the check `tool-versions` fails, because a
   validator of another version accepts or rejects other keys (PLAN M1-04).
-* Versions with a checksum next to them (restic and ScanCode in their Dockerfiles, the release
-  downloads of `tools/distribution`): Renovate raises the version, the pull request note asks the
-  maintainer to raise the checksums, and the download check fails the build until then.
+* Versions with a checksum or commit next to them (ScanCode, restic and gosu in their Dockerfiles,
+  the release downloads of `tools/distribution`): Renovate raises the version, the pull request
+  note asks the maintainer to raise the checksum or commit, and the build fails until then.
 * Every `# renovate:` comment of the tree starts a match of a regex manager, and every image
   pinned by digest is read by a manager (`tools/opscheck/tests/test_wiring.py`, issue #639).
 

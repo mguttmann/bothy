@@ -182,8 +182,8 @@ def test_regex_managers_extract_the_same_images_from_both_files() -> None:
     expected = {("docker", image, version) for image, version in compose_images().values()}
     assert env_deps == expected
     assert compose_deps == expected
-    assert ("docker", "nginx/nginx-unprivileged", "1.30.8-alpine") in expected
-    assert ("docker", "otel/opentelemetry-collector-contrib", "0.166.0") in expected
+    assert ("docker", "nginx/nginx-unprivileged", "1.30.9-alpine") in expected
+    assert ("docker", "otel/opentelemetry-collector-contrib", "0.167.0") in expected
 
 
 def test_seaweedfs_test_image_follows_the_compose_version() -> None:
@@ -369,8 +369,8 @@ def test_every_digest_pin_has_an_update_path() -> None:
 
 
 def test_checksum_pins_carry_the_note_for_the_maintainer() -> None:
-    """restic and ScanCode keep checksums, gosu the commit of its tag, next to the version that
-    Renovate cannot raise; the pull request tells the maintainer to raise them."""
+    """ScanCode keeps a checksum, restic and gosu the commit of their tag, next to the version
+    that Renovate cannot raise; the pull request tells the maintainer to raise them."""
     [rule] = [
         r
         for r in renovate()["packageRules"]
@@ -379,11 +379,10 @@ def test_checksum_pins_carry_the_note_for_the_maintainer() -> None:
     ]
     notes = " ".join(rule["prBodyNotes"])
     dockerfile = (REPO / "services/server/images/bothy-postgres/Dockerfile").read_text("utf-8")
-    for arg in re.findall(r"^ARG (RESTIC_[A-Z0-9_]*SHA256[A-Z0-9_]*)=", dockerfile, re.M):
-        assert arg in notes
     assert "SCANCODE_SHA256" in notes
-    assert "GOSU_COMMIT" in notes
-    assert re.search(r"^ARG GOSU_COMMIT=", dockerfile, re.M)
+    for arg in ("RESTIC_COMMIT", "GOSU_COMMIT"):
+        assert arg in notes
+        assert re.search(rf"^ARG {arg}=", dockerfile, re.M)
     assert "SCANCODE_SHA256" in (REPO / "tools/scancode/Dockerfile").read_text("utf-8")
 
 
