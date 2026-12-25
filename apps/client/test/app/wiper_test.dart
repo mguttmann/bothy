@@ -57,6 +57,18 @@ void main() {
     expect(left!.afterKeyFailure(), isNull);
   });
 
+  test('an entry with only device keys left names no instance to an app from '
+      'before the count, which would wipe the instance', () {
+    final keysOnly = const UnfinishedWipe(
+      instanceId: instanceId,
+      keyScope: 'com.example.chat/$instanceId',
+    ).afterKeyFailure()!;
+    expect(keysOnly.toJson(), isNot(contains('instance_id')));
+    final read = UnfinishedWipe.fromJson(keysOnly.toJson())!;
+    expect(read.instanceId, instanceId);
+    expect(read.keyScope, 'com.example.chat/$instanceId');
+  });
+
   late Directory root;
 
   setUp(() async => root = await Directory.systemTemp.createTemp('wiper'));

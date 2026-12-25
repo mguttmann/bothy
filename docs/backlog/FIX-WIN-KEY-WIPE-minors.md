@@ -17,7 +17,10 @@ wipe reads and takes them along.
 - "Log in again" on E1 is not remembered before the wipe starts: an app that stops in the middle of
   it asks again at the next start, and a key that is back by then opens the session with an empty
   local database, which it loads again.
-- A failure of the secret store in `_renewDevice` is not caught, so the login screen stays busy.
+- The app keeps one entry of an unfinished wipe. When the wipe of a later session on the device fails
+  too, its entry replaces the one of the older key, which then stays in the store, unused.
+- `_keysUnusable` leaves the end of the account to a wipe the engine has begun meanwhile
+  (`InstanceServices.ending`); no test forces that moment.
 - An unreadable marker together with a provider that does not open lets `DeviceKeyStore::Delete`
   report success although the key stays; the new scope makes that harmless.
 - One start can use two of the tries of `UnfinishedWipe.maxKeyTries`; the cost is an unused key.

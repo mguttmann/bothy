@@ -153,6 +153,8 @@ const Map<String, Set<int>> undocumentedServerStatuses = {
   // identity/app/devices.go `Register`: a device ID or a key the server knows from another
   // registration is `409 conflict`, also when that one is revoked.
   'loginWithPassword': {409},
+  // identity/app/pairing.go `approvePairingWrite`: it registers the device by the same rule.
+  'approvePairing': {409},
 };
 
 /// One request as the fake answered it, for assertions.

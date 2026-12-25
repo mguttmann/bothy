@@ -273,6 +273,10 @@ class OnboardingController extends _$OnboardingController {
   Timer? _keyRetry;
   bool _checkingKeys = false;
 
+  /// The running [_renewDevice], or null. A change of the server waits for it, so the two never
+  /// open and close services at the same time.
+  Future<bool>? _renewing;
+
   @override
   OnboardingState build() {
     _ports = ref.watch(appPortsProvider);
@@ -541,6 +545,7 @@ class OnboardingController extends _$OnboardingController {
 
   Future<void> _guardedConnect(String typed) async {
     try {
+      await _renewing;
       await _connect(typed);
     } on Object catch (error, stack) {
       _logOpenFailure(error, stack);
@@ -732,6 +737,8 @@ class OnboardingController extends _$OnboardingController {
       final instance = services.instance;
       if (await InstanceServices.sessionKeysUsable(_ports, instance)) return;
       if (_ending || !ref.mounted || _services != services) return;
+      // The engine wipes after a revocation: its notice ends the whole account.
+      if (services.ending.value) return;
       _flow++;
       await _closeServices();
       if (!ref.mounted) return;
@@ -857,6 +864,7 @@ class OnboardingController extends _$OnboardingController {
   /// E2 "Change": back to E1 with the current address.
   Future<void> changeServer() async {
     _flow++;
+    await _renewing;
     await _closeServices();
     state = state
         .withInstance(null)
@@ -1114,12 +1122,28 @@ class OnboardingController extends _$OnboardingController {
       );
 
   /// Opens the services again with new device keys, so the next try of the person registers a
-  /// new device; false when another flow took over or they did not open.
+  /// new device; false when another flow took over or they did not open. A failure ends on E1
+  /// with its text.
   Future<bool> _renewDevice(int flow) async {
+    try {
+      return await (_renewing = _openAsNewDevice(flow));
+    } finally {
+      _renewing = null;
+    }
+  }
+
+  Future<bool> _openAsNewDevice(int flow) async {
     final instance = state.instance;
     if (instance == null) return false;
-    await _closeServices();
-    await InstanceServices.forgetDevice(_ports, instance);
+    try {
+      await _closeServices();
+      await InstanceServices.forgetDevice(_ports, instance);
+    } on Object catch (error, stack) {
+      _logOpenFailure(error, stack);
+      if (ref.mounted) await _failToServer(error);
+      return false;
+    }
+    if (!ref.mounted) return false;
     final services = await _openServices(instance);
     if (services == null || _open != services) return false;
     // Also after "Back" or "Cancel" meanwhile: the screen shown now needs the open services.

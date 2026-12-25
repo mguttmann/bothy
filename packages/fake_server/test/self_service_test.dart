@@ -251,6 +251,29 @@ void main() {
     expect(h.server.violations, isEmpty);
   });
 
+  test(
+    'a pairing with a key the server knows is refused as a conflict',
+    () async {
+      final alex = h.device();
+      await signedIn(h, alex);
+      // Another device ID with the key of the registered device.
+      final again = h.device();
+      final ticket = await again.auth.login.beginPairing();
+      final refused = await alex.api
+          .getDevicesApi()
+          .approvePairing(
+            pairingApprove: PairingApprove((b) => b..pairingCode = ticket.code),
+            idempotencyKey: '0193f2a7-0000-7000-8000-000000000007',
+          )
+          .then<DioException?>(
+            (_) => null,
+            onError: (Object e) => e as DioException,
+          );
+      expect(ApiProblem.of(refused!)?.status, 409);
+      expect(h.server.violations, isEmpty);
+    },
+  );
+
   test('the profile keeps language and time zone', () async {
     final alex = h.device();
     await signedIn(h, alex);

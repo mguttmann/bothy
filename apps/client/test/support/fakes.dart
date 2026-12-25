@@ -74,8 +74,23 @@ class MemorySecureBackend implements SecureBackend {
     values[key] = value;
   }
 
+  /// Keys whose deletes fail the same way.
+  final Set<String> refusedDeletes = {};
+
+  /// What the delete of a key waits for: a storage that takes its time.
+  final Map<String, Future<void>> heldDeletes = {};
+
   @override
-  Future<void> delete(String key) async => values.remove(key);
+  Future<void> delete(String key) async {
+    await heldDeletes[key];
+    if (refusedDeletes.contains(key)) {
+      throw PlatformException(
+        code: 'Unexpected security result code',
+        details: -25308,
+      );
+    }
+    values.remove(key);
+  }
 
   @override
   Future<Set<String>> keys() async => values.keys.toSet();

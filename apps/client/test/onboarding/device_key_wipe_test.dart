@@ -8,6 +8,7 @@
 // As device_key_lost_test.dart: the real plugin client, key store, controller, auth session
 // and engine against the fake server over HTTP; only the key storage is in memory.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:client/app/account_wiper.dart';
@@ -312,6 +313,58 @@ void main() {
       expect(state().services!.auth.session!.deviceId.value, isNot(old));
     },
   );
+
+  test('"Change" while the new keys are created leads to the other server '
+      'only', () async {
+    await startWindows();
+    final other = await FakeInstance.start();
+    addTearDown(other.stop);
+    final old = await signIn();
+    await expireSession();
+    f.server.world.revokeDevice(old);
+    await control().loginAgain();
+    final storage = Completer<void>();
+    f.secure.heldDeletes[secretKey(RegisteredDeviceKeys.keyName)] =
+        storage.future;
+    final refused = logIn();
+    await eventually('the refusal', () => state().services!.ending.value);
+    final changed = control().changeServer().then(
+      (_) => control().connect(other.server.baseUri.toString()),
+    );
+    // Without an order between the two the other server would be open by now.
+    await Future.any([
+      changed,
+      Future<void>.delayed(const Duration(seconds: 2)),
+    ]);
+    storage.complete();
+    await Future.wait([refused, changed]);
+
+    expect(state().step, OnboardingStep.login);
+    expect(state().services!.instance.address, other.server.baseUri);
+    await logIn();
+    expect(state().step, OnboardingStep.signedIn);
+    expect(other.server.requestsOf('loginWithPassword'), isNotEmpty);
+  });
+
+  test('a record of the device that cannot be deleted ends on E1 with its '
+      'text, not in a busy screen', () async {
+    await startWindows();
+    final old = await signIn();
+    await expireSession();
+    f.server.world.revokeDevice(old);
+    await control().loginAgain();
+    f.secure.refusedDeletes.add(secretKey(RegisteredDeviceKeys.keyName));
+    await logIn();
+    expect(state().busy, isFalse);
+    expect(state().step, OnboardingStep.server);
+    expect(state().serverStatus, ServerStatus.keychainUnavailable);
+
+    f.secure.refusedDeletes.clear();
+    await control().connect(f.server.baseUri.toString());
+    await logIn();
+    await logIn();
+    expect(state().step, OnboardingStep.signedIn);
+  });
 
   group('Windows: a key that cannot be used right now', () {
     late String device;

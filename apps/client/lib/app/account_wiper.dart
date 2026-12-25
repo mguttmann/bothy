@@ -97,9 +97,11 @@ final class UnfinishedWipe {
           );
   }
 
-  /// The stored form.
+  /// The stored form. With only the device keys left, another session of the instance may
+  /// exist, so the ID has another name then: a build from before [keyTries] reads no entry,
+  /// where it would wipe that session's data.
   Map<String, Object?> toJson() => {
-    'instance_id': instanceId,
+    keyTries == null ? 'instance_id' : 'keys_of_instance': instanceId,
     'key_scope': keyScope,
     'key_tries': ?keyTries,
   };
@@ -108,9 +110,9 @@ final class UnfinishedWipe {
   /// anything but a UUID is no entry (D-M4-18-20).
   static UnfinishedWipe? fromJson(Object? json) {
     if (json is! Map) return null;
-    final id = json['instance_id'];
     final scope = json['key_scope'];
     final tries = json['key_tries'];
+    final id = json[tries is int ? 'keys_of_instance' : 'instance_id'];
     if (id is! String || scope is! String) return null;
     try {
       return UnfinishedWipe(
