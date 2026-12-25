@@ -993,8 +993,9 @@ final class InstanceServices {
       secrets.read(SessionSecretKeys.deviceId(instance.address));
 
   /// Whether the end of these services has begun: true from the first step of the wipe, of the
-  /// engine's own wipe after a revocation and of [close], before the engine stops and the database closes. `signedInServicesProvider` hands
-  /// out no services from then on, so no provider reads a closed database while the end runs
+  /// engine's own wipe after a revocation and of [close], before the engine stops and the
+  /// database closes. `signedInServicesProvider` hands out no services from then on, so no
+  /// provider reads a closed database while the end runs
   /// (docs/decisions.d/FIX-LOGOUT-DB-ORDER.md).
   ValueListenable<bool> get ending => _ending;
 

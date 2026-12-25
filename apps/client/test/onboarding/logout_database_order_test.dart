@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:auth/auth.dart' show DeviceKeySigner, DeviceKeys;
+import 'package:client/app/account_wiper.dart' show SignOutCause;
 import 'package:client/app/providers/session.dart';
 import 'package:client/new_agent/new_agent_entry.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
@@ -165,6 +166,35 @@ void main() {
       () =>
           c.read(onboardingControllerProvider).step == OnboardingStep.signedOut,
     );
+    expect(await f.wiped(), isTrue);
+  });
+
+  test('a logout whose answer is still open ends as a logout after the engine '
+      'wiped the database', () async {
+    final control = await signedIn();
+    c.listen(newAgentOfferProvider, (_, _) {});
+    await c.read(newAgentOfferProvider.future);
+    keys.release.complete();
+
+    // The server ends the session and closes the socket with `4012` before the app has the
+    // answer of its logout.
+    final engine = c.read(syncEngineProvider)!;
+    f.server.faults.holdResponse('logout');
+    final logout = control.logout();
+    await eventually('the wipe of the engine', () => engine.catchUp.wiped);
+    expect(c.read(localDatabaseProvider), isNull);
+    expect(c.read(onboardingControllerProvider).step, OnboardingStep.signedIn);
+    lifecycle
+      ..set(AppActivity.background)
+      ..set(AppActivity.foreground);
+    await pumpEventQueue();
+
+    f.server.faults.releaseResponses();
+    await logout;
+    final ended = c.read(onboardingControllerProvider);
+    expect(ended.step, OnboardingStep.signedOut);
+    expect(ended.cause, SignOutCause.loggedOut);
+    expect(ended.wipeIncomplete, isFalse);
     expect(await f.wiped(), isTrue);
   });
 

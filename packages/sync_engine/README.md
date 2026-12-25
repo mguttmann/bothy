@@ -292,6 +292,7 @@ these sets equal to the catalogue.
 | `FileCacheEraser` | the file cache of M4-22 | a recording eraser |
 | `DraftEditing` | the composer of the app | a switch |
 | `onEcho`, `onRunUpdated`, `onLive` | outbox (M4-15), `RunStore.onRunUpdated` (M4-16), outbox start | recorders |
+| `onWipe` | the app: its services let go of the database before the wipe after `4012` or `session.revoked` closes it (LDO/5) | none |
 
 Notices on `notices`: `TargetsRemoved`, `DraftOverwritten` (from `applyDraftPutResult`, the
 answer of `putThreadDraft` or `putChannelDraft`; the answer to an empty draft stores no row and
