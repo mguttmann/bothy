@@ -18,5 +18,6 @@ good. The rules hold for every platform; the cause of the first fault is Windows
 
 An installation that is in the state of the first fault needs no manual step: its entry of the
 unfinished wipe is worked off at the next start, and its next login creates a key under a new
-scope. Not covered: a key file of an earlier TPM identity stays on the disk, unused and
+scope. Without that entry but with a record of the old key the server refuses the first login once,
+and the next try has a new key (FIX-WKW/7). Not covered: a key file of an earlier TPM identity stays on the disk, unused and
 unreachable, because Windows does not list it for the current identity.

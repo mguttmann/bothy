@@ -21,3 +21,6 @@ wipe reads and takes them along.
 - An unreadable marker together with a provider that does not open lets `DeviceKeyStore::Delete`
   report success although the key stays; the new scope makes that harmless.
 - One start can use two of the tries of `UnfinishedWipe.maxKeyTries`; the cost is an unused key.
+- Windows: a "Log out" in the same moment in which the key is found unusable can be lost: E1 then
+  waits for the key and the data stay until "Log in again" (`_keysUnusable` and `_waitForKeys` of
+  the onboarding controller against `logout`).
