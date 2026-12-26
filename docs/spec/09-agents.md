@@ -4170,9 +4170,10 @@ The check fails closed:
   session puts out is accepted unless the newest request record of its process listed the
   beta: no assistant message, not the model the live box takes from it, and no turn end
   without an error. At the first such output the session is stopped and the run ends
-  `billing_mode_mismatch` without a reply. That holds after a record without the beta, also
-  when earlier records listed it, and before any request record: a session that writes none,
-  or one whose beta has another name, is stopped before anything of it is posted.
+  `billing_mode_mismatch` without a reply. That holds after a record without the beta and
+  before any request record: a session that writes none, or one whose beta has another name,
+  is stopped before anything of it is posted. A session that showed the login before gets the
+  one request of the addendum of 2026-12-26 below.
 - One API error is no such output: `authentication_failed`. A session whose login is gone
   writes the record of a request without the beta, sends nothing and writes that error itself
   (run with the pinned CLI), and the account rules of 18.9 handle it. Any other API error
@@ -4191,11 +4192,34 @@ The check fails closed:
   background mode"), written at every request record that changes it. A runner that adopts
   the turn takes it from the record alone and counts the check as not passed when the record
   does not say so.
+- One request without the login in a working session (addendum of 2026-12-26,
+  FIX-RUNNER-LOGIN-BLIP-WORKING-RUN): when an earlier request record of the same process listed
+  the beta and exactly one record without it follows, an output does not stop the session. The
+  output and the messages after it are withheld (`counter_check_withheld`: not posted, not
+  shown, no answer) and the session goes on. The next request record decides: with the beta
+  the withheld messages take effect once, in their order (`counter_check_login_back`);
+  without it the check fails. Inputs the session took, a forged owner code (18.5), a session
+  that waits for a person, the ticks of a tool call and the totals of the process take effect
+  at once. Further:
+  - No request record within `LOGIN_PROOF_WAIT` (600 seconds) after the last withheld message
+    fails the check. The time counts only while every withheld tool call has its result,
+    because the CLI writes the next record only after it. `runner.account_retry_max_wait` does
+    not apply. A process that ends while its output is withheld fails the check too.
+  - The turn ends while its output is withheld: no further request can prove the login, so the
+    runner runs the pre-check of this section again. When it passes, the withheld output takes
+    effect and the answer is posted (`counter_check_login_checked`); a next record without the
+    beta still counts as the second in a row and fails the check. When it refuses, the session
+    is stopped and the run ends with the reason of the refusal.
+  - A failed check stops the session and ends the run `billing_mode_mismatch` under the rules
+    of the next item; an input is never repeated once a tool call, withheld or not, has run.
+  - The stored offset stays before the request record without the beta while the output is
+    withheld, and `login` of the turn record keeps its value, so a runner that adopts the turn
+    judges the record again.
 - One retry after a request without the login (addendum of 2026-11-24,
   FIX-RUNNER-LOGIN-BLIP-RETRY): the CLI can send one request without the stored login in the
   moment that login is rewritten on the host, and the next request of the session uses it
-  again (observed in the transcripts of the pinned CLI, D-FIX-RUNNER-LOGIN-BLIP-RETRY). When the check fails for
-  that reason (log code `request_without_login`), the session is stopped as above and nothing
+  again (observed in the transcripts of the pinned CLI, D-FIX-RUNNER-LOGIN-BLIP-RETRY). When the check
+  fails for that reason (in a working session only after the item before; log code `request_without_login`), the session is stopped as above and nothing
   of it is posted; then, once per run, the turn is tried again, but only while that attempt
   cannot have acted: it is the run's own turn (not an adopted one), no output of its process
   was accepted before, its process is gone, and its transcript after the launch offset holds
@@ -4873,7 +4897,8 @@ with the `errors` of the last `result` (the Agent SDK reference names them) and 
 signal name. stderr is read only to match fragments; its text never reaches a step, a log line or
 a finish body. No end other than a full context, a missing session or an existing session starts
 a process (section 1 point 5, R-AG-17), apart from the one retry after a request without the
-login in background mode (18.3, addendum of 2026-11-24); every further process of a run uses the environment,
+login in background mode (18.3, addendum of 2026-11-24; a session that showed the login before
+is kept for one such request instead, addendum of 2026-12-26); every further process of a run uses the environment,
 flags, pre-check and counter-check of 18.2 and 18.3 and the run's slot of
 `runner.max_parallel_runs`.
 

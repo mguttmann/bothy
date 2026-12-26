@@ -54,7 +54,8 @@ import logging
 import os
 import signal
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections import deque
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -269,7 +270,14 @@ if TYPE_CHECKING:
     from claude_code_runner.config import RunnerConfig
     from claude_code_runner.transcribe import Transcriber
 
-__all__ = ["COMPACT_IN_PRINT_MODE", "LOGIN_RETRY_WAIT", "RunState", "RunTurn", "TurnRuntime"]
+__all__ = [
+    "COMPACT_IN_PRINT_MODE",
+    "LOGIN_PROOF_WAIT",
+    "LOGIN_RETRY_WAIT",
+    "RunState",
+    "RunTurn",
+    "TurnRuntime",
+]
 
 _LOG = logging.getLogger("claude_code_runner")
 _EXPECTED_KEY_SOURCE = {"organization": "ANTHROPIC_API_KEY", "personal": "none"}
@@ -287,6 +295,14 @@ LOGIN_RETRY_WAIT = 10.0
 """Seconds a run waits after a request without the login before it checks the login again and
 tries the turn once more (09 18.3, FIX-RUNNER-LOGIN-BLIP-RETRY). In the observed transcripts
 a request of another session about 2 seconds later used the login again."""
+
+LOGIN_PROOF_WAIT = 600.0
+"""Seconds a working session may stay silent after a withheld output before the run ends, counted
+only while no tool call of that output runs (09 18.3, FIX-RUNNER-LOGIN-BLIP-WORKING-RUN). The CLI
+writes nothing while the model writes a long answer or a stop hook runs, so it is generous."""
+
+_HELD = "held"
+"""The verdict of `RunTurn._counter_check` for a message kept back until the login is proven."""
 
 
 def _bound_baseline(session: AgentSession | None) -> dict[str, Any] | None:
@@ -546,6 +562,9 @@ class RunTurn:
     """Seconds between the stop of a session after a request without the login and the check
     of the login before the one retry (18.3); a test sets a shorter one."""
 
+    login_proof_wait: float = LOGIN_PROOF_WAIT
+    """The bound of the silence after a withheld output (18.3); a test sets a shorter one."""
+
     def __init__(self, handler: TurnRuntime, state: RunState, run: RunHandle) -> None:  # noqa: PLR0915 - one attribute per part of a run
         """Create the turn of a started run; nothing starts before `run`."""
         self.h = handler
@@ -661,6 +680,8 @@ class RunTurn:
         """The newest request record of the current session process listed the login beta
         (the counter-check of 18.3). Part of the turn record: a runner that adopts the turn
         counts the check as not passed unless the record says so."""
+        self.bg_proven = False
+        """Any request record of the current session process listed the login beta."""
         self._bg_requests = 0
         """How many request records of the session this runner read (for the log only)."""
         self._bg_offset = 0
@@ -674,6 +695,18 @@ class RunTurn:
         self._bg_withholding = False
         """The counter-check withholds the session's output while it waits for its account
         (`_counter_check`); for the log lines at the start and the end of that phase only."""
+        self._bg_unlisted = 0
+        """The request records without the login beta since the last one that listed it."""
+        self._bg_unproven_from: int | None = None
+        """Where the first request record without the login beta starts, in a process that had
+        shown the login before: the stored offset stays before it until the login is proven,
+        so a next runner judges what follows again (`_unproven_start`)."""
+        self._bg_held: list[tuple[dict[str, Any], int, int]] = []
+        """The withheld messages of such a process with their offsets, in their order."""
+        self._bg_held_at = 0.0
+        """When the last of them was read."""
+        self._bg_released: deque[tuple[dict[str, Any], int, int]] = deque()
+        """Withheld messages whose login was proven since: `_read` takes them next."""
         self._bg_rest: list[tuple[str, bytes]] = []
         self._bg_cause: str | None = None
         self.owner_codes: OwnerCodes | None = None
@@ -1805,7 +1838,7 @@ class RunTurn:
         if not task.cancelled() and task.exception() is not None:
             _warn("followup_offer_failed", error=type(task.exception()).__name__, **self.ids)
 
-    async def _read(  # noqa: PLR0912, PLR0915 - one branch per message kind of 18.4
+    async def _read(  # noqa: PLR0911, PLR0912, PLR0915 - one branch per message kind of 18.4
         self,
         reader: StreamReader | TranscriptReader,
         group: StoppableGroup,
@@ -1828,19 +1861,29 @@ class RunTurn:
         self._worked = adopted and self._replayed_worked
         saved_at = self.monotonic()
         interval = self.handle.patch.settings.run_update_min_interval
-        async for message in reader.items():
+        async for message, line_start, line_end in self._items(reader):
             if message is None:
                 await self._idle(group)
+                if session is not None and self._login_overdue():
+                    return await self._login_unproven(session, "request_without_login", attempt)
                 if self.monotonic() - saved_at >= interval:
                     saved_at = self.monotonic()
                     await self._checkpoint(reader.offset)
                 continue
-            verdict = self._counter_check(message) if session is not None else False
+            verdict = (
+                self._counter_check(message, line_start, line_end) if session is not None else False
+            )
+            if verdict == _HELD and session is not None:
+                if message.get("type") == "result":
+                    ended = await self._unproven_turn_end(session)
+                    if ended is not None:
+                        return ended
+                continue
             withheld = verdict is True
             if not withheld:
                 # A withheld output never reaches the ledger: it is no answer of an input and
                 # no result the end of the process is judged by (FIX-RUNNER-BG-VISIBILITY).
-                self.ledger.line(message, reader.line_offset, reader.offset)
+                self.ledger.line(message, line_start, line_end)
             if isinstance(verdict, str) and session is not None:
                 return await self._login_unproven(session, verdict, attempt)
             self.ps.apply(message, self.monotonic(), proven=not withheld)
@@ -1880,7 +1923,7 @@ class RunTurn:
                 if session is None:
                     self._settle_cost()  # a session's totals come when its process ends (18.7)
                 if self.ledger.kind == "turn" and is_success(message):
-                    await self._answer(message, reader.line_offset)
+                    await self._answer(message, line_start)
             if self.ledger.kind == "turn" and self.live is not None:
                 self.live.apply(message)  # a compaction is never mapped (note 8 b)
                 if self.live.steps_changed:
@@ -1890,7 +1933,23 @@ class RunTurn:
                 # without echo go to the next process of a recovery (notes 4 d and 5); after a
                 # result without error the stdin rule of note 5 runs.
                 await self._idle(group)
+        stopped = self.stop_reason is not None or self.server_ended or self._bg_cause is not None
+        if session is not None and self._bg_held and not stopped:
+            # The session ended before it showed the login again: no answer is dropped silently.
+            return await self._login_unproven(session, "request_without_login", attempt)
         return None
+
+    async def _items(
+        self, reader: StreamReader | TranscriptReader
+    ) -> AsyncIterator[tuple[dict[str, Any] | None, int, int]]:
+        """The messages of ``reader`` with the offsets of their lines.
+
+        Messages the counter-check withheld follow the one that proved their login (18.3).
+        """
+        async for message in reader.items():
+            yield message, reader.line_offset, reader.offset
+            while self._bg_released:
+                yield self._bg_released.popleft()
 
     async def _idle(self, process: StoppableGroup) -> None:
         """Checks while a turn runs: a run the server ended, and the stdin rule of note 5.
@@ -1906,6 +1965,8 @@ class RunTurn:
             # that comes while the run waits for its account.
             self._stop_group(process)
             return
+        if self._bg_held and self.ps.failed_at is None:
+            return  # `ps` has not seen the withheld messages; `_login_overdue` bounds this
         decision = self.ps.decide(
             self.monotonic(),
             stdin_open=self.phase == "open",
@@ -3007,7 +3068,7 @@ class RunTurn:
             part = {
                 **self.bg_record,
                 "own": sorted(self.bg_own),
-                "login": self.bg_login,
+                "login": self.bg_login or self._unproven_start() is not None,
                 "owner_codes": self.owner_lines.codes,
             }
             record.update(launch_mode="background", bg=part, run=self._run_part())
@@ -3067,7 +3128,8 @@ class RunTurn:
         except (ProblemError, httpx.TransportError):
             self._persist()
             return
-        self.ledger.checkpoint(read_to)
+        unproven = self._unproven_start()
+        self.ledger.checkpoint(read_to if unproven is None else min(read_to, unproven))
         self._persist()
 
     # ---- handover and adoption with full rights (09 18.19.3 to 18.19.7) ---------------------
@@ -3739,6 +3801,11 @@ class RunTurn:
         self._bg_requests = 0
         self._bg_offset = offset
         self._bg_withholding = False
+        self.bg_proven = False
+        self._bg_unlisted = 0
+        self._bg_unproven_from = None
+        self._bg_held.clear()
+        self._bg_released.clear()
         self.bg_record = {
             "name": name,
             "socket": str(files.socket),
@@ -4128,7 +4195,9 @@ class RunTurn:
             )
         return None
 
-    def _counter_check(self, message: Mapping[str, Any]) -> str | bool:
+    def _counter_check(  # noqa: PLR0911 - one exit per verdict
+        self, message: dict[str, Any], start: int, end: int
+    ) -> str | bool:
         """The counter-check of 18.3 for one mapped message, before anything of it takes effect.
 
         It fails closed: every request record is judged, and nothing a session puts out
@@ -4145,33 +4214,126 @@ class RunTurn:
         message never reaches the ledger either, so a wait given up after it ends with the
         account error, not with the withheld answer.
 
+        A process that showed the login before gets one request without it
+        (FIX-RUNNER-LOGIN-BLIP-WORKING-RUN): its output and what follows are kept back until
+        the next request record lists the beta, and then take effect in their order. A second
+        record without it in a row stops the session. `_unproven_turn_end` decides when the
+        turn ends first, `_login_overdue` when nothing follows.
+
+        Args:
+            message: The mapped message.
+            start: The offset where its line starts.
+            end: The offset after its line.
+
         Returns:
             The code of the failed check (``request_without_login`` or ``no_request_record``)
-            when the session must stop (`_login_unproven`); True when the message is withheld;
+            when the session must stop (`_login_unproven`); `_HELD` when the message is kept
+            back until the login is proven; True when it is withheld for good;
             False when it may take effect.
         """
         kind, subtype = message.get("type"), message.get("subtype")
         if kind == "system" and subtype == "bg_request":
             self._bg_requests += 1
             listed = message.get("login") is True
+            self._bg_unlisted = 0 if listed else self._bg_unlisted + 1
+            if self._bg_held and not listed:
+                return "request_without_login"  # the second one in a row
+            if self._bg_unlisted == 1 and self.bg_proven:
+                self._bg_unproven_from = start
             if listed != self.bg_login:
                 self.bg_login = listed
                 self._persist()  # an adopter reads whether the check has passed
-            if listed and self._bg_withholding:
-                self._bg_withholding = False
-                _log("counter_check_login_back", **self.ids)
+            if listed:
+                self.bg_proven = True
+                if self._bg_withholding:
+                    _log("counter_check_login_back", **self.ids)
+                self._login_shown()
             return False
+        if self._bg_held:
+            if _passes_held(message):
+                return False
+            self._hold(message, start, end)
+            return _HELD
         if self.bg_login or not _is_output(message):
             return False
         code = "request_without_login" if self._bg_requests else "no_request_record"
         if self.ps.account is None and not self.ps.login_lost:
-            return code
+            if self._bg_unlisted != 1 or not self.bg_proven:
+                return code
+            self._bg_withholding = True
+            _warn("counter_check_withheld", code=code, **self.ids)
+            self._hold(message, start, end)
+            return _HELD
         if not self._bg_withholding:
             self._bg_withholding = True
             wait = self.ps.account
             error = wait.error.kind if wait is not None else "not_logged_in"
             _warn("counter_check_withheld", code=code, error=error, **self.ids)
         return True
+
+    def _hold(self, message: dict[str, Any], start: int, end: int) -> None:
+        self._bg_held.append((message, start, end))
+        self._bg_held_at = self.monotonic()
+
+    def _login_shown(self) -> None:
+        """The login of the session is proven (again): the withheld messages take effect."""
+        self._bg_withholding = False
+        self._bg_unproven_from = None
+        self._bg_released.extend(self._bg_held)
+        self._bg_held.clear()
+
+    def _unproven_start(self) -> int | None:
+        """Where the stored offset must stay before while the login of the session is unproven.
+
+        ``None`` once it is proven, and during a wait for the account, whose withheld outputs
+        never take effect.
+        """
+        waits = self.ps.account is not None or self.ps.login_lost
+        return None if waits else self._bg_unproven_from
+
+    def _login_overdue(self) -> bool:
+        """Whether `login_proof_wait` passed after a withheld output without a request record.
+
+        The CLI writes the next record only once every tool call of the output has its result,
+        so the time counts only while none is open.
+        """
+        if not self._bg_held or self._stop_requested() or self.server_ended:
+            return False
+        calls: set[object] = set()
+        for message, _, _ in self._bg_held:
+            body = message.get("message")
+            content = body.get("content") if isinstance(body, Mapping) else None
+            for block in content if isinstance(content, list) else []:
+                if block.get("type") == "tool_use":
+                    calls.add(block.get("id"))
+                elif block.get("type") == "tool_result":
+                    calls.discard(block.get("tool_use_id"))
+        return not calls and self.monotonic() - self._bg_held_at >= self.login_proof_wait
+
+    async def _unproven_turn_end(self, session: BgSession) -> _Outcome | None:
+        """The turn ended on a request without the login: no further request can prove it (18.3).
+
+        The pre-check of the run's start decides. When it passes, the withheld output takes
+        effect; the next request without the login still counts as the second in a row. When
+        it refuses, the session is stopped and the run ends with the reason of the refusal.
+
+        Returns:
+            ``None`` when the run goes on, else the outcome that ended it.
+        """
+        try:
+            await self.h.precheck(self.state, self.state.mode, self.ids)
+        except RunRefused as refused:
+            _warn("counter_check_failed", code="request_without_login", **self.ids)
+            await self._terminate(session, self.ids)
+            if await self._still_wanted():
+                await self._fail(
+                    refused.reason or "runtime_error", (), "unknown", summary=refused.summary
+                )
+            return _Outcome(TurnEvidence(), self._worked, handled=True)
+        _log("counter_check_login_checked", **self.ids)
+        self.bg_login = True
+        self._login_shown()
+        return None
 
     async def _owner_code_stolen(self, session: BgSession, origin: str) -> _Outcome:
         """Another sender gave the session an owner code the runner wrote: stop it (18.5).
@@ -4212,7 +4374,9 @@ class RunTurn:
             if refusal is None:
                 return _Outcome(TurnEvidence(), self._worked, login_retry=True)
             _warn("login_retry_refused", code=refusal, **self.ids)
-        await self._finish("failed", reason="billing_mode_mismatch")
+        await self._finish(
+            "failed", reason="billing_mode_mismatch", summary=cause("login_unproven")
+        )
         return _Outcome(TurnEvidence(), self._worked, handled=True)
 
     def _login_retry_refusal(  # noqa: PLR0911 - one exit per refusal
@@ -4278,7 +4442,7 @@ class RunTurn:
         return _Attempt(resume=True, label="resume_same_reference")
 
     async def _still_wanted(self) -> bool:
-        """After the wait or the check of a login retry: a stop or a server end ends the run."""
+        """After the wait or a check of the login: a stop or a server end ends the run."""
         if self.stop_reason is not None:
             await self._finish_cancelled()
             return False
@@ -4406,7 +4570,7 @@ class RunTurn:
         part = self.bg_record or {}
         own = part.pop("own", None)
         self.bg_own = {u for u in own if isinstance(u, str)} if isinstance(own, list) else set()
-        self.bg_login = part.pop("login", None) is True
+        self.bg_login = self.bg_proven = part.pop("login", None) is True
         codes = part.pop("owner_codes", None)
         self.owner_lines = OwnerLines(codes if isinstance(codes, list) else ())
         self.ledger = TurnLedger.from_record(record)
@@ -4579,6 +4743,21 @@ def _is_output(message: Mapping[str, Any]) -> bool:
     if kind == "system":
         return subtype == "init" and "model" in message
     return kind == "result" and is_success(message)
+
+
+def _passes_held(message: Mapping[str, Any]) -> bool:
+    """Whether a message takes effect at once also while the session's output is withheld (18.3).
+
+    What says nothing the model put out: the inputs the session took (a follow-up must be known
+    as taken, a stolen owner code must stop the session), the ticks of a running tool call, the
+    totals of the process, and a session the runner must stop.
+    """
+    kind = message.get("type")
+    if kind == "system":
+        return message.get("subtype") == "bg_foreign"
+    if kind == "user":
+        return message.get("isReplay") is True
+    return kind in {"tool_progress", "bg_totals"} or (kind == "result" and "bg_cause" in message)
 
 
 def _group_runs(group: StoppableGroup) -> bool:
