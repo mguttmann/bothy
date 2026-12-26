@@ -4201,20 +4201,20 @@ The check fails closed:
   without it the check fails. Inputs the session took, a forged owner code (18.5), a session
   that waits for a person, the ticks of a tool call and the totals of the process take effect
   at once. Further:
-  - No request record within `LOGIN_PROOF_WAIT` (600 seconds) after the last withheld message
-    fails the check. The time counts only while every withheld tool call has its result,
-    because the CLI writes the next record only after it. `runner.account_retry_max_wait` does
-    not apply. A process that ends while its output is withheld fails the check too.
-  - The turn ends while its output is withheld: no further request can prove the login, so the
-    runner runs the pre-check of this section again. When it passes, the withheld output takes
-    effect and the answer is posted (`counter_check_login_checked`); a next record without the
-    beta still counts as the second in a row and fails the check. When it refuses, the session
-    is stopped and the run ends with the reason of the refusal.
-  - A failed check stops the session and ends the run `billing_mode_mismatch` under the rules
-    of the next item; an input is never repeated once a tool call, withheld or not, has run.
-  - The stored offset stays before the request record without the beta while the output is
-    withheld, and `login` of the turn record keeps its value, so a runner that adopts the turn
-    judges the record again.
+    - No request record within `LOGIN_PROOF_WAIT` (600 seconds) after the last withheld message
+      fails the check. The time counts only while every withheld tool call has its result,
+      because the CLI writes the next record only after it. `runner.account_retry_max_wait` does
+      not apply. A process that ends while its output is withheld fails the check too.
+    - The turn ends while its output is withheld: no further request can prove the login, so the
+      runner runs the pre-check of this section again. When it passes, the withheld output takes
+      effect and the answer is posted (`counter_check_login_checked`); a next record without the
+      beta still counts as the second in a row and fails the check. When it refuses, the session
+      is stopped and the run ends with the reason of the refusal.
+    - A failed check stops the session and ends the run `billing_mode_mismatch` under the rules
+      of the next item; an input is never repeated once a tool call, withheld or not, has run.
+    - The stored offset stays before the request record without the beta while the output is
+      withheld, and `login` of the turn record keeps its value, so a runner that adopts the turn
+      judges the record again.
 - One retry after a request without the login (addendum of 2026-11-24,
   FIX-RUNNER-LOGIN-BLIP-RETRY): the CLI can send one request without the stored login in the
   moment that login is rewritten on the host, and the next request of the session uses it
