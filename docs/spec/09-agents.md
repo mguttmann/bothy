@@ -4172,8 +4172,9 @@ The check fails closed:
   without an error. At the first such output the session is stopped and the run ends
   `billing_mode_mismatch` without a reply. That holds after a record without the beta and
   before any request record: a session that writes none, or one whose beta has another name,
-  is stopped before anything of it is posted. A session that showed the login before gets the
-  one request of the addendum of 2026-12-26 below.
+  is stopped before anything of it is posted. One record without the beta, in a session that
+  showed the login before or as the first one of its process, is bounded by the addenda of
+  2026-12-26 and 2026-12-27 below.
 - One API error is no such output: `authentication_failed`. A session whose login is gone
   writes the record of a request without the beta, sends nothing and writes that error itself
   (run with the pinned CLI), and the account rules of 18.9 handle it. Any other API error
@@ -4191,7 +4192,9 @@ The check fails closed:
 - Whether the check has passed is a member of the turn record (18.9 "Crash of the runner in
   background mode"), written at every request record that changes it. A runner that adopts
   the turn takes it from the record alone and counts the check as not passed when the record
-  does not say so.
+  does not say so. The same holds for the number of requests in a row without the beta before the
+  stored offset (`unlisted`, addendum of 2026-12-27): a record without it counts as one, unless
+  its `login` is true.
 - One request without the login in a working session (addendum of 2026-12-26,
   FIX-RUNNER-LOGIN-BLIP-WORKING-RUN): when an earlier request record of the same process listed
   the beta and exactly one record without it follows, an output does not stop the session. The
@@ -4215,12 +4218,24 @@ The check fails closed:
     - The stored offset stays before the request record without the beta while the output is
       withheld, and `login` of the turn record keeps its value, so a runner that adopts the turn
       judges the record again.
+    - The second record in a row fails the check at once while output is withheld. After a turn
+      end the pre-check excused it fails at its first output, so an `authentication_failed` error
+      there still falls under the account rules of 18.9 (addendum of 2026-12-27). A stop, or an
+      end by the server, during that pre-check leaves the output withheld.
+- The first request of a process without the login (addendum of 2026-12-27,
+  FIX-RUNNER-LOGIN-BLIP-FIRST-REQUEST): the pre-check passed right before the launch, so the item
+  before applies also when the first request record of a process lacks the beta, with one
+  difference. When the turn ends while the process has shown no login at all, the pre-check does
+  not release the output: the check fails, and the retry of the next item follows under its
+  conditions, never after a tool call. A check that finds no request record at all
+  (`no_request_record`) stops the session at its first output as before.
 - One retry after a request without the login (addendum of 2026-11-24,
   FIX-RUNNER-LOGIN-BLIP-RETRY): the CLI can send one request without the stored login in the
   moment that login is rewritten on the host, and the next request of the session uses it
   again (observed in the transcripts of the pinned CLI, D-FIX-RUNNER-LOGIN-BLIP-RETRY). When the check
-  fails for that reason (in a working session only after the item before; log code `request_without_login`), the session is stopped as above and nothing
-  of it is posted; then, once per run, the turn is tried again, but only while that attempt
+  fails for that reason (only after the two items before; log code `request_without_login`), the
+  session is stopped as above and nothing of it is posted; then, once per run, the turn is tried
+  again, but only while that attempt
   cannot have acted: it is the run's own turn (not an adopted one), no output of its process
   was accepted before, its process is gone, and its transcript after the launch offset holds
   no assistant record with a tool call (in the observed transcripts the CLI writes that
@@ -4897,8 +4912,8 @@ with the `errors` of the last `result` (the Agent SDK reference names them) and 
 signal name. stderr is read only to match fragments; its text never reaches a step, a log line or
 a finish body. No end other than a full context, a missing session or an existing session starts
 a process (section 1 point 5, R-AG-17), apart from the one retry after a request without the
-login in background mode (18.3, addendum of 2026-11-24; a session that showed the login before
-is kept for one such request instead, addendum of 2026-12-26); every further process of a run uses the environment,
+login in background mode (18.3, addendum of 2026-11-24; a session
+is first kept for one such request, addenda of 2026-12-26 and 2026-12-27); every further process of a run uses the environment,
 flags, pre-check and counter-check of 18.2 and 18.3 and the run's slot of
 `runner.max_parallel_runs`.
 
@@ -5140,11 +5155,11 @@ Crash of the runner in background mode (addendum of 2026-11-16): the turn record
 `launch_mode` `background`, the session's name `bothy-<run id>`, its short id once known, the
 socket, the `uuid` of the input the session was launched with, the `uuid` of every input line
 the runner gave the session process (`own`, 18.5 "Whose input"), whether the counter-check of
-18.3 has passed (`login`), the process id with its start time, the launch offset and the stored
-offset of the transcript, and the run's model, tools and billing mode. Both members are written
-before what they speak of can show in the transcript, and a runner that adopts the turn
-believes only them: a record without `own` names no line of the runner, a record without
-`login` a check that has not passed. At start, before the first event of the inbox, the runner finds the session in
+18.3 has passed (`login`), how many requests in a row lacked the login (`unlisted`, 18.3), the
+process id with its start time, the launch offset and the stored offset of the transcript, and
+the run's model, tools and billing mode. `own` and `login` are written before what they speak
+of can show in the transcript, and a runner that adopts the turn believes only the record: one
+without `own` names no line of the runner, one without `login` a check that has not passed. At start, before the first event of the inbox, the runner finds the session in
 the session list by its short id, or by its name when the previous runner ended before it
 learnt the id (it then reports the CLI's id itself). The entry has the recorded process and the
 run is `running`: the runner takes the thread and session locks (one attempt; a busy lock leaves

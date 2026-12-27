@@ -29,6 +29,8 @@ showed its login before".
 
 What stays open: as before, a request record does not say which credential answered the one
 request; that request happened before the check in every variant. A tool call of a withheld
-answer runs on the host although the live box does not show it until the login is back. The
-count of ruling 2 is not in the turn record: a runner that adopts the turn after a passed
-pre-check allows one more record without the beta.
+answer runs on the host although the live box does not show it until the login is back.
+
+Amended on 2026-12-27 by FIX-RUNNER-LOGIN-BLIP-FIRST-REQUEST: a process that never showed the
+login gets the one record of ruling 1 too, for its first request; ruling 4 stays limited to a
+process that showed it before. The count of ruling 2 is now in the turn record.

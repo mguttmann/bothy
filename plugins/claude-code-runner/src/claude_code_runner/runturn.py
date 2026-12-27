@@ -297,7 +297,7 @@ tries the turn once more (09 18.3, FIX-RUNNER-LOGIN-BLIP-RETRY). In the observed
 a request of another session about 2 seconds later used the login again."""
 
 LOGIN_PROOF_WAIT = 600.0
-"""Seconds a working session may stay silent after a withheld output before the run ends, counted
+"""Seconds a session may stay silent after a withheld output before the run ends, counted
 only while no tool call of that output runs (09 18.3, FIX-RUNNER-LOGIN-BLIP-WORKING-RUN). The CLI
 writes nothing while the model writes a long answer or a stop hook runs, so it is generous."""
 
@@ -695,14 +695,16 @@ class RunTurn:
         self._bg_withholding = False
         """The counter-check withholds the session's output while it waits for its account
         (`_counter_check`); for the log lines at the start and the end of that phase only."""
-        self._bg_unlisted = 0
-        """The request records without the login beta since the last one that listed it."""
+        self._bg_unlisted: list[int] = []
+        """Where the request records without the login beta since the last one that listed it
+        start; -1 for one an earlier runner read. The turn record counts those the stored
+        offset has passed: a next runner reads the others itself (`_unlisted_stored`)."""
         self._bg_unproven_from: int | None = None
-        """Where the first request record without the login beta starts, in a process that had
-        shown the login before: the stored offset stays before it until the login is proven,
-        so a next runner judges what follows again (`_unproven_start`)."""
+        """Where the first of them starts that this runner read: the stored offset stays before
+        it until the login is proven, so a next runner judges what follows again
+        (`_unproven_start`)."""
         self._bg_held: list[tuple[dict[str, Any], int, int]] = []
-        """The withheld messages of such a process with their offsets, in their order."""
+        """The withheld messages of the process with their offsets, in their order."""
         self._bg_held_at = 0.0
         """When the last of them was read."""
         self._bg_released: deque[tuple[dict[str, Any], int, int]] = deque()
@@ -1875,7 +1877,7 @@ class RunTurn:
             )
             if verdict == _HELD and session is not None:
                 if message.get("type") == "result":
-                    ended = await self._unproven_turn_end(session)
+                    ended = await self._unproven_turn_end(session, attempt)
                     if ended is not None:
                         return ended
                 continue
@@ -3068,7 +3070,9 @@ class RunTurn:
             part = {
                 **self.bg_record,
                 "own": sorted(self.bg_own),
-                "login": self.bg_login or self._unproven_start() is not None,
+                # While output is withheld: what held before the unproven request.
+                "login": self.bg_login or (self.bg_proven and self._unproven_start() is not None),
+                "unlisted": self._unlisted_stored(),
                 "owner_codes": self.owner_lines.codes,
             }
             record.update(launch_mode="background", bg=part, run=self._run_part())
@@ -3802,7 +3806,7 @@ class RunTurn:
         self._bg_offset = offset
         self._bg_withholding = False
         self.bg_proven = False
-        self._bg_unlisted = 0
+        self._bg_unlisted = []
         self._bg_unproven_from = None
         self._bg_held.clear()
         self._bg_released.clear()
@@ -4214,11 +4218,12 @@ class RunTurn:
         message never reaches the ledger either, so a wait given up after it ends with the
         account error, not with the withheld answer.
 
-        A process that showed the login before gets one request without it
-        (FIX-RUNNER-LOGIN-BLIP-WORKING-RUN): its output and what follows are kept back until
-        the next request record lists the beta, and then take effect in their order. A second
-        record without it in a row stops the session. `_unproven_turn_end` decides when the
-        turn ends first, `_login_overdue` when nothing follows.
+        One request without the login does not stop the session, in a process that showed the
+        login before (FIX-RUNNER-LOGIN-BLIP-WORKING-RUN) or as its first request after the
+        passed pre-check (FIX-RUNNER-LOGIN-BLIP-FIRST-REQUEST): its output and what follows are
+        kept back until the next request record lists the beta, and then take effect in their
+        order. A second record without it in a row stops the session. `_unproven_turn_end`
+        decides when the turn ends first, `_login_overdue` when nothing follows.
 
         Args:
             message: The mapped message.
@@ -4233,22 +4238,10 @@ class RunTurn:
         """
         kind, subtype = message.get("type"), message.get("subtype")
         if kind == "system" and subtype == "bg_request":
-            self._bg_requests += 1
-            listed = message.get("login") is True
-            self._bg_unlisted = 0 if listed else self._bg_unlisted + 1
-            if self._bg_held and not listed:
-                return "request_without_login"  # the second one in a row
-            if self._bg_unlisted == 1 and self.bg_proven:
-                self._bg_unproven_from = start
-            if listed != self.bg_login:
-                self.bg_login = listed
-                self._persist()  # an adopter reads whether the check has passed
-            if listed:
-                self.bg_proven = True
-                if self._bg_withholding:
-                    _log("counter_check_login_back", **self.ids)
-                self._login_shown()
-            return False
+            held = bool(self._bg_held)
+            self._request_seen(message.get("login") is True, start)
+            # The second one in a row after withheld output stops the session.
+            return "request_without_login" if held and not self.bg_login else False
         if self._bg_held:
             if _passes_held(message):
                 return False
@@ -4258,7 +4251,7 @@ class RunTurn:
             return False
         code = "request_without_login" if self._bg_requests else "no_request_record"
         if self.ps.account is None and not self.ps.login_lost:
-            if self._bg_unlisted != 1 or not self.bg_proven:
+            if len(self._bg_unlisted) != 1 or self._bg_unproven_from is None:
                 return code
             self._bg_withholding = True
             _warn("counter_check_withheld", code=code, **self.ids)
@@ -4270,6 +4263,24 @@ class RunTurn:
             error = wait.error.kind if wait is not None else "not_logged_in"
             _warn("counter_check_withheld", code=code, error=error, **self.ids)
         return True
+
+    def _request_seen(self, listed: bool, start: int) -> None:
+        """Judge one request record: whether it ``listed`` the login beta, and where it starts."""
+        self._bg_requests += 1
+        if listed:
+            self._bg_unlisted.clear()
+        else:
+            self._bg_unlisted.append(start)
+            if len(self._bg_unlisted) == 1:
+                self._bg_unproven_from = start
+        if listed != self.bg_login:
+            self.bg_login = listed
+            self._persist()  # an adopter reads whether the check has passed
+        if listed:
+            self.bg_proven = True
+            if self._bg_withholding:
+                _log("counter_check_login_back", **self.ids)
+            self._login_shown()
 
     def _hold(self, message: dict[str, Any], start: int, end: int) -> None:
         self._bg_held.append((message, start, end))
@@ -4291,6 +4302,10 @@ class RunTurn:
         waits = self.ps.account is not None or self.ps.login_lost
         return None if waits else self._bg_unproven_from
 
+    def _unlisted_stored(self) -> int:
+        """The requests without the login in a row that end before the stored offset."""
+        return sum(start < self.ledger.offset for start in self._bg_unlisted)
+
     def _login_overdue(self) -> bool:
         """Whether `login_proof_wait` passed after a withheld output without a request record.
 
@@ -4310,16 +4325,23 @@ class RunTurn:
                     calls.discard(block.get("tool_use_id"))
         return not calls and self.monotonic() - self._bg_held_at >= self.login_proof_wait
 
-    async def _unproven_turn_end(self, session: BgSession) -> _Outcome | None:
+    async def _unproven_turn_end(
+        self, session: BgSession, attempt: _Attempt | None
+    ) -> _Outcome | None:
         """The turn ended on a request without the login: no further request can prove it (18.3).
 
-        The pre-check of the run's start decides. When it passes, the withheld output takes
-        effect; the next request without the login still counts as the second in a row. When
-        it refuses, the session is stopped and the run ends with the reason of the refusal.
+        A process that never showed the login fails the check, whatever it did: the one retry
+        follows unless a tool was called (`_login_unproven`). For any other the pre-check of
+        the run's start decides. When it passes, the withheld output takes effect, unless a
+        stop came meanwhile; the next request without the login still counts as the second in
+        a row. When it refuses, the session is stopped and the run ends with the reason of the
+        refusal.
 
         Returns:
             ``None`` when the run goes on, else the outcome that ended it.
         """
+        if not self.bg_proven:
+            return await self._login_unproven(session, "request_without_login", attempt)
         try:
             await self.h.precheck(self.state, self.state.mode, self.ids)
         except RunRefused as refused:
@@ -4330,6 +4352,8 @@ class RunTurn:
                     refused.reason or "runtime_error", (), "unknown", summary=refused.summary
                 )
             return _Outcome(TurnEvidence(), self._worked, handled=True)
+        if self._stop_requested() or self.handle.patch.ended or self.server_ended:
+            return None  # the output stays withheld; `_idle` stops the session
         _log("counter_check_login_checked", **self.ids)
         self.bg_login = True
         self._login_shown()
@@ -4571,6 +4595,12 @@ class RunTurn:
         own = part.pop("own", None)
         self.bg_own = {u for u in own if isinstance(u, str)} if isinstance(own, list) else set()
         self.bg_login = self.bg_proven = part.pop("login", None) is True
+        # A record that does not say how many requests in a row lacked the login counts as one,
+        # unless it says that the login was shown.
+        unlisted = part.pop("unlisted", None)
+        if type(unlisted) is not int or unlisted < 0:
+            unlisted = 0 if self.bg_login else 1
+        self._bg_unlisted = [-1] * unlisted
         codes = part.pop("owner_codes", None)
         self.owner_lines = OwnerLines(codes if isinstance(codes, list) else ())
         self.ledger = TurnLedger.from_record(record)
