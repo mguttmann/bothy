@@ -2291,6 +2291,8 @@ class RunTurn:
                 del self.followups.by_message[message_id]
                 del self.lines[line_uuid]
                 self.ledger.unwritten(line_uuid)
+                if self.owner_codes is not None:
+                    self.owner_codes.unwritten(line_uuid)
                 self._persist()
                 _log("followup_not_deliverable", **ids)
                 return
@@ -2311,12 +2313,13 @@ class RunTurn:
         a code; a person's follow-up into a team run says whether it mentions the member.
         """
         facts = self.state.team
+        code: str | None = None
+        new_codes: tuple[str, ...] = ()
         if is_member_input(message):
-            code = None
             lead: str | None = member_lead_in(message, facts)
             note = ""
         else:
-            code = self._owner_code(process, message)
+            code, new_codes = self._owner_mark(process, message, line_uuid) or (None, ())
             lead = None
             note = team_note(message, facts) if self.state.team_run else ""
         line = build_followup_line(
@@ -2326,6 +2329,7 @@ class RunTurn:
             prepared.files,
             prepared.transcripts,
             owner_code=code,
+            new_codes=new_codes,
             lead_in=lead,
             note=note,
         )
@@ -2346,8 +2350,12 @@ class RunTurn:
         texts = [message.content_md, *prepared.files, *(t for _, t in prepared.transcripts)]
         return any(self.owner_lines.carries_code(text) for text in texts)
 
-    def _owner_code(self, process: object, message: Message) -> str | None:
-        """The owner code of a follow-up, when it is the run owner's into a background session.
+    def _owner_mark(
+        self, process: object, message: Message, line_uuid: str
+    ) -> tuple[str, tuple[str, ...]] | None:
+        """The mark of a follow-up, when it is the run owner's into a background session.
+
+        The mark is an owner code and the new codes the lead-in adds (`OwnerCodes.mark`).
 
         Whose follow-up it is comes from the server's data (the author of the message read with
         ``getMessage`` and of the run's triggering message), never from a text (18.5).
@@ -2357,10 +2365,10 @@ class RunTurn:
             return None
         if not is_owner_followup(message, context.trigger_message):
             return None
-        code = self.owner_codes.take()
-        if code is None:
+        mark = self.owner_codes.mark(line_uuid)
+        if mark is None:
             _log("followup_owner_codes_used_up", **self.ids)
-        return code
+        return mark
 
     def _followup_verdict(
         self, inv: Invocation, message_id: UUID, message: Message, offered_at: float
@@ -2497,6 +2505,8 @@ class RunTurn:
         stay ``delivered``, or the server would defer it into a run of its own and it would be
         answered twice.
         """
+        if self.owner_codes is not None:
+            self.owner_codes.taken(line_uuid)
         if adopted:
             item = next((f for f in self.followups if f.uuid == line_uuid), None)
             if item is not None:

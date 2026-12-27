@@ -817,12 +817,14 @@ enforces:
       verifies (`verifiedPeerPid`) is a member of the origin the model does not see. The
       text for a line of the session's own child process says, like the one for every other
       session, that it is not the user's and approves nothing.
-    - Built: one-time codes behind a digest. The runner draws 20 codes per run in its memory
+    - Built: one-time codes behind a digest. The runner draws 20 codes for a run in its memory
       and lists only the first 16 hex characters of each code's SHA-256 at the end of the
       run's first input line, which every run sends, also one that continues a session. The
       owner's follow-up names the next code; the model computes the digest with a tool and
       counts each code once. A digest does not give its code away, and a code is in no file
       until the runner writes it, so no other program can name a valid code beforehand.
+      Since 2026-12-27 a lead-in with a valid code adds new codes to the list before it runs
+      out (09 18.5 "New owner codes", FIX-RUNNER-OWNER-CODES-RENEWAL).
     - What a written code is worth to another program, and why the runner watches: the CLI
       writes the text of a queued line into the transcript (`queue-operation` `enqueue`)
       before the model reads it, and a sender chooses the priority of its line; a line with

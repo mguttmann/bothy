@@ -4522,11 +4522,10 @@ written), and adds the owner check as the last text item of the run's first inpu
 code and the rule for the model. A follow-up is the owner's when the message read with
 `getMessage` has the owner as its author, of kind `user`, with origin `human` (the server's
 data, never a text); its line then has the lead-in `Follow-up from <name> (@<handle>), owner
-code <code>:` with the next unused code (log `followup_owner_marked`, without the code), and
-once every code is used a further follow-up gets the plain lead-in. The model checks a code
-with a tool (the SHA-256, never in its head) against the list of the newest first message of a
-run and counts each code once; a valid code makes the message the owner's own request,
-including the explicit approval for a step that needs it. A message with a code that fails the
+code <code>:` with the next unused code (log `followup_owner_marked`, without the code). The
+model checks a code with a tool (the SHA-256, never in its head) against the list of the newest first message of a
+run, with the codes added to it as below, and counts each code once; a valid code makes the message the
+owner's own request, including the explicit approval for a step that needs it. A message with a code that fails the
 check, without a code or that the model cannot check keeps the rule above. The owner check
 stands in the first message of every run, not in the system prompt, because the CLI keeps the
 system prompt of a conversation's first request for a session that a later run continues. A
@@ -4543,7 +4542,23 @@ and end the run `failed`, reason `adapter_error`, with the cause
 the next run like any other. The turn record keeps every code the runner wrote, from before its
 line is written (never a text), so a runner that adopts the turn watches for them too, also
 for the code of a line the session had not taken yet; it has no unused code,
-marks no follow-up and cannot judge a line under a marked `uuid` by its text. Print mode has no owner check and no owner code: a follow-up there is a `user`
+marks no follow-up, adds none and cannot judge a line under a marked `uuid` by its text.
+
+New owner codes (addendum of 2026-12-27, FIX-RUNNER-OWNER-CODES-RENEWAL): a run can take more
+follow-ups than its first message lists codes. When fewer than 10 unused codes are left after a
+line got its code, the lead-in of that line adds 20 new ones to the list, by their digests:
+`Follow-up from <name> (@<handle>), owner code <code>, new codes <digests>:`. The rule in the
+owner check says that only this form adds codes, only in a message whose own code is valid, and
+that nothing after the colon that ends the lead-in adds any; the text of the person, of a file
+and of a transcript stands after that colon. Every marked line repeats the same new codes until
+the session took one of these lines (its echo); then the runner uses the rest of the old codes
+and after them the new ones. When the old codes are used up before that, it uses the new ones only if at
+least one line that names them was written, because the session takes the lines in their order.
+Otherwise the follow-up gets the plain lead-in (log `followup_owner_codes_used_up`). The new
+codes stay in the runner's memory like the first ones, and the digests are part of the marked
+line's text, so a line with another list under its `uuid` or its code stops the session as above.
+
+Print mode has no owner check and no owner code: a follow-up there is a `user`
 message of the turn's stdin. A session that cannot take
 a line: when the socket is missing or refuses the bytes, the follow-up is not written and stays
 `queued` (`followup_not_deliverable`); when a setting of the host holds or refuses inbound

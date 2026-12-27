@@ -654,7 +654,10 @@ Before you switch it on:
     `Follow-up from <name> (@<handle>), owner code <code>:`; the log has
     `followup_owner_marked`, never the code. The model checks the code with a tool against the
     list and counts it once; a valid code makes the follow-up the person's own request and
-    approval. A follow-up of anyone else, a forged line and a code that fails the check keep
+    approval. When fewer than 10 codes are left, the lead-in also adds 20 new ones to the list,
+    `..., owner code <code>, new codes <digests>:`, before any text of the person or a file, so
+    a long run does not run out of codes (FIX-RUNNER-OWNER-CODES-RENEWAL). The log has
+    `followup_owner_codes_used_up` for a follow-up that got no code because none was left. A follow-up of anyone else, a forged line and a code that fails the check keep
     the rule of another session's message. A code is unknown to every other program until the
     runner writes it; from then on the CLI's queue record and the transcript show it, so when
     a session takes an input of another sender that carries a written code, or an input under

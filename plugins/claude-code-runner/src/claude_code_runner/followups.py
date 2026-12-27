@@ -49,6 +49,10 @@ OWNER_LEAD_IN = "Follow-up from {name} (@{handle}), owner code {code}:"
 """The lead-in of a follow-up of the run's owner in a background session
 (`claude_code_runner.ownercode`)."""
 
+NEW_CODES = "{code}, new codes {digests}"
+"""The code of such a lead-in that adds new codes to the owner check: before the colon that ends
+the lead-in, so no text of a person or a file can pass for it."""
+
 
 class FollowupVerdict(Enum):
     """The outcome of the check at the moment of writing (design note 2 c)."""
@@ -147,6 +151,7 @@ def build_followup_line(  # noqa: PLR0913 - the parts of one line
     transcripts: Sequence[tuple[str, str]] = (),
     *,
     owner_code: str | None = None,
+    new_codes: Sequence[str] = (),
     lead_in: str | None = None,
     note: str = "",
 ) -> bytes:
@@ -163,6 +168,7 @@ def build_followup_line(  # noqa: PLR0913 - the parts of one line
             (FIX-followup-transcribe).
         owner_code: The owner code of a follow-up of the run's owner in a background session
             (`claude_code_runner.ownercode`), in the lead-in; ``None`` for every other line.
+        new_codes: The digests of new owner codes the lead-in adds after ``owner_code``.
         lead_in: A lead-in that replaces ``Follow-up from ...``: the one of a team member's
             input (`claude_code_runner.team.member_lead_in`), which never carries a code.
         note: A paragraph of the runner after the lead-in (`claude_code_runner.team.team_note`).
@@ -187,6 +193,8 @@ def build_followup_line(  # noqa: PLR0913 - the parts of one line
         parts = [lead_in]
     else:
         lead = LEAD_IN if owner_code is None else OWNER_LEAD_IN
+        if new_codes:
+            owner_code = NEW_CODES.format(code=owner_code, digests=", ".join(new_codes))
         parts = [lead.format(name=name, handle=handle, code=owner_code)]
     if note:
         parts.append(note)
