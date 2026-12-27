@@ -107,6 +107,11 @@ CAUSES: dict[str, str] = {
     "billing_mode_mismatch": (
         "Claude Code on the runner host is logged in for another billing mode than this run needs"
     ),
+    "login_unproven": (
+        "Claude Code did not show the login of the runner host in its requests, so the runner "
+        "stopped the session before it posted an unchecked answer. Check `claude auth status` "
+        "on the runner host, then send again"
+    ),
     "adapter_stopped": f"{_STOPPED} {_SEND_AGAIN}",
     "run_ended_idle": (
         "Run ended; nothing is waiting, so this thread continues only when someone sends a message"

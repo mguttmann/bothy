@@ -706,7 +706,13 @@ Before you switch it on:
   configuration.
 - **The login check.** Nothing a `personal` turn puts out is accepted unless the newest
   request record of its session lists the login beta of the pinned CLI (`oauth-2025-04-20`);
-  otherwise the session is stopped and the run ends `billing_mode_mismatch`. Once per run,
+  otherwise the session is stopped and the run ends `billing_mode_mismatch`. A session that
+  showed the login before survives one request without it: its output is withheld
+  (`counter_check_withheld`) until the next request shows the login again
+  (`counter_check_login_back`) and then takes effect. When the turn ends first,
+  `claude auth status` decides (`counter_check_login_checked`). A second such request in a row,
+  or `LOGIN_PROOF_WAIT` (10 minutes, not counted during a tool call) without a request, ends
+  the run. Once per run,
   when that request was the only problem and the stopped turn is the runner's own (not one
   it adopted), called no tool and had no accepted output, the runner waits
   `LOGIN_RETRY_WAIT` (10 seconds) and checks the login with `claude auth status` again;

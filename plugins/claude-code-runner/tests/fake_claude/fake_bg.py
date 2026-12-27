@@ -555,6 +555,7 @@ class Player:
         ``bg_no_login``: no request lists the beta; ``bg_login_beta``: another name stands in
         its place (a renamed beta); ``bg_login_requests``: only the first so many requests
         list it; ``bg_no_request``: the session writes no request record at all;
+        ``bg_unlisted_requests``: the numbers of the requests (from 1) that do not list it;
         ``bg_request_records``: it writes one only for the first so many requests. Without a
         ``credential`` the record lists no login beta, as the record of the pinned CLI for a
         request it never sends because its login is gone. ``bg_unlisted_after_login_loss``:
@@ -572,6 +573,7 @@ class Player:
         betas = ["claude-code-20250219", "interleaved-thinking-2025-05-14"]
         limit = self.scenario.get("bg_login_requests")
         listed = not self.scenario.get("bg_no_login") and (limit is None or self.requests <= limit)
+        listed = listed and self.requests not in self.scenario.get("bg_unlisted_requests", ())
         if credential and listed:
             betas.append(str(self.scenario.get("bg_login_beta", LOGIN_BETA)))
         self.plain(

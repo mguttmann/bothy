@@ -27,10 +27,14 @@ although nothing about the account had changed. Normative text: 09 18.3 (addendu
 | D-FIX-RUNNER-LOGIN-BLIP-RETRY-2 | 2026-11-24 | The retry is refused, and the run ends at once as before with the warning `login_retry_refused`, when the attempt may have acted or is not this runner's: an adopted turn (`adopted`), a run that retried before (`retried_before`), a stop or a run the server ended (`stopping`), an output of the process accepted before the failed check (`output_accepted`), a process still alive after the stop (`session_alive`), a tool call in the transcript after the launch offset, in the main conversation or a side chain, where a file or line that cannot be read counts as a call (`tool_called`), and no unanswered input (`nothing_to_repeat`). | A prompt must never run twice once it has acted. In the observed transcripts the CLI writes the record of a tool call before it runs the tool (evidence above), so after the stop the transcript shows every call that may have run; a line it cannot read counts as a call. An output accepted before means an earlier request showed the login and its turn may have run tools. |
 | D-FIX-RUNNER-LOGIN-BLIP-RETRY-3 | 2026-11-24 | The wait is a constant of the runner (`LOGIN_RETRY_WAIT`), not a configuration key. The check `no_request_record` and the print-mode check of `apiKeySource` keep their behaviour. | The gap in the evidence was about two seconds, and nothing on the host needs a different value. A session that writes no request record at all is not the moment of a rewrite. |
 
+Amended on 2026-12-26 by FIX-RUNNER-LOGIN-BLIP-WORKING-RUN: a process that showed the login
+before is not stopped at its first request without it, so rulings 1 and 2 apply to it only after
+a second such request in a row, at the bound, or when it ends while its output is withheld.
+
 Evidence for the rulings: `tests/scenarios/test_bg_inbox_auth.py` (one request without the
 login is tried once more and answered; a second one ends the run; a tool call as the first
 output is never run again; a login gone after the wait ends the run `runtime_not_authenticated`;
-a stop during the wait ends it `cancelled`; a turn that acted before keeps the old end; an
+a stop during the wait ends it `cancelled`; an
 adopted turn is refused with `adopted`) and
 `tests/unit/test_bgtranscript.py` (`tool_called`).
 

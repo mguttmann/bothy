@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import signal
 import socket
 import uuid
@@ -721,25 +722,236 @@ async def test_a_session_without_a_request_record_is_stopped_before_its_answer(
     await nothing_left(world)
 
 
-async def test_a_request_without_the_login_after_one_with_it_ends_the_run(
+# A session that showed its login before (18.3, FIX-RUNNER-LOGIN-BLIP-WORKING-RUN). The fixture
+# ``two_tools`` makes three requests: a tool call, a second tool call, the final text.
+
+CHECKED = "The checks passed."
+
+
+def listed(world: World) -> list[bool]:
+    """Whether each request record of the session lists the login beta."""
+    records = transcript(world, players(world)[0])
+    requests = [r for r in records if r["type"] == "api-request"]
+    return ["oauth-2025-04-20" in r["params"]["betas"] for r in requests]
+
+
+def codes(logs: LogLines, event: str) -> list[str]:
+    return [e["code"] for e in events(logs, event)]
+
+
+def tool_steps(world: World, run_id: UUID) -> list[str]:
+    steps = world.fake.run(run_id)["steps"].values()
+    return [s["status"] for s in steps if s["kind"] == "tool_call"]
+
+
+async def working_run(world: World, unlisted: list[int], **scenario: Any) -> UUID:
+    world.scenario(fixture="two_tools", bg_unlisted_requests=unlisted, **scenario)
+    await start(world)
+    run = await world.fake.trigger("Check the project", channel_id=world.forum_a)
+    return run.run_id
+
+
+async def test_a_working_session_survives_one_request_without_the_login(
+    bg_world: World, logs: LogLines
+) -> None:
+    # The order of a real transcript: a request without the beta in a session that worked on
+    # its login, answered with a tool call, its result, and the next request on the login.
+    world = bg_world
+    run_id = await working_run(world, [2])
+    assert await world.ended(run_id) == "completed"
+    assert listed(world) == [True, False, True]
+    assert texts(world) == [CHECKED]
+    assert codes(logs, "counter_check_withheld") == ["request_without_login"]
+    assert len(events(logs, "counter_check_login_back")) == 1
+    assert events(logs, "counter_check_failed") == []
+    # Nothing is lost or doubled: both tool calls are steps of the run, and none ran again.
+    assert tool_steps(world, run_id) == ["completed", "completed"]
+    assert len(launches(world)) == 1
+    await nothing_left(world)
+
+
+async def test_a_long_tool_call_of_a_withheld_answer_is_not_timed_out(
+    bg_world: World, logs: LogLines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The next request record comes only after the tool result: the wait counts from there.
+    world = bg_world
+    monkeypatch.setattr(RunTurn, "login_proof_wait", 0.3)
+    gate = world.gate("turn_gate")
+    run_id = await working_run(world, [2], turn_gate=str(gate), gate_after_lines=3)
+    await world.until(lambda: events(logs, "counter_check_withheld"))
+    await asyncio.sleep(1.0)
+    assert world.state_of(run_id) == "running"
+    assert tool_steps(world, run_id) == ["completed"]  # the unproven call is not shown yet
+    world.release(gate)
+    assert await world.ended(run_id) == "completed"
+    assert texts(world) == [CHECKED]
+    assert tool_steps(world, run_id) == ["completed", "completed"]
+    assert events(logs, "counter_check_failed") == []
+
+
+async def test_a_follow_up_taken_while_the_output_is_withheld_is_absorbed_once(
     bg_world: World, logs: LogLines
 ) -> None:
     world = bg_world
-    # The first request shows the stored login, the second one (after the tool call) not.
-    world.scenario(fixture="happy", bg_login_requests=1)
-    await start(world)
-    run = await world.fake.trigger("Fix the form", channel_id=world.forum_a)
-    assert await world.ended(run.run_id) == "failed"
-    mismatch(world, run.run_id)
-    assert [e["code"] for e in events(logs, "counter_check_failed")] == ["request_without_login"]
-    requests = [r for r in transcript(world, players(world)[0]) if r["type"] == "api-request"]
-    listed = ["oauth-2025-04-20" in r["params"]["betas"] for r in requests]
-    assert listed[:2] == [True, False]
-    # The turn had acted already (its tool call): it is never run again.
-    assert [e["code"] for e in events(logs, "login_retry_refused")] == ["output_accepted"]
-    assert events(logs, "login_retry_wait") == []
+    gate = world.gate("turn_gate")
+    run_id = await working_run(world, [2], turn_gate=str(gate), gate_after_lines=3)
+    await world.until(lambda: events(logs, "counter_check_withheld"))
+    message_id = await world.fake.deliver_followup(run_id, "Also the footer", author="sam")
+    await world.until(lambda: world.fake.followup_state(run_id, message_id) == "delivered")
+    world.release(gate)
+    assert await world.ended(run_id) == "completed"
+    assert texts(world) == [CHECKED]
+    assert followup_states(world, message_id) == ["delivered", "absorbed"]
+    assert events(logs, "counter_check_failed") == []
+
+
+async def test_no_request_after_a_withheld_answer_ends_the_run_at_the_bound(
+    bg_world: World, logs: LogLines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = bg_world
+    monkeypatch.setattr(RunTurn, "login_proof_wait", 0.3)
+    gate = world.gate("turn_gate")  # never opened: the session stays silent after the result
+    run_id = await working_run(world, [2], turn_gate=str(gate), gate_after_lines=4)
+    assert await world.ended(run_id) == "failed"
+    mismatch(world, run_id)
+    assert "did not show" in str(world.fake.run(run_id).get("summary"))
+    assert codes(logs, "counter_check_failed") == ["request_without_login"]
+    assert codes(logs, "login_retry_refused") == ["output_accepted"]
     assert len(launches(world)) == 1
     await nothing_left(world)
+
+
+async def test_a_second_request_without_the_login_ends_the_working_run(
+    bg_world: World, logs: LogLines
+) -> None:
+    world = bg_world
+    run_id = await working_run(world, [2, 3])
+    assert await world.ended(run_id) == "failed"
+    mismatch(world, run_id)
+    assert codes(logs, "counter_check_withheld") == ["request_without_login"]
+    assert codes(logs, "counter_check_failed") == ["request_without_login"]
+    assert events(logs, "counter_check_login_back") == []
+    assert codes(logs, "login_retry_refused") == ["output_accepted"]
+    assert tool_steps(world, run_id) == ["completed"]
+    assert len(launches(world)) == 1  # a tool call has run: the input is never repeated
+    await nothing_left(world)
+
+
+async def test_a_turn_that_ends_without_the_login_is_answered_after_a_login_check(
+    bg_world: World, logs: LogLines
+) -> None:
+    world = bg_world
+    gate = world.gate("turn_gate")
+    run_id = await working_run(world, [3], turn_gate=str(gate), gate_after_lines=4)
+    await world.until(lambda: world.calls("gate_wait"))
+    checked = probes(world)
+    world.release(gate)
+    assert await world.ended(run_id) == "completed"
+    assert listed(world) == [True, True, False]
+    assert texts(world) == [CHECKED]
+    assert probes(world) == checked + 1
+    assert len(events(logs, "counter_check_login_checked")) == 1
+    assert events(logs, "counter_check_failed") == []
+    assert len(launches(world)) == 1
+    await nothing_left(world)
+
+
+async def test_a_turn_that_ends_without_the_login_fails_when_the_login_check_refuses(
+    bg_world: World, logs: LogLines
+) -> None:
+    world = bg_world
+    gate = world.gate("turn_gate")
+    run_id = await working_run(world, [3], turn_gate=str(gate), gate_after_lines=4)
+    await world.until(lambda: world.calls("gate_wait"))
+    (world.home / ".claude" / "fake-login").write_text("none")
+    world.release(gate)
+    assert await world.ended(run_id) == "failed"
+    assert world.fake.run_state(run_id).state_reason == "runtime_not_authenticated"
+    assert texts(world) == []
+    assert codes(logs, "counter_check_failed") == ["request_without_login"]
+    assert len(launches(world)) == 1
+    await nothing_left(world)
+
+
+async def test_the_login_check_does_not_excuse_the_next_request_without_the_login(
+    bg_world: World, logs: LogLines
+) -> None:
+    # The turn's last request and the one of the next turn both lack the login.
+    world = bg_world
+    job = world.gate("background_gate")
+    run_id = await working_run(world, [3, 4], background_gate=str(job))
+    await world.until(lambda: texts(world) == [CHECKED])
+    world.release(job)
+    assert await world.ended(run_id) == "failed"
+    assert world.fake.run_state(run_id).state_reason == "billing_mode_mismatch"
+    assert texts(world) == [CHECKED]
+    assert codes(logs, "counter_check_failed") == ["request_without_login"]
+    assert len(launches(world)) == 1
+
+
+async def test_a_session_that_ends_while_its_output_is_withheld_fails_the_run(
+    bg_world: World, logs: LogLines
+) -> None:
+    world = bg_world
+    gate = world.gate("turn_gate")
+    run_id = await working_run(
+        world, [2], turn_gate=str(gate), gate_after_lines=3, bg_die_mid_turn=True
+    )
+    await world.until(lambda: events(logs, "counter_check_withheld"))
+    [player] = players(world)
+    os.kill(player["pid"], signal.SIGKILL)
+    assert await world.ended(run_id) == "failed"
+    assert world.fake.run_state(run_id).state_reason == "billing_mode_mismatch"
+    assert texts(world) == []
+    assert codes(logs, "login_retry_refused") == ["output_accepted"]
+    assert len(launches(world)) == 1
+
+
+async def test_a_stop_while_the_output_is_withheld_cancels_the_run(
+    bg_world: World, logs: LogLines
+) -> None:
+    world = bg_world
+    gate = world.gate("turn_gate")
+    run_id = await working_run(world, [2], turn_gate=str(gate), gate_after_lines=3)
+    await world.until(lambda: events(logs, "counter_check_withheld"))
+    await world.fake.cancel(run_id, "user_cancelled")
+    assert await world.ended(run_id) == "cancelled"
+    assert texts(world) == []
+    assert events(logs, "counter_check_failed") == []
+    await nothing_left(world)
+
+
+async def test_the_next_runner_reads_a_withheld_output_again(
+    bg_world: World, logs: LogLines
+) -> None:
+    # The runner is killed while it withholds: the stored offset stays before the request
+    # without the login, so the next runner judges it again instead of taking it as accepted.
+    world = bg_world
+    gate = world.gate("turn_gate")
+    scenario: dict[str, Any] = {"turn_gate": str(gate), "gate_after_lines": 3}
+    world.scenario(fixture="two_tools", bg_unlisted_requests=[2], **scenario)
+    first = world.spawn(**BACKGROUND)
+    await world.until(
+        lambda: any(h.get("details", {}).get("adapter") for h in world.fake.heartbeats)
+    )
+    run = await world.fake.trigger("Check the project", channel_id=world.forum_a)
+    await world.until(lambda: world.calls("gate_wait"))
+    await asyncio.sleep(2.0)  # several saves of the offset (run_update_min_interval)
+    kept = record(world, run.run_id)
+    records = (world.home / ".claude" / "projects").rglob("*.jsonl")
+    data = next(iter(records)).read_bytes()
+    unlisted = [ln for ln in data.split(b"\n") if b'"api-request"' in ln][1]
+    assert 0 < kept["offset"] <= data.index(unlisted)
+    assert kept["bg"]["login"] is True
+    first.send_signal(signal.SIGKILL)
+    await world.exited(first)
+    await restart(world)
+    await world.until(lambda: events(logs, "counter_check_withheld"))
+    world.release(gate)
+    assert await world.ended(run.run_id) == "completed"
+    assert texts(world) == [CHECKED]
+    assert tool_steps(world, run.run_id) == ["completed", "completed"]
+    assert events(logs, "counter_check_failed") == []
 
 
 async def test_a_renamed_login_beta_is_no_login(bg_world: World, logs: LogLines) -> None:
