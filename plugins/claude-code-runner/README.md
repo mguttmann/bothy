@@ -654,7 +654,10 @@ Before you switch it on:
     `Follow-up from <name> (@<handle>), owner code <code>:`; the log has
     `followup_owner_marked`, never the code. The model checks the code with a tool against the
     list and counts it once; a valid code makes the follow-up the person's own request and
-    approval. A follow-up of anyone else, a forged line and a code that fails the check keep
+    approval. When fewer than 10 codes are left, the lead-in also adds 20 new ones to the list,
+    `..., owner code <code>, new codes <digests>:`, before any text of the person or a file, so
+    a long run does not run out of codes (FIX-RUNNER-OWNER-CODES-RENEWAL). The log has
+    `followup_owner_codes_used_up` for a follow-up that got no code because none was left. A follow-up of anyone else, a forged line and a code that fails the check keep
     the rule of another session's message. A code is unknown to every other program until the
     runner writes it; from then on the CLI's queue record and the transcript show it, so when
     a session takes an input of another sender that carries a written code, or an input under
@@ -706,13 +709,14 @@ Before you switch it on:
   configuration.
 - **The login check.** Nothing a `personal` turn puts out is accepted unless the newest
   request record of its session lists the login beta of the pinned CLI (`oauth-2025-04-20`);
-  otherwise the session is stopped and the run ends `billing_mode_mismatch`. A session that
-  showed the login before survives one request without it: its output is withheld
-  (`counter_check_withheld`) until the next request shows the login again
+  otherwise the session is stopped and the run ends `billing_mode_mismatch`. A session
+  survives one request without it, also as the first request of a new process: its output is
+  withheld (`counter_check_withheld`) until the next request shows the login again
   (`counter_check_login_back`) and then takes effect. When the turn ends first,
-  `claude auth status` decides (`counter_check_login_checked`). A second such request in a row,
-  or `LOGIN_PROOF_WAIT` (10 minutes, not counted during a tool call) without a request, ends
-  the run. Once per run,
+  `claude auth status` decides (`counter_check_login_checked`) for a process that showed the
+  login before; for any other the check fails. It also fails after a second such request in a
+  row, or after `LOGIN_PROOF_WAIT` (10 minutes, not counted during a tool call) without a
+  request, and the run ends. Once per run,
   when that request was the only problem and the stopped turn is the runner's own (not one
   it adopted), called no tool and had no accepted output, the runner waits
   `LOGIN_RETRY_WAIT` (10 seconds) and checks the login with `claude auth status` again;

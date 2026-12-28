@@ -30,6 +30,8 @@ although nothing about the account had changed. Normative text: 09 18.3 (addendu
 Amended on 2026-12-26 by FIX-RUNNER-LOGIN-BLIP-WORKING-RUN: a process that showed the login
 before is not stopped at its first request without it, so rulings 1 and 2 apply to it only after
 a second such request in a row, at the bound, or when it ends while its output is withheld.
+Amended on 2026-12-27 by FIX-RUNNER-LOGIN-BLIP-FIRST-REQUEST: the same holds for the first
+request of a process, and rulings 1 and 2 then apply also when its turn ends on that request.
 
 Evidence for the rulings: `tests/scenarios/test_bg_inbox_auth.py` (one request without the
 login is tried once more and answered; a second one ends the run; a tool call as the first
