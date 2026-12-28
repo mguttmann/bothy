@@ -14,3 +14,16 @@ Collected points without a fix from the reviews of the lost run token; the next 
 - A key of the purpose `invocation` has no maximum age in `retiring`: an active run, also one left in
   `waiting_input`, keeps its key and every later one with their private files until it ends
   (D-LRTK-1, T-TK-04). A maximum would have to end the run first.
+- An outbox used on its own, without `token_for`, inside `bind_command` sends an answer refused as
+  `invalid` again without a pause (`sdk/python/src/bothy_sdk/outbox.py`,
+  `sdk/typescript/src/outbox/outbox.ts`). Both adapters always set `token_for`. Compare the token
+  that was sent with the current one.
+- When `finishRun` meets a 503 after a refused token, `_finish_again` of the claude-code-runner sends
+  the original reason, so `adapter_error` is stored instead of `invalid_invocation_token`; its log
+  line `run_finished` names the original reason in every case. The state `failed` is right.
+- A refusal that first hits the last patch inside `finish` leaves the run `completed`, because the
+  state is fixed before that patch. D-LRTK-3 and spec 09 section 4.5 should say so.
+- A NUL character in the `kid` of an invocation token reaches the key query as a database error and
+  gives an authenticated agent a 503 instead of a refusal (`VerificationKey`).
+- A late refusal of a replaced token can clear the note that the current token was refused
+  (`_note_refusal` in `sdk/python/src/bothy_sdk/client.py`) until the next request is refused.
