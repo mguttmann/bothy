@@ -839,7 +839,7 @@ class RunTurn:
                     return
             self._crash("attempt_ended")
             if self.server_ended:
-                self._ended_by_server()
+                await self._ended_by_server()
                 return
             end = classify_turn_end(outcome.evidence)
             if (
@@ -2150,7 +2150,12 @@ class RunTurn:
         """
         self.stopped_tasks = max(self.stopped_tasks, len(self.background.running))
 
-    def _ended_by_server(self) -> None:
+    async def _ended_by_server(self) -> None:
+        if self.handle.token_refused:
+            # The server refuses the run's token for good, but the run is active there (09 4.5).
+            if not self.handle.finished:
+                await self._fail("invalid_invocation_token", (), "stopped")
+            return
         # The server ended the run (409 conflict of an ended run, or 401): no finish (6 e). The
         # SDK finishes a run whose handler returns unless it is marked finished.
         self.handle.finished = True
@@ -3530,7 +3535,7 @@ class RunTurn:
                 _warn("launch_check_refused", reason=reason, **self.ids)
                 if reason in ("run_not_running", "run_inactive"):
                     self.server_ended = True
-                    self._ended_by_server()
+                    await self._ended_by_server()
                     return False
                 await self._fail(reason, (), "not_started")
                 return False
@@ -4105,7 +4110,7 @@ class RunTurn:
             await self._finish_cancelled()
             return None, True
         if self.server_ended:
-            self._ended_by_server()
+            await self._ended_by_server()
             return None, True
         if certain:
             return await self._fall_back(code)
@@ -4482,7 +4487,7 @@ class RunTurn:
             return False
         if self.handle.patch.ended or self.server_ended:
             self.server_ended = True
-            self._ended_by_server()
+            await self._ended_by_server()
             return False
         return True
 
@@ -4567,7 +4572,9 @@ class RunTurn:
             outcome = await self._follow(
                 session, attempt, self.ledger.offset, 0, adopted=True, reader=reader
             )
-            if outcome is not None and not outcome.handled and not self.server_ended:
+            if self.server_ended:
+                await self._ended_by_server()
+            elif outcome is not None and not outcome.handled:
                 await self._end_adopted_background(outcome)
             done = True
         except Exception as exc:
@@ -4726,6 +4733,7 @@ class RunTurn:
                 await self._stop(group)
             await self._checkpoint(reader.offset)
             if self.server_ended:
+                await self._ended_by_server()
                 done = True
                 return
             end = classify_turn_end(

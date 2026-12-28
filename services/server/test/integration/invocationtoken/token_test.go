@@ -19,8 +19,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/jose"
 	"github.com/OWNER/bothy/services/server/internal/platform/httpserver/httpservertest"
+	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // wantInvalid fails the test unless err is 403 invocation_token_invalid with reason invalid.
@@ -144,6 +146,7 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 	clk := x.w.Clock
 	k := x.cfg.Keys
 	tick := x.cfg.CheckInterval
+	x.endRun() // tokens alone; TestAG22_RotationKeepsTheKeyOfAnActiveRun covers an active run
 	if k.CacheTTL >= k.JWKSMaxAge || x.tok.TTL+x.tok.ClockLeeway >= k.JWKSMaxAge || k.JWKSMaxAge >= k.InvocationRotation || tick >= x.tok.TTL {
 		t.Fatalf("the test values break the order of the brief: %+v %+v %v", k, x.tok, tick)
 	}
@@ -265,6 +268,70 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 		if v.ForcedReloads() != 0 {
 			t.Errorf("adapter %s needed %d forced JWKS reloads", name, v.ForcedReloads())
 		}
+	}
+}
+
+// TestAG22_RotationKeepsTheKeyOfAnActiveRun is AG-22 for a run that outlives a scheduled rotation: the
+// run presents the token it started with on every request (07 SR9), far past the token's expiry, so
+// the key that signed it verifies in both processes until the run ended; then it retires.
+func TestAG22_RotationKeepsTheKeyOfAnActiveRun(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"queued", "running", "waiting_input"} {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			x := newWorld(t)
+			ctx := context.Background()
+			x.w.SQL(`UPDATE runs SET state = $2 WHERE id = $1`, x.run.String(), state)
+			got := x.issue(x.a)
+			tok, kid := got.Token.Reveal(), kidOf(t, got)
+			resolve := func(p *proc) token.ActingForStatus {
+				t.Helper()
+				uc, err := runsapp.NewActingFor(p.tokens, runspg.NewBindings(x.w.Pool))
+				if err != nil {
+					t.Fatal(err)
+				}
+				res, err := uc.ResolveActingFor(ctx, x.lotse, tok)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res.Status
+			}
+			stateOf := func() string {
+				for _, r := range x.invocationKeys() {
+					if r.kid == kid {
+						return r.state
+					}
+				}
+				return "gone"
+			}
+			rotate := func(d time.Duration) {
+				t.Helper()
+				for end := x.w.Clock.Now().Add(d); x.w.Clock.Now().Before(end); {
+					x.w.Clock.Set(x.w.Clock.Now().Add(x.cfg.CheckInterval))
+					if _, err := x.a.keys.RunRotation(ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			// Two scheduled rotations and every window after them.
+			rotate(2*(x.cfg.Keys.InvocationRotation+x.cfg.Keys.JWKSMaxAge) + 5*time.Minute)
+			if x.activeKID() == kid || stateOf() != "retiring" {
+				t.Fatalf("after two rotations the key of the run is %s", stateOf())
+			}
+			for name, p := range map[string]*proc{"A": x.a, "B": x.b} {
+				if got := resolve(p); got != token.ActingForBound {
+					t.Errorf("process %s resolves the token of the active run as %s", name, got)
+				}
+			}
+			x.endRun()
+			if got := resolve(x.a); got != token.ActingForRunInactive {
+				t.Errorf("the token of the ended run resolves as %s", got)
+			}
+			rotate(x.cfg.CheckInterval)
+			if stateOf() != "retired" {
+				t.Errorf("the key of the ended run is %s", stateOf())
+			}
+		})
 	}
 }
 

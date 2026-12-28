@@ -980,6 +980,47 @@ describe("RunHandle", () => {
     expect(handle.cancelled.aborted).toBe(true);
   });
 
+  it("ends the run without its token when the server refuses the token for good", async () => {
+    const api = fakeClient(fake, sent);
+    const { runId, threadId, run } = await startRun(api, fake);
+    const handle = new RunHandle(api, runId, threadId);
+    handle.started(run, "jti-1");
+    sent.length = 0;
+    await api.bindRun(runId, "a.b.c", async () => {
+      handle.patch.setModel("m");
+      await handle.patch.flush();
+      expect(handle.patch.ended).toBe(true);
+      expect(handle.tokenRefused).toBe(true);
+      expect(handle.cancelled.aborted).toBe(true);
+      await handle.finish("failed", { reason: "invalid_invocation_token" });
+    });
+    expect(sent.map((s) => s.headers.has("Invocation-Token"))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    const view = await fake.runState(runId);
+    expect([view.state, view.stateReason]).toEqual([
+      "failed",
+      "invalid_invocation_token",
+    ]);
+  });
+
+  it("keeps a waiting run whose token the server refuses", async () => {
+    // The answer resumes the run with a new token (09 5.1).
+    const api = fakeClient(fake, sent);
+    const { runId, threadId, run, token } = await startRun(api, fake);
+    const handle = new RunHandle(api, runId, threadId);
+    handle.started(run, "jti-1");
+    await api.bindRun(runId, token, () => handle.awaitInput("Waiting"));
+    await api.bindRun(runId, "a.b.c", async () => {
+      handle.patch.setModel("m");
+      await expect(handle.patch.flush()).rejects.toThrow();
+    });
+    expect(handle.patch.ended).toBe(false);
+    expect(handle.cancelled.aborted).toBe(false);
+  });
+
   it("stops the patcher and marks the handle cancelled on run_inactive", async () => {
     const api = fakeClient(fake, sent);
     const { runId, threadId, run, token } = await startRun(api, fake);

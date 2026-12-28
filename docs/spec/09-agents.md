@@ -858,15 +858,30 @@ keys of the purpose `invocation` in the states `next`, `active` and `retiring`, 
    and is published for at least `agent.jwks_max_age` before it becomes `active`. That way
    every adapter knows it before the first token.
 2. The old key goes to `retiring` and stays published until
-   `agent.invocation_token_ttl` plus `auth.clock_leeway` have passed; then `retired`. The
-   server does not know the tolerance of the adapter; therefore `adapter.invocation_token_leeway`
-   must be at most the server's `auth.clock_leeway`.
+   `agent.invocation_token_ttl` plus `auth.clock_leeway` have passed and no active run (`queued`,
+   `running`, `waiting_input`) is left that was queued before that; then `retired`. A run
+   presents the token it started with on every request until its end, far beyond the expiry
+   (07 SR9), so a key that went earlier would refuse every request of a long run (addendum of
+   2026-12-28, FIX-long-run-token-key). The server does not know the tolerance of the adapter;
+   therefore `adapter.invocation_token_leeway` must be at most the server's `auth.clock_leeway`.
 3. Emergency (key compromised): `signing_key.rotate` with `mode = emergency` (owner,
    step-up) sets all keys of the purpose to `retired` immediately and creates a new `active` one;
    a scheduled rotation triggered by the owner uses `mode = scheduled`.
    Tokens with this `kid` fail at the adapter; because the server issues tokens anew per
    delivery, the event arrives again after `agent.ack_timeout` with a token of the new key.
-   An emergency rotation costs at most one delivery delay, no run.
+   An emergency rotation costs a run that has not started at most one delivery delay. A run
+   that already works loses its token: every request of it answers `invalid`, and it ends as in
+   the paragraph below.
+
+A token refused for good during a run (addendum of 2026-12-28, FIX-long-run-token-key): when a
+patch of a started run that does not wait for input answers `403 invocation_token_invalid` with
+`reason: invalid`, no later request of the run can succeed, but the run is still active on the
+server. The adapter treats the run as ended: it stops the runtime as for a stop (section 8), then
+sends `run.finish` with `failed` and `invalid_invocation_token`. A `run.finish` that answers
+`invalid` goes out once more without the header `Invocation-Token`: ending its own run is an
+action of the agent itself and gains no right (07 SR9). The follow-ups of the run and the next
+message then get a run of their own with a new token (section 7). A run in `waiting_input` stays,
+because the answer brings a new token (5.1).
 
 ### 4.6 Run context
 
@@ -1311,7 +1326,7 @@ stateDiagram-v2
 | `billing_mode_mismatch` | `failed` | Adapter or Server | I3 |
 | `tool_class_owner_only` | `failed` | Server | SR2 at delivery or at `run.token.renew` |
 | `tool_class_mismatch` | `failed` | Adapter or Server | actual tool class higher than the `tool_class` of the token (SR2) |
-| `invalid_invocation_token` | `failed` | Adapter | Token invalid (`reason: invalid`, 4.5) |
+| `invalid_invocation_token` | `failed` | Adapter | Token invalid (`reason: invalid`, 4.5), at the start or while the run works |
 | `project_not_ready` | `failed` | Server | Project binding not ready |
 | `agent_unavailable` | `failed` | Server | longer than `run.queued_max_age` in `queued` |
 | `interrupted` | `failed` | Server | Adapter no longer reports the run as active |
@@ -2875,7 +2890,7 @@ money.
 | AG-19 | Agent sets title with `manual` | `409 title_manual` |
 | AG-20 | Context: author without `trigger`, other agent, import; attachment of the triggering person; transcript of a voice message of the triggering person | `trust = unverified`; adapter test: text appears only in the marked block; file content of the attachment appears only in the marked data block, even when uploaded by the triggering person; the transcript carries the trust marker of its message (`trigger`) (4.6, ADR 0054) |
 | AG-21 | Context above `agent.context_max_bytes` | truncation from old to new, triggering message complete |
-| AG-22 | Key rotation, scheduled and emergency | no failed runs when scheduled; in an emergency at most one delayed delivery |
+| AG-22 | Key rotation, scheduled and emergency | no failed runs when scheduled, also for a run that outlives the rotation; in an emergency at most one delayed delivery of a run not yet started, and a working run ends `failed` with `invalid_invocation_token` |
 | AG-23 | Autocomplete without an answer | empty list after `command.autocomplete_timeout` |
 | AG-24 | register a reserved command name | `409 conflict` with `reason` `command_name_reserved` |
 | AG-25 | Voice message without a transcription path | `voice_unsupported` |
@@ -4758,7 +4773,8 @@ during the follow-up window, a compaction or a restart applies to the process th
 not yet started is never started and is finished `cancelled` with the request's reason by the
 SDK's run loop (D-M2-35-12). A run the server ended while its turn runs (`409 conflict` of an
 ended run on `run.update`, or `401 unauthenticated` on any call of the run) has its turn stopped
-the same way and is not finished (D-M2-35-6). `runner.stop_grace` plus `runner.kill_grace` must
+the same way and is not finished (D-M2-35-6); one whose token the server refuses for good is
+stopped the same way and finished `failed` (4.5). `runner.stop_grace` plus `runner.kill_grace` must
 stay below `agent.cancel_grace` of the server, else the server ends the run with
 `cancel_timeout` first; the runner cannot read the server value (section 21).
 

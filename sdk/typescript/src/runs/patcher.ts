@@ -11,7 +11,8 @@
  * new base (D-M2-30-7); the gateway op `run.update` is offered through
  * {@link RunPatcher.useGateway}. A `409 conflict` with `reason` `run_not_active` or a
  * `403 invocation_token_invalid` with `reason` `run_inactive` stops the patcher and ends the work
- * on the run. Every path and op is checked locally against {@link PATCH_PATHS} before a request
+ * on the run; so does `reason` `invalid`, after which the run is still active on the server and
+ * ends `failed` with `invalid_invocation_token` (09 4.5). Every path and op is checked locally against {@link PATCH_PATHS} before a request
  * ({@link PatchPathError}), so `/state` never leaves the process.
  *
  * Log lines carry the run and the problem code only, never a value of the live box (SEC-LOG-2).
@@ -183,6 +184,17 @@ export function isRunEnded(error: ProblemError): boolean {
   );
 }
 
+/**
+ * Tells whether the server refuses the run's token for good (`403` with `invalid`): the run itself
+ * is not ended there (07 SR9).
+ *
+ * @param error - A problem of a run operation.
+ * @returns `true` for `invocation_token_invalid` with `reason` `invalid`.
+ */
+export function isTokenRefused(error: unknown): boolean {
+  return error instanceof InvocationTokenInvalid && error.reason === "invalid";
+}
+
 /** A refusal worth sending the same changes again: 5xx, 429 or an exhausted rebase. */
 function isTransient(error: ProblemError): boolean {
   return (
@@ -222,7 +234,7 @@ export interface RunPatcherOptions {
   readonly settings?: SdkSettings | undefined;
   /** The time source of the throttle (default: the client's clock). */
   readonly clock?: Clock | undefined;
-  /** Called once when the server says the run has ended. */
+  /** Called once when the server says the run has ended or refuses its token for good. */
   readonly onEnded?: (() => void) | undefined;
 }
 
@@ -296,6 +308,13 @@ export class RunPatcher {
   readonly clock: Clock;
   /** `true` once the server said the run has ended; nothing is sent after that. */
   ended = false;
+  /** `true` once the patcher ended because the server refuses the run's token for good. */
+  tokenRefused = false;
+  /**
+   * `true` while the run waits for input: a refused token ends nothing then, because the answer
+   * brings a new one (09 5.1).
+   */
+  waiting = false;
   /** The number of patches the server accepted (or the gateway took). */
   patchesSent = 0;
 
@@ -605,6 +624,11 @@ export class RunPatcher {
             this.end();
             return;
           }
+          if (isTokenRefused(error) && !this.waiting) {
+            this.tokenRefused = true;
+            this.end();
+            return;
+          }
           if (isTransient(error)) this.restore(sent);
         } else if (error instanceof TransportError) {
           this.restore(sent);
@@ -722,7 +746,9 @@ export class RunPatcher {
     this.ended = true;
     this.pending.clear();
     this.client.logger.info(
-      `run ${this.runId} ended on the server; patcher stopped`,
+      this.tokenRefused
+        ? `run ${this.runId}: the server refuses its token; patcher stopped`
+        : `run ${this.runId} ended on the server; patcher stopped`,
       { run: this.runId },
     );
     this.onEnded?.();

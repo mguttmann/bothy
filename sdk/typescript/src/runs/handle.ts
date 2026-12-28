@@ -28,7 +28,7 @@ import type { SdkSettings } from "../config.js";
 import { ProblemError, TransportError } from "../errors.js";
 import type { components } from "../generated/openapi.js";
 import { uuidv7 } from "../ids.js";
-import { isRunEnded, RunPatcher } from "./patcher.js";
+import { isRunEnded, isTokenRefused, RunPatcher } from "./patcher.js";
 
 type S = components["schemas"];
 
@@ -209,7 +209,18 @@ export class RunHandle {
         settings: this.settings,
         onEnded: () => this.setCancelled(),
       });
-    else this.patcher.baseVersion = run.version;
+    else {
+      this.patcher.baseVersion = run.version;
+      this.patcher.waiting = false;
+    }
+  }
+
+  /**
+   * `true` when the server refuses the run's token for good while the run is active there. The
+   * handle is cancelled then, and the run ends `failed` with `invalid_invocation_token` (09 4.5).
+   */
+  get tokenRefused(): boolean {
+    return this.patcher?.tokenRefused ?? false;
   }
 
   /** The patcher once the run started, else `undefined`. */
@@ -290,6 +301,7 @@ export class RunHandle {
       "awaitRunInput",
     );
     this.waiting = true;
+    if (this.patcher !== undefined) this.patcher.waiting = true;
     if (this.onWaiting !== undefined) await this.onWaiting();
   }
 
@@ -340,7 +352,8 @@ export class RunHandle {
    *
    * A final flush refused by the server or without an answer is dropped, and a `finishRun` answered with `run_inactive` or
    * `run_not_active` counts as already ended, not as an error; the server answers a repeated
-   * equal end state with `200`. A second call does nothing.
+   * equal end state with `200`. One answered with `invalid` goes out once more without the run's
+   * token: the run is the agent's own (09 4.5). A second call does nothing.
    *
    * When the server did not store the end (no answer, `5xx`, `401` or `429`), the call throws
    * and the handle stays unfinished with {@link RunHandle.finishPending} set. The first end
@@ -377,7 +390,7 @@ export class RunHandle {
     if (end.options.summary !== undefined) body.summary = end.options.summary;
     if (end.options.metrics !== undefined) body.metrics = end.options.metrics;
     if (end.options.costs?.length) body.costs = [...end.options.costs];
-    try {
+    const send = async (): Promise<void> => {
       await unwrap(
         this.client.POST("/runs/{run_id}/finish", {
           params: { path: { run_id: this.runId } },
@@ -385,6 +398,14 @@ export class RunHandle {
         }),
         "finishRun",
       );
+    };
+    try {
+      try {
+        await send();
+      } catch (error) {
+        if (!isTokenRefused(error)) throw error;
+        await this.client.unbound(send);
+      }
     } catch (error) {
       if (error instanceof ProblemError && isRunEnded(error)) {
         this.client.logger.info(

@@ -43,3 +43,17 @@ func (q *Queries) GetRunBinding(ctx context.Context, id pgtype.UUID) (GetRunBind
 	)
 	return i, err
 }
+
+const oldestActiveRunSince = `-- name: OldestActiveRunSince :one
+SELECT min(queued_at)::timestamptz AS since FROM runs WHERE state IN ('queued', 'running', 'waiting_input')
+`
+
+// When the oldest active run was queued, NULL without one: the signing key of the invocation tokens
+// stays published while such a run may still present a token it signed (09 section 4.5 "Keys and
+// rotation" point 2). The job instance.key_rotation reads the one time and no content.
+func (q *Queries) OldestActiveRunSince(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, oldestActiveRunSince)
+	var since pgtype.Timestamptz
+	err := row.Scan(&since)
+	return since, err
+}

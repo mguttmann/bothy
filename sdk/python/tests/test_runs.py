@@ -250,6 +250,53 @@ async def test_run_not_active_or_inactive_stops_patcher(problem: dict[str, Any])
 
 
 @pytest.mark.anyio
+async def test_token_refused_for_good_stops_the_run_and_its_end_goes_out_without_it() -> None:
+    refused = _problem(403, "invocation_token_invalid", reason="invalid")
+    tokens: list[bool] = []
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        tokens.append("Invocation-Token" in request.headers)
+        if tokens[-1]:
+            return httpx.Response(403, json=refused)
+        return httpx.Response(200, json=_run(2, state="failed"))
+
+    rec = Recorder(answer)
+    client = _client(rec)
+    handle = RunHandle(client, RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    with client.bind_run(RUN_ID, Secret("a.b.c")):
+        handle.patch.set_model("m")
+        await handle.patch.flush()
+        assert handle.patch.ended
+        assert handle.cancelled.is_set()
+        assert handle.token_refused
+        await handle.finish("failed", reason="invalid_invocation_token")
+    assert handle.finished
+    assert tokens == [True, True, False]
+    assert rec.requests[-1][2] == {"state": "failed", "reason": "invalid_invocation_token"}
+
+
+@pytest.mark.anyio
+async def test_token_refused_while_waiting_ends_nothing() -> None:
+    # The answer resumes the run with a new token (09 5.1).
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if request.method == "PATCH":
+            return httpx.Response(
+                403, json=_problem(403, "invocation_token_invalid", reason="invalid")
+            )
+        return httpx.Response(200, json=_run(2, state="waiting_input"))
+
+    handle = RunHandle(_client(Recorder(answer)), RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    await handle.await_input("Waiting for an answer")
+    handle.patch.set_model("m")
+    with pytest.raises(errors.InvocationTokenInvalid):
+        await handle.patch.flush()
+    assert not handle.patch.ended
+    assert not handle.cancelled.is_set()
+
+
+@pytest.mark.anyio
 async def test_finish_after_run_inactive_not_raised() -> None:
     problem = _problem(403, "invocation_token_invalid", reason="run_inactive")
     rec = Recorder(lambda request, n: httpx.Response(403, json=problem))

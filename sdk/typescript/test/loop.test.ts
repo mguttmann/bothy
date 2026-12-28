@@ -1132,6 +1132,39 @@ describe("runs in progress", () => {
   );
 
   it(
+    "ends a run failed whose token the server refuses for good while it works",
+    async () => {
+      const refused = new Gate();
+      const stopped = new Gate();
+      class Working extends RecordingHandler {
+        override async execute(inv: Invocation, run: RunHandle): Promise<void> {
+          run.onCancel(() => stopped.open());
+          await super.execute(inv, run);
+          await refused.opened;
+          run.patch.setModel("m");
+          await run.patch.flush();
+          await stopped.opened;
+        }
+      }
+      const handler = new Working();
+      const adapter = makeAdapter(handler, "token-refused");
+      await running(adapter, async () => {
+        const { runId } = await fake.trigger();
+        await until(fake, () => handler.count("execute") === 1);
+        // As after an emergency rotation: the server no longer knows the key of the token.
+        adapter.client.setRunToken(runId, "a.b.c");
+        refused.open();
+        await until(fake, async () => (await stateOf(runId)) === "failed");
+        expect((await fake.runState(runId)).stateReason).toBe(
+          "invalid_invocation_token",
+        );
+        await until(fake, () => closed(adapter, runId));
+      });
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
     "calls the cancel callbacks on run.cancel_requested and ends the run cancelled",
     async () => {
       const gate = new Gate();

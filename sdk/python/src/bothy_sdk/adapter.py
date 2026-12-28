@@ -1392,7 +1392,9 @@ class Adapter:
         try:
             with self.client.bind_run(state.run_id, token):
                 await work(inv, handle)
-                if not handle.finished and not handle.waiting:
+                if handle.token_refused:
+                    await self._finish_token_refused(handle)
+                elif not handle.finished and not handle.waiting:
                     await handle.finish("completed")
         except asyncio.CancelledError:
             # A handover leaves the run to the next process, which ends it (09 18.19.3).
@@ -1402,6 +1404,9 @@ class Adapter:
                     contextlib.suppress(ProblemError, httpx.TransportError),
                 ):
                     await handle.finish("cancelled", reason=state.cancel_reason)
+            elif handle.token_refused and not self._handing_over:
+                with contextlib.suppress(ProblemError, httpx.TransportError):
+                    await self._finish_token_refused(handle)
             raise
         except RuntimeFailure:
             if handle.finish_pending:
@@ -1418,6 +1423,12 @@ class Adapter:
                 await handle.finish(
                     "failed", reason="adapter_error", summary=unexpected_error_summary(exc)
                 )
+
+    @staticmethod
+    async def _finish_token_refused(handle: RunHandle) -> None:
+        """End a run whose token the server refuses for good (09 4.5): it is active there still."""
+        if not handle.finished:
+            await handle.finish("failed", reason="invalid_invocation_token")
 
     async def _resend_end(self, state: _RunState, token: Secret) -> None:
         """Send the end of a run again until the server stored or refused it, or the adapter stops.

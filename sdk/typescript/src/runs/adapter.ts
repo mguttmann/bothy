@@ -1482,7 +1482,9 @@ export class Adapter {
             );
           return;
         }
-        if (!handle.finished && !handle.waiting)
+        if (handle.tokenRefused)
+          await handle.finish("failed", { reason: "invalid_invocation_token" });
+        else if (!handle.finished && !handle.waiting)
           await handle.finish("completed");
       });
     } catch (error) {
