@@ -676,7 +676,9 @@ class Outbox:
                 _LOG.exception("on_failed of outbox entry %d failed", entry.entry_id)
         return failed
 
-    async def _send(self, entry: OutboxEntry) -> OutboxEntry:
+    async def _send(  # noqa: PLR0911 - one exit per answer
+        self, entry: OutboxEntry
+    ) -> OutboxEntry:
         binding = await self._binding(entry)
         if binding is None:
             return await self._fail(entry, "run_token_unavailable")
@@ -684,6 +686,13 @@ class Outbox:
             with binding:
                 result = await self._call(entry)
         except InvocationTokenInvalid as exc:
+            if (
+                exc.reason == "invalid"
+                and entry.run_id is not None
+                and self.client.run_token_refused(entry.run_id) is False
+            ):
+                # Refused with a token that was replaced meanwhile: out again with the current one.
+                return await self._send(entry)
             # invalid or run_inactive: the token of the run is no longer usable (07 SR9).
             return await self._fail(entry, exc.code, exc)
         except ProblemError as exc:

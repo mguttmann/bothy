@@ -59,7 +59,8 @@ const (
 	KeyNext KeyState = "next"
 	// KeyActive signs; exactly one per purpose.
 	KeyActive KeyState = "active"
-	// KeyRetiring stopped signing and stays published until its window has passed.
+	// KeyRetiring stopped signing and stays published until its window has passed, a key of purpose
+	// invocation also until no active run is left that may present a token of it (09 4.5).
 	KeyRetiring KeyState = "retiring"
 	// KeyRetired is withdrawn; its private file is deleted.
 	KeyRetired KeyState = "retired"
@@ -183,7 +184,7 @@ type Keys interface {
 	PublicKeys(ctx context.Context, p Purpose) ([]PublicKey, error)
 	// VerificationKey returns the next, active or retiring key kid of purpose p from a
 	// per-process cache refreshed after signing_key.cache_ttl; an unknown kid reloads at most once
-	// per signing_key.cache_ttl. A retired key, a key of another purpose and an unknown kid are
+	// per signing_key.cache_ttl, and one of purpose invocation is then read fresh. A retired key, a key of another purpose and an unknown kid are
 	// kind not_found.
 	VerificationKey(ctx context.Context, p Purpose, kid string) (PublicKey, error)
 	// PublicKey returns the key kid in any state, for verifying old audit checkpoints. Errors:

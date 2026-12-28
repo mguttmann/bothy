@@ -136,13 +136,17 @@ def expect(value: object, model: type[M]) -> M:
 
 
 class _Binding:
-    """The run a request context is bound to, with its newest token (shared by reference)."""
+    """The run a request context is bound to, with its newest token (shared by reference).
 
-    __slots__ = ("run_id", "token")
+    ``refused`` is the last token the server refused for good (`Client.run_token_refused`).
+    """
+
+    __slots__ = ("refused", "run_id", "token")
 
     def __init__(self, run_id: UUID, token: Secret) -> None:
         self.run_id = run_id
         self.token = token
+        self.refused: Secret | None = None
 
 
 class Client:
@@ -252,6 +256,27 @@ class Client:
             self._binding.reset(reset)
 
     @contextlib.contextmanager
+    def bind_command(self, run_id: UUID, token: Secret) -> Iterator[None]:
+        """Bind the requests of a command in a run's thread to the command's own token.
+
+        The token names the person of the command, who need not be the person of the run, so it
+        never becomes the run's token (`bind_run`): the run's other contexts keep theirs, and
+        inside the block `rebind` still returns to the run's.
+
+        Args:
+            run_id: The run the command names.
+            token: The token of ``command.invoked``.
+
+        Yields:
+            Nothing; the binding ends with the block.
+        """
+        reset = self._binding.set(_Binding(run_id, token))
+        try:
+            yield
+        finally:
+            self._binding.reset(reset)
+
+    @contextlib.contextmanager
     def rebind(self, run_id: UUID) -> Iterator[bool]:
         """Bind the current context to a run that is bound elsewhere, with its newest token.
 
@@ -299,6 +324,22 @@ class Client:
         if binding is not None:
             binding.token = token
 
+    def run_token_refused(self, run_id: UUID) -> bool | None:
+        """Whether the server refused the run's current token for good (``invalid``, 07 SR9).
+
+        Args:
+            run_id: The run.
+
+        Returns:
+            True when a request with the token the run holds now got ``403
+            invocation_token_invalid`` with ``invalid``; False when none did, also when only a
+            token that was replaced since was refused; ``None`` for a run without a binding.
+        """
+        binding = self._bindings.get(run_id)
+        if binding is None:
+            return None
+        return binding.refused == binding.token
+
     def release_run(self, run_id: UUID) -> None:
         """Forget the binding state of an ended run.
 
@@ -344,6 +385,16 @@ class Client:
             # Once per logical call: the retry transport repeats this very request object.
             request.headers[IDEMPOTENCY_KEY_HEADER] = self._idempotency.get() or str(uuid7())
 
+    def _note_refusal(self, response: httpx.Response, body: bytes) -> None:
+        """Keep the token on its binding when the server refuses it for good (07 SR9)."""
+        binding = self._binding.get()
+        sent = response.request.headers.get(INVOCATION_TOKEN_HEADER)
+        if binding is None or sent is None or response.status_code != httpx.codes.FORBIDDEN:
+            return
+        problem = json.loads(body)  # decoded once already (`unparsable_problem`)
+        if (problem["code"], problem.get("reason")) == ("invocation_token_invalid", "invalid"):
+            binding.refused = Secret(sent)
+
     async def _on_response(self, response: httpx.Response) -> None:
         if response.status_code >= httpx.codes.BAD_REQUEST:
             # Runs before the generated parser: a body it cannot decode becomes a typed error.
@@ -353,6 +404,7 @@ class Client:
             if error is not None:
                 _LOG.info("call status=%d with an undecodable problem body", response.status_code)
                 raise error
+            self._note_refusal(response, body)
         if "Deprecation" not in response.headers and "Sunset" not in response.headers:
             return
         key = (response.request.method.upper(), path_template(response.request.url.path))

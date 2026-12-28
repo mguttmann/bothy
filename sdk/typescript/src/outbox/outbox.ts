@@ -458,9 +458,23 @@ export class Outbox {
         bound = (fn) => this.api.bindRun(runId, token, fn);
     }
     if (bound === undefined) return this.fail(entry, "run_token_unavailable");
+    let superseded = false;
     try {
-      await bound(() => this.request(entry));
+      await bound(async () => {
+        try {
+          await this.request(entry);
+        } catch (error) {
+          superseded =
+            entry.runId !== undefined &&
+            error instanceof InvocationTokenInvalid &&
+            error.reason === "invalid" &&
+            this.api.runTokenRefused(entry.runId) === false;
+          throw error;
+        }
+      });
     } catch (error) {
+      // Refused with a token that was replaced meanwhile: out again with the current one.
+      if (superseded) return this.send(entry);
       if (error instanceof InvocationTokenInvalid)
         // invalid or run_inactive: the token of the run is no longer usable (07 SR9).
         return this.fail(entry, error.code);

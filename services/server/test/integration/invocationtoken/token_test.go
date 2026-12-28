@@ -426,6 +426,34 @@ func TestAG22_EmergencyRotationTokenLevel(t *testing.T) {
 	}
 }
 
+// TestAG22_NewKeyAfterAnEmergencyRotationIsKnownAtOnce: invalid is final for a run (07 SR9), so a
+// process whose key cache already spent its reload on an unknown kid (once per
+// signing_key.cache_ttl) still accepts the token of a key another process made meanwhile.
+func TestAG22_NewKeyAfterAnEmergencyRotationIsKnownAtOnce(t *testing.T) {
+	t.Parallel()
+	x := newWorld(t)
+	ctx := context.Background()
+	old := x.issue(x.a).Token.Reveal()
+	if _, err := x.b.tokens.Verify(ctx, old, x.verify()); err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(old, ".")
+	head := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"EdDSA","typ":"` + token.InvocationTyp + `","kid":"foreign"}`))
+	_, err := x.b.tokens.Verify(ctx, head+"."+parts[1]+"."+parts[2], x.verify())
+	wantInvalid(t, "a foreign kid in B", err)
+	x.w.Person("owner-rotating", true)
+	if _, err := x.a.keys.Rotate(ctx, x.w.Actor("owner-rotating"), instance.RotateCommand{Purpose: instance.PurposeInvocation,
+		Mode: instance.ModeEmergency, Reason: "Key compromised"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.b.tokens.Verify(ctx, x.issue(x.a).Token.Reveal(), x.verify()); err != nil {
+		t.Errorf("the token of the new key in B: %v", err)
+	}
+	x.w.Clock.Advance(x.cfg.Keys.CacheTTL)
+	_, err = x.b.tokens.Verify(ctx, old, x.verify())
+	wantInvalid(t, "the old key in B after signing_key.cache_ttl", err)
+}
+
 func TestInvocationToken_LogCanary(t *testing.T) {
 	t.Parallel()
 	x := newWorld(t)

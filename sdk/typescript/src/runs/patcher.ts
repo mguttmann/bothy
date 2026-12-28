@@ -617,7 +617,7 @@ export class RunPatcher {
       const sent = new Map(this.pending);
       this.pending.clear();
       try {
-        await this.send(ops);
+        await this.sendCurrent(ops);
       } catch (error) {
         if (error instanceof ProblemError) {
           if (isRunEnded(error)) {
@@ -668,7 +668,35 @@ export class RunPatcher {
     return this.lock.run(() => this.send([...ops]));
   }
 
+  /**
+   * Sends; once more for each token that was replaced while the patch was on its way.
+   *
+   * A refusal says something about the run only when it hit the token the run holds now: an
+   * answer may have resumed the run with a new one meanwhile (09 5.1).
+   */
+  private async sendCurrent(ops: readonly JsonPatchOperation[]): Promise<void> {
+    for (;;) {
+      try {
+        await this.send(ops);
+        return;
+      } catch (error) {
+        if (
+          !isTokenRefused(error) ||
+          this.waiting ||
+          this.client.runTokenRefused(this.runId) !== false
+        )
+          throw error;
+      }
+    }
+  }
+
   private async send(ops: readonly JsonPatchOperation[]): Promise<number> {
+    // Bound to the run itself, not to the context of whoever set the value: a command's token is
+    // none of the run's.
+    return this.client.rebind(this.runId, () => this.sendBound(ops));
+  }
+
+  private async sendBound(ops: readonly JsonPatchOperation[]): Promise<number> {
     if (this.gateway !== undefined) return this.sendGateway(ops);
     const rounds = Math.max(1, this.settings.retryMaxAttempts);
     for (let attempt = 0; ; attempt++) {

@@ -525,7 +525,7 @@ class RunPatcher:
             sent = dict(self._pending)
             self._pending.clear()
             try:
-                await self._send(ops)
+                await self._send_current(ops)
             except ProblemError as exc:
                 if is_run_ended(exc):
                     self._end()
@@ -566,6 +566,25 @@ class RunPatcher:
                 raise ValueError(f"patch path not allowed: {item.op.value} {item.path}")
         async with self._lock:
             return await self._send(list(ops))
+
+    async def _send_current(self, ops: list[JsonPatchOperation]) -> None:
+        """Send; once more for each token that was replaced while the patch was on its way.
+
+        A refusal says something about the run only when it hit the token the run holds now: an
+        answer may have resumed the run with a new one meanwhile (09 5.1).
+        """
+        while True:
+            try:
+                await self._send(ops)
+            except InvocationTokenInvalid as exc:
+                if (
+                    not _token_refused(exc)
+                    or self.waiting
+                    or self.client.run_token_refused(self.run_id) is not False
+                ):
+                    raise
+            else:
+                return
 
     async def _send(self, ops: list[JsonPatchOperation]) -> int:
         # Bound to the run itself, not to the context of whoever started the throttle timer.
@@ -747,10 +766,14 @@ class RunHandle:
     def token_refused(self) -> bool:
         """Whether the server refuses the run's token for good while the run is active there.
 
-        `cancelled` is set then: the runtime stops, and the run ends ``failed`` with
-        ``invalid_invocation_token`` (09 4.5), so the next message gets a run of its own.
+        True after the refusal of any request with the run's current token, also of an answer; a
+        refused patch sets `cancelled` as well, so the runtime stops. The run ends ``failed`` with
+        ``invalid_invocation_token`` (09 4.5), so the next message gets a run of its own. A run
+        that waits for input gets a new token with the answer.
         """
-        return self._patch is not None and self._patch.token_refused
+        if self._patch is not None and self._patch.token_refused:
+            return True
+        return not self.waiting and self.client.run_token_refused(self.run_id) is True
 
     @property
     def started_patcher(self) -> RunPatcher | None:
@@ -837,6 +860,9 @@ class RunHandle:
         call raises and the handle stays unfinished with `finish_pending` set. The first end
         asked for is the run's end: a later call sends that end again, whatever it asks for.
 
+        After a refusal of the run's token (`token_refused`) the end is ``failed`` with
+        ``invalid_invocation_token``, whatever was asked for; only ``cancelled`` stays.
+
         Args:
             state: ``completed``, ``failed`` or ``cancelled``.
             reason: The reason code (for example ``runtime_error``).
@@ -853,6 +879,9 @@ class RunHandle:
         self.finished = True
         again = self._end is not None
         if self._end is None:
+            if state != "cancelled" and self.token_refused:
+                # Whatever the work came to, its requests were lost since the refusal (09 4.5).
+                state, reason = "failed", "invalid_invocation_token"
             self._end = (state, reason, summary, metrics, tuple(costs))
         state, reason, summary, metrics, costs = self._end
         # The patcher was flushed and stopped by the first call.

@@ -875,12 +875,17 @@ keys of the purpose `invocation` in the states `next`, `active` and `retiring`, 
 
 A token refused for good during a run (addendum of 2026-12-28, FIX-long-run-token-key): when a
 patch of a started run that does not wait for input answers `403 invocation_token_invalid` with
-`reason: invalid`, no later request of the run can succeed, but the run is still active on the
-server. The adapter treats the run as ended: it stops the runtime as for a stop (section 8), then
+`reason: invalid` for the token the run holds now, no later request of the run can succeed, but
+the run is still active on the server. A write refused with a token that an answer replaced
+meanwhile (5.1) goes out again with the current one. The token of a `command.invoked` names the
+person of the command and is never the token of the run: only the command's own requests carry
+it. The adapter treats the run as ended: it stops the runtime as for a stop (section 8), then
 sends `run.finish` with `failed` and `invalid_invocation_token`. A `run.finish` that answers
 `invalid` goes out once more without the header `Invocation-Token`: ending its own run is an
 action of the agent itself and gains no right (07 SR9). The follow-ups of the run and the next
-message then get a run of their own with a new token (section 7). A run in `waiting_input` stays,
+message then get a run of their own with a new token (section 7). The run ends
+with the same reason when the refusal hits an answer first or the runtime fails after it; only a
+requested cancel stays `cancelled`. A run in `waiting_input` stays,
 because the answer brings a new token (5.1).
 
 ### 4.6 Run context

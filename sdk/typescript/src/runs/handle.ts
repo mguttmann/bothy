@@ -216,11 +216,14 @@ export class RunHandle {
   }
 
   /**
-   * `true` when the server refuses the run's token for good while the run is active there. The
-   * handle is cancelled then, and the run ends `failed` with `invalid_invocation_token` (09 4.5).
+   * `true` when the server refuses the run's current token for good while the run is active
+   * there, also when the refusal hit an answer. A refused patch cancels the handle as well. The
+   * run ends `failed` with `invalid_invocation_token` (09 4.5). A run that waits for input gets a
+   * new token with the answer.
    */
   get tokenRefused(): boolean {
-    return this.patcher?.tokenRefused ?? false;
+    if (this.patcher?.tokenRefused) return true;
+    return !this.waiting && this.client.runTokenRefused(this.runId) === true;
   }
 
   /** The patcher once the run started, else `undefined`. */
@@ -359,6 +362,9 @@ export class RunHandle {
    * and the handle stays unfinished with {@link RunHandle.finishPending} set. The first end
    * asked for is the run's end: a later call sends that end again, whatever it asks for.
    *
+   * After a refusal of the run's token ({@link RunHandle.tokenRefused}) the end is `failed` with
+   * `invalid_invocation_token`, whatever was asked for; only `cancelled` stays.
+   *
    * @param state - `completed`, `failed` or `cancelled`.
    * @param options - `reason`, `summary`, `metrics` and `costs`.
    * @returns A promise that resolves when the run has ended.
@@ -372,6 +378,11 @@ export class RunHandle {
     if (this.finished) return;
     this.finished = true;
     const again = this.end !== undefined;
+    // Whatever the work came to, its requests were lost since the refusal (09 4.5).
+    if (this.end === undefined && state !== "cancelled" && this.tokenRefused) {
+      state = "failed";
+      options = { ...options, reason: "invalid_invocation_token" };
+    }
     this.end ??= { state, options };
     const end = this.end;
     // The patcher was flushed and stopped by the first call.

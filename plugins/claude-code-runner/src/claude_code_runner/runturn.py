@@ -67,6 +67,7 @@ from bothy_sdk.adapter import Invocation, RunRefused, unexpected_error_summary
 from bothy_sdk.context import render_context
 from bothy_sdk.errors import (
     ConflictError,
+    InvocationTokenInvalid,
     NotFoundError,
     ProblemError,
     RateLimitedError,
@@ -946,7 +947,8 @@ class RunTurn:
             self.process = None
         elif self.adopted_group is not None and _group_runs(self.adopted_group):
             await self._stop(self.adopted_group)
-        if not self.server_ended:  # a run the server ended is not finished (D-M2-35-6)
+        # A run the server ended is not finished (D-M2-35-6); one whose token it refuses is active.
+        if not self.server_ended or self.handle.token_refused:
             with contextlib.suppress(ProblemError, httpx.TransportError):
                 await self.handle.finish(
                     "failed", reason="adapter_error", summary=unexpected_error_summary(exc)
@@ -1145,9 +1147,16 @@ class RunTurn:
         self._count_stopped_tasks()
         await self._terminate(process, self.ids)
         self.process = None
-        if self.server_ended or self.handle.patch.ended or self.handle.finished:
+        await self._finish_stopped()
+
+    async def _finish_stopped(self) -> None:
+        """Finish a run whose task was cancelled, unless it ended already (D-M2-35-6)."""
+        if self.handle.finished:
             return
-        await self._finish_cancelled()
+        if self.handle.token_refused and self.stop_reason == ADAPTER_STOPPED:
+            await self._ended_by_server()  # active there; the refusal came before the stop
+        elif self.handle.token_refused or not (self.server_ended or self.handle.patch.ended):
+            await self._finish_cancelled()
 
     async def _cancelled_launch(self) -> None:
         """A cancellation during a background launch or a login retry wait: ``cancelled``.
@@ -1163,9 +1172,7 @@ class RunTurn:
         self.bg_launching = self.login_waiting = False
         if self.stop_reason is None:
             self.stop_reason = ADAPTER_STOPPED
-        if self.server_ended or self.handle.patch.ended or self.handle.finished:
-            return
-        await self._finish_cancelled()
+        await self._finish_stopped()
 
     def _stop_requested(self) -> bool:
         """Whether a stop came (it can arrive at every ``await`` of the run)."""
@@ -3025,6 +3032,10 @@ class RunTurn:
             body.costs = list(kwargs["costs"])
         settings = self.cfg.sdk
         client = self.handle.client
+
+        async def send() -> None:
+            await client.call(finish_run.asyncio_detailed, run_id=self.handle.run_id, body=body)
+
         retries = max(1, settings.retry_max_attempts - 1)
         attempt = 0
         self.end_unsent = True  # until stored or refused: a cancellation keeps the record too
@@ -3036,7 +3047,14 @@ class RunTurn:
             )
             attempt += 1
             try:
-                await client.call(finish_run.asyncio_detailed, run_id=self.handle.run_id, body=body)
+                try:
+                    await send()
+                except InvocationTokenInvalid as err:
+                    if err.reason != "invalid":
+                        raise
+                    # The end needs no token: the run is the agent's own (09 4.5).
+                    with client.unbound():
+                        await send()
             except (ServerError, RateLimitedError, httpx.TransportError):
                 continue
             except ProblemError as err:
@@ -3532,6 +3550,8 @@ class RunTurn:
                 continue
             except ProblemError as err:
                 reason = err.reason or err.code
+                if self.handle.token_refused:
+                    reason = "invalid_invocation_token"
                 _warn("launch_check_refused", reason=reason, **self.ids)
                 if reason in ("run_not_running", "run_inactive"):
                     self.server_ended = True

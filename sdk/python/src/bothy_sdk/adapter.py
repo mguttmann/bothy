@@ -747,11 +747,18 @@ class Adapter:
         return self._default_source(discovery.gateway.url)
 
     async def _token_for_run(self, run_id: UUID) -> Secret | None:
-        """The newest token of a run for its outbox entries: this process's, else the inbox's."""
+        """The newest token of a run for its outbox entries: this process's, else the inbox's.
+
+        The token of a command is none of the run's (`Client.bind_command`).
+        """
         token = self._run_tokens.get(run_id)
         if token is not None:
             return token
-        entries = [e for e in await self.inbox.for_run(run_id) if e.token is not None]
+        entries = [
+            e
+            for e in await self.inbox.for_run(run_id)
+            if e.token is not None and e.type != _COMMAND
+        ]
         entries.sort(key=lambda e: e.token_iat or 0)
         return entries[-1].token if entries else None
 
@@ -1389,46 +1396,35 @@ class Adapter:
     ) -> None:
         """The handler work of `_execute` and the end that follows from it."""
         handle = state.handle
-        try:
-            with self.client.bind_run(state.run_id, token):
+        with self.client.bind_run(state.run_id, token):
+            try:
                 await work(inv, handle)
-                if handle.token_refused:
-                    await self._finish_token_refused(handle)
-                elif not handle.finished and not handle.waiting:
+                if not handle.finished and not handle.waiting:
                     await handle.finish("completed")
-        except asyncio.CancelledError:
-            # A handover leaves the run to the next process, which ends it (09 18.19.3).
-            if state.cancel_reason is not None and not handle.finished and not self._handing_over:
-                with (
-                    self.client.bind_run(state.run_id, token),
-                    contextlib.suppress(ProblemError, httpx.TransportError),
-                ):
-                    await handle.finish("cancelled", reason=state.cancel_reason)
-            elif handle.token_refused and not self._handing_over:
-                with contextlib.suppress(ProblemError, httpx.TransportError):
-                    await self._finish_token_refused(handle)
-            raise
-        except RuntimeFailure:
-            if handle.finish_pending:
-                raise  # the end asked for stays the run's end
-            with self.client.bind_run(state.run_id, token), contextlib.suppress(ProblemError):
-                await handle.finish("failed", reason="runtime_error")
-        except Exception as exc:
-            # The end was asked for and the server did not store it: that is no failure of the
-            # handler, and the end asked for stays the run's end.
-            if handle.finish_pending:
+            except asyncio.CancelledError:
+                # A handover leaves the run to the next process, which ends it (09 18.19.3).
+                if not handle.finished and not self._handing_over:
+                    with contextlib.suppress(ProblemError, httpx.TransportError):
+                        if state.cancel_reason is not None:
+                            await handle.finish("cancelled", reason=state.cancel_reason)
+                        elif handle.token_refused:
+                            await handle.finish("failed", reason="invalid_invocation_token")
                 raise
-            _LOG.exception("handler failed for run %s", state.run_id)
-            with self.client.bind_run(state.run_id, token), contextlib.suppress(ProblemError):
-                await handle.finish(
-                    "failed", reason="adapter_error", summary=unexpected_error_summary(exc)
-                )
-
-    @staticmethod
-    async def _finish_token_refused(handle: RunHandle) -> None:
-        """End a run whose token the server refuses for good (09 4.5): it is active there still."""
-        if not handle.finished:
-            await handle.finish("failed", reason="invalid_invocation_token")
+            except RuntimeFailure:
+                if handle.finish_pending:
+                    raise  # the end asked for stays the run's end
+                with contextlib.suppress(ProblemError):
+                    await handle.finish("failed", reason="runtime_error")
+            except Exception as exc:
+                # The end was asked for and the server did not store it: that is no failure of the
+                # handler, and the end asked for stays the run's end.
+                if handle.finish_pending:
+                    raise
+                _LOG.exception("handler failed for run %s", state.run_id)
+                with contextlib.suppress(ProblemError):
+                    await handle.finish(
+                        "failed", reason="adapter_error", summary=unexpected_error_summary(exc)
+                    )
 
     async def _resend_end(self, state: _RunState, token: Secret) -> None:
         """Send the end of a run again until the server stored or refused it, or the adapter stops.
@@ -1593,7 +1589,7 @@ class Adapter:
         handle = state.handle if state is not None and state.handle.token_jti else None
         try:
             if handle is not None:
-                with self.client.bind_run(handle.run_id, entry.token):
+                with self.client.bind_command(handle.run_id, entry.token):
                     await self.handler.on_command(inv, handle)
             else:
                 await self.handler.on_command(inv, None)

@@ -14,6 +14,7 @@ from uuid import UUID
 
 import pytest
 from bothy_sdk.adapter import unexpected_error_summary
+from bothy_sdk.testing._fake_tokens import Issuer
 from bothy_sdk.testing._patience import PATIENCE
 from bothy_sdk.testing.faults import Fault, HoldGate
 
@@ -373,6 +374,23 @@ async def test_a_finish_not_stored_keeps_the_record_until_the_server_stores_it(
     assert sent[0]["costs"]
     assert all(f["costs"] == sent[0]["costs"] for f in sent)
     await world.until(lambda: not record.exists())
+
+
+async def test_a_finish_not_stored_goes_out_without_a_token_refused_for_good_meanwhile(
+    world: World, logs: LogLines
+) -> None:
+    # The key of the run's token left the key set during the outage. The answer was stored
+    # before it, and the run is active on the server: its end needs no token (09 4.5).
+    world.scenario(fixture="happy")
+    world.fake.inject("finishRun", Fault.proxy_error(503), times=100 * _LONG_OUTAGE)
+    await world.start()
+    run = await world.fake.trigger("Fix it", channel_id=world.forum_a)
+    record = world.state / "turns" / f"{run.run_id}.json"
+    await world.until(lambda: _logged(logs, "finish_not_stored"))
+    world.fake.world.issuer = Issuer(world.fake.world.issuer.instance_id)
+    world.fake._faults["finishRun"].clear()  # the server works again
+    await world.until(lambda: not record.exists())
+    assert world.state_of(run.run_id) == "completed"
 
 
 async def test_a_finish_not_stored_is_repeated_by_the_next_runner(

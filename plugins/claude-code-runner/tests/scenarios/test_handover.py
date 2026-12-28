@@ -25,6 +25,7 @@ from uuid import UUID
 
 import pytest
 from bothy_sdk.adapter import unexpected_error_summary
+from bothy_sdk.testing._fake_tokens import Issuer
 from bothy_sdk.testing._patience import PATIENCE
 
 from .conftest import (
@@ -512,6 +513,35 @@ async def test_key_switched_off_with_a_handed_over_turn_refuses_the_start_until_
 
     # Nothing is left: a runner without the key starts.
     await world.start(world.config())
+
+
+@pytest.mark.parametrize("end", ["error", "cancel"])
+async def test_a_run_whose_token_is_refused_for_good_ends_with_its_adopter(
+    world: World, monkeypatch: pytest.MonkeyPatch, end: str
+) -> None:
+    # The run is active on the server, and outside the SDK's run loop only the runner ends it,
+    # also when the stop of its turn fails or the runner cancels its task.
+    first, run_id, _ = await job_turn(world, followup_grace="300ms")
+    [turn] = world.turns()
+    assert await hand_over(world, first) == HANDOVER_EXIT
+    runner = await world.start(world.config(turn_handover=True, followup_grace="300ms"))
+    await world.until(lambda: run_id in runner.handler.adopted)
+    adopted = runner.handler.adopted[run_id]
+    await world.until(lambda: adopted.process is not None)
+    world.fake.world.issuer = Issuer(world.fake.world.issuer.instance_id)
+    adopted.handle.patch.set_model("m")
+    await adopted.handle.patch.flush()
+    assert adopted.handle.token_refused
+    if end == "error":
+        await world.until(lambda: adopted.server_ended)
+        fail_turn_records(monkeypatch)
+    else:
+        assert adopted.task is not None
+        adopted.task.cancel()
+    await world.until(lambda: run_id not in runner.handler.adopted)
+    assert group_gone(turn["pgid"])
+    view = world.fake.run_state(run_id)
+    assert (view.state, view.state_reason) == ("failed", "invalid_invocation_token")
 
 
 async def test_an_unexpected_error_of_the_adopter_stops_the_turn_and_fails_the_run(

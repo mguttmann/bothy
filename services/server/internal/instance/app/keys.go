@@ -663,6 +663,12 @@ func (s signer) Sign(ctx context.Context, signingInput []byte) ([]byte, error) {
 // VerificationKey returns a published key of p from the per-process cache (instance.Keys).
 func (k *Keys) VerificationKey(ctx context.Context, p instance.Purpose, kid string) (instance.PublicKey, error) {
 	row, found, err := k.cache.get(ctx, k, kid)
+	if err == nil && !found && p == instance.PurposeInvocation {
+		// The cache may not know a key another process made within CacheTTL, and an adapter ends
+		// its run on that answer (09 4.5): the row itself decides. Only a caller logged in as an
+		// agent reaches this, so nobody else can force the read.
+		row, found, err = k.d.Repo.KeyByKID(ctx, kid)
+	}
 	if err != nil {
 		return instance.PublicKey{}, err
 	}

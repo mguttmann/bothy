@@ -14,8 +14,9 @@ const (
 // signingKeyConfigKeys returns the keys the server signing keys read (M1-32): the cache and the
 // rotation of docs/spec/19-security.md section 16, the scheduled rotation of the invocation key
 // and the JWKS cache of 09 section 4.5, and the validity of what each purpose signs, which sets the
-// window a retiring key stays published (19 section 10): access tokens (08), invocation tokens
-// (04) and webhook deliveries (11). auth.clock_leeway, the margin of every window, belongs to
+// window a retiring key stays published at least (19 section 10): access tokens (08), invocation
+// tokens (04; their key also waits for the runs that present one, 09 4.5) and webhook deliveries
+// (11). auth.clock_leeway, the margin of every window, belongs to
 // identityConfigKeys.
 func signingKeyConfigKeys() []config.Key {
 	return []config.Key{
