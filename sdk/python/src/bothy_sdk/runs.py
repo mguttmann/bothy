@@ -531,8 +531,7 @@ class RunPatcher:
                     self._end()
                     return
                 if _token_refused(exc) and not self.waiting:
-                    self.token_refused = True
-                    self._end()
+                    self.refuse_token()
                     return
                 if _transient(exc):
                     self._restore(sent)
@@ -645,6 +644,11 @@ class RunPatcher:
         elif error.code == "conflict" or (error.detail or "").endswith("run_not_active"):
             self._end()
 
+    def refuse_token(self) -> None:
+        """End the patcher because the server refuses the run's current token for good."""
+        self.token_refused = True
+        self._end()
+
     def _end(self) -> None:
         if self.ended:
             return
@@ -750,6 +754,12 @@ class RunHandle:
         else:
             self._patch.base_version = run.version
             self._patch.waiting = False
+        self.client.on_run_token_refused(self.run_id, self._wake_refused)
+
+    def _wake_refused(self) -> None:
+        # Not while the run waits (the answer brings a new token), nor for the call of its end.
+        if self._patch is not None and not self.waiting and not self.finished:
+            self._patch.refuse_token()
 
     def bound(self) -> contextlib.AbstractContextManager[bool]:
         """Bind the current context to this run's newest token (`Client.rebind`).
@@ -766,14 +776,36 @@ class RunHandle:
     def token_refused(self) -> bool:
         """Whether the server refuses the run's token for good while the run is active there.
 
-        True after the refusal of any request with the run's current token, also of an answer; a
-        refused patch sets `cancelled` as well, so the runtime stops. The run ends ``failed`` with
+        True after the refusal of any request with the run's current token, also of an answer;
+        that sets `cancelled` as well, so the runtime stops. The run ends ``failed`` with
         ``invalid_invocation_token`` (09 4.5), so the next message gets a run of its own. A run
         that waits for input gets a new token with the answer.
         """
         if self._patch is not None and self._patch.token_refused:
             return True
         return not self.waiting and self.client.run_token_refused(self.run_id) is True
+
+    def effective_end(self, state: str, reason: str | None) -> tuple[str, str | None]:
+        """The end the run gets when ``state`` and ``reason`` are asked for (09 4.5).
+
+        After a refusal of the run's token (`token_refused`) its requests are lost, whatever the
+        work came to: ``failed`` with ``invalid_invocation_token``. Only ``cancelled`` stays.
+
+        Args:
+            state: The state asked for.
+            reason: The reason asked for.
+
+        Returns:
+            The state and the reason of the end.
+        """
+        if state != "cancelled" and self.token_refused:
+            return "failed", "invalid_invocation_token"
+        return state, reason
+
+    @property
+    def decided_end(self) -> tuple[str, str | None] | None:
+        """The state and the reason `finish` decided on; ``None`` before."""
+        return None if self._end is None else self._end[:2]
 
     @property
     def started_patcher(self) -> RunPatcher | None:
@@ -860,8 +892,8 @@ class RunHandle:
         call raises and the handle stays unfinished with `finish_pending` set. The first end
         asked for is the run's end: a later call sends that end again, whatever it asks for.
 
-        After a refusal of the run's token (`token_refused`) the end is ``failed`` with
-        ``invalid_invocation_token``, whatever was asked for; only ``cancelled`` stays.
+        The end is decided once the pending patches are out (`effective_end`), so a refusal of the
+        run's token by the last of them counts too.
 
         Args:
             state: ``completed``, ``failed`` or ``cancelled``.
@@ -877,18 +909,15 @@ class RunHandle:
         if self.finished:
             return
         self.finished = True
-        again = self._end is not None
         if self._end is None:
-            if state != "cancelled" and self.token_refused:
-                # Whatever the work came to, its requests were lost since the refusal (09 4.5).
-                state, reason = "failed", "invalid_invocation_token"
+            if self._patch is not None:
+                # Losing the last live-box update is acceptable, losing the end is not.
+                with contextlib.suppress(ProblemError, httpx.TransportError):
+                    await self._patch.flush()
+                await self._patch.aclose()
+            state, reason = self.effective_end(state, reason)
             self._end = (state, reason, summary, metrics, tuple(costs))
         state, reason, summary, metrics, costs = self._end
-        # The patcher was flushed and stopped by the first call.
-        if not again and self._patch is not None:
-            with contextlib.suppress(ProblemError):
-                await self._patch.flush()
-            await self._patch.aclose()
         try:
             await self._send_finish(state, reason, summary, metrics, costs)
         except Exception as exc:

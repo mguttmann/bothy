@@ -1067,6 +1067,98 @@ describe("RunHandle", () => {
     expect(tokens).toEqual(["old.b.c", "new.b.c"]);
   });
 
+  it("keeps the refusal of the current token when a replaced one is refused late", async () => {
+    let letGo: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => (letGo = resolve));
+    const api = createApiClient({
+      baseUrl: "https://example.com/api/v1",
+      token: "runs-test-token",
+      logger: silentLogger,
+      fetch: async (request: Request) => {
+        if (request.headers.get("Invocation-Token") === "old.b.c") await late;
+        return refused();
+      },
+    });
+    const handle = new RunHandle(api, RUN, RUN);
+    await api.bindRun(RUN, "old.b.c", async () => {
+      const first = expect(handle.loadContext()).rejects.toThrow();
+      await new Promise((resolve) => setImmediate(resolve));
+      api.setRunToken(RUN, "new.b.c");
+      await expect(handle.loadContext()).rejects.toThrow();
+      expect(api.runTokenRefused(RUN)).toBe(true);
+      letGo();
+      await first;
+      expect(api.runTokenRefused(RUN)).toBe(true);
+    });
+  });
+
+  it("sends an answer refused with the token of a command once", async () => {
+    // An outbox of its own (no `tokenFor`) sends with the binding of its caller.
+    const api = scriptedClient(
+      (_request, _body, n) => (n < 20 ? refused() : json(200, { id: RUN })),
+      sent,
+    );
+    const outbox = new Outbox(api, { logger: silentLogger });
+    const entry = await api.bindRun(RUN, "run.b.c", () =>
+      api.bindCommand(RUN, "sam.b.c", () =>
+        outbox.sendMessage(RUN, "Hi", { runId: RUN }),
+      ),
+    );
+    expect(entry.state).toBe(OutboxState.FAILED);
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(["completed", "cancelled"] as const)(
+    "lets a refusal of the last patch decide the end asked for as %s, also when sent again",
+    async (asked) => {
+      let ends = 0;
+      const api = scriptedClient((request) => {
+        if (request.headers.has("Invocation-Token")) return refused();
+        return ++ends === 1
+          ? json(503, problem(503, "unavailable"))
+          : json(200, {});
+      }, sent);
+      const handle = new RunHandle(api, RUN, RUN);
+      handle.started({ version: 1 } as S["Run"], "jti-1");
+      await api.bindRun(RUN, "a.b.c", async () => {
+        handle.patch.setModel("m");
+        await expect(handle.finish(asked)).rejects.toThrow();
+        expect(handle.finishPending).toBe(true);
+        await handle.retryFinish();
+      });
+      const want =
+        asked === "cancelled"
+          ? { state: "cancelled" }
+          : { state: "failed", reason: "invalid_invocation_token" };
+      const bodies = sent.filter((s) => s.method === "POST").map((s) => s.body);
+      expect(bodies).toEqual(bodies.map(() => want));
+      expect(ends).toBe(2);
+    },
+  );
+
+  it.each(["answer", "read"])(
+    "wakes the handler of the run after a refusal of its token (%s)",
+    async (kind) => {
+      const api = scriptedClient(() => refused(), sent);
+      const outbox = new Outbox(api, { logger: silentLogger });
+      const handle = new RunHandle(api, RUN, RUN, {
+        outbox: outbox as unknown as RunOutbox,
+      });
+      handle.started({ version: 1 } as S["Run"], "jti-1");
+      await api.bindRun(RUN, "a.b.c", async () => {
+        // The token of a command says nothing about the run.
+        await api.bindCommand(RUN, "sam.b.c", () =>
+          expect(handle.loadContext()).rejects.toThrow(),
+        );
+        expect(handle.cancelled.aborted).toBe(false);
+        if (kind === "answer") await handle.send("The answer");
+        else await expect(handle.loadContext()).rejects.toThrow();
+      });
+      expect(handle.cancelled.aborted).toBe(true);
+      expect(handle.tokenRefused).toBe(true);
+    },
+  );
+
   it("sends a patch of a command with the token of the run", async () => {
     const tokens: (string | null)[] = [];
     const api = scriptedClient((request) => {

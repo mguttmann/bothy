@@ -190,6 +190,7 @@ class Client:
             f"bothy_sdk_idempotency_{id(self)}", default=None
         )
         self._bindings: dict[UUID, _Binding] = {}
+        self._on_refused: dict[UUID, Callable[[], None]] = {}
         self._deprecated: set[tuple[str, str]] = set()
         self._retry = RetryTransport(
             transport or httpx.AsyncHTTPTransport(),
@@ -340,6 +341,28 @@ class Client:
             return None
         return binding.refused == binding.token
 
+    @property
+    def bound_token_refused(self) -> bool | None:
+        """Whether the server refused the token of the current context for good (07 SR9).
+
+        False also when only a token that was replaced since was refused: a request sent again in
+        this context then carries another one. ``None`` without a binding.
+        """
+        binding = self._binding.get()
+        return None if binding is None else binding.refused == binding.token
+
+    def on_run_token_refused(self, run_id: UUID, callback: Callable[[], None]) -> None:
+        """Call ``callback`` whenever the server refuses the run's current token for good.
+
+        Whatever request of the run it hits; a refused token of a command says nothing about the
+        run. The callback stays until `release_run`; a later one replaces it.
+
+        Args:
+            run_id: The run.
+            callback: Called before the refused request raises its error.
+        """
+        self._on_refused[run_id] = callback
+
     def release_run(self, run_id: UUID) -> None:
         """Forget the binding state of an ended run.
 
@@ -347,6 +370,7 @@ class Client:
             run_id: The run.
         """
         self._bindings.pop(run_id, None)
+        self._on_refused.pop(run_id, None)
 
     @property
     def bound_run(self) -> UUID | None:
@@ -386,14 +410,22 @@ class Client:
             request.headers[IDEMPOTENCY_KEY_HEADER] = self._idempotency.get() or str(uuid7())
 
     def _note_refusal(self, response: httpx.Response, body: bytes) -> None:
-        """Keep the token on its binding when the server refuses it for good (07 SR9)."""
+        """Note on its binding that the server refuses the current token for good (07 SR9).
+
+        A late refusal of a token that was replaced since says nothing about the current one.
+        """
         binding = self._binding.get()
         sent = response.request.headers.get(INVOCATION_TOKEN_HEADER)
         if binding is None or sent is None or response.status_code != httpx.codes.FORBIDDEN:
             return
         problem = json.loads(body)  # decoded once already (`unparsable_problem`)
         if (problem["code"], problem.get("reason")) == ("invocation_token_invalid", "invalid"):
-            binding.refused = Secret(sent)
+            if binding.token != Secret(sent):
+                return
+            binding.refused = binding.token
+            callback = self._on_refused.get(binding.run_id)
+            if callback is not None and self._bindings.get(binding.run_id) is binding:
+                callback()
 
     async def _on_response(self, response: httpx.Response) -> None:
         if response.status_code >= httpx.codes.BAD_REQUEST:

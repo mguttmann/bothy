@@ -468,7 +468,7 @@ export class Outbox {
             entry.runId !== undefined &&
             error instanceof InvocationTokenInvalid &&
             error.reason === "invalid" &&
-            this.api.runTokenRefused(entry.runId) === false;
+            this.api.boundTokenRefused() === false;
           throw error;
         }
       });

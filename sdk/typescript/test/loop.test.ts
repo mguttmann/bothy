@@ -1164,6 +1164,37 @@ describe("runs in progress", () => {
     TEST_TIMEOUT,
   );
 
+  it.each([false, true])(
+    "wakes a handler that waits for the end of the run after a refused answer (cancelled by a person: %s)",
+    async (cancel) => {
+      class Waiting extends RecordingHandler {
+        override async execute(inv: Invocation, run: RunHandle): Promise<void> {
+          await super.execute(inv, run);
+          const ended = new Promise<void>((resolve) => run.onCancel(resolve));
+          if (!cancel) {
+            adapter.client.setRunToken(run.runId, "a.b.c");
+            internals(adapter).runTokens.set(run.runId, new Secret("a.b.c"));
+            await run.send("The answer");
+          }
+          await ended;
+        }
+      }
+      const handler = new Waiting();
+      const adapter = makeAdapter(handler, `refused-answer-${String(cancel)}`);
+      await running(adapter, async () => {
+        const { runId } = await fake.trigger();
+        await until(fake, () => handler.count("execute") === 1);
+        if (cancel) await fake.cancel(runId);
+        const want = cancel ? "cancelled" : "failed";
+        await until(fake, async () => (await stateOf(runId)) === want);
+        expect((await fake.runState(runId)).stateReason).toBe(
+          cancel ? "user_cancelled" : "invalid_invocation_token",
+        );
+      });
+    },
+    TEST_TIMEOUT,
+  );
+
   it.each([new RuntimeFailure("gone"), new Error("gone")])(
     "keeps the reason of the refusal when the handler then throws %s",
     async (error) => {

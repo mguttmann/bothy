@@ -234,6 +234,11 @@ class Handle:
             attachments=[],
         )
 
+    decided_end = None  # the crash points know no refused token
+
+    def effective_end(self, state: str, reason: str | None) -> tuple[str, str | None]:
+        return state, reason
+
     async def send(self, reply: str, *, client_msg_id: UUID) -> Any:
         durable("send", lambda: self.world.server.post(client_msg_id, reply))
         return SimpleNamespace(state=OutboxState.SENT, entry_id=1)

@@ -67,7 +67,6 @@ from bothy_sdk.adapter import Invocation, RunRefused, unexpected_error_summary
 from bothy_sdk.context import render_context
 from bothy_sdk.errors import (
     ConflictError,
-    InvocationTokenInvalid,
     NotFoundError,
     ProblemError,
     RateLimitedError,
@@ -78,7 +77,6 @@ from bothy_sdk.errors import (
 )
 from bothy_sdk.generated.api.agent_runtime import (
     check_run_launch,
-    finish_run,
     report_agent_session,
     submit_transcript,
 )
@@ -96,8 +94,6 @@ from bothy_sdk.generated.models import (
     Message,
     RunContext,
     RunContextAttachment,
-    RunFinish,
-    RunFinishState,
     RunMetrics,
     RunWakeCheckResult,
     TranscriptSubmit,
@@ -1153,9 +1149,9 @@ class RunTurn:
         """Finish a run whose task was cancelled, unless it ended already (D-M2-35-6)."""
         if self.handle.finished:
             return
-        if self.handle.token_refused and self.stop_reason == ADAPTER_STOPPED:
-            await self._ended_by_server()  # active there; the refusal came before the stop
-        elif self.handle.token_refused or not (self.server_ended or self.handle.patch.ended):
+        if self.handle.token_refused:
+            await self._ended_by_server()  # active there
+        elif not (self.server_ended or self.handle.patch.ended):
             await self._finish_cancelled()
 
     async def _cancelled_launch(self) -> None:
@@ -2159,9 +2155,14 @@ class RunTurn:
 
     async def _ended_by_server(self) -> None:
         if self.handle.token_refused:
-            # The server refuses the run's token for good, but the run is active there (09 4.5).
-            if not self.handle.finished:
+            # The server refuses the run's token for good, but the run is active there (09 4.5). A
+            # cancel accepted meanwhile, also during the stop of the process, stays one.
+            if self.handle.finished:
+                return
+            if self.stop_reason in (None, ADAPTER_STOPPED):
                 await self._fail("invalid_invocation_token", (), "stopped")
+            else:
+                await self._finish_cancelled()
             return
         # The server ended the run (409 conflict of an ended run, or 401): no finish (6 e). The
         # SDK finishes a run whose handler returns unless it is marked finished.
@@ -2980,6 +2981,7 @@ class RunTurn:
         usage file, then the call (design note 12 f 2): a runner that adopts a record with a
         decided end repeats exactly this, with the same costs (`UsageStore.pending_for`).
         """
+        state, reason = self.handle.effective_end(state, reason)
         self.ledger.finishing = {"state": state, "reason": reason, "summary": summary}
         self._persist()
         if self._account_shown is not None:
@@ -3005,14 +3007,30 @@ class RunTurn:
             # invalid_state_transition: the server ended the run already; never retried.
             _log("finish_refused", code=err.code, **self.ids)
         except (ServerError, RateLimitedError, httpx.TransportError):
-            await self._finish_again(state, kwargs)
+            state, reason = self._take_decided_end(state, reason, summary)
+            await self._finish_again()
         except ProblemError as err:
             self.end_unsent = False
             _log("finish_refused", code=err.code, **self.ids)
-        _log("run_finished", state=state, reason=kwargs.get("reason", ""), **self.ids)
+        state, reason = self._take_decided_end(state, reason, summary)
+        _log("run_finished", state=state, reason=reason or "", **self.ids)
 
-    async def _finish_again(self, state: str, kwargs: Mapping[str, Any]) -> None:
-        """Send the decided end again until the server stores or refuses it (issue 1230).
+    def _take_decided_end(
+        self, state: str, reason: str | None, summary: str | None
+    ) -> tuple[str, str | None]:
+        """Put the end the handle decided on into the turn record, when it is another one.
+
+        A refusal of the run's token by the last patch comes to light inside `RunHandle.finish`.
+        """
+        decided = self.handle.decided_end or (state, reason)
+        if decided != (state, reason):
+            state, reason = decided
+            self.ledger.finishing = {"state": state, "reason": reason, "summary": summary}
+            self._persist()
+        return state, reason
+
+    async def _finish_again(self) -> None:
+        """Send the end the handle decided on until the server stores or refuses it (issue 1230).
 
         After ``sdk.retry_max_attempts - 1`` further calls the end is ``finish_not_stored``:
         the turn record with the decided end stays (`_end`), and the calls go on every
@@ -3021,21 +3039,8 @@ class RunTurn:
         ends first leaves the record to the next start, which repeats the end with the same
         costs (design note 12 f 2).
         """
-        body = RunFinish(state=RunFinishState(state))
-        if kwargs.get("reason") is not None:
-            body.reason = kwargs["reason"]
-        if kwargs.get("summary") is not None:
-            body.summary = kwargs["summary"]
-        if kwargs.get("metrics") is not None:
-            body.metrics = kwargs["metrics"]
-        if kwargs.get("costs"):
-            body.costs = list(kwargs["costs"])
         settings = self.cfg.sdk
         client = self.handle.client
-
-        async def send() -> None:
-            await client.call(finish_run.asyncio_detailed, run_id=self.handle.run_id, body=body)
-
         retries = max(1, settings.retry_max_attempts - 1)
         attempt = 0
         self.end_unsent = True  # until stored or refused: a cancellation keeps the record too
@@ -3047,14 +3052,7 @@ class RunTurn:
             )
             attempt += 1
             try:
-                try:
-                    await send()
-                except InvocationTokenInvalid as err:
-                    if err.reason != "invalid":
-                        raise
-                    # The end needs no token: the run is the agent's own (09 4.5).
-                    with client.unbound():
-                        await send()
+                await self.handle.retry_finish()
             except (ServerError, RateLimitedError, httpx.TransportError):
                 continue
             except ProblemError as err:

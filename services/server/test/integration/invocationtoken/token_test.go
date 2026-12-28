@@ -441,6 +441,10 @@ func TestAG22_NewKeyAfterAnEmergencyRotationIsKnownAtOnce(t *testing.T) {
 	head := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"EdDSA","typ":"` + token.InvocationTyp + `","kid":"foreign"}`))
 	_, err := x.b.tokens.Verify(ctx, head+"."+parts[1]+"."+parts[2], x.verify())
 	wantInvalid(t, "a foreign kid in B", err)
+	// PostgreSQL stores no NUL character: such a kid names no key, it is no failure of the database.
+	head = base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"EdDSA","typ":"` + token.InvocationTyp + `","kid":"a\u0000b"}`))
+	_, err = x.b.tokens.Verify(ctx, head+"."+parts[1]+"."+parts[2], x.verify())
+	wantInvalid(t, "a kid with a NUL character in B", err)
 	x.w.Person("owner-rotating", true)
 	if _, err := x.a.keys.Rotate(ctx, x.w.Actor("owner-rotating"), instance.RotateCommand{Purpose: instance.PurposeInvocation,
 		Mode: instance.ModeEmergency, Reason: "Key compromised"}); err != nil {

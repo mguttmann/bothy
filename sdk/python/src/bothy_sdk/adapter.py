@@ -1371,12 +1371,17 @@ class Adapter:
         """Run handler work of a started run and end the run as 09 4.9 says.
 
         An end the server did not store (`RunHandle.finish_pending`) is sent again until the
-        server stores or refuses it (`_resend_end`).
+        server stores or refuses it (`_resend_end`), also the end of cancelled work.
         """
         handle = state.handle
+        cancelled: asyncio.CancelledError | None = None
         try:
             try:
                 await self._work_and_end(state, token, work, inv)
+            except asyncio.CancelledError as exc:
+                if not handle.finish_pending:
+                    raise
+                cancelled = exc
             except Exception:
                 # Only an end the server did not store is taken up here; it goes out again below.
                 if not handle.finish_pending:
@@ -1384,6 +1389,8 @@ class Adapter:
             if handle.finish_pending:
                 _LOG.warning("end of run %s not stored; sending it again", state.run_id)
                 await self._resend_end(state, token)
+            if cancelled is not None:
+                raise cancelled
         finally:
             if handle.finished or handle.cancelled.is_set():
                 with contextlib.suppress(Exception):

@@ -14,6 +14,7 @@ from uuid import UUID
 
 import pytest
 from bothy_sdk.adapter import unexpected_error_summary
+from bothy_sdk.runs import RunHandle
 from bothy_sdk.testing._fake_tokens import Issuer
 from bothy_sdk.testing._patience import PATIENCE
 from bothy_sdk.testing.faults import Fault, HoldGate
@@ -391,6 +392,40 @@ async def test_a_finish_not_stored_goes_out_without_a_token_refused_for_good_mea
     world.fake._faults["finishRun"].clear()  # the server works again
     await world.until(lambda: not record.exists())
     assert world.state_of(run.run_id) == "completed"
+
+
+@pytest.mark.parametrize("found_by", ["answer", "last patch"])
+async def test_an_end_after_a_refused_token_has_one_reason_everywhere(
+    world: World, logs: LogLines, monkeypatch: pytest.MonkeyPatch, found_by: str
+) -> None:
+    world.scenario(fixture="happy")
+    refused = Fault.problem("invocation_token_invalid", "invalid")
+    if found_by == "answer":
+        world.fake.inject("createMessage", refused, times=1000)
+    else:
+        finish = RunHandle.finish
+
+        async def last_patch(handle: RunHandle, *args: Any, **kwargs: Any) -> None:
+            if not handle.finish_pending:
+                world.fake.inject("patchRun", refused, times=1000)
+                handle.patch.set_model("m")
+            await finish(handle, *args, **kwargs)
+
+        monkeypatch.setattr(RunHandle, "finish", last_patch)
+    world.fake.inject("finishRun", Fault.proxy_error(503), times=_LONG_OUTAGE)
+    await world.start()
+    run = await world.fake.trigger("Fix it", channel_id=world.forum_a)
+    record = world.state / "turns" / f"{run.run_id}.json"
+    await world.until(lambda: _logged(logs, "finish_not_stored"))
+    decided = json.loads(record.read_text())["finishing"]
+    assert (decided["state"], decided["reason"]) == ("failed", "invalid_invocation_token")
+    assert await world.ended(run.run_id) == "failed"
+    sent = finishes(world, run.run_id)
+    assert {(f["state"], f.get("reason")) for f in sent} == {("failed", "invalid_invocation_token")}
+    assert all(f["costs"] == sent[0]["costs"] for f in sent)
+    await world.until(lambda: not record.exists())
+    [logged] = [json.loads(m) for m in logs.text.splitlines() if '"run_finished"' in m]
+    assert (logged["state"], logged["reason"]) == ("failed", "invalid_invocation_token")
 
 
 async def test_a_finish_not_stored_is_repeated_by_the_next_runner(

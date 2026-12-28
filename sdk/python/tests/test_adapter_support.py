@@ -584,3 +584,61 @@ async def test_trigger_with_an_expired_token(fake: FakeServer) -> None:
     assert handler.count("execute") == 0
     assert [r for r in fake.requests if r.operation_id == "startRun"] == []
     assert fake.run_state(triggered.run_id).starts == 0
+
+
+@pytest.mark.parametrize("cancelled_by", ["runtime", "person"])
+async def test_an_end_not_stored_after_a_cancellation_goes_out_again(
+    fake: FakeServer, cancelled_by: str
+) -> None:
+    class Stopped(RecordingHandler):
+        async def execute(self, inv: Invocation, run: RunHandle) -> None:
+            await super().execute(inv, run)
+            if cancelled_by == "person":
+                await asyncio.Event().wait()
+            fake.world.issuer = Issuer(fake.world.issuer.instance_id)
+            run.patch.set_model("m")
+            await run.patch.flush()
+            assert run.cancelled.is_set()
+            raise asyncio.CancelledError  # the runtime stopped its own work
+
+    # Every attempt of the client fails, and the first one sent again as well.
+    attempts = fake.sdk_settings.retry_max_attempts + 1
+    fake.inject("finishRun", Fault.proxy_error(503), times=attempts)
+    handler = Stopped()
+    adapter = _adapter(fake, handler, f"end-after-{cancelled_by}")
+    async with _running(fake, adapter):
+        run_id = (await fake.trigger()).run_id
+        await _until(fake, lambda: handler.count("execute") == 1)
+        if cancelled_by == "person":
+            await fake.cancel(run_id)
+        want = "cancelled" if cancelled_by == "person" else "failed"
+        await _until(fake, lambda: fake.run_state(run_id).state == want)
+        await _until(fake, lambda: run_id not in adapter._runs)
+    reason = "user_cancelled" if cancelled_by == "person" else "invalid_invocation_token"
+    assert fake.run_state(run_id).state_reason == reason
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_a_refused_answer_wakes_a_handler_that_waits_for_the_end_of_the_run(
+    fake: FakeServer, cancel: bool
+) -> None:
+    class Waiting(RecordingHandler):
+        async def execute(self, inv: Invocation, run: RunHandle) -> None:
+            await super().execute(inv, run)
+            if not cancel:
+                fake.world.issuer = Issuer(fake.world.issuer.instance_id)
+                await run.send("The answer")
+            await run.cancelled.wait()
+
+    handler = Waiting()
+    adapter = _adapter(fake, handler, f"refused-answer-{cancel}".lower())
+    async with _running(fake, adapter):
+        run_id = (await fake.trigger()).run_id
+        await _until(fake, lambda: handler.count("execute") == 1)
+        if cancel:
+            await fake.cancel(run_id)
+        await _until(fake, lambda: run_id not in adapter._runs)
+    view = fake.run_state(run_id)
+    assert (view.state, view.state_reason) == (
+        ("cancelled", "user_cancelled") if cancel else ("failed", "invalid_invocation_token")
+    )

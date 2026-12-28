@@ -625,8 +625,7 @@ export class RunPatcher {
             return;
           }
           if (isTokenRefused(error) && !this.waiting) {
-            this.tokenRefused = true;
-            this.end();
+            this.refuseToken();
             return;
           }
           if (isTransient(error)) this.restore(sent);
@@ -767,6 +766,12 @@ export class RunPatcher {
     ) {
       this.end();
     }
+  }
+
+  /** Ends the patcher because the server refuses the run's current token for good. */
+  refuseToken(): void {
+    this.tokenRefused = true;
+    this.end();
   }
 
   private end(): void {

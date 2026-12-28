@@ -46,8 +46,14 @@ def install(directory: Path, scenario: dict[str, Any], capture: Path, name: str 
 
 
 def update(wrapper: Path, scenario: dict[str, Any]) -> None:
-    """Replace the scenario of an installed wrapper (the next call uses it)."""
-    (wrapper.parent / f"{wrapper.name}.scenario.json").write_text(_checked(scenario))
+    """Replace the scenario of an installed wrapper (the next call uses it).
+
+    The file is replaced as a whole: a call that starts meanwhile reads the old or the new one.
+    """
+    path = wrapper.parent / f"{wrapper.name}.scenario.json"
+    new = path.with_suffix(".new")
+    new.write_text(_checked(scenario))
+    new.replace(path)
 
 
 def read_capture(capture: Path) -> list[dict[str, Any]]:

@@ -682,15 +682,16 @@ class Outbox:
         binding = await self._binding(entry)
         if binding is None:
             return await self._fail(entry, "run_token_unavailable")
+        replaced = False
         try:
             with binding:
-                result = await self._call(entry)
+                try:
+                    result = await self._call(entry)
+                except InvocationTokenInvalid:
+                    replaced = self.client.bound_token_refused is False
+                    raise
         except InvocationTokenInvalid as exc:
-            if (
-                exc.reason == "invalid"
-                and entry.run_id is not None
-                and self.client.run_token_refused(entry.run_id) is False
-            ):
+            if exc.reason == "invalid" and entry.run_id is not None and replaced:
                 # Refused with a token that was replaced meanwhile: out again with the current one.
                 return await self._send(entry)
             # invalid or run_inactive: the token of the run is no longer usable (07 SR9).

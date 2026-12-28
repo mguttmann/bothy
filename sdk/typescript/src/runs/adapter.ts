@@ -742,6 +742,7 @@ export class Adapter {
   private forget(runId: string): void {
     this.runs.delete(runId);
     this.runTokens.delete(runId);
+    this.client.onRunTokenRefused(runId, undefined);
   }
 
   /**
