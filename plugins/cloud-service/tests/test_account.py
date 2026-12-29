@@ -207,3 +207,23 @@ def test_the_age_of_a_reading_counts_the_sleep_of_the_host() -> None:
 
     for made in (OneAccount, HostClock):
         assert inspect.signature(made).parameters["steady"].default is continuous
+
+
+# CA-T114
+def test_the_usage_stays_known_without_orders() -> None:
+    readings = Readings(usage(10), usage(20), None, usage(30))
+    account = readings.account()
+    account.tend()
+    assert account.state()[0].used_percent["five_hour"] == 10
+    readings.now = 299
+    account.tend()
+    assert readings.count == 1
+    readings.now = 300
+    account.tend()
+    assert (readings.count, account.state()[0].used_percent["five_hour"]) == (2, 20)
+    readings.now = 600
+    account.tend()  # fails, and the last reading still counts for its time
+    assert (readings.count, account.state()[0].used_percent["five_hour"]) == (3, 20)
+    readings.now = 660
+    account.tend()
+    assert (readings.count, account.state()[0].used_percent["five_hour"]) == (4, 30)

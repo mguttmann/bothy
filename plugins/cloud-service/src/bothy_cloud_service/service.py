@@ -41,6 +41,7 @@ __all__ = ["StartError", "serve"]
 
 _HEALTH_SECONDS = 15.0
 _REPORT_GAP = 5.0
+_TEND_SECONDS = 60.0
 Part = TypeVar("Part")
 
 
@@ -122,6 +123,10 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
         threads.append(
             threading.Thread(target=reporter.run, args=(stop,), name="report", daemon=True)
         )
+    if isinstance(accounts, OneAccount):  # any other interface looks after its own readings
+        threads.append(
+            threading.Thread(target=_tend, args=(accounts, stop), name="usage", daemon=True)
+        )
     note("started", count=len(orders.all()))
     try:
         for thread in threads:
@@ -147,6 +152,16 @@ def _reporter(config: ServiceConfig, orders: Orders, accounts: Accounts) -> Repo
     limits = config.limits
     pace = Pace(limits.server_interval, _REPORT_GAP, limits.retry_min, limits.retry_max)
     return Reporter(link, orders, accounts.state, config.state_dir / "server.json", pace)
+
+
+def _tend(accounts: OneAccount, stop: threading.Event) -> None:
+    """Keep the usage young while there are no orders."""
+    while not stop.is_set():
+        try:
+            accounts.tend()
+        except Exception as error:
+            failure("accounts_failed", error)
+        stop.wait(_TEND_SECONDS)
 
 
 def _health(

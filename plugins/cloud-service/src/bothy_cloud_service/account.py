@@ -117,6 +117,15 @@ class OneAccount:
         usage = self._usage()
         return Wait(Hold.USAGE_UNKNOWN) if usage is None else _hold(usage, 0.0)
 
+    def tend(self) -> None:
+        """Read the usage when nothing else did for half of `max_age`, so that it is always known.
+
+        Without orders nobody asks `choose` or `may_send`, and the owner would see no usage.
+        """
+        last = self._last
+        if last is None or self._steady() - last[0] >= self._max_age / 2:
+            self._usage(anew=True)
+
     def current(self, grant: Grant) -> Grant:
         """The configured login never moves."""
         return grant
@@ -137,26 +146,27 @@ class OneAccount:
             return None
         return last
 
-    def _usage(self) -> Usage | None:
-        """The last good reading while it is fresh and names no hold, else a new one.
+    def _usage(self, *, anew: bool = False) -> Usage | None:
+        """The last good reading while it is fresh and names no hold, else or with `anew` a new one.
 
         One caller reads; the others do not wait for it, so a slow reading holds up nobody.
         """
         last = self._fresh()
         usage = last[1] if last is not None else None
-        if usage is not None and _hold(usage, self._headroom) is None:
+        if not anew and usage is not None and _hold(usage, self._headroom) is None:
             return usage
         if self._steady() < self._bad_until:
             return usage
         if not self._reading.acquire(blocking=False):
             return usage
         try:
-            self._last = None
+            if not anew:
+                self._last = None
             began = self._steady()
             usage = self._read()
             self._last = (began, usage)
         except ReadError:
-            return None
+            return usage if anew else None
         finally:
             self._bad_until = self._steady() + _AGAIN_AFTER  # one slow reading is enough at a time
             self._reading.release()
