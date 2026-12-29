@@ -18,6 +18,8 @@ class _$CloudAccountTask extends CloudAccountTask {
   @override
   final CloudAccountTaskState state;
   @override
+  final String? serviceId;
+  @override
   final String? code;
   @override
   final String? link;
@@ -42,6 +44,7 @@ class _$CloudAccountTask extends CloudAccountTask {
     this.accountId,
     this.label,
     required this.state,
+    this.serviceId,
     this.code,
     this.link,
     this.linkExpiresAt,
@@ -67,6 +70,7 @@ class _$CloudAccountTask extends CloudAccountTask {
         accountId == other.accountId &&
         label == other.label &&
         state == other.state &&
+        serviceId == other.serviceId &&
         code == other.code &&
         link == other.link &&
         linkExpiresAt == other.linkExpiresAt &&
@@ -84,6 +88,7 @@ class _$CloudAccountTask extends CloudAccountTask {
     _$hash = $jc(_$hash, accountId.hashCode);
     _$hash = $jc(_$hash, label.hashCode);
     _$hash = $jc(_$hash, state.hashCode);
+    _$hash = $jc(_$hash, serviceId.hashCode);
     _$hash = $jc(_$hash, code.hashCode);
     _$hash = $jc(_$hash, link.hashCode);
     _$hash = $jc(_$hash, linkExpiresAt.hashCode);
@@ -103,6 +108,7 @@ class _$CloudAccountTask extends CloudAccountTask {
           ..add('accountId', accountId)
           ..add('label', label)
           ..add('state', state)
+          ..add('serviceId', serviceId)
           ..add('code', code)
           ..add('link', link)
           ..add('linkExpiresAt', linkExpiresAt)
@@ -137,6 +143,10 @@ class CloudAccountTaskBuilder
   CloudAccountTaskState? _state;
   CloudAccountTaskState? get state => _$this._state;
   set state(CloudAccountTaskState? state) => _$this._state = state;
+
+  String? _serviceId;
+  String? get serviceId => _$this._serviceId;
+  set serviceId(String? serviceId) => _$this._serviceId = serviceId;
 
   String? _code;
   String? get code => _$this._code;
@@ -179,6 +189,7 @@ class CloudAccountTaskBuilder
       _accountId = $v.accountId;
       _label = $v.label;
       _state = $v.state;
+      _serviceId = $v.serviceId;
       _code = $v.code;
       _link = $v.link;
       _linkExpiresAt = $v.linkExpiresAt;
@@ -225,6 +236,7 @@ class CloudAccountTaskBuilder
             r'CloudAccountTask',
             'state',
           ),
+          serviceId: serviceId,
           code: code,
           link: link,
           linkExpiresAt: linkExpiresAt,

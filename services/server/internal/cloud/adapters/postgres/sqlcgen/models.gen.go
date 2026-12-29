@@ -37,6 +37,7 @@ type CloudAccountTask struct {
 	Link          pgtype.Text
 	LinkExpiresAt pgtype.Timestamptz
 	Answers       int32
+	UsedLinks     [][]byte
 	CreatedAt     pgtype.Timestamptz
 	ExpiresAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz

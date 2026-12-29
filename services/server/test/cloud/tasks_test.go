@@ -6,11 +6,15 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -166,7 +170,11 @@ func TestSignIn_TheCodeGoesOnceToTheServiceThatAsked(t *testing.T) {
 	if len(pointers(got)) != 0 || strings.Contains(fmt.Sprint(got), "login.example.com") {
 		t.Errorf("the answer about a link %v", got)
 	}
-	if got := e.task(task); got["link"] != signInLink || got["account_id"] != id || got["kind"] != "sign_in" {
+	var app string
+	if err := e.s.AdminDB().QueryRow(t.Context(), `SELECT service_id::text FROM cloud_account_tasks WHERE id = $1`, task).Scan(&app); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.task(task); got["service_id"] != app || got["link"] != signInLink || got["account_id"] != id || got["kind"] != "sign_in" {
 		t.Errorf("the owner sees %v", got)
 	}
 	if got := e.object(e.report(other, map[string]any{})); len(open(got)) != 0 {
@@ -194,6 +202,12 @@ func TestSignIn_TheCodeGoesOnceToTheServiceThatAsked(t *testing.T) {
 		t.Fatalf("the service takes the code: %d %s", r.Status, r.Body)
 	}
 	e.wantConflict(e.take(seat, task), "no_answer")
+	e.wantTask(task, "checking", "")
+
+	// The link of the code that was taken is used up: it does not ask the owner again.
+	if got := e.news(seat, task, "link", link(signInLink)); len(pointers(got)) != 0 {
+		t.Errorf("a used link again: %v", got)
+	}
 	e.wantTask(task, "checking", "")
 
 	// The code was wrong: a new link, a new code; the service takes it once even when it asks at the same time.
@@ -313,6 +327,10 @@ func TestTasks_EndsAndRefusals(t *testing.T) {
 	}
 	e.wantConflict(e.answer(s, "EXAMPLE-CODE"), "no_link")
 	e.wantConflict(e.take(seat, s), "no_answer")
+	// A new switch, removal or sign-in replaces an open task and leaves an expired one as it is,
+	// so its late end still counts.
+	e.startTask("/cloud/accounts/"+first+"/remove", nil)
+	e.wantTask(c, "refused", "expired")
 	e.news(seat, c, "done", nil)
 	e.wantTask(c, "done", "")
 
@@ -347,6 +365,47 @@ func TestTasks_EndsAndRefusals(t *testing.T) {
 		e.must(e.owner, http.MethodPost, path, body, http.StatusNotFound)
 	}
 	e.must(e.owner, http.MethodPost, "/cloud/accounts", map[string]any{"label": "alex@example.com"}, http.StatusBadRequest)
+}
+
+// TestSignIn_AfterARestart (CA-T26): a restart forgets the code, and the owner enters it again.
+func TestSignIn_AfterARestart(t *testing.T) {
+	t.Parallel()
+	var upstream atomic.Pointer[url.URL]
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The address of the server stays while the server behind it restarts.
+	proxy := &http.Server{ReadHeaderTimeout: time.Minute, Handler: &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(upstream.Load())
+		r.Out.Host = r.In.Host
+	}}}
+	go func() { _ = proxy.Serve(ln) }()
+	t.Cleanup(func() { _ = proxy.Close() })
+	e := newEnvWith(t, harness.Options{PublicURL: "http://" + ln.Addr().String(), OnListen: func(s string) {
+		u, err := url.Parse(s)
+		if err != nil {
+			t.Error(err)
+		}
+		upstream.Store(u)
+	}})
+	seat := e.installApp("cloud:report")
+	task := e.startTask("/cloud/accounts", map[string]any{"label": "Second account"})
+	e.news(seat, task, "link", link(signInLink))
+	if r := e.answer(task, "EXAMPLE-CODE"); e.object(r)["answer_ready"] != true {
+		t.Fatalf("the code: %d %s", r.Status, r.Body)
+	}
+	e.s.Restart(t, harness.RestartOptions{})
+	if got := e.task(task); got["state"] != "link" || got["link"] != signInLink || got["answer_ready"] != false {
+		t.Errorf("after the restart %v", got)
+	}
+	e.wantConflict(e.take(seat, task), "no_answer")
+	if r := e.answer(task, "EXAMPLE-CODE"); r.Status != http.StatusOK {
+		t.Fatalf("the code again: %d %s", r.Status, r.Body)
+	}
+	if r := e.take(seat, task); r.Status != http.StatusOK || e.object(r)["answer"] != "EXAMPLE-CODE" {
+		t.Errorf("the service takes the code: %d %s", r.Status, r.Body)
+	}
 }
 
 // TestReport_NextAlertsServiceAndPullRequest (CA-T28).

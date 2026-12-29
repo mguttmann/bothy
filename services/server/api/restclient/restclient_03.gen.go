@@ -17363,7 +17363,7 @@ type ClientWithResponsesInterface interface {
 
 	// DismissCloudSessionsWithBodyWithResponse Mark several ended cloud sessions as settled
 	//
-	// What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that is in another state by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+	// What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with another `state_since` by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17372,7 +17372,7 @@ type ClientWithResponsesInterface interface {
 
 	// DismissCloudSessionsWithResponse Mark several ended cloud sessions as settled
 	//
-	// What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that is in another state by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+	// What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with another `state_since` by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17408,7 +17408,7 @@ type ClientWithResponsesInterface interface {
 
 	// DismissCloudSessionWithBodyWithResponse Mark an ended cloud session as settled
 	//
-	// The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a session (07 2.16).
+	// The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports a later change, which is a new end also under the same name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the one the owner saw. Audited. Only an active owner in a session (07 2.16).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17417,7 +17417,7 @@ type ClientWithResponsesInterface interface {
 
 	// DismissCloudSessionWithResponse Mark an ended cloud session as settled
 	//
-	// The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a session (07 2.16).
+	// The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports a later change, which is a new end also under the same name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the one the owner saw. Audited. Only an active owner in a session (07 2.16).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//

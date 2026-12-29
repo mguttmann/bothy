@@ -64,8 +64,9 @@ type Repository interface {
 	Sessions(ctx context.Context, states, dismissed []string, threadID ids.ID, before Position, limit int) ([]cloud.Session, error)
 	// EndNextAccount makes every account but except no longer the next one.
 	EndNextAccount(ctx context.Context, except ids.ID) error
-	// PutSession stores a session; ended drops the wish to stop it.
-	PutSession(ctx context.Context, s cloud.SessionReport, ended bool, now time.Time) error
+	// PutSession stores a session; ended drops the wish to stop it. In a state that ended or in which
+	// the owner acts, a later change is a new end or a new need, also under the same name.
+	PutSession(ctx context.Context, s cloud.SessionReport, ended, ownerActs bool, now time.Time) error
 	// StopSession stores the wish to stop a session in one of states; a second one changes nothing.
 	StopSession(ctx context.Context, id ids.ID, states []string, at time.Time) error
 	// DismissSession marks a session in one of states that is in its state since the time the owner

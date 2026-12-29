@@ -10133,11 +10133,14 @@ type CloudAccountTask struct {
 	// Label Name for the new account; only for `add`.
 	Label *string `json:"label,omitempty"`
 
-	// Link Where the owner signs in, https. Only with the state `link` and only for the owner.
+	// Link Where the owner signs in, https. Only with the state `link` and only for the owner. The server cannot judge the address: the app shows its host before it opens it, and a host in punycode (`xn--`) as it stands here, not translated.
 	Link *string `json:"link,omitempty"`
 
 	// LinkExpiresAt End of the validity of the link.
 	LinkExpiresAt *Timestamp `json:"link_expires_at,omitempty"`
+
+	// ServiceId The service that does the task, an `id` of `listCloudServices`; absent before its first report about it.
+	ServiceId *Uuid `json:"service_id,omitempty"`
 
 	// State State.
 	State CloudAccountTaskState `json:"state"`
@@ -10178,7 +10181,7 @@ type CloudAccountTaskReport struct {
 	// Id The task.
 	Id Uuid `json:"id"`
 
-	// Link Where the owner signs in: https, without a user name, at most 2048 characters.
+	// Link Where the owner signs in: https, without a user name, at most 2048 characters, with a valid host and port and not this device (`localhost`, loopback). Each link once: one whose code was taken changes nothing.
 	Link *string `json:"link,omitempty"`
 
 	// LinkExpiresAt End of the validity of the link; required with it.
@@ -10503,7 +10506,7 @@ type CloudSession struct {
 	// CreatedAt First report.
 	CreatedAt Timestamp `json:"created_at"`
 
-	// DismissedAt When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state.
+	// DismissedAt When the owner marked this end as settled; `actor` is `nobody` then. Absent without it and after a later change that the service reports.
 	DismissedAt *Timestamp `json:"dismissed_at,omitempty"`
 
 	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
@@ -10527,7 +10530,7 @@ type CloudSession struct {
 	// State State.
 	State CloudSessionState `json:"state"`
 
-	// StateSince When the session entered the state.
+	// StateSince Since when the state holds. In a state that ended or in which the owner has to act it is the last change the service reported, also under the same name: a newer one than the owner saw is a new end or a new need.
 	StateSince Timestamp `json:"state_since"`
 
 	// StopRequestedAt When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.
@@ -10577,7 +10580,7 @@ type CloudSessionReport struct {
 	// Branch Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\`, and not `/`, `.` or `-` as the first.
 	Branch *string `json:"branch,omitempty"`
 
-	// ChangedAt When this entry last changed at the service; an older entry than the stored one is skipped.
+	// ChangedAt When this entry last changed at the service; an older entry than the stored one is skipped. Repeat it as it is while nothing changed: in a state that ended or in which the owner has to act, a newer one asks the owner again.
 	ChangedAt Timestamp `json:"changed_at"`
 
 	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.

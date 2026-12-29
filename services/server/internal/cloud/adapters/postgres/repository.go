@@ -205,11 +205,11 @@ func (r *Repository) Sessions(ctx context.Context, states, dismissed []string, t
 }
 
 // PutSession implements app.Repository.
-func (r *Repository) PutSession(ctx context.Context, s cloud.SessionReport, ended bool, now time.Time) error {
+func (r *Repository) PutSession(ctx context.Context, s cloud.SessionReport, ended, ownerActs bool, now time.Time) error {
 	return r.write(ctx, "storing a cloud session", func(q *sqlcgen.Queries) error {
 		return q.UpsertSession(ctx, sqlcgen.UpsertSessionParams{ID: pg.UUID(s.ID), State: s.State, ChangedAt: pg.Timestamptz(s.ChangedAt),
 			ThreadID: optionalID(s.ThreadID), AccountID: optionalID(s.AccountID), Branch: text(s.Branch),
-			SessionRef: text(s.SessionRef), PullRequestUrl: text(s.PullRequestURL), UnclearMessageID: text(s.UnclearMessageID), Ended: ended, Now: pg.Timestamptz(now)})
+			SessionRef: text(s.SessionRef), PullRequestUrl: text(s.PullRequestURL), UnclearMessageID: text(s.UnclearMessageID), Ended: ended, OwnerActs: ownerActs, Now: pg.Timestamptz(now)})
 	})
 }
 

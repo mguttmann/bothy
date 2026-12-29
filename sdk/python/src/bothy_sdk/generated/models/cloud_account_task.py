@@ -32,9 +32,12 @@ class CloudAccountTask:
         updated_at (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         account_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         label (str | Unset): Name for the new account; only for `add`.
+        service_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         code (str | Unset): Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of
             the server. Only with `refused`.
-        link (str | Unset): Where the owner signs in, https. Only with the state `link` and only for the owner.
+        link (str | Unset): Where the owner signs in, https. Only with the state `link` and only for the owner. The
+            server cannot judge the address: the app shows its host before it opens it, and a host in punycode (`xn--`) as
+            it stands here, not translated.
         link_expires_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
             `Z`.
     """
@@ -48,6 +51,7 @@ class CloudAccountTask:
     updated_at: datetime.datetime
     account_id: UUID | Unset = UNSET
     label: str | Unset = UNSET
+    service_id: UUID | Unset = UNSET
     code: str | Unset = UNSET
     link: str | Unset = UNSET
     link_expires_at: datetime.datetime | Unset = UNSET
@@ -74,6 +78,10 @@ class CloudAccountTask:
 
         label = self.label
 
+        service_id: str | Unset = UNSET
+        if not isinstance(self.service_id, Unset):
+            service_id = str(self.service_id)
+
         code = self.code
 
         link = self.link
@@ -99,6 +107,8 @@ class CloudAccountTask:
             field_dict["account_id"] = account_id
         if label is not UNSET:
             field_dict["label"] = label
+        if service_id is not UNSET:
+            field_dict["service_id"] = service_id
         if code is not UNSET:
             field_dict["code"] = code
         if link is not UNSET:
@@ -134,6 +144,13 @@ class CloudAccountTask:
 
         label = d.pop("label", UNSET)
 
+        _service_id = d.pop("service_id", UNSET)
+        service_id: UUID | Unset
+        if isinstance(_service_id, Unset):
+            service_id = UNSET
+        else:
+            service_id = UUID(_service_id)
+
         code = d.pop("code", UNSET)
 
         link = d.pop("link", UNSET)
@@ -155,6 +172,7 @@ class CloudAccountTask:
             updated_at=updated_at,
             account_id=account_id,
             label=label,
+            service_id=service_id,
             code=code,
             link=link,
             link_expires_at=link_expires_at,

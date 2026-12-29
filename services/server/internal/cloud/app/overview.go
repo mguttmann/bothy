@@ -178,7 +178,7 @@ func (s *Service) DismissSession(ctx context.Context, seen cloud.SeenSession) (c
 		if st, _ := domain.StateOf(cur.State); st.Open() {
 			return conflict(cloud.ReasonSessionOpen, "the session has not ended")
 		}
-		return conflict(cloud.ReasonStateChanged, "the session has another state now")
+		return conflict(cloud.ReasonStateChanged, "the session changed since the owner saw it")
 	})
 }
 
@@ -189,7 +189,10 @@ func (s *Service) DismissSessions(ctx context.Context, seen []cloud.SeenSession)
 		if err := s.check(ctx, authorize.ActionCloudSessionDismiss, instance); err != nil {
 			return err
 		}
-		// One order for all, so two requests never wait for each other in a circle.
+		// The lock that a report takes first too: both change many sessions, each in its own order.
+		if err := s.d.Repo.LockSettings(ctx); err != nil {
+			return err
+		}
 		seen = slices.Compact(slices.SortedFunc(slices.Values(seen), func(a, b cloud.SeenSession) int { return bytes.Compare(a.ID[:], b.ID[:]) }))
 		for _, one := range seen {
 			cur, done, err := s.dismissSeen(ctx, one)
@@ -235,11 +238,15 @@ func (s *Service) AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (clo
 	})
 }
 
-// wish stores a wish of the owner about a session that exists, audits it and returns the session.
+// wish stores a wish of the owner about a session that exists, behind the lock that a report takes
+// first, audits it and returns the session.
 func (s *Service) wish(ctx context.Context, act authorize.Action, id ids.ID, attrs auditing.Attrs,
 	store func(context.Context) error) (out cloud.Session, err error) {
 	err = s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		if err := s.check(ctx, act, instance); err != nil {
+			return err
+		}
+		if err := s.d.Repo.LockSettings(ctx); err != nil {
 			return err
 		}
 		if _, found, err := s.d.Repo.Session(ctx, id); err != nil || !found {

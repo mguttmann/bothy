@@ -64,20 +64,22 @@ ON CONFLICT (account_id, hour) DO UPDATE SET
 SELECT hour, five_hour_percent, seven_day_percent FROM cloud_account_usage
 WHERE account_id = @account_id AND hour >= @from_hour AND hour < @to_hour ORDER BY hour;
 
--- An entry that is older than the stored one is skipped; state_since moves only with the state. An
+-- An entry that is older than the stored one is skipped. state_since moves with the state, and in a
+-- state that ended or waits for the owner with every later change too: the service reports only the last
+-- state, so the same name can be a new end or a new need. An
 -- answer holds only for its message. An end takes a stop away unless the stop is newer: that one means
--- work of after the end. The mark that the owner put an end away holds for the state it was set on.
+-- work of after the end. The mark that the owner put an end away holds for that end only.
 -- name: UpsertSession :exec
 INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, branch, session_ref, pull_request_url, unclear_message_id, changed_at, created_at, updated_at)
 VALUES (@id, @state, @changed_at, sqlc.narg(thread_id), sqlc.narg(account_id), sqlc.narg(branch), sqlc.narg(session_ref), sqlc.narg(pull_request_url), sqlc.narg(unclear_message_id), @changed_at,
     @now, @now)
 ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
-    state_since = CASE WHEN s.state = EXCLUDED.state THEN s.state_since ELSE EXCLUDED.state_since END,
+    state_since = CASE WHEN s.state = EXCLUDED.state AND (s.changed_at = EXCLUDED.changed_at OR NOT (@ended::boolean OR @owner_acts::boolean)) THEN s.state_since ELSE EXCLUDED.state_since END,
     thread_id = EXCLUDED.thread_id, account_id = EXCLUDED.account_id, branch = EXCLUDED.branch,
     send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
     unclear_message_id = EXCLUDED.unclear_message_id,
     stop_requested_at = CASE WHEN @ended::boolean AND s.stop_requested_at <= EXCLUDED.changed_at THEN NULL ELSE s.stop_requested_at END,
-    dismissed_at = CASE WHEN s.state = EXCLUDED.state THEN s.dismissed_at END,
+    dismissed_at = CASE WHEN s.state = EXCLUDED.state AND s.changed_at = EXCLUDED.changed_at THEN s.dismissed_at END,
     session_ref = EXCLUDED.session_ref, pull_request_url = EXCLUDED.pull_request_url, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at;
 
@@ -121,10 +123,10 @@ WHERE (sqlc.narg(before_at)::timestamptz IS NULL OR (occurred_at, id) < (sqlc.na
 ORDER BY occurred_at DESC, id DESC LIMIT @row_limit;
 
 -- A new task ends the open one it takes the place of: one switch and one new account at a time, and
--- one removal and one sign-in per account.
+-- one removal and one sign-in per account. One past its time is over already.
 -- name: ReplaceAccountTask :exec
 UPDATE cloud_account_tasks SET state = 'refused', code = 'replaced', link = NULL, link_expires_at = NULL, updated_at = @at
-WHERE state IN ('waiting', 'link', 'checking') AND kind = @kind
+WHERE state IN ('waiting', 'link', 'checking') AND expires_at > @at AND kind = @kind
   AND (kind IN ('activate', 'add') OR account_id = sqlc.narg(account_id)::uuid);
 
 -- name: InsertAccountTask :exec
@@ -144,7 +146,7 @@ ORDER BY created_at, id;
 
 -- name: UpdateAccountTask :exec
 UPDATE cloud_account_tasks SET state = @state, code = sqlc.narg(code), link = sqlc.narg(link), link_expires_at = sqlc.narg(link_expires_at),
-    service_id = sqlc.narg(service_id), account_id = sqlc.narg(account_id), answers = @answers, updated_at = @updated_at
+    service_id = sqlc.narg(service_id), account_id = sqlc.narg(account_id), answers = @answers, used_links = @used_links::bytea[], updated_at = @updated_at
 WHERE id = @id;
 
 -- Absent members keep what the service said before.

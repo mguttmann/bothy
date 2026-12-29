@@ -18,14 +18,14 @@ part 'cloud_session.g.dart';
 /// * [state] - State.
 /// * [runState] - State of the run that belongs to it.
 /// * [actor] - Who has to act.
-/// * [stateSince] - When the session entered the state.
+/// * [stateSince] - Since when the state holds. In a state that ended or in which the owner has to act it is the last change the service reported, also under the same name: a newer one than the owner saw is a new end or a new need.
 /// * [threadId] - Thread the session works for.
 /// * [accountId] - Account the session runs on.
 /// * [branch] - Branch with the result.
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
 /// * [pullRequestUrl] - Address of the pull or merge request with the result.
 /// * [stopRequestedAt] - When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.
-/// * [dismissedAt] - When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state.
+/// * [dismissedAt] - When the owner marked this end as settled; `actor` is `nobody` then. Absent without it and after a later change that the service reports.
 /// * [unclearMessageId] - The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
 /// * [sendAgain] - The answer of the owner about `unclear_message_id`; absent before it.
 /// * [url] - Address of the session on claude.ai, made from `session_ref`.
@@ -53,7 +53,7 @@ abstract class CloudSession
   CloudActor get actor;
   // enum actorEnum {  nobody,  owner,  };
 
-  /// When the session entered the state.
+  /// Since when the state holds. In a state that ended or in which the owner has to act it is the last change the service reported, also under the same name: a newer one than the owner saw is a new end or a new need.
   @BuiltValueField(wireName: r'state_since')
   DateTime get stateSince;
 
@@ -81,7 +81,7 @@ abstract class CloudSession
   @BuiltValueField(wireName: r'stop_requested_at')
   DateTime? get stopRequestedAt;
 
-  /// When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state.
+  /// When the owner marked this end as settled; `actor` is `nobody` then. Absent without it and after a later change that the service reports.
   @BuiltValueField(wireName: r'dismissed_at')
   DateTime? get dismissedAt;
 

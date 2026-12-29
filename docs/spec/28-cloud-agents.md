@@ -318,10 +318,11 @@ the server. The server has one more value for this chapter, `retention.cloud` ([
 | CA-T23 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
 | CA-T24 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
 | CA-T25 | A sign-in with two services, a wrong code, a second code, a code taken twice | only the service that sent the link gets the code, once; the code is in no table, no log, no audit entry and no other answer |
-| CA-T26 | Account tasks replaced, past their time, refused, reported late or by the wrong service; the last code used up; a restart with a code in memory | one open task; the states and codes of 17.8; skipped and named; the owner can enter it again |
+| CA-T26 | Account tasks replaced, past their time, refused, reported late or by the wrong service, expired before a new one starts; a used and a malformed link; the last code used up; a restart with a code in memory | one open task; the states and codes of 17.8; skipped and named; the owner can enter it again |
 | CA-T27 | Every account task without a step-up, and as anyone but an owner; the code as an owner | `401 step_up_required`; `403`; `403`; nothing changed |
 | CA-T28 | Next account, alerts, version, pull request and log of one session, also of a wrong form or absent | at most one next account; absent keeps, an empty list ends; the bad part is skipped and named |
-| CA-T29 | An end dismissed, repeated, with an old `state_since`, of an open session; several at once with an open, a changed and an unknown one; then the same state and another one reported | `nobody` and the list of the owner without it; `409` with `session_open` and `state_changed`; only those that fit; the mark stays with the same state and goes with another |
+| CA-T29 | An end dismissed, repeated, with an old `state_since`, of an open session; several at once with an open, a changed and an unknown one; then the same report again, the same state with a later change, and another state; dismissals and reports at the same time | `nobody` and the list of the owner without it; `409` with `session_open` and `state_changed`; only those that fit; the mark stays with the same report and goes with every later change; no request fails |
+| CA-T30 | A state that waits for the owner, one that ended and `working`, each reported again with a later change, and late | `state_since` moves in the first two and stays in the third; the late one is skipped |
 
 ## 14. Tickets
 
@@ -498,10 +499,17 @@ Some ends need the owner (10), for example a refused result. When nothing is lef
 `dismissCloudSession` marks it: the session gets `dismissed_at`, its actor is `nobody`, and the filter
 `actor` follows, so the list for the owner holds only what is left. The request names the
 `state_since` that the owner saw. `409 conflict` has the `reason` `session_open` for a session that has
-not ended and `state_changed` for one that is in another state by now. A repetition changes nothing.
-A report with another state takes the mark away, one that repeats the state keeps it. The service gets
-no wish. `dismissCloudSessions` does the same for all the sessions the owner saw, because one run can
-leave many: it leaves out what it cannot dismiss and answers with the others.
+not ended and `state_changed` for one with another `state_since` by now. A repetition changes nothing,
+and the service gets no wish. `dismissCloudSessions` does the same for all the sessions the owner saw,
+because one run can leave many: it leaves out what it cannot dismiss and answers with the others.
+
+**A later change is a new end or a new need.** The service reports only the last state, so a session that
+worked again and was refused again keeps the name of its state. In a state that ended or that waits
+for the owner every newer `changed_at` therefore moves `state_since` and takes the mark away; the same
+`changed_at` again changes neither. So nothing the owner has not seen is dismissed, and a stop of
+before `state_since` does not cover the need. `changed_at` moves for other changes too, such as the
+branch, and then the owner is asked once more than needed: that is the better mistake. In the other
+states `state_since` stays the time the state began.
 
 ### 17.3 Log
 
@@ -610,15 +618,17 @@ The owner can ask for four things that only a service on the host can do. Each i
 1. **Start.** The task stands in the answer of every report until it is over. The service that
    reports about it first has it from then on, and no other one sees it or can report about it.
    Which service does which kind is a matter of their configuration; a service leaves alone what it
-   does not know. A new task ends an open one with the code `replaced`: there is one switch and one
+   does not know. A new task ends an open one with the code `replaced`, and leaves an expired one alone: there is one switch and one
    addition at a time, and one removal and one sign-in per account.
 2. **End.** A task that is still open after `cloud.account_task_max_age` is `refused` with `expired`.
    The service gives up a task that is missing in the answer. When it reports `done` or `refused` a
    moment too late, that still counts, because it is what happened; a late link does not.
 3. **Link.** The service reports the state `link` with an https address and the end of its validity,
-   each link once. The server does not know the provider and cannot judge the address, so the app
-   shows its host before the owner opens it. Only owners see it, and it is deleted when the code is
-   taken or the task is over.
+   each link once: one whose code was taken changes nothing, so for a new try the service opens a new
+   sign-in. The server refuses an address without a valid host and port and one that leads to the device
+   that opens it (`localhost`, loopback). Otherwise it does not know the provider and cannot judge the
+   address, so the app shows its host before the owner opens it, a host in punycode (`xn--`) as it is. Only owners see it, and it is deleted when the code is
+   taken, with a hash left to know it again, or when the task is over.
 4. **Code.** The owner enters the code with `answerCloudAccountTask`. The server keeps it in memory
    and nowhere else, for `cloud.account_task_answer_max_age` and no longer than the link is valid. The
    answer of a report says only that one waits (`answer_ready`), and `takeCloudAccountTaskAnswer` hands

@@ -274,7 +274,7 @@ func (s *Service) reportSession(ctx context.Context, at string, c cloud.SessionR
 		}
 	}
 	c.ChangedAt = notAfter(c.ChangedAt, now)
-	return s.d.Repo.PutSession(ctx, c, known && !st.Open(), now)
+	return s.d.Repo.PutSession(ctx, c, known && !st.Open(), st.Actor == domain.ActorOwner, now)
 }
 
 func (s *Service) reportLog(ctx context.Context, at string, e cloud.LogEntry, now time.Time) error {

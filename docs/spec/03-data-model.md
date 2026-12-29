@@ -3131,7 +3131,7 @@ Purpose: a cloud session as the cloud service reports it. Module: `cloud`.
 |---|---|---|---|---|
 | `id` | `uuid` | no | | chosen by the service |
 | `state` | `text` | no | | `CHECK` with the states of 28 section 10 |
-| `state_since` | `timestamptz` | no | | |
+| `state_since` | `timestamptz` | no | | start of the state; in one that ended or waits for the owner the last `changed_at` |
 | `thread_id` | `uuid` | yes | | |
 | `account_id` | `uuid` | yes | | no FK: the session stays after its account |
 | `branch` | `text` | yes | | 1 to 255 characters without a space, a control character, `@` and `~^:?*[\` |
@@ -3140,7 +3140,7 @@ Purpose: a cloud session as the cloud service reports it. Module: `cloud`.
 | `stop_requested_at` | `timestamptz` | yes | | last wish of the owner; NULL again when the session ended after it |
 | `unclear_message_id` | `text` | yes | | 32 hex digits; only with state `message_unclear` |
 | `send_again` | `boolean` | yes | | answer of the owner about `unclear_message_id`; NULL before it |
-| `dismissed_at` | `timestamptz` | yes | | when the owner marked the end as settled; NULL again with another state |
+| `dismissed_at` | `timestamptz` | yes | | when the owner marked the end as settled; NULL again with a newer `changed_at` |
 | `changed_at` | `timestamptz` | no | | last change at the service; an older report is skipped |
 | `created_at` | `timestamptz` | no | `now()` | first report |
 | `updated_at` | `timestamptz` | no | `now()` | last report |
@@ -3183,6 +3183,7 @@ and no row names a person. Module: `cloud`.
 | `link` | `text` | yes | | set exactly in the state `link`; https, at most 2048 characters |
 | `link_expires_at` | `timestamptz` | yes | | set exactly with `link` |
 | `answers` | `integer` | no | `0` | codes the owner entered |
+| `used_links` | `bytea[]` | no | `'{}'` | SHA-256 of the links whose code was taken |
 | `created_at` | `timestamptz` | no | | |
 | `expires_at` | `timestamptz` | no | | an open task counts as `refused` with `expired` from then on |
 | `updated_at` | `timestamptz` | no | | |
