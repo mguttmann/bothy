@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from bothy_cloud_service.settings import ClientSettings
+from bothy_cloud_service.workrepo import WorkRepoSettings
 
 CHAPTER = Path(__file__).resolve().parents[3] / "docs" / "spec" / "28-cloud-agents.md"
 
@@ -15,6 +16,7 @@ CHAPTER = Path(__file__).resolve().parents[3] / "docs" / "spec" / "28-cloud-agen
 def test_defaults_are_those_of_the_chapter() -> None:
     row = r"^\| `cloud\.(\w+)` \| Cloud service \| `(\d+)s?` \|"
     table = re.findall(row, CHAPTER.read_text(encoding="utf-8"), re.MULTILINE)
-    fields = dataclasses.fields(ClientSettings)
-    code = {f.name: f.default for f in fields if f.default is not dataclasses.MISSING}
+    fields = (*dataclasses.fields(ClientSettings), *dataclasses.fields(WorkRepoSettings))
+    # The other defaults are a program path and an absent key, no named values.
+    code = {f.name: f.default for f in fields if isinstance(f.default, int | float)}
     assert {name: float(value) for name, value in table} == code

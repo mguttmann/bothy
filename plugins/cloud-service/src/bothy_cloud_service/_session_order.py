@@ -1,0 +1,389 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The order inside a cloud session: claim, code, brake, unfinished work, result.
+
+    python3 .bothy/order.py start | guard | stop | finish
+
+`launchtree.py` copies this file into every launch tree (docs/spec/28-cloud-agents.md 16.3), where
+the first three are hooks and `finish` is called by the session. It runs on the machine of the
+provider with nothing but Python and git, so it uses the standard library only and imports nothing
+of this package. On any other machine it does nothing: the client that starts the session has the
+same folder open on the host.
+"""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import fcntl
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess  # nosec B404 - argument lists, never a shell
+import sys
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+TOKEN = "BOTHY_WORK_TOKEN"  # noqa: S105  # nosec B105 - the name of the variable, not its value
+PLACEHOLDER = "REPLACE_WITH_THE_TOKEN"
+PLATFORM_SERVER = re.compile(r"mcp__claude[-_]code[-_]remote", re.IGNORECASE)
+UNFINISHED = "bothy: unfinished work"
+AUTHOR, EMAIL = "Bothy cloud session", "cloud-session@example.com"
+NETWORK_TIMEOUT = 600
+CHECK_TIMEOUT = 20
+RETRY_AFTER = 60
+
+
+class Problem(Exception):  # noqa: N818 - read as a sentence by the session, not a crash
+    """Something the session has to know, in one sentence."""
+
+
+class Order:
+    """The order of this launch tree and what this machine did for it so far."""
+
+    def __init__(self, root: Path) -> None:
+        """Read the order and the state in the launch tree `root`."""
+        self.root = root
+        self.home = root / ".bothy"
+        self.repo = root / "repo"
+        order = json.loads((self.home / "order.json").read_text(encoding="utf-8"))
+        self.id: str = order["order"]
+        self.url: str = order["work_url"]
+        self.base: str = order["base"]
+        self.input: dict[str, Any] | None = order["input"]
+        self.interval: float = order["stop_check_interval"]
+        self.file_max: int = order["file_max_bytes"]
+        self.work = f"refs/heads/work/{self.id}"
+        self._state = self.home / "state.json"
+        self.state: dict[str, Any] = {}
+        if self._state.exists():
+            self.state = json.loads(self._state.read_text(encoding="utf-8"))
+
+    def note(self, **values: Any) -> None:
+        """Add `values` to the state on disk."""
+        self.state.update(values)
+        new = self._state.with_suffix(".new")
+        new.write_text(json.dumps(self.state), encoding="utf-8")
+        new.replace(self._state)
+
+    # git
+
+    def _environment(self, *, network: bool) -> dict[str, str]:
+        """The variables of git: the token only for the network, only for the work repository.
+
+        The proxy of the provider passes a push with an `Authorization` header and refuses one
+        with a credential helper.
+        """
+        kept = ("GIT_SSL_CAINFO", "GIT_SSL_CAPATH")
+        environment = {
+            name: value
+            for name, value in os.environ.items()
+            if name != TOKEN and (not name.startswith("GIT_") or name in kept)
+        }
+        environment.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", LC_ALL="C")
+        for role in ("AUTHOR", "COMMITTER"):
+            environment[f"GIT_{role}_NAME"] = AUTHOR
+            environment[f"GIT_{role}_EMAIL"] = EMAIL
+        if network and self.url.startswith("https://"):
+            token = os.environ.get(TOKEN, "").strip()
+            if not token or token == PLACEHOLDER:
+                raise Problem(f"The environment of this session holds no {TOKEN}.")
+            basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+            environment.update(
+                GIT_CONFIG_COUNT="1",
+                GIT_CONFIG_KEY_0=f"http.{self.url}.extraHeader",
+                GIT_CONFIG_VALUE_0=f"Authorization: Basic {basic}",
+            )
+        return environment
+
+    def _run(
+        self,
+        *arguments: str,
+        network: bool = False,
+        timeout: int = NETWORK_TIMEOUT,
+        index: Path | None = None,
+    ) -> subprocess.CompletedProcess[bytes]:
+        # The code of the target may bring hooks; none of them runs with the token.
+        fixed = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
+        environment = self._environment(network=network)
+        if index is not None:
+            environment["GIT_INDEX_FILE"] = str(index)
+        try:
+            return subprocess.run(  # noqa: S603  # nosec B603 B607 - argument list, no shell
+                ["git", *fixed, *arguments],  # noqa: S607 - git of the machine
+                cwd=self.repo,
+                env=environment,
+                capture_output=True,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise Problem(f"git {arguments[0]} did not end within {timeout} s.") from None
+
+    def git(self, *arguments: str, network: bool = False, index: Path | None = None) -> str:
+        """Return the output of a git call that must succeed."""
+        ended = self._run(*arguments, network=network, index=index)
+        if ended.returncode != 0:
+            said = ended.stderr.decode("utf-8", "replace").strip()[-300:]
+            raise Problem(f"git {arguments[0]} failed: {said}")
+        return ended.stdout.decode("utf-8", "surrogateescape").rstrip("\n")
+
+    def _remote(self, ref: str) -> str | None:
+        """The commit of one branch of the work repository, None without it."""
+        ended = self._run("ls-remote", self.url, ref, network=True, timeout=CHECK_TIMEOUT)
+        if ended.returncode != 0:
+            raise Problem("The work repository cannot be read.")
+        for line in ended.stdout.decode().splitlines():
+            commit, _, name = line.partition("\t")
+            if name == ref:
+                return commit
+        return None
+
+    def _push(self, commit: str, ref: str) -> None:
+        self.git("push", "--quiet", self.url, f"{commit}:{ref}", network=True)
+
+    # start
+
+    def start(self) -> None:
+        """Claim the order and lay out its code; a repeat goes on where the last one stopped."""
+        self.note(tried=time.time())
+        self.repo.mkdir(exist_ok=True)
+        self.git("init", "--quiet", "--initial-branch=work", ".")
+        self.git("config", "user.name", AUTHOR)
+        self.git("config", "user.email", EMAIL)
+        if "claim" not in self.state:
+            self._claim()
+        if self.state["claim"] != "lost" and not self.state.get("ready"):
+            self._lay_out()
+            self.note(ready=True)
+
+    def _claim(self) -> None:
+        """Create the claim branch, which only the first session of an order can do.
+
+        The random value makes the commit unique: pushing the same commit twice succeeds twice.
+        """
+        session = os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")
+        if "claim_commit" not in self.state:
+            text = f"claim {self.id}\n\nrandom: {secrets.token_hex(16)}\nsession: {session}"
+            tree = self.git("hash-object", "-t", "tree", "-w", "/dev/null")
+            self.note(claim_commit=self.git("commit-tree", "-m", text, tree))
+        ref = f"{self.work}/claim"
+        mine = self.state["claim_commit"]
+        pushed = self._run("push", "--quiet", self.url, f"{mine}:{ref}", network=True)
+        if pushed.returncode == 0:
+            self.note(claim="held")
+            return
+        # The answer of a push can be lost, so the branch decides.
+        there = self._remote(ref)
+        if there is None:
+            said = pushed.stderr.decode("utf-8", "replace").strip()[-300:]
+            raise Problem(f"The order could not be claimed: {said}")
+        if there == mine:
+            self.note(claim="held")
+            return
+        self.git("fetch", "--quiet", "--no-tags", self.url, ref, network=True)
+        text = self.git("show", "--no-patch", "--format=%B", there)
+        # The same session on a machine that was rebuilt keeps its order.
+        same = bool(session) and f"session: {session}" in text.splitlines()
+        self.note(claim="held" if same else "lost", rebuilt=same)
+
+    def _lay_out(self) -> None:
+        """Check out the base, or the newest pushed state of this session, and the input files."""
+        base = f"refs/heads/base/{self.id}"
+        self.git("fetch", "--quiet", "--no-tags", self.url, base, network=True)
+        if self.git("rev-parse", "FETCH_HEAD") != self.base:
+            raise Problem("The base branch of the order is not the ordered commit.")
+        self.git("checkout", "--quiet", "--force", "-B", "work", self.base)
+        if self.state.get("rebuilt"):
+            self._restore()
+        if self.input is None:
+            return
+        source = f"refs/heads/input/{self.id}"
+        self.git("fetch", "--quiet", "--no-tags", self.url, source, network=True)
+        if self.git("rev-parse", "FETCH_HEAD") != self.input["commit"]:
+            raise Problem("The input branch of the order is not the ordered commit.")
+        folder = self.root / "input"
+        folder.mkdir(exist_ok=True)
+        for name in self.input["names"]:
+            blob = self._run("cat-file", "blob", f"{self.input['commit']}:{name}")
+            (folder / name).write_bytes(blob.stdout)
+
+    def _restore(self) -> None:
+        """Go back to the newest state that this session pushed from its lost machine."""
+        kept = "refs/bothy/kept"
+        for kind in ("result", "wip"):
+            refs = f"+{self.work}/{kind}/*:{kept}/{kind}/*"
+            self.git("fetch", "--quiet", "--no-tags", self.url, refs, network=True)
+        form = "--format=%(objectname) %(contents:subject)"
+        newest = self.git("for-each-ref", "--sort=-committerdate", "--count=1", form, kept)
+        if newest:
+            commit, _, subject = newest.partition(" ")
+            self.git("checkout", "--quiet", "--force", "-B", "work", commit)
+            if subject == UNFINISHED:
+                self.git("reset", "--quiet", "HEAD~1")
+
+    # brake
+
+    def obstacle(self, tool: str) -> str | None:
+        """Why the session may not use `tool` now, None when it may."""
+        if PLATFORM_SERVER.match(tool):
+            return "Tools of this server start or change other sessions. An order may not use them."
+        if not self.state.get("ready") and self.state.get("claim") != "lost":
+            if time.time() - self.state.get("tried", 0) < RETRY_AFTER:
+                return "The order is not claimed or its code is not there yet. End your turn."
+            self.start()
+        if self.state["claim"] == "lost":
+            return LOST
+        self._look_for_stop()
+        return STOPPED if self.state.get("stopped") else None
+
+    def _look_for_stop(self) -> None:
+        """Look at the stop branch, at most once per interval; unreadable changes nothing."""
+        if abs(time.time() - self.state.get("looked", 0)) < self.interval:
+            return
+        before = self.state.get("stopped", False)
+        with contextlib.suppress(Problem):
+            self.note(stopped=self._remote(f"refs/heads/stop/{self.id}") is not None)
+        self.note(looked=time.time())
+        if self.state.get("stopped") and not before:
+            with contextlib.suppress(Problem):
+                self.save()
+
+    # results
+
+    def save(self) -> None:
+        """Push what is not finished, without touching branch, index or files of the session."""
+        index = self.repo / ".git" / "bothy-index"
+        shutil.copyfile(self.repo / ".git" / "index", index)
+        listed = self.git("ls-files", "-z", "-m", "-o", "--exclude-standard", index=index)
+        # One file over the limit of the work repository would lose the whole push.
+        large = [
+            name
+            for name in dict.fromkeys(filter(None, listed.split("\0")))
+            if (path := self.repo / name).is_file()
+            and not path.is_symlink()
+            and path.stat().st_size > self.file_max
+        ]
+        excluded = [f":(exclude,literal,top){name}" for name in large]
+        self.git("add", "--all", "--", ".", *excluded, index=index)
+        tree = self.git("write-tree", index=index)
+        head = self.git("rev-parse", "HEAD")
+        seen = [head, tree]
+        clean = tree == self.git("rev-parse", "HEAD^{tree}")
+        if self.state.get("saved") == seen or (
+            clean and head in (self.base, self.state.get("finished"))
+        ):
+            return
+        commit = head if clean else self.git("commit-tree", "-p", head, "-m", UNFINISHED, tree)
+        self._push(commit, f"{self.work}/wip/{commit}")
+        self.note(saved=seen)
+        if large:
+            raise Problem(f"Too large to be saved: {', '.join(large)[:300]}")
+
+    def finish(self) -> str:
+        """Push the last commit as the result and return the line that names it."""
+        if not self.state.get("ready"):
+            raise Problem("This session does not hold the order.")
+        left = self.git("status", "--porcelain")
+        if left:
+            raise Problem(f"Commit or remove these files first, then finish again:\n{left[:2000]}")
+        head = self.git("rev-parse", "HEAD")
+        if head == self.base:
+            raise Problem("There is no commit since the base. Commit the result first.")
+        if self._run("merge-base", "--is-ancestor", self.base, head).returncode != 0:
+            raise Problem(f"The result must descend from the base {self.base}.")
+        # A branch per commit: the session may only create, and a repeat after a rebase is new.
+        self._push(head, f"{self.work}/result/{head}")
+        self.note(finished=head)
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        return f"[bothy-result order={self.id} commit={head} tree={tree}]"
+
+
+LOST = "Another session holds this order. Do nothing and end your turn now."
+STOPPED = "The owner stopped this order. Your work is saved. Do nothing more and end your turn."
+
+
+@contextlib.contextmanager
+def _alone(root: Path) -> Iterator[Order]:
+    """The order, held by one process at a time: tools and their hooks run in parallel."""
+    with (root / ".bothy" / "state.lock").open("w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield Order(root)
+
+
+def _start(root: Path) -> int:
+    """Hook of the session start; what it prints is read by the session."""
+    with _alone(root) as order:
+        try:
+            order.start()
+        except Problem as problem:
+            sys.stdout.write(f"The order could not be started: {problem}\nEnd your turn.\n")
+            return 0
+        if order.state["claim"] == "lost":
+            sys.stdout.write(f"{LOST}\n")
+            return 0
+        tool = root / ".bothy" / "order.py"
+        sys.stdout.write(
+            f"This session holds the order {order.id}. Its code is in {order.repo}, "
+            f'at the base {order.base}.\nWhen the work is committed, run: python3 "{tool}" finish\n'
+        )
+    return 0
+
+
+def _guard(root: Path) -> int:
+    """Hook before every tool: silence allows, any failure refuses."""
+    try:
+        tool = json.load(sys.stdin).get("tool_name", "")
+        with _alone(root) as order:
+            reason = order.obstacle(tool)
+    except Exception as error:  # a brake that fails must hold
+        reason = f"The order cannot be checked ({error}). End your turn."
+    if reason:
+        answer = {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+        sys.stdout.write(json.dumps({"hookSpecificOutput": answer}) + "\n")
+    return 0
+
+
+def _stop(root: Path) -> int:
+    """Hook at the end of a turn: the machine stops soon, and its files can be lost."""
+    with _alone(root) as order:
+        if order.state.get("ready"):
+            try:
+                order.save()
+            except Problem as problem:
+                text = f"Unfinished work: {problem}"
+                sys.stdout.write(json.dumps({"systemMessage": text}) + "\n")
+    return 0
+
+
+def _finish(root: Path) -> int:
+    """Command of the session: hand over the result."""
+    with _alone(root) as order:
+        try:
+            sys.stdout.write(order.finish() + "\n")
+        except Problem as problem:
+            sys.stdout.write(f"Not finished. {problem}\n")
+            return 1
+    return 0
+
+
+def main(arguments: list[str], root: Path) -> int:
+    """Run one command for the launch tree `root`."""
+    commands = {"start": _start, "guard": _guard, "stop": _stop, "finish": _finish}
+    if len(arguments) != 1 or arguments[0] not in commands:
+        sys.stderr.write("usage: order.py start | guard | stop | finish\n")
+        return 2
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true":
+        return 0
+    return commands[arguments[0]](root)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], Path(__file__).resolve().parents[1]))

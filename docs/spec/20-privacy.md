@@ -426,6 +426,7 @@ How it is built (M7-07, docs/decisions.d/M7-07.md D-M7-07-1 to D-M7-07-10):
 | LLM providers | periods of the provider; example Anthropic API: inputs and outputs deleted "within 30 days", for policy violations up to 2 years (https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data, retrieved 2026-10-10 [verified]) |
 | Runner host (computer use) | screenshots and typed text in the transcript of the Claude Code session until the run ends; then the runner deletes the session's transcript and tool result files ([27-computer-use.md](27-computer-use.md) 10.5) |
 | Host of the cloud service | messages to cloud sessions and copies of their transcripts, in files of the user alone ([28-cloud-agents.md](28-cloud-agents.md) 7.1); no deletion of the server reaches them, and the service deletes nothing yet (its periods come with CA-06) |
+| Work repository of the cloud sessions | the code of the target up to the base commit, the files of an order, results and unfinished work, in a private repository of the operator that every session of its environment can read ([28-cloud-agents.md](28-cloud-agents.md) 16); deleted in the two steps of 16.6 |
 | Push services | no contents (ADR 0031) |
 | Telemetry backends | no contents; period in the backend |
 

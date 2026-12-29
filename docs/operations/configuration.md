@@ -1145,6 +1145,11 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
+| `cloud.git_timeout` |  | Cloud service |  | `600s` | longest git call on the host (16) |  |
+| `cloud.stop_check_interval` |  | Cloud service |  | `60s` | shortest time between two looks of a session at its stop branch (16.4) |  |
+| `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order or of a result (16.5) |  |
+| `cloud.result_max_bytes` |  | Cloud service |  | `536870912` | all new files of one result together (16.5) |  |
+| `cloud.result_max_commits` |  | Cloud service |  | `500` | commits of one result since its base (16.5) |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets

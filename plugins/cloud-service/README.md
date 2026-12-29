@@ -1,6 +1,6 @@
 # Cloud service
 
-Status: built (CA-03, CA-04), planned (CA-05, CA-06). No program to start yet: this is the layer
+Status: built (CA-03, CA-04, CA-05), planned (CA-06). No program to start yet: this is the layer
 the cloud service will stand on. Contract:
 [28-cloud-agents.md](../../docs/spec/28-cloud-agents.md); reasons:
 [ADR 0080](../../docs/adr/0080-cloud-sessions-through-a-local-cloud-service.md).
@@ -21,11 +21,22 @@ folder of its own, never in the everyday one.
 | `marker`, `outbox` | the marker and the messages on disk (6) |
 | `store`, `transcript` | the transcript copy and what its entries say (7) |
 | `conversation` | all of it for one session |
+| `workrepo` | the work repository: launch folder, import of results, stop, clean-up (16) |
+| `launchtree`, `_session_order` | the files a session starts from, and the tool that runs there (16.3, 16.4) |
+| `resultcheck`, `gitrun` | what a returned commit may hold, and git without settings of the user (16.5) |
 
 A conversation folder has one writer; the service that enforces this comes with CA-06.
+
+## Cloud environment
+
+The folder [environment](environment) holds the two blocks that the owner pastes once into a cloud
+environment: `setup.sh` as its setup script and `variables.env` as its variables, with the token of
+the work repository in place of `REPLACE_WITH_THE_TOKEN`. The token is entered there only, never in a
+file of this host (28 section 16.2).
 
 ## Tests
 
 `uv run --locked pytest` needs no network, no login and no Claude Code: a fake client stands in.
 Its screens and transcripts are constructed, not recorded with a real client
-([fixtures](tests/fixtures/README.md)); the live proof CA-07 replaces them.
+([fixtures](tests/fixtures/README.md)); the live proof CA-07 replaces them. The work repository and
+the cloud machines of the tests are local folders.

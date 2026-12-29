@@ -1,12 +1,12 @@
 # 28 Cloud agents
 
-Status: normative, built (CA-03, CA-04), planned (CA-05, CA-06). Normative for work that Bothy
+Status: normative, built (CA-03, CA-04, CA-05), planned (CA-06). Normative for work that Bothy
 runs in a cloud session of the owner's own Claude account instead of on the host. Built is the
 layer below the service: the client layer (5), sending (6), the transcript copy and the turn state
-(7). Everything else here binds the tickets of section 14. Decision:
+(7), and the work repository (16). Everything else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
-[CA-04](../decisions.d/CA-04.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
+[CA-04](../decisions.d/CA-04.md), [CA-05](../decisions.d/CA-05.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
 [09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
 
 All limits are named configuration values. Their default values are only in section 12.
@@ -35,6 +35,8 @@ All limits are named configuration values. Their default values are only in sect
 | Order | the work one cloud session gets, with its limits |
 | Marker | the random ID that makes one message unique (6.1) |
 | Transcript copy | the entries of a session as the cloud service read them (7.1) |
+| Work repository | a private repository between host and cloud sessions; only transit, never the home of code (16) |
+| Launch folder | the small repository a session starts from instead of the target repository (16.3) |
 
 ## 3. Building blocks
 
@@ -42,7 +44,7 @@ All limits are named configuration values. Their default values are only in sect
 |---|---|---|---|
 | A1 | Client layer | starts the client, always with a clean environment and an upper bound (5) | CA-03 |
 | A2 | Conversation | messages, transcript copy and turn state of one session (6, 7) | CA-04 |
-| A3 | Launch folder and work repository | what goes into the cloud and how results come back | CA-05 |
+| A3 | Launch folder and work repository | what goes into the cloud and how results come back (16) | CA-05 |
 | A4 | Service | orders, places, limits, loop and a Unix socket of the same user | CA-06 |
 | A5 | Account interface | names the account for a session and says whether it may be used; the product ships a provider for one account | CA-06 |
 
@@ -265,6 +267,11 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
 | `cloud.transcript_page_entries` | Cloud service | `1000` | entries asked for per page (5.5) |
+| `cloud.git_timeout` | Cloud service | `600s` | longest git call on the host (16) |
+| `cloud.stop_check_interval` | Cloud service | `60s` | shortest time between two looks of a session at its stop branch (16.4) |
+| `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order or of a result (16.5) |
+| `cloud.result_max_bytes` | Cloud service | `536870912` | all new files of one result together (16.5) |
+| `cloud.result_max_commits` | Cloud service | `500` | commits of one result since its base (16.5) |
 
 ## 13. Tests
 
@@ -281,6 +288,14 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T09 | Compaction after a message was read | entries stay in the copy; the turn still ends |
 | CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
+| CA-T21 | Launch folder | one commit, no address, the deny rules and the three hooks; the same order gives the same commit |
+| CA-T22 | Import of a good result | the commit lies in the local bare repository, not checked out; paths that steer agents are named |
+| CA-T23 | Bad link, oversized file, secret, submodule, deceiving name, foreign commit | a named refusal; the commit is not in the local bare repository |
+| CA-T24 | Second claim, lost answer, unreachable work repository, rebuilt machine | one session works; every other one may use no tool |
+| CA-T25 | Stop branch | looked at once per interval; every tool refused, the work saved, liftable |
+| CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 16.5 only for a committed result |
+| CA-T27 | Clean-up | the branches of 16.6 and nothing of another order |
+| CA-T28 | Token | sent to the work repository only; not to hooks of the code; its absence is said |
 
 ## 14. Tickets
 
@@ -289,7 +304,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-02 | this chapter and ADR 0080 | built |
 | CA-03 | client layer | built |
 | CA-04 | sending, reading, transcript copy, turn state | built |
-| CA-05 | launch folder, work repository, import of results | open |
+| CA-05 | launch folder, work repository, import of results | built |
 | CA-06 | service: orders, limits, loop, socket | open |
 | CA-07 | live proof with recorded screens and transcripts | open |
 
@@ -309,3 +324,108 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-08 | A stopped run ends although the session may still work. | Nothing on the host can end it, and a run that never ends is worse. |
 | R-CA-09 | Of an account only label, percent, reset and expiry are shown, to the owner. | That is enough to choose and renew it. |
 | R-CA-10 | Every state has an actor and a sentence. | The owner must see at once whether anything is expected of them. |
+| R-CA-21 | A session starts in a small launch folder and fetches the code itself. | Rules, permissions and hooks are then the operator's, and the upload stays small. |
+| R-CA-22 | Results come back through a private work repository without automation, for every project. | A push of a session to the target would be public or run workflows before anybody looked. |
+| R-CA-23 | A result counts only when the session's own transcript names its commit. | Every session can write below `work/`, but not into another one's transcript. |
+| R-CA-24 | A returned commit is checked as objects in a throw-away repository and never checked out. | What a session returns must not run on the host or stay there when it is refused. |
+| R-CA-25 | Changes to rules, hooks and workflows are named, not refused. | They can be the order itself; the owner decides. |
+
+## 16. Work repository
+
+The interface for the service is the module `workrepo` of `plugins/cloud-service`: prepare, publish,
+import a result, import unfinished work, set or lift a stop, clean up. Every step can be repeated.
+
+### 16.1 Branches and rights
+
+The work repository is private, has its automation switched off, and holds nothing that is not on its
+way. Projects that must not see each other get a work repository, a cloud environment and a token
+each, because every session can read all of its work repository.
+
+| Branch | Written by | Holds |
+|---|---|---|
+| `base/<order>` | host | the commit the work starts from, with its history |
+| `input/<order>` | host | the files of the order |
+| `stop/<order>` | host | nothing; that it exists is the stop |
+| `work/<order>/claim` | session | the claim (16.4) |
+| `work/<order>/wip/<commit>` | session | unfinished work |
+| `work/<order>/result/<commit>` | session | a result |
+
+Rules of the hosting service, which the kit relies on and does not set: every branch outside `work/`
+may be created, changed and deleted only by the key of the host; below `work/` a branch may be
+created but not overwritten; no tags. The token of the sessions can read and write the contents of
+this one repository and nothing else.
+
+### 16.2 Cloud environment
+
+The owner pastes two blocks once per environment, from `plugins/cloud-service/environment/`:
+
+- `setup.sh`, the setup script. It denies the provider's server `claude-code-remote`, which starts,
+  changes and messages sessions, for the whole machine. The same rule in the launch folder stops
+  counting once a repository is added to the session.
+- `variables.env`, the environment variables: the token, in place of the placeholder.
+
+The tool of 16.4 turns the token into an `Authorization` header (`http.<address>.extraHeader`) for
+the address of the work repository. It is in no file, no argument and no call that does not need the
+network. The session itself can read it, like everything in its environment.
+
+### 16.3 Launch folder
+
+A repository with one commit, no history and no address, so that an upload holds nothing else. Its
+files are generated: `CLAUDE.md` with the rules of an order and the working rules of the operator,
+`.claude/settings.json` with the deny rules and three hooks, and in `.bothy/` the order, its
+description and the tool of 16.4. The launch commit is not pushed: the client uploads the folder.
+
+### 16.4 On the machine
+
+| Hook | What it does |
+|---|---|
+| Session start | claims the order, checks out the base in `repo/`, lays the files of the order in `input/` |
+| Before every tool | refuses the tool while the order is not claimed, is held by another session or is stopped, and always for the provider's server; looks at the stop branch at most every `cloud.stop_check_interval`; a failure of the hook refuses too |
+| End of a turn | pushes unfinished work, since the machine stops soon and its files can be lost |
+
+1. **Claim.** The session creates `work/<order>/claim` with a commit that holds a random value. Only
+   one session can. Any other one finds the branch taken and may use no tool. The commit also names
+   the cloud session, so the same session on a rebuilt machine goes on, from its newest pushed work.
+2. **Stop.** An unreadable stop branch changes nothing. On a stop the work is pushed first. A lifted
+   stop lets the session work again.
+3. The session is root on its machine and can change these files. The hooks hold a session that
+   follows its rules, not one that was taken over; the token, the rights of 16.1 and the import hold
+   that one.
+4. On any other machine the hooks do nothing, because the client has the same folder open on the host.
+
+### 16.5 Result
+
+`python3 .bothy/order.py finish` pushes the last commit and prints one line:
+
+`[bothy-result order=<order> commit=<commit> tree=<tree>]`
+
+The service imports only a commit that it found in such a line of **that session's own transcript**.
+The import fetches it by its ID into a throw-away repository and refuses it with a name:
+
+| Reason | When |
+|---|---|
+| `bad_id` | not a full commit ID |
+| `foreign_commit` | on no branch of this order, or not built on its base |
+| `empty` | the base itself |
+| `malformed` | git's own check of the objects fails, for example a folder `.git` |
+| `too_many_commits` | more than `cloud.result_max_commits` |
+| `bad_name` | a file name that is not UTF-8, too long, or holds a backslash, a control or an invisible character |
+| `submodule` | a submodule is added or changed |
+| `bad_link` | a link that is absolute, leaves the tree, leads into `.git`, or has `..` behind a name |
+| `too_large` | a file over `cloud.file_max_bytes` or all new files over `cloud.result_max_bytes` |
+| `secret` | a known form of a secret in a file or a commit text that the base did not hold |
+
+All commits since the base are checked, not only the last one, since a branch carries all of them. A
+commit that passes is kept in the local bare repository and never checked out there. Changed paths
+that steer agents, hooks or automation are named for the owner. A branch that changes a workflow goes
+to a repository with automation only after the owner's explicit word.
+
+Work that a session saved without finishing passes the same checks, but any session could have
+written it: it is material for the owner, not a result.
+
+### 16.6 Clean-up
+
+When an order ends, its `base/` and `input/` branches and its launch folder are deleted. Its `work/`
+and `stop/` branches, the imported results and the record of the order go when they are no longer
+needed; the service sets that time (CA-06). A machine that is rebuilt after the first step cannot go
+on. Whether the hosting service still hands out a deleted commit by its ID is not known.
