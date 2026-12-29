@@ -73,14 +73,15 @@ ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
     session_ref = EXCLUDED.session_ref, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at;
 
+-- The last wish counts: its time tells the service which work it means.
 -- name: StopSession :exec
-UPDATE cloud_sessions SET stop_requested_at = @at WHERE id = @id AND state = ANY(@states::text[]) AND stop_requested_at IS NULL;
+UPDATE cloud_sessions SET stop_requested_at = @at WHERE id = @id AND state = ANY(@states::text[]);
 
 -- name: AnswerMessage :execrows
 UPDATE cloud_sessions SET send_again = @send_again::boolean WHERE id = @id AND unclear_message_id = @message_id::text;
 
--- name: SessionIDsToStop :many
-SELECT id FROM cloud_sessions WHERE stop_requested_at IS NOT NULL ORDER BY id;
+-- name: ListStopRequests :many
+SELECT id, stop_requested_at FROM cloud_sessions WHERE stop_requested_at IS NOT NULL ORDER BY id;
 
 -- name: ListMessageAnswers :many
 SELECT id, unclear_message_id, send_again FROM cloud_sessions WHERE send_again IS NOT NULL ORDER BY id;

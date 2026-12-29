@@ -23,6 +23,7 @@ WISHES = {
     "settings": {"starts_paused": True, "default_place": "local"},
     "paused_account_ids": [],
     "stop_session_ids": [],
+    "stop_requests": [],
     "message_answers": [],
     "skipped": [],
 }

@@ -61,7 +61,7 @@ type Repository interface {
 	StopSession(ctx context.Context, id ids.ID, states []string, at time.Time) error
 	// AnswerMessage stores the answer for the message that is unclear now; found is false otherwise.
 	AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (found bool, err error)
-	SessionsToStop(ctx context.Context) ([]ids.ID, error)
+	SessionsToStop(ctx context.Context) ([]cloud.StopRequest, error)
 	MessageAnswers(ctx context.Context) ([]cloud.MessageAnswer, error)
 	AddLog(ctx context.Context, e cloud.LogEntry) error
 	Log(ctx context.Context, before Position, limit int) ([]cloud.LogEntry, error)

@@ -14,7 +14,7 @@ class _$CloudReport extends CloudReport {
   @override
   final BuiltList<CloudSessionReport>? sessions;
   @override
-  final BuiltList<CloudLogEntry>? log;
+  final BuiltList<CloudLogReport>? log;
 
   factory _$CloudReport([void Function(CloudReportBuilder)? updates]) =>
       (CloudReportBuilder()..update(updates))._build();
@@ -85,10 +85,10 @@ class CloudReportBuilder implements Builder<CloudReport, CloudReportBuilder> {
   set sessions(ListBuilder<CloudSessionReport>? sessions) =>
       _$this._sessions = sessions;
 
-  ListBuilder<CloudLogEntry>? _log;
-  ListBuilder<CloudLogEntry> get log =>
-      _$this._log ??= ListBuilder<CloudLogEntry>();
-  set log(ListBuilder<CloudLogEntry>? log) => _$this._log = log;
+  ListBuilder<CloudLogReport>? _log;
+  ListBuilder<CloudLogReport> get log =>
+      _$this._log ??= ListBuilder<CloudLogReport>();
+  set log(ListBuilder<CloudLogReport>? log) => _$this._log = log;
 
   CloudReportBuilder() {
     CloudReport._defaults(this);

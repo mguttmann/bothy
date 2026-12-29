@@ -84,6 +84,7 @@ class Order:
         files: names of its files, in the folder `files`.
         depth: 1 for an order of a run, one more for an order of an order.
         accepted_at: Unix time.
+        resumed_at: Unix time at which a message began new work after an end, else 0.
         changed_at: Unix time of the last change, never before the one before it.
         phase: the step.
         phase_at: Unix time at which this step began.
@@ -137,7 +138,7 @@ class Order:
         revision: number of its changes.
         told: the revision that the server knows, -1 for none.
         owed: states with their time that the server must hear before the present one, because
-            they end a wish of the owner: else an old wish would meet new work.
+            they end a wish of the owner: else an old answer would meet a new doubt.
         log: what the server's log does not have yet: ID, Unix time, action, code.
     """
 
@@ -178,6 +179,7 @@ class Order:
     limited: float = 0.0
     limits: int = 0
     first: int = 0
+    resumed_at: float = 0.0
     wrapped_up: bool = False
     asked: bool = False
     stop: str = ""

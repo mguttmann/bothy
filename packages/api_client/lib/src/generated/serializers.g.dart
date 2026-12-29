@@ -195,6 +195,7 @@ Serializers _$serializers =
           ..add(CloudLogAction.serializer)
           ..add(CloudLogEntry.serializer)
           ..add(CloudLogPage.serializer)
+          ..add(CloudLogReport.serializer)
           ..add(CloudLogSubject.serializer)
           ..add(CloudMessageAnswer.serializer)
           ..add(CloudPlace.serializer)
@@ -216,10 +217,13 @@ Serializers _$serializers =
           ..add(CloudSessionState.serializer)
           ..add(CloudSettings.serializer)
           ..add(CloudSettingsPut.serializer)
+          ..add(CloudStopRequest.serializer)
           ..add(CloudUsage.serializer)
           ..add(CloudUsageHistory.serializer)
           ..add(CloudUsageHour.serializer)
+          ..add(CloudUsageReport.serializer)
           ..add(CloudUsageWindow.serializer)
+          ..add(CloudUsageWindowReport.serializer)
           ..add(CloudWishes.serializer)
           ..add(Command.serializer)
           ..add(CommandAutocompleteRequestedEvent.serializer)
@@ -1288,8 +1292,8 @@ Serializers _$serializers =
             () => ListBuilder<CloudSessionReport>(),
           )
           ..addBuilderFactory(
-            const FullType(BuiltList, const [const FullType(CloudLogEntry)]),
-            () => ListBuilder<CloudLogEntry>(),
+            const FullType(BuiltList, const [const FullType(CloudLogReport)]),
+            () => ListBuilder<CloudLogReport>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(CloudLogEntry)]),
@@ -2157,6 +2161,10 @@ Serializers _$serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(String)]),
             () => ListBuilder<String>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudStopRequest)]),
+            () => ListBuilder<CloudStopRequest>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [

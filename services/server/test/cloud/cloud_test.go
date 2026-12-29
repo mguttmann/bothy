@@ -566,6 +566,11 @@ func TestPlace_DeletedTargets(t *testing.T) {
 	}
 }
 
+func asList(v any) []any {
+	l, _ := v.([]any)
+	return l
+}
+
 func account2(now time.Time) map[string]any {
 	return map[string]any{"id": ids.New().String(), "label": "Second account", "cloud_enabled": false, "local_login": "none", "local_login_since": stamp(now)}
 }
@@ -671,23 +676,63 @@ func TestReport_RefusesWhatNobodyMayStore(t *testing.T) {
 	entry := func(at string) map[string]any {
 		return map[string]any{"log": []any{map[string]any{"id": ids.New().String(), "occurred_at": at, "action": "changed", "subject": "service", "code": "x"}}}
 	}
+	logged := func(key string, v any) map[string]any {
+		b := entry(stamp(now))
+		b["log"].([]any)[0].(map[string]any)[key] = v
+		return b
+	}
+	reading := func(window map[string]any) map[string]any {
+		return acct("usage", map[string]any{"read_at": stamp(now), "five_hour": window, "seven_day": map[string]any{"used_percent": 7}})
+	}
 	const year1, year9999 = "0001-01-01T00:00:00.000Z", "9999-12-31T23:59:59.000Z"
+	type rows struct{ sessions, accounts, log int }
+	stored := func() rows {
+		return rows{e.count(`SELECT count(*) FROM cloud_sessions`), e.count(`SELECT count(*) FROM cloud_accounts`), e.count(`SELECT count(*) FROM cloud_log_entries`)}
+	}
+	// Only the bad value goes, unless there is nothing to store without it.
+	whole := []string{"a change in year 1", "NUL in a label", "a token as a label", "a long label", "a new account without an ID", "a session without an ID"}
 	for name, body := range map[string]map[string]any{
-		"NUL in a branch":        session("branch", "a\x00b"),
-		"newline in a branch":    session("branch", "work/a\nb"),
-		"bidi in a branch":       session("branch", "work/a\u202eb"),
-		"an address as a branch": session("branch", "alex@example.com"),
-		"a token as a branch":    session("branch", "work/sk-ant-oat01-EXAMPLE"),
-		"a change in year 1":     session("changed_at", year1),
-		"NUL in a label":         acct("label", "a\x00b"),
-		"a token as a label":     acct("label", "sk-ant-oat01-EXAMPLE"),
-		"a reading in year 1":    acct("usage", map[string]any{"read_at": year1}),
-		"an expiry in year 1":    acct("login_expires_at", year1),
-		"an expiry in year 9999": acct("login_expires_at", year9999),
-		"a log entry of year 1":  entry(year1),
-		"a log entry of 1970":    entry("1970-01-01T00:00:00.000Z"),
+		"a long branch":               session("branch", strings.Repeat("b", 256)),
+		"a wrong session ID":          session("session_ref", "https://example.com/x"),
+		"a wrong message":             session("unclear_message_id", "x"),
+		"an unknown thread":           session("thread_id", ids.New().String()),
+		"no thread":                   session("thread_id", zeroID),
+		"no account":                  session("account_id", zeroID),
+		"a state of a newer service":  session("state", "dreaming"),
+		"a session without an ID":     session("id", zeroID),
+		"a new account without an ID": acct("id", zeroID),
+		"a long label":                acct("label", strings.Repeat("ä", 65)),
+		"an unknown login":            acct("local_login", "both"),
+		"a login of year 1":           acct("local_login_since", year1),
+		"101 percent":                 reading(map[string]any{"used_percent": 101}),
+		"a reset in year 9999":        reading(map[string]any{"used_percent": 1, "resets_at": year9999}),
+		"a code in capitals":          logged("code", "SESSION_LAUNCHED"),
+		"an unknown action":           logged("action", "read"),
+		"an unknown subject":          logged("subject", "host"),
+		"NUL in a branch":             session("branch", "a\x00b"),
+		"newline in a branch":         session("branch", "work/a\nb"),
+		"bidi in a branch":            session("branch", "work/a\u202eb"),
+		"an address as a branch":      session("branch", "alex@example.com"),
+		"a token as a branch":         session("branch", "work/sk-ant-oat01-EXAMPLE"),
+		"a change in year 1":          session("changed_at", year1),
+		"NUL in a label":              acct("label", "a\x00b"),
+		"a token as a label":          acct("label", "sk-ant-oat01-EXAMPLE"),
+		"a reading in year 1":         acct("usage", map[string]any{"read_at": year1}),
+		"an expiry in year 1":         acct("login_expires_at", year1),
+		"an expiry in year 9999":      acct("login_expires_at", year9999),
+		"a log entry of year 1":       entry(year1),
+		"a log entry of 1970":         entry("1970-01-01T00:00:00.000Z"),
 	} {
-		if got := e.report(service, body); got.Status != http.StatusOK || len(pointers(e.object(got))) != 1 {
+		want := stored()
+		if !slices.Contains(whole, name) {
+			want.sessions += len(asList(body["sessions"]))
+			want.accounts += len(asList(body["accounts"]))
+		}
+		got := e.report(service, body)
+		if have := stored(); have != want {
+			t.Errorf("%s: rows %v, want %v", name, have, want)
+		}
+		if got.Status != http.StatusOK || len(pointers(e.object(got))) != 1 {
 			t.Errorf("%s: %d %s, want one skipped part", name, got.Status, got.Body)
 		} else if strings.Contains(string(got.Body), "EXAMPLE") {
 			t.Errorf("%s: the answer repeats the text: %s", name, got.Body)
@@ -699,12 +744,26 @@ func TestReport_RefusesWhatNobodyMayStore(t *testing.T) {
 			t.Errorf("reason %q: %d, want 400", reason, got)
 		}
 	}
-	if n := e.count(`SELECT (SELECT count(*) FROM cloud_sessions) + (SELECT count(*) FROM cloud_accounts) + (SELECT count(*) FROM cloud_log_entries)
+	if n := e.count(`SELECT (SELECT count(*) FROM cloud_sessions WHERE num_nonnulls(branch, session_ref, unclear_message_id, thread_id, account_id) > 0)
+		+ (SELECT count(*) FROM cloud_accounts WHERE login_expires_at IS NOT NULL OR five_hour_resets_at IS NOT NULL OR five_hour_percent > 1)
 		+ (SELECT count(*) FROM cloud_places)`); n != 0 {
-		t.Errorf("%d rows of refused requests", n)
+		t.Errorf("%d rows with a refused value", n)
+	}
+	// A known account keeps what a report cannot replace.
+	known := account(ids.New().String(), "Known account", "active")
+	e.report(service, map[string]any{"accounts": []any{known}})
+	got := e.object(e.report(service, map[string]any{"accounts": []any{with(with(with(known, "label", "alex@example.com"), "local_login", "both"), "cloud_enabled", false)}}))
+	if want := []string{"/accounts/0/local_login", "/accounts/0/label"}; !slices.Equal(pointers(got), want) {
+		t.Errorf("skipped %v, want %v", pointers(got), want)
+	}
+	for _, a := range e.items("/cloud/accounts") {
+		if a["id"] == known["id"] && (a["label"] != "Known account" || a["local_login"] != "active" || a["cloud_enabled"] != false) {
+			t.Errorf("the known account %v", a)
+		}
 	}
 	// Ordinary names pass, and an entry from the future counts as now.
-	for _, branch := range []string{"work/task-cleanup-of-risk-assessment", "work/bothy_cloud_service", "fix/#12+café"} {
+	for _, branch := range []string{"work/task-cleanup-of-risk-assessment", "work/bothy_cloud_service", "fix/#12+café",
+		"work/a\u1680\u2000\u2003\u2028\u2029\u205f\u3000b", strings.Repeat("ä", 255)} {
 		if got := e.report(service, session("branch", branch)); got.Status != http.StatusOK || len(pointers(e.object(got))) != 0 {
 			t.Errorf("the branch %s: %d %s", branch, got.Status, got.Body)
 		}
@@ -727,21 +786,22 @@ func TestReport_AtTheSameTime(t *testing.T) {
 	for i := range list {
 		list[i] = ids.New().String()
 	}
-	body := func(order []string) map[string]any {
+	// The login of the second report is the newer one: one time for two answers would leave it open.
+	body := func(order []string, since time.Time) map[string]any {
 		var accounts, sessions []any
 		for i, id := range order {
 			login := "available"
 			if i == 0 {
 				login = "active"
 			}
-			accounts = append(accounts, account(id, "Example", login))
+			accounts = append(accounts, with(account(id, "Example", login), "local_login_since", stamp(since)))
 			sessions = append(sessions, map[string]any{"id": id, "state": "working", "changed_at": stamp(time.Now())})
 		}
 		return map[string]any{"accounts": accounts, "sessions": sessions}
 	}
 	backward := slices.Clone(list)
 	slices.Reverse(backward)
-	bodies := []map[string]any{body(list), body(backward)}
+	bodies := []map[string]any{body(list, time.Now().Add(-time.Second)), body(backward, time.Now())}
 	var wg sync.WaitGroup
 	for i := range 24 {
 		wg.Go(func() {
@@ -751,8 +811,8 @@ func TestReport_AtTheSameTime(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if n := e.count(`SELECT count(*) FROM cloud_accounts WHERE local_login = 'active'`); n != 1 {
-		t.Errorf("%d active logins, want 1", n)
+	if n := e.count(`SELECT count(*) FROM cloud_accounts WHERE local_login = 'active' AND id = $1`, backward[0]); n != 1 {
+		t.Errorf("%d active logins, want the newer one", n)
 	}
 }
 
@@ -781,7 +841,7 @@ func TestSession_StopAndAnswer(t *testing.T) {
 	}
 	wishes := func(name string, got map[string]any, stops, answers []any) {
 		t.Helper()
-		if !reflect.DeepEqual(got["stop_session_ids"], stops) || !reflect.DeepEqual(got["message_answers"], answers) {
+		if !reflect.DeepEqual(got["stop_session_ids"], stops) || !reflect.DeepEqual(got["message_answers"], answers) || len(got["stop_requests"].([]any)) != len(stops) {
 			t.Errorf("%s: stops %v, answers %v, want %v, %v", name, got["stop_session_ids"], got["message_answers"], stops, answers)
 		}
 	}
@@ -823,11 +883,24 @@ func TestSession_StopAndAnswer(t *testing.T) {
 	if first["stop_requested_at"] == nil || first["state"] != "sending" {
 		t.Errorf("after the stop %v", first)
 	}
-	if again := stop(); again["stop_requested_at"] != first["stop_requested_at"] {
-		t.Errorf("a second stop moved the first: %v, %v", first, again)
+	// The service never reported the end; the wish keeps its time until the owner asks again.
+	e.exec(`UPDATE cloud_sessions SET stop_requested_at = '2026-12-29T09:00:00Z' WHERE id = $1`, session)
+	got := send("working", "")
+	wishes("a stop", got, []any{session}, none)
+	if r := got["stop_requests"].([]any)[0].(map[string]any); r["session_id"] != session || r["requested_at"] != "2026-12-29T09:00:00Z" {
+		t.Errorf("the time of an old stop: %v", r)
 	}
-	wishes("a stop", send("working", ""), []any{session}, none)
-	wishes("the end", send("stopped", ""), none, none)
+	if again := stop(); again["stop_requested_at"] == nil || again["stop_requested_at"] == "2026-12-29T09:00:00Z" {
+		t.Errorf("a second stop kept the old time: %v", again)
+	}
+	// An end counts although the branch beside it cannot be stored (renovate names branches so).
+	clock = clock.Add(time.Second)
+	got = e.object(e.report(service, map[string]any{"sessions": []any{map[string]any{"id": session, "state": "stopped", "changed_at": stamp(clock),
+		"branch": "renovate/@types-node"}}}))
+	if !slices.Equal(pointers(got), []string{"/sessions/0/branch"}) {
+		t.Errorf("skipped %v", pointers(got))
+	}
+	wishes("the end", got, none, none)
 	if ended := stop(); ended["stop_requested_at"] != nil || ended["run_state"] != "cancelled" {
 		t.Errorf("the stop of an ended session: %v", ended)
 	}
@@ -1049,9 +1122,9 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 	derived := "2ed6657d-e927-568b-95e1-2665a8aea6a2"
 	bad := with(with(sess("dreaming", now), "id", derived), "unclear_message_id", strings.Repeat("0a", 16))
 	got = e.object(e.report(service, map[string]any{"accounts": []any{second, with(account2(now), "label", "alex@example.com")},
-		"sessions": []any{bad, with(sess("working", now), "thread_id", ids.New().String()), with(sess("working", now), "session_ref", "https://example.com/x")},
+		"sessions": []any{bad, with(sess("login_expired", now), "changed_at", "2019-12-31T00:00:00.000Z")},
 		"log":      []any{map[string]any{"id": ids.New().String(), "occurred_at": stamp(now), "action": "changed", "subject": "session", "code": "x"}}}))
-	if want := []string{"/accounts/1/label", "/sessions/0/state", "/sessions/1/thread_id", "/sessions/2/session_ref", "/log/0/subject_id"}; !slices.Equal(pointers(got), want) {
+	if want := []string{"/accounts/1/label", "/sessions/0/state", "/sessions/1/changed_at", "/log/0/subject_id"}; !slices.Equal(pointers(got), want) {
 		t.Errorf("skipped %v, want %v", pointers(got), want)
 	}
 	if !reflect.DeepEqual(got["paused_account_ids"], []any{account}) {

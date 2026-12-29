@@ -6162,7 +6162,7 @@ export interface paths {
         put?: never;
         /**
          * Ask to stop a cloud session
-         * @description A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+         * @description A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish renews the time, and one for a session that ended changes nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
          */
         post: operations["stopCloudSession"];
         delete?: never;
@@ -6242,7 +6242,7 @@ export interface paths {
         put?: never;
         /**
          * Report accounts, cloud sessions and log entries
-         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
+         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
          */
         post: operations["submitCloudReport"];
         delete?: never;
@@ -14055,7 +14055,7 @@ export interface components {
             branch?: string;
             /** @description ID of the session at the provider; absent until it is known. */
             session_ref?: string;
-            /** @description When the owner asked to stop the session; absent without the wish and once the session ended. */
+            /** @description When the owner last asked to stop the session; absent without the wish and once the session ended. */
             stop_requested_at?: components["schemas"]["Timestamp"];
             /** @description The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`. */
             unclear_message_id?: string;
@@ -14104,16 +14104,16 @@ export interface components {
         CloudAccountReport: {
             /** @description ID that the local service chose: a UUID of any version, never an ID of the provider. */
             id: components["schemas"]["Uuid"];
-            /** @description Name the owner chose; never an email address: with an `@` the account is skipped. */
+            /** @description Name the owner chose, 1 to 64 characters; never an email address. With an invalid one a known account keeps its name, and a new one is skipped. */
             label: string;
             /** @description The account may take cloud sessions. */
             cloud_enabled: boolean;
-            /** @description Whether the local machines can use the login of this account, and whether they use it now. */
-            local_login: components["schemas"]["CloudLocalLogin"];
+            /** @description A value of `CloudLocalLogin`: whether the local machines can use the login of this account, and whether they use it now. Another value keeps the stored one. */
+            local_login: string;
             /** @description Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`. */
             local_login_since: components["schemas"]["Timestamp"];
             /** @description A new reading; absent keeps the stored one. */
-            usage?: components["schemas"]["CloudUsage"];
+            usage?: components["schemas"]["CloudUsageReport"];
             /** @description When the login expires; absent when unknown. */
             login_expires_at?: components["schemas"]["Timestamp"];
         };
@@ -14129,12 +14129,43 @@ export interface components {
             thread_id?: components["schemas"]["Uuid"];
             /** @description Account the session runs on. */
             account_id?: components["schemas"]["Uuid"];
-            /** @description Branch with the result, as git allows it, without `@`. */
+            /** @description Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\`, and not `/`, `.` or `-` as the first. */
             branch?: string;
             /** @description ID of the session at the provider; absent until it is known. */
             session_ref?: string;
             /** @description With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message. */
             unclear_message_id?: string;
+        };
+        /** @description One usage window of an account in a report. */
+        CloudUsageWindowReport: {
+            /** @description Used share, 0 to 100. With another number the window counts as not readable. */
+            used_percent: number;
+            /** @description Time of the reset; absent when unknown. */
+            resets_at?: components["schemas"]["Timestamp"];
+        };
+        /** @description A reading of the usage of an account in a report. */
+        CloudUsageReport: {
+            /** @description Time of the reading. */
+            read_at: components["schemas"]["Timestamp"];
+            /** @description The window of five hours; absent when it was not readable. */
+            five_hour?: components["schemas"]["CloudUsageWindowReport"];
+            /** @description The window of seven days; absent when it was not readable. */
+            seven_day?: components["schemas"]["CloudUsageWindowReport"];
+        };
+        /** @description One new log entry in a report. An entry with a wrong value is skipped. */
+        CloudLogReport: {
+            /** @description ID that the service chose: a UUID of any version. */
+            id: components["schemas"]["Uuid"];
+            /** @description When. */
+            occurred_at: components["schemas"]["Timestamp"];
+            /** @description A value of `CloudLogAction`. */
+            action: string;
+            /** @description A value of `CloudLogSubject`. */
+            subject: string;
+            /** @description The session or account; absent for `service`. */
+            subject_id?: components["schemas"]["Uuid"];
+            /** @description Machine-readable detail, for example `session_launched`: a lower case letter, then lower case letters, digits and `_`, at most 64 characters; never free text. */
+            code: string;
         };
         /** @description Report of a local service. Every member is optional. */
         CloudReport: {
@@ -14145,7 +14176,7 @@ export interface components {
             /** @description Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is. */
             sessions?: components["schemas"]["CloudSessionReport"][];
             /** @description New log entries. */
-            log?: components["schemas"]["CloudLogEntry"][];
+            log?: components["schemas"]["CloudLogReport"][];
         };
         /** @description A run that an active owner of the instance triggered. */
         CloudRunCheck: {
@@ -14174,6 +14205,13 @@ export interface components {
             /** @description True: send it again. False: leave it. */
             send_again: boolean;
         };
+        /** @description The wish of the owner that a session ends. */
+        CloudStopRequest: {
+            /** @description The session. */
+            session_id: components["schemas"]["Uuid"];
+            /** @description When the owner asked, the last time. */
+            requested_at: components["schemas"]["Timestamp"];
+        };
         /** @description What the services have to respect. */
         CloudWishes: {
             /** @description Pause, default place and limits. */
@@ -14182,6 +14220,8 @@ export interface components {
             paused_account_ids: components["schemas"]["Uuid"][];
             /** @description Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended. */
             stop_session_ids: components["schemas"]["Uuid"][];
+            /** @description The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work. */
+            stop_requests: components["schemas"]["CloudStopRequest"][];
             /** @description Answers of the owner about messages in doubt; each stays until the service reports another state or message. */
             message_answers: components["schemas"]["CloudMessageAnswer"][];
             /** @description Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored. */

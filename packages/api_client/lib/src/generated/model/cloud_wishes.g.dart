@@ -14,6 +14,8 @@ class _$CloudWishes extends CloudWishes {
   @override
   final BuiltList<String> stopSessionIds;
   @override
+  final BuiltList<CloudStopRequest> stopRequests;
+  @override
   final BuiltList<CloudMessageAnswer> messageAnswers;
   @override
   final BuiltList<FieldError> skipped;
@@ -25,6 +27,7 @@ class _$CloudWishes extends CloudWishes {
     required this.settings,
     required this.pausedAccountIds,
     required this.stopSessionIds,
+    required this.stopRequests,
     required this.messageAnswers,
     required this.skipped,
   }) : super._();
@@ -42,6 +45,7 @@ class _$CloudWishes extends CloudWishes {
         settings == other.settings &&
         pausedAccountIds == other.pausedAccountIds &&
         stopSessionIds == other.stopSessionIds &&
+        stopRequests == other.stopRequests &&
         messageAnswers == other.messageAnswers &&
         skipped == other.skipped;
   }
@@ -52,6 +56,7 @@ class _$CloudWishes extends CloudWishes {
     _$hash = $jc(_$hash, settings.hashCode);
     _$hash = $jc(_$hash, pausedAccountIds.hashCode);
     _$hash = $jc(_$hash, stopSessionIds.hashCode);
+    _$hash = $jc(_$hash, stopRequests.hashCode);
     _$hash = $jc(_$hash, messageAnswers.hashCode);
     _$hash = $jc(_$hash, skipped.hashCode);
     _$hash = $jf(_$hash);
@@ -64,6 +69,7 @@ class _$CloudWishes extends CloudWishes {
           ..add('settings', settings)
           ..add('pausedAccountIds', pausedAccountIds)
           ..add('stopSessionIds', stopSessionIds)
+          ..add('stopRequests', stopRequests)
           ..add('messageAnswers', messageAnswers)
           ..add('skipped', skipped))
         .toString();
@@ -90,6 +96,12 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
   set stopSessionIds(ListBuilder<String>? stopSessionIds) =>
       _$this._stopSessionIds = stopSessionIds;
 
+  ListBuilder<CloudStopRequest>? _stopRequests;
+  ListBuilder<CloudStopRequest> get stopRequests =>
+      _$this._stopRequests ??= ListBuilder<CloudStopRequest>();
+  set stopRequests(ListBuilder<CloudStopRequest>? stopRequests) =>
+      _$this._stopRequests = stopRequests;
+
   ListBuilder<CloudMessageAnswer>? _messageAnswers;
   ListBuilder<CloudMessageAnswer> get messageAnswers =>
       _$this._messageAnswers ??= ListBuilder<CloudMessageAnswer>();
@@ -111,6 +123,7 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
       _settings = $v.settings.toBuilder();
       _pausedAccountIds = $v.pausedAccountIds.toBuilder();
       _stopSessionIds = $v.stopSessionIds.toBuilder();
+      _stopRequests = $v.stopRequests.toBuilder();
       _messageAnswers = $v.messageAnswers.toBuilder();
       _skipped = $v.skipped.toBuilder();
       _$v = null;
@@ -140,6 +153,7 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
             settings: settings.build(),
             pausedAccountIds: pausedAccountIds.build(),
             stopSessionIds: stopSessionIds.build(),
+            stopRequests: stopRequests.build(),
             messageAnswers: messageAnswers.build(),
             skipped: skipped.build(),
           );
@@ -152,6 +166,8 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
         pausedAccountIds.build();
         _$failedField = 'stopSessionIds';
         stopSessionIds.build();
+        _$failedField = 'stopRequests';
+        stopRequests.build();
         _$failedField = 'messageAnswers';
         messageAnswers.build();
         _$failedField = 'skipped';

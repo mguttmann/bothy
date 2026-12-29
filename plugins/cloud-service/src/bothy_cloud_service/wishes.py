@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 __all__ = ["Answer", "MessageWord", "Wishes", "answer_of"]
@@ -53,13 +54,13 @@ class Answer:
 
     Attributes:
         wishes: what holds from now on.
-        stop: IDs of the sessions that shall end.
+        stop: sessions that shall end, with the Unix time of the wish.
         words: answers about messages in doubt.
         skipped: pointers to the parts of the report that were not stored.
     """
 
     wishes: Wishes
-    stop: tuple[str, ...]
+    stop: tuple[tuple[str, float], ...]
     words: tuple[MessageWord, ...]
     skipped: tuple[str, ...]
 
@@ -86,10 +87,20 @@ def answer_of(data: Mapping[str, Any]) -> Answer:
             paused_accounts=frozenset(_list(data, "paused_account_ids", str)),
             **limits,
         ),
-        tuple(_list(data, "stop_session_ids", str)),
+        tuple(_stop(wish) for wish in _list(data, "stop_requests", dict)),
         tuple(words),
         tuple(str(field.get("pointer")) for field in _list(data, "skipped", dict)),
     )
+
+
+def _stop(wish: Mapping[str, Any]) -> tuple[str, float]:
+    session, moment = wish.get("session_id"), wish.get("requested_at")
+    if not isinstance(session, str) or not isinstance(moment, str):
+        raise ValueError("stop_requests")
+    found = datetime.fromisoformat(moment)
+    if found.tzinfo is None:
+        raise ValueError("stop_requests")
+    return session, found.timestamp()
 
 
 def _limit(value: object) -> int | None:

@@ -581,7 +581,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T94 | Work of each kind that never reports; a late report | the turn ends after the limit of 7.3 and names the work, as does the next one; then it works again |
 | CA-T95 | Entries of a local command, or an unknown `isMeta` text, after a stop | the turn ends, for the unknown ones after `cloud.report_timeout` |
 | CA-T60 | Login renewed in a new folder, at work, asleep and after a restart; an answer that names another account; accounts that do not answer | the session goes on with the new folder; it never moves; reads go on, messages wait |
-| CA-T96 | Stop, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
+| CA-T96 | Stop with its time, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
 | CA-T97 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
 | CA-T98 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
 | CA-T99 | `health.json` against the orders that then really start: limits and pauses of the configuration, of an account and of the owner's wishes, also a total | the free places are the ones that get taken; a named cause holds |
@@ -616,7 +616,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T83 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
 | CA-T84 | A runner that never asks for the place | its runs work as before |
 | CA-T85 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; a suspended app | `403`, nothing changed; `401` |
-| CA-T86 | Report: empty, repeated, late, at the same time, with something 17.5 skips, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad part is left out and named; `unknown` and named; `400`; one active login; still paused |
+| CA-T86 | Report: empty, repeated, late, at the same time, with every value 17.5 skips and with spaces of Unicode in a branch, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad value is left out and named, so an end with a bad branch still ends the session and its stop; `unknown` and named; `400`; one active login; still paused |
 | CA-T87 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T88 | Retention of history, sessions and log | only rows before the cutoff go |
 | CA-T89 | Check of a run: of the owner, ended, of another person, of a removed owner, unknown, in a deleted thread or channel; as anyone but the app | `200` for the first two; one and the same `404`; `403` |
@@ -807,7 +807,9 @@ service with the answer of its next report; nothing reaches the service at once.
 | `stopCloudSession` | the session ends; section 8 says what that means | the service reports a state whose run state is `completed`, `failed` or `cancelled` |
 | `answerCloudSession` | the message in doubt is sent again, or not | the service reports another state or another message |
 
-A stop can be repeated and changes nothing for a session that ended. Until the end is reported the
+The wish goes to the service with its time (`stop_requests`), and it means the work of before that
+time: a service that never reported an end does not stop later work by an old wish. A repeated stop
+renews the time; it changes nothing for a session that ended. Until the end is reported the
 session shows its old state and `stop_requested_at`. Work that a later message starts in the same
 session is not stopped by an old wish, because the end took the wish away.
 
@@ -844,16 +846,27 @@ the parts it skipped.
 2. **Every member is optional.** An empty report only reads the wishes. What is not named stays as
    it is; an account goes only through `removed_account_ids`, with its history, and its sessions
    and log entries stay.
-3. **A bad part is skipped, not the report.** One wrong entry must not keep a pause or a stop from
-   the service. So an invalid part is not stored and named in `skipped` with the pointer to its
-   member, and all other parts are stored in one transaction. Skipped are: an unknown thread; a
-   second `active` account; the zero UUID as an ID; the removal of an account that the same report
-   names; a label with an `@` or a control character; a branch that git does not allow or with an
-   `@`; a wrong session or message ID; a text with the known form of a key or token; and a time before 2020 or,
-   for resets and expiry, more than ten years ahead. Only a body of a wrong form, for example with an
-   unknown member, is refused as a whole with `400`. A session in a state that the server does not
-   know is stored all the same, as `unknown` (10) and without a message ID, and only its state is
-   named in `skipped`.
+3. **A bad value is skipped, not what stands around it.** One wrong value must not keep a pause or a
+   stop from the service, nor the end of a session from the owner. So an invalid value is not stored
+   and named in `skipped` with the pointer to its member, and everything else is stored in one
+   transaction:
+
+   | Part | Skipped as a whole | Otherwise |
+   |---|---|---|
+   | Session | `id` or `changed_at` invalid | a wrong branch, session or message ID, an unknown thread and the zero UUID count as absent; an unknown state is stored as `unknown` (10) without a message ID |
+   | Account | `id` invalid; `label` invalid and the account is new | a known account keeps its label; a wrong `local_login` or its time and a second `active` keep the stored login, `none` for a new account; a wrong reading, window, reset or expiry counts as absent |
+   | Removal of an account | the same report names the account | |
+   | Log entry | any value invalid | |
+
+   Invalid are the zero UUID as an ID; a label with an `@`, a control character or not of 1 to 64
+   characters; a branch with a space, a control character, an `@` or one of `~^:?*[\`, with `/`, `.` or
+   `-` as its first character, or longer than 255; a text with the known form of a key or token; a share
+   outside 0 to 100; and a time before 2020 or, for resets and expiry, more than ten years ahead. A
+   branch is not checked against the rest of the rules of git.
+
+   Only a body of a wrong form is refused as a whole with `400`: no JSON, an unknown or missing member,
+   a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list
+   above its length (5).
 4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
    UUID of any version but the zero one, the same one for the same thing every time. How it derives
    one from its own IDs is its matter. The server looks them up only among the entries of this
@@ -1437,7 +1450,9 @@ server; when that file is broken, nothing new starts until the server answers.
 | send again, or not | as `send` with `answer` (20.2) |
 
 A stop and an answer stay at the server until it hears that they are done. New work or a new doubt can
-come before that. So the end of the former work, and the answer that was taken, are reported first,
-and until then no stop and no answer about this order is carried out. The time of a
+come before that. So a stop is carried out only when its time (`stop_requests`) is after the start of
+the present work, and the end of the former work and the answer that was taken are reported first;
+until then no answer about this order is carried out. The two times come from two clocks: a stop
+within their difference after the start may count as old, and pressing it again renews its time. The time of a
 change is never before the one of the change before it, also when the clock of the host was set back;
 the server would else take the end for a late report and skip it.

@@ -296,7 +296,7 @@ class Desk:
                 return more
             first = len(now.messages) + 1  # behind the first message, which the launch gave
             begun = {"phase": Phase.WAITING, "state": "waiting_place", "first": first}
-            return {**NEW_WORK, **more, **begun}
+            return {**NEW_WORK, **more, **begun, "resumed_at": self._clock.now()}
 
         changed = self._orders.change(order, add)
         self._wake(order)
@@ -332,12 +332,16 @@ class Desk:
 
     # ---- wishes from the server -----------------------------------------------------------------
 
-    def stop_wished(self, order: str) -> bool:
+    def stop_wished(self, order: str, moment: float) -> bool:
         """Stop an order as the owner wished at the server; False when its work is over.
 
-        A wish is older than new work while the server has not heard how the former one ended.
+        A wish of before the present work, `moment`, meant the work before it.
         """
-        changed = self._orders.change(order, lambda now: {} if now.owed else self._stopped(now))
+
+        def stopped(now: Order) -> dict[str, Any]:
+            return self._stopped(now) if moment > max(now.accepted_at, now.resumed_at) else {}
+
+        changed = self._orders.change(order, stopped)
         self._wake(order)
         return bool(changed.owed) or changed.phase is not Phase.DONE
 

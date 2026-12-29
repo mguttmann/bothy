@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/cloud"
@@ -75,6 +76,12 @@ func (k *skipped) take(err error) error {
 	return err
 }
 
+// name is take for a check, which has no other error. It reports whether the check refused.
+func (k *skipped) name(err error) bool {
+	_ = k.take(err)
+	return err != nil
+}
+
 // store writes the parts of a report inside the unit of work of Report and returns the ones it
 // refused: one bad part must not keep the others, nor the wishes of the owner from the service.
 // Reports that change something run one after the other through the lock of the wishes: two that
@@ -93,7 +100,7 @@ func (s *Service) store(ctx context.Context, r cloud.Report) ([]errs.FieldError,
 		return nil, err
 	}
 	for i, c := range r.Sessions {
-		if err := bad.take(s.reportSession(ctx, fmt.Sprintf("/sessions/%d", i), c, now)); err != nil {
+		if err := s.reportSession(ctx, fmt.Sprintf("/sessions/%d", i), c, now, &bad); err != nil {
 			return nil, err
 		}
 	}
@@ -124,48 +131,55 @@ func (s *Service) storeAccounts(ctx context.Context, r cloud.Report, now time.Ti
 	active := false
 	for i, a := range r.Accounts {
 		at := fmt.Sprintf("/accounts/%d", i)
-		var err error
-		if a.LocalLogin == cloud.LoginActive && active {
-			err = invalid(at+"/local_login", "only one account can be the active login")
-		} else if err = s.reportAccount(ctx, at, a, now); err == nil && a.LocalLogin == cloud.LoginActive {
-			active = true
-		}
-		if err := bad.take(err); err != nil {
+		isActive := cleanLogin(at, &a, active, bad)
+		stored, err := s.reportAccount(ctx, at, a, now, bad)
+		if err != nil {
 			return err
 		}
+		active = active || (stored && isActive)
 	}
 	return nil
 }
 
-// reportAccount stores the state of an account and its reading in the usage history.
-func (s *Service) reportAccount(ctx context.Context, at string, a cloud.Account, now time.Time) error {
-	if err := checkAccount(at, a, now); err != nil {
-		return err
+// reportAccount stores the state of an account and its reading in the usage history. Members that
+// cannot be stored are left out; without an ID, or without a label that is or was valid, there is
+// nothing to store.
+func (s *Service) reportAccount(ctx context.Context, at string, a cloud.Account, now time.Time, bad *skipped) (bool, error) {
+	if a.ID.IsZero() {
+		return false, bad.take(invalid(at+"/id", noID))
 	}
+	known, err := s.d.Repo.Accounts(ctx)
+	if err != nil {
+		return false, err
+	}
+	if bad.name(checkLabel(at+"/label", a.Label)) {
+		i := slices.IndexFunc(known, func(o cloud.Account) bool { return o.ID == a.ID })
+		if i < 0 {
+			return false, nil
+		}
+		a.Label = known[i].Label
+	}
+	cleanUsage(at, &a, now, bad)
 	a.ReportedAt, a.LocalLoginSince = now, notAfter(a.LocalLoginSince, now)
 	if !a.Usage.ReadAt.IsZero() {
 		a.Usage.ReadAt = notAfter(a.Usage.ReadAt, now)
 	}
-	if err := s.moveLogin(ctx, &a); err != nil {
-		return err
+	if err := s.moveLogin(ctx, &a, known); err != nil {
+		return false, err
 	}
 	if err := s.d.Repo.PutAccount(ctx, a); err != nil {
-		return err
+		return false, err
 	}
 	if a.Usage.FiveHour.Percent == nil && a.Usage.SevenDay.Percent == nil {
-		return nil
+		return true, nil
 	}
-	return s.d.Repo.AddUsage(ctx, a.ID, cloud.UsageHour{Hour: a.Usage.ReadAt.UTC().Truncate(time.Hour),
+	return true, s.d.Repo.AddUsage(ctx, a.ID, cloud.UsageHour{Hour: a.Usage.ReadAt.UTC().Truncate(time.Hour),
 		FiveHour: a.Usage.FiveHour.Percent, SevenDay: a.Usage.SevenDay.Percent})
 }
 
 // moveLogin keeps a newer local login that is stored for a, and lets an active one end the active
 // login of another account, unless that one is newer.
-func (s *Service) moveLogin(ctx context.Context, a *cloud.Account) error {
-	stored, err := s.d.Repo.Accounts(ctx)
-	if err != nil {
-		return err
-	}
+func (s *Service) moveLogin(ctx context.Context, a *cloud.Account, stored []cloud.Account) error {
 	for _, o := range stored {
 		if o.ID == a.ID && o.LocalLoginSince.After(a.LocalLoginSince) {
 			a.LocalLogin, a.LocalLoginSince = o.LocalLogin, o.LocalLoginSince
@@ -184,33 +198,34 @@ func (s *Service) moveLogin(ctx context.Context, a *cloud.Account) error {
 	return s.d.Repo.EndActiveLogin(ctx, a.ID, a.LocalLoginSince)
 }
 
-// reportSession stores the state of a session. One the server does not know is stored as unknown,
-// and the refusal of this value alone comes back.
-func (s *Service) reportSession(ctx context.Context, at string, c cloud.SessionReport, now time.Time) error {
+// reportSession stores the state of a session, with unknown for one the server does not know. Only
+// without an ID or the time of the change there is nothing to store; every other member that
+// cannot be stored is left out, so a wish of the owner never outlives the end of its session.
+func (s *Service) reportSession(ctx context.Context, at string, c cloud.SessionReport, now time.Time, bad *skipped) error {
+	if c.ID.IsZero() {
+		return bad.take(invalid(at+"/id", noID))
+	}
+	if err := checkPast(at+"/changed_at", c.ChangedAt); err != nil {
+		return bad.take(err)
+	}
 	st, known := domain.StateOf(c.State)
 	if !known {
+		bad.name(invalid(at+"/state", "a state this server does not know, stored as unknown"))
 		c.State, c.UnclearMessageID = domain.StateUnknown, ""
 	}
-	if err := checkSession(at, c); err != nil {
-		return err
-	}
-	if !c.ThreadID.IsZero() {
-		_, found, err := s.d.Structure.Thread(ctx, c.ThreadID)
+	cleanSession(at, &c, bad)
+	if c.ThreadID != nil {
+		_, found, err := s.d.Structure.Thread(ctx, *c.ThreadID)
 		if err != nil {
 			return err
 		}
 		if !found {
-			return invalid(at+"/thread_id", "unknown thread")
+			bad.name(invalid(at+"/thread_id", "unknown thread"))
+			c.ThreadID = nil
 		}
 	}
 	c.ChangedAt = notAfter(c.ChangedAt, now)
-	if err := s.d.Repo.PutSession(ctx, c, known && !st.Open(), now); err != nil {
-		return err
-	}
-	if !known {
-		return invalid(at+"/state", "a state this server does not know, stored as unknown")
-	}
-	return nil
+	return s.d.Repo.PutSession(ctx, c, known && !st.Open(), now)
 }
 
 func (s *Service) reportLog(ctx context.Context, at string, e cloud.LogEntry, now time.Time) error {

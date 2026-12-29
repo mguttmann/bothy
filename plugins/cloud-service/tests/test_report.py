@@ -38,7 +38,7 @@ class Server:
         self.log: dict[str, Any] = {}
         self.settings: dict[str, Any] = {"starts_paused": False, "default_place": "local"}
         self.paused: list[str] = []
-        self.stops: set[str] = set()
+        self.stops: dict[str, float] = {}
         self.words: dict[str, tuple[str, bool]] = {}
         self.reports: list[dict[str, list[Any]]] = []
         self.refuse: Callable[[str, Any], str | None] = lambda part, item: None
@@ -81,6 +81,10 @@ class Server:
                 "settings": self.settings,
                 "paused_account_ids": self.paused,
                 "stop_session_ids": sorted(self.stops),
+                "stop_requests": [
+                    {"session_id": name, "requested_at": e.moment(at)}
+                    for name, at in self.stops.items()
+                ],
                 "message_answers": words,
                 "skipped": skipped,
             },
@@ -92,7 +96,7 @@ class Server:
             return
         self.sessions[item["id"]] = item
         if STATES[item["state"]].run_state in OVER:
-            self.stops.discard(item["id"])
+            self.stops.pop(item["id"], None)
         if item.get("unclear_message_id") != self.words.get(item["id"], ("",))[0]:
             self.words.pop(item["id"], None)
 
@@ -425,7 +429,8 @@ def test_the_owner_stops_a_session(world: World) -> None:
     world.cloud.reply = works
     order = world.start()
     world.until(lambda: world.state(order) == "working")
-    world.server.stops = {session_id(order), str(uuid.uuid4())}
+    world.now += 1.0
+    world.server.stops = dict.fromkeys((session_id(order), str(uuid.uuid4())), world.now)
     world.report()
     assert world.told(order)["state"] == "stopping"
     world.cloud.reply = lambda session, text: [e.says("I stop."), e.stop()]
@@ -440,7 +445,7 @@ def test_an_old_stop_does_not_meet_new_work(world: World) -> None:
     order = world.start()
     world.until(lambda: world.state(order) == "working")
     world.report()
-    world.server.stops = {session_id(order)}  # the owner presses stop
+    world.server.stops = {session_id(order): world.now}  # the owner presses stop
     world.session_of(order).entries += [
         x | {"timestamp": e.moment(world.now)}
         for x in finishes(str(world.order(order).session), "")
@@ -452,7 +457,32 @@ def test_an_old_stop_does_not_meet_new_work(world: World) -> None:
     states = [x["state"] for r in world.server.reports for x in r.get("sessions", ())]
     assert states[-2:] == ["finished", "working"]
     assert world.order(order).stop == ""
-    assert world.server.stops == set()
+    assert world.server.stops == {}
+
+
+def test_a_stop_counts_for_the_work_of_before_it(world: World) -> None:
+    """Also when the server never hears of the end, for example because it refuses it."""
+    world.cloud.reply = works
+    order = world.start()
+    world.until(lambda: world.state(order) == "working")
+    world.report()
+    world.server.stops = {session_id(order): world.now}
+    world.session_of(order).entries += [
+        x | {"timestamp": e.moment(world.now)}
+        for x in finishes(str(world.order(order).session), "")
+    ]
+    world.finish(order)
+    world.server.take = lambda item: None  # type: ignore[method-assign]
+    world.send(order, "new work")
+    world.until(lambda: world.state(order) == "working")
+    world.report()
+    world.restart()
+    world.report()
+    assert (world.order(order).stop, len(world.server.stops)) == ("", 1)
+    world.now += 1.0
+    world.server.stops = {session_id(order): world.now}  # pressed once more, for this work
+    world.report()
+    assert world.order(order).stop == "owner"
 
 
 def test_every_end_reaches_the_server_before_new_work(world: World) -> None:
@@ -465,7 +495,7 @@ def test_every_end_reaches_the_server_before_new_work(world: World) -> None:
         world.send(order, f"part {number}")
         world.until(lambda: world.state(order) == "working")
         world.report()
-        world.server.stops = {session_id(order)}
+        world.server.stops = {session_id(order): world.now}
         world.skew -= 200.0
         world.session_of(order).entries += [
             x | {"timestamp": e.moment(world.now)}
@@ -477,7 +507,7 @@ def test_every_end_reaches_the_server_before_new_work(world: World) -> None:
         world.server.plan = [NoAnswerError("no_answer")]
         world.reporter.once()
         world.report()
-        assert (world.server.stops, world.order(order).stop) == (set(), "")
+        assert (world.server.stops, world.order(order).stop) == ({}, "")
         assert world.told(order)["state"] == "working"
         world.cloud.reply = finishes
         world.send(order, "and end")
@@ -491,11 +521,11 @@ def test_a_stop_that_stays_after_the_end_is_answered_once_more(world: World) -> 
     world.finish(order)
     world.report()
     del world.server.sessions[session_id(order)]  # the server went back to an older copy
-    world.server.stops = {session_id(order)}
+    world.server.stops = {session_id(order): world.now}
     world.report()
     world.report()
     assert world.told(order)["state"] == "finished"
-    assert world.server.stops == set()
+    assert world.server.stops == {}
 
 
 @pytest.mark.parametrize("again", [True, False])

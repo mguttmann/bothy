@@ -303,9 +303,9 @@ class Reporter:
         if self._desk is None or not (answer.stop or answer.words):
             return
         orders = {session_id(order.id): order for order in self._orders.all()}
-        for name in answer.stop:
+        for name, moment in answer.stop:
             order = orders.get(name)
-            if order is not None and not self._desk.stop_wished(order.id):
+            if order is not None and not self._desk.stop_wished(order.id, moment):
                 self._tell_again(order)
         for word in answer.words:
             order = orders.get(word.session)

@@ -10,6 +10,7 @@ from attrs import field as _attrs_field
 if TYPE_CHECKING:
     from ..models.cloud_message_answer import CloudMessageAnswer
     from ..models.cloud_settings import CloudSettings
+    from ..models.cloud_stop_request import CloudStopRequest
     from ..models.field_error import FieldError
 
 
@@ -26,6 +27,8 @@ class CloudWishes:
         paused_account_ids (list[UUID]): Accounts the owner paused.
         stop_session_ids (list[UUID]): Sessions the owner wants to end; each stays in the list until the service reports
             a state in which the session ended.
+        stop_requests (list[CloudStopRequest]): The sessions of `stop_session_ids`, each with the time of the wish. A
+            wish means the work of before its time, so a service that never reported an end does not stop later work.
         message_answers (list[CloudMessageAnswer]): Answers of the owner about messages in doubt; each stays until the
             service reports another state or message.
         skipped (list[FieldError]): Parts of this report that were not stored because they are invalid, and states that
@@ -35,6 +38,7 @@ class CloudWishes:
     settings: CloudSettings
     paused_account_ids: list[UUID]
     stop_session_ids: list[UUID]
+    stop_requests: list[CloudStopRequest]
     message_answers: list[CloudMessageAnswer]
     skipped: list[FieldError]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -51,6 +55,11 @@ class CloudWishes:
         for stop_session_ids_item_data in self.stop_session_ids:
             stop_session_ids_item = str(stop_session_ids_item_data)
             stop_session_ids.append(stop_session_ids_item)
+
+        stop_requests = []
+        for stop_requests_item_data in self.stop_requests:
+            stop_requests_item = stop_requests_item_data.to_dict()
+            stop_requests.append(stop_requests_item)
 
         message_answers = []
         for message_answers_item_data in self.message_answers:
@@ -69,6 +78,7 @@ class CloudWishes:
                 "settings": settings,
                 "paused_account_ids": paused_account_ids,
                 "stop_session_ids": stop_session_ids,
+                "stop_requests": stop_requests,
                 "message_answers": message_answers,
                 "skipped": skipped,
             }
@@ -80,6 +90,7 @@ class CloudWishes:
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.cloud_message_answer import CloudMessageAnswer
         from ..models.cloud_settings import CloudSettings
+        from ..models.cloud_stop_request import CloudStopRequest
         from ..models.field_error import FieldError
 
         d = dict(src_dict)
@@ -98,6 +109,13 @@ class CloudWishes:
             stop_session_ids_item = UUID(stop_session_ids_item_data)
 
             stop_session_ids.append(stop_session_ids_item)
+
+        stop_requests = []
+        _stop_requests = d.pop("stop_requests")
+        for stop_requests_item_data in _stop_requests:
+            stop_requests_item = CloudStopRequest.from_dict(stop_requests_item_data)
+
+            stop_requests.append(stop_requests_item)
 
         message_answers = []
         _message_answers = d.pop("message_answers")
@@ -119,6 +137,7 @@ class CloudWishes:
             settings=settings,
             paused_account_ids=paused_account_ids,
             stop_session_ids=stop_session_ids,
+            stop_requests=stop_requests,
             message_answers=message_answers,
             skipped=skipped,
         )

@@ -3,8 +3,7 @@
 //
 
 // ignore_for_file: unused_element
-import 'package:api_client/src/generated/model/cloud_local_login.dart';
-import 'package:api_client/src/generated/model/cloud_usage.dart';
+import 'package:api_client/src/generated/model/cloud_usage_report.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -14,9 +13,9 @@ part 'cloud_account_report.g.dart';
 ///
 /// Properties:
 /// * [id] - ID that the local service chose: a UUID of any version, never an ID of the provider.
-/// * [label] - Name the owner chose; never an email address: with an `@` the account is skipped.
+/// * [label] - Name the owner chose, 1 to 64 characters; never an email address. With an invalid one a known account keeps its name, and a new one is skipped.
 /// * [cloudEnabled] - The account may take cloud sessions.
-/// * [localLogin] - Whether the local machines can use the login of this account, and whether they use it now.
+/// * [localLogin] - A value of `CloudLocalLogin`: whether the local machines can use the login of this account, and whether they use it now. Another value keeps the stored one.
 /// * [localLoginSince] - Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
 /// * [usage] - A new reading; absent keeps the stored one.
 /// * [loginExpiresAt] - When the login expires; absent when unknown.
@@ -27,7 +26,7 @@ abstract class CloudAccountReport
   @BuiltValueField(wireName: r'id')
   String get id;
 
-  /// Name the owner chose; never an email address: with an `@` the account is skipped.
+  /// Name the owner chose, 1 to 64 characters; never an email address. With an invalid one a known account keeps its name, and a new one is skipped.
   @BuiltValueField(wireName: r'label')
   String get label;
 
@@ -35,10 +34,9 @@ abstract class CloudAccountReport
   @BuiltValueField(wireName: r'cloud_enabled')
   bool get cloudEnabled;
 
-  /// Whether the local machines can use the login of this account, and whether they use it now.
+  /// A value of `CloudLocalLogin`: whether the local machines can use the login of this account, and whether they use it now. Another value keeps the stored one.
   @BuiltValueField(wireName: r'local_login')
-  CloudLocalLogin get localLogin;
-  // enum localLoginEnum {  none,  available,  active,  };
+  String get localLogin;
 
   /// Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
   @BuiltValueField(wireName: r'local_login_since')
@@ -46,7 +44,7 @@ abstract class CloudAccountReport
 
   /// A new reading; absent keeps the stored one.
   @BuiltValueField(wireName: r'usage')
-  CloudUsage? get usage;
+  CloudUsageReport? get usage;
 
   /// When the login expires; absent when unknown.
   @BuiltValueField(wireName: r'login_expires_at')
@@ -96,7 +94,7 @@ class _$CloudAccountReportSerializer
     yield r'local_login';
     yield serializers.serialize(
       object.localLogin,
-      specifiedType: const FullType(CloudLocalLogin),
+      specifiedType: const FullType(String),
     );
     yield r'local_login_since';
     yield serializers.serialize(
@@ -107,7 +105,7 @@ class _$CloudAccountReportSerializer
       yield r'usage';
       yield serializers.serialize(
         object.usage,
-        specifiedType: const FullType(CloudUsage),
+        specifiedType: const FullType(CloudUsageReport),
       );
     }
     if (object.loginExpiresAt != null) {
@@ -168,8 +166,8 @@ class _$CloudAccountReportSerializer
         case r'local_login':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(CloudLocalLogin),
-          ) as CloudLocalLogin;
+            specifiedType: const FullType(String),
+          ) as String;
           result.localLogin = valueDes;
           break;
         case r'local_login_since':
@@ -182,8 +180,8 @@ class _$CloudAccountReportSerializer
         case r'usage':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType.nullable(CloudUsage),
-          ) as CloudUsage?;
+            specifiedType: const FullType.nullable(CloudUsageReport),
+          ) as CloudUsageReport?;
           if (valueDes == null) continue;
           result.usage.replace(valueDes);
           break;
