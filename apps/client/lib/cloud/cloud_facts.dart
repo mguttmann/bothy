@@ -40,6 +40,7 @@ final class CloudNeeds {
   const CloudNeeds({
     required this.sessions,
     required this.logins,
+    required this.alerts,
     required this.waitingForStarts,
   });
 
@@ -50,12 +51,18 @@ final class CloudNeeds {
   /// The accounts whose login has expired or expires soon, the next one first.
   final List<CloudAccountInfo> logins;
 
+  /// What the services report, without what [sessions] and [logins] already say.
+  final List<CloudAlert> alerts;
+
   /// How many orders wait only because the owner paused the starts.
   final int waitingForStarts;
 
   /// How many things need the owner; the paused starts are one, however many orders wait.
   int get count =>
-      sessions.length + logins.length + (waitingForStarts > 0 ? 1 : 0);
+      sessions.length +
+      logins.length +
+      alerts.length +
+      (waitingForStarts > 0 ? 1 : 0);
 }
 
 /// Whether [session] needs the owner: its state has the actor `owner` and the owner has not
@@ -72,11 +79,13 @@ bool cloudNeedsOwner(CloudSession session, {required bool startsPaused}) =>
 ///
 /// [sessions] has at least every session with the actor `owner`, in any order and with
 /// repetitions; [cloudNeedsOwner] decides. The ones in `starts_paused` count together. An account
-/// is left out while a session already says that its login has expired.
+/// is left out while a session already says that its login has expired, and so is an alert about a
+/// login that is named.
 CloudNeeds cloudNeeds({
   required CloudSettings settings,
   required List<CloudAccountInfo> accounts,
   required Iterable<CloudSession> sessions,
+  required Iterable<CloudServiceState> services,
   required DateTime now,
   required Duration loginWarning,
 }) {
@@ -106,7 +115,36 @@ CloudNeeds cloudNeeds({
           (a.loginExpiresAt?.isBefore(now.add(loginWarning)) ?? false))
         a,
   ]..sort((a, b) => a.loginExpiresAt!.compareTo(b.loginExpiresAt!));
-  return CloudNeeds(sessions: own, logins: logins, waitingForStarts: paused);
+  named.addAll([for (final a in logins) a.id]);
+  // Two services may say the same.
+  final said = <(String, String?)>{};
+  return CloudNeeds(
+    sessions: own,
+    logins: logins,
+    alerts: [
+      for (final s in services)
+        for (final a in s.alerts)
+          if (!(a.code == cloudAlertLogin && named.contains(a.accountId)) &&
+              said.add((a.code, a.accountId)))
+            a,
+    ],
+    waitingForStarts: paused,
+  );
+}
+
+/// The alert of a service about a login that ends soon.
+const String cloudAlertLogin = 'login_expires_soon';
+
+/// Whether [service] should have reported again by [now]: its last report is older than its own
+/// interval and [grace]. Without an interval nobody can tell.
+bool cloudServiceSilent(
+  CloudServiceState service,
+  DateTime now,
+  Duration grace,
+) {
+  final seconds = service.reportIntervalSeconds;
+  return seconds != null &&
+      now.difference(service.reportedAt) > Duration(seconds: seconds) + grace;
 }
 
 /// The time of the newest report among [accounts] and [sessions], or null before the first.

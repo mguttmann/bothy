@@ -93,6 +93,27 @@ class CloudBarOpened extends _$CloudBarOpened {
   void press() => state++;
 }
 
+/// A press at an account in the panel: sign it in again, or make it active.
+typedef CloudAccountWish = ({String accountId, bool signIn, DateTime at});
+
+/// What the owner pressed at an account in the panel, until the page of the accounts takes it. It
+/// lives in memory only.
+@Riverpod(keepAlive: true)
+class CloudWish extends _$CloudWish {
+  @override
+  CloudAccountWish? build() => null;
+
+  /// Keeps [wish] and shows the window with the page of the accounts.
+  void set(CloudAccountWish wish) => state = wish;
+
+  /// Returns the wish once.
+  CloudAccountWish? take() {
+    final wish = state;
+    if (wish != null) state = null;
+    return wish;
+  }
+}
+
 /// Reads the data every `client.cloud_poll_interval`, shows it in the item and its panel, and
 /// does what the person presses there.
 ///
@@ -223,6 +244,7 @@ final class CloudBar {
       nearPercent: config.cloudUsageNear,
       readingOld: config.cloudReadingOld,
       loginWarning: config.cloudLoginWarning,
+      mac: !_windows,
       failure:
           _actionFailure ??
           (readFailure == null || _data == null
@@ -297,6 +319,17 @@ final class CloudBar {
         await _panel.close();
         if (!_disposed) _openCloud();
         return;
+      case CloudBarAccountTask(:final id, :final signIn):
+        // The confirmation needs the window, so the page of the accounts does it (18.9).
+        await _panel.close();
+        if (!_disposed) {
+          _ref.read(cloudWishProvider.notifier).set((
+            accountId: id,
+            signIn: signIn,
+            at: _ref.read(appPortsProvider).clock.now(),
+          ));
+        }
+        return;
       case CloudBarPauseStarts(:final paused):
         _actionFailure = await cloudPauseStarts(_l, _port, paused: paused);
       case CloudBarPauseAccount(:final id, :final paused):
@@ -334,6 +367,12 @@ sealed class CloudBarAction {
     final m = jsonDecode(text) as Map<String, Object?>;
     return switch (m) {
       {'do': 'open_cloud'} => const CloudBarOpenCloud(),
+      {
+        'do': 'account_task',
+        'account': final String id,
+        'sign_in': final bool signIn,
+      } =>
+        CloudBarAccountTask(id, signIn: signIn),
       {'do': 'refresh'} => const CloudBarRefresh(),
       {'do': 'pause_starts', 'paused': final bool paused} =>
         CloudBarPauseStarts(paused: paused),
@@ -351,6 +390,11 @@ sealed class CloudBarAction {
   String encode() => jsonEncode(switch (this) {
     CloudBarOpenCloud() => {'do': 'open_cloud'},
     CloudBarRefresh() => {'do': 'refresh'},
+    CloudBarAccountTask(:final id, :final signIn) => {
+      'do': 'account_task',
+      'account': id,
+      'sign_in': signIn,
+    },
     CloudBarPauseStarts(:final paused) => {
       'do': 'pause_starts',
       'paused': paused,
@@ -373,6 +417,18 @@ final class CloudBarOpenCloud extends CloudBarAction {
 final class CloudBarRefresh extends CloudBarAction {
   /// Creates the action.
   const CloudBarRefresh();
+}
+
+/// Make an account active on the computers of the owner, or sign it in again.
+final class CloudBarAccountTask extends CloudBarAction {
+  /// Creates the action.
+  const CloudBarAccountTask(this.id, {required this.signIn});
+
+  /// The account.
+  final String id;
+
+  /// Whether to sign in again instead of making it active.
+  final bool signIn;
 }
 
 /// Pause or resume the starts of cloud sessions.

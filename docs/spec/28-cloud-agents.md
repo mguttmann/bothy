@@ -334,6 +334,12 @@ the server. The server has one more value for this chapter, `retention.cloud` ([
 | CA-T37 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
 | CA-T38 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence, no question any more, "Stop" until the end; "went on already" |
 | CA-T39 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
+| CA-T40 | App: an ended session marked as done, alone and with others, one of them changed meanwhile | it needs nobody and keeps its sentence; the changed one stays, and the page says so |
+| CA-T41 | App: the buttons of an account on macOS, Windows, iOS and Android | signing in and adding only on macOS, elsewhere the sentence; "Remove" not for the active account |
+| CA-T42 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | the host before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
+| CA-T43 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
+| CA-T44 | App: alerts of services, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
+| CA-T45 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
 
 ## 14. Tickets
 
@@ -682,16 +688,20 @@ actor of the server.
 Once the owner decided (17.2), the app says what happens next instead: "You asked to stop it. The
 cloud session ends in a moment.", "Your message is sent again in a moment." or "Your message is not
 sent again." Until the service reports the next state nobody has to act, so the session no longer
-counts as something that needs the owner. A stop that the server still names (17.2) is not shown on
-an ended session, nor when the session entered a state with the actor `owner` after the stop: that is
-later work, so the sentence of its state applies and the owner is needed.
+counts as something that needs the owner. An end that is marked as done (`dismissed_at`) keeps its
+sentence and needs nobody. A stop that the server still names (17.2) is not shown on an ended
+session, nor when the session entered a state with the actor `owner` after the stop: that is later
+work, so the sentence of its state applies and the owner is needed.
 
 ### 18.2 Overview
 
 The first line answers whether anything needs the owner: "Nothing needs you" or how many things do,
 with the time of the newest report. Below it stand, in this order: the banner while starts are
 paused, with "Resume" and how many orders wait; what needs the owner, each with its sentence, since
-when and a link, for an uncertain message also with "Send again" and "Do not send"; the running sessions; the waiting ones; the accounts.
+when and a link, for an uncertain message also with "Send again" and "Do not send", for an ended
+session with "Done"; the running sessions; the waiting ones; the accounts. From two ended sessions
+on, one button below them marks all of them as done: exactly those on the page, in the state shown
+there. When some changed in the meantime, the page says how many and shows them again.
 
 These need the owner:
 
@@ -700,28 +710,53 @@ These need the owner:
    newer one is no second try. The app reads every page of them;
 2. an account whose login has expired or expires within `client.cloud_login_warning`, unless a
    session already says it;
-3. paused starts, as one thing, only while an order waits for them.
+3. an alert of a service (17.9), unless a session or an account already says it. The app has a
+   sentence for `login_expires_soon`; for any other code it says that the service reports a problem,
+   and names the code and the account;
+4. paused starts, as one thing, only while an order waits for them.
 
 ### 18.3 Sessions and log
 
-The list has the filters all, open, needs you (the sessions of 18.2) and ended. The page of a session shows its chat, the
-sentence of its state, since when, "Stop" while the session is open, "Send again" and "Do not send"
-for an uncertain message (17.2), account, branch, first and last report, its history and two
-links: the chat, and the session on claude.ai (only `https`, in the browser of the system). The
-history are the entries about this session on the newest pages of the log; the page says when older
-entries may exist. The log shows time, action, subject and the code of the service.
+The list has the filters all, open, needs you (the sessions of 18.2) and ended. The page of a
+session shows its chat, the sentence of its state, since when, "Stop" while the session is open,
+"Send again" and "Do not send" for an uncertain message, "Done" for an end that needs the owner
+(17.2), account, branch, first and last report, its history and three links: the chat, the pull
+request with the result, and the session on claude.ai (the last two only `https`, in the browser of
+the system). The history is the newest page of the log about this session; the page says when older
+entries exist. The log shows time, action, subject and the code of the service.
 
 ### 18.4 Accounts
 
 One tile per account with the two facts of 17.1 as badges: "Cloud" for `cloud_enabled`, otherwise
-"Local only", and "Active on your computers" for the `local_login` `active`; for `available` a line
-says "Ready on your computers". Each window shows its used
-percent and its reset. It shows "no reading" and never 0 when the server has none, when the window
-was reset since the reading or when the reading is older than the window. The history of seven days
-shows the highest used share per hour, with gaps where no reading exists. The pause applies to new
-cloud sessions only; it leaves open ones and the login on the computers alone, and the switch is
-missing where an account takes no cloud sessions. Where a login has expired or ends soon, the phone
-adds "You renew the login on your Mac.", because a login is never renewed on the phone.
+"Local only", and "Active on your computers" for the `local_login` `active`; "Next" marks the
+account the service takes next; for `available` a line says "Ready on your computers". Each window
+shows its used percent and its reset. It shows "no reading" and never 0 when the server has none,
+when the window was reset since the reading or when the reading is older than the window. The
+history of seven days shows the highest used share per hour, with gaps where no reading exists. The
+pause applies to new cloud sessions only; it leaves open ones and the login on the computers alone,
+and the switch is missing where an account takes no cloud sessions.
+
+The owner starts the account tasks of 17.8 here:
+
+| Button | Where | When |
+|---|---|---|
+| "Make active" | every app | the `local_login` is `available` |
+| "Remove" | every app, after a question | the account is not active on the computers |
+| "Sign in again" | the Mac app | always |
+| "Add account" with a name | the Mac app | always |
+
+Signing in happens only in the Mac app (docs/decisions.d/CA-20.md). Every other app says so in one
+sentence, and where a login ends soon it adds "You renew the login on your Mac." Each start and the
+code ask for the step-up.
+
+Below the account stands what is under way: the newest task of each kind while it is open, and a
+refused one for a day, with the reason in words; for a code this app does not know with the code. A
+task that ends while the page is open shows "Done". For a sign-in with a link the Mac app names the
+host of the link and the end of its validity, and offers to open it in the browser of the system, only
+as `https`. Below it the owner enters the one-time code. The field hides it and is emptied when the
+code is sent, when the state changes and when the page is left; the app never stores, logs or shows
+it. Then the page says that the code waits, that it is checked, that it did not work and a new link is
+there, or, when the server lost it (17.8 item 5), that it is to be entered again.
 
 ### 18.5 The switch and the projects
 
@@ -735,9 +770,11 @@ reason; a tap opens the dialog.
 ### 18.6 Monitoring
 
 Only what the server has: per reporting app when one of its access keys was last used and when they
-expire, the failed ones among the newest sessions, and per account the time of the reading and the
-login expiry. "Last seen" is as coarse as `identity.last_active_granularity`. The server knows no
-version, no load and no error text of a service, so the page shows none.
+expire, and from 17.9 its last report, its version and its alerts. A service whose last report is
+older than its own interval plus `client.cloud_reading_old` is called silent. Below it the failed
+ones among the newest sessions, and per account the time of the reading and the login expiry. "Last
+seen" is as coarse as `identity.last_active_granularity`. The server knows no load and no error text
+of a service, so the page shows none.
 
 ### 18.7 Settings
 
@@ -749,7 +786,8 @@ to the new version.
 
 ### 18.8 Reading
 
-A page reads when it becomes visible and then every `client.cloud_poll_interval`. It does not read
+A page reads when it becomes visible and then every `client.cloud_poll_interval`; the accounts every
+`client.cloud_task_poll_interval` while a task is open. It does not read
 while another page covers it or the app is hidden. While reads fail the pause doubles up to
 `client.cloud_poll_backoff_max`, and the last data stays with a note. Nothing is stored on the
 device.
@@ -769,12 +807,14 @@ window from `client.cloud_usage_near` percent on, fine. A window without a curre
 one is live.
 
 **The panel.** A click on the item opens it. It says what needs the owner, in the sentences of the
-overview, and lists every account, the active one first, then by 5-hour share: both windows with bar,
-remaining time and time of the reset; the 7-day share as a line over seven days with its change
+overview, and lists every account, the active one first, then by 5-hour share: both windows with
+bar, remaining time and time of the reset; the 7-day share as a line over seven days with its change
 against a day before; what holds it back (paused, local only, login); the time of the reading. It
 pauses and resumes an account and the starts, reads again, and opens the area Cloud in the window.
-It holds no session and no data of its own. Many accounts scroll while the buttons stay in sight, and all
-but the active one are then shorter, without the line over seven days.
+"Make active" and, on the Mac when the login ends, "Sign in again" open the window with the accounts
+and start the task there, because the step-up and the code need the window. It holds no session and
+no data of its own. Many accounts scroll while the buttons stay in sight, and all but the active one
+are then shorter, without the line over seven days.
 
 **The app meanwhile.** On macOS closing the window hides it while the display is on, as on Windows;
 Quit ends the app. The Dock icon and "Open" bring the window back, and so does the end of the

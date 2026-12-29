@@ -16,6 +16,7 @@ import 'cloud_api.dart';
 import 'cloud_data.dart';
 import 'cloud_facts.dart';
 import 'cloud_states.dart';
+import 'cloud_widgets.dart' show cloudAlertText;
 
 /// How things stand, the most urgent first (D-CA-25-4).
 enum CloudBarLevel {
@@ -94,6 +95,8 @@ final class CloudBarRow {
     required this.name,
     required this.active,
     required this.next,
+    required this.canActivate,
+    required this.canSignIn,
     required this.five,
     required this.seven,
     required this.states,
@@ -116,6 +119,12 @@ final class CloudBarRow {
 
   /// Whether the account service takes it next.
   final bool next;
+
+  /// Whether the owner can switch the computers to it.
+  final bool canActivate;
+
+  /// Whether its login ends and can be renewed here.
+  final bool canSignIn;
 
   /// The window of 5 hours.
   final CloudBarWindow five;
@@ -149,6 +158,8 @@ final class CloudBarRow {
     'name': name,
     'active': active,
     'next': next,
+    'can_activate': canActivate,
+    'can_sign_in': canSignIn,
     'five': five._json(),
     'seven': seven._json(),
     'states': [
@@ -171,6 +182,8 @@ final class CloudBarRow {
       name: m['name']! as String,
       active: m['active']! as bool,
       next: m['next']! as bool,
+      canActivate: m['can_activate']! as bool,
+      canSignIn: m['can_sign_in']! as bool,
       five: CloudBarWindow._of(m['five']),
       seven: CloudBarWindow._of(m['seven']),
       states: [
@@ -310,9 +323,8 @@ String cloudBarRemaining(
 
 /// Makes the view of [data] at [now].
 ///
-/// [usage] has the hours of each account for the trend, as far as they were read. [nextId] is
-/// the account that comes next and [serviceAlerts] are alerts of the account service; the server
-/// has neither yet (D-CA-25-10).
+/// [usage] has the hours of each account for the trend, as far as they were read; [mac] tells
+/// whether this is the Mac, the only place for a sign-in (D-CA-20-7).
 CloudBarView cloudBarView({
   required AppLocalizations l,
   required L10nFormat format,
@@ -325,8 +337,7 @@ CloudBarView cloudBarView({
   required Duration loginWarning,
   Map<String, List<CloudUsageHour>> usage = const {},
   String? failure,
-  String? nextId,
-  List<String> serviceAlerts = const [],
+  bool mac = false,
 }) {
   if (data == null) {
     return CloudBarView(
@@ -380,7 +391,9 @@ CloudBarView cloudBarView({
       id: a.id,
       name: a.label,
       active: a.localLogin == CloudLocalLogin.active,
-      next: a.id == nextId,
+      next: a.next,
+      canActivate: a.localLogin == CloudLocalLogin.available,
+      canSignIn: mac && (login?.isBefore(now.add(loginWarning)) ?? false),
       five: window(a, a.usage?.fiveHour, cloudFiveHours),
       seven: window(a, a.usage?.sevenDay, cloudSevenDays),
       states: [
@@ -429,9 +442,10 @@ CloudBarView cloudBarView({
     sessions: data.all,
     now: now,
     loginWarning: loginWarning,
+    services: data.services,
   );
   final alerts = [
-    ...serviceAlerts,
+    for (final a in needs.alerts) cloudAlertText(l, a, data.accounts),
     for (final a in needs.logins)
       a.loginExpiresAt!.isAfter(now)
           ? l.cloudAccountLoginExpires(a.label)
@@ -479,8 +493,7 @@ CloudBarView cloudBarView({
         ),
         if (active.readOld) active.read!,
       ],
-      if (alerts.isNotEmpty)
-        l.cloudNeedsYouCount(needs.count + serviceAlerts.length),
+      if (alerts.isNotEmpty) l.cloudNeedsYouCount(needs.count),
     ].join('\n'),
     iconText: active?.five.percent?.toString(),
     alerts: alerts,

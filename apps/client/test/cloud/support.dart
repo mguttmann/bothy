@@ -49,12 +49,14 @@ CloudAccountInfo account(
   DateTime? loginExpiresAt,
   bool cloudEnabled = true,
   CloudLocalLogin localLogin = CloudLocalLogin.none,
+  bool next = false,
   bool paused = false,
 }) => (
   id: id,
   label: label,
   cloudEnabled: cloudEnabled,
   localLogin: localLogin,
+  next: next,
   paused: paused,
   usage: five == null && seven == null
       ? null
@@ -87,6 +89,8 @@ CloudSession session(
   CloudActor? actor,
   bool stopAsked = false,
   bool? sendAgain,
+  bool dismissed = false,
+  String? pullRequest,
 }) => CloudSession(
   (b) => b
     ..id = uuid(0xc00 + n)
@@ -103,8 +107,64 @@ CloudSession session(
         ? messageId
         : null
     ..sendAgain = sendAgain
+    ..dismissedAt = dismissed ? ago(0) : null
+    ..pullRequestUrl = pullRequest
     ..createdAt = ago(created ?? since)
     ..reportedAt = ago(1),
+);
+
+/// The next account task of the tests: [n] makes the ID.
+CloudAccountTask accountTask(
+  int n,
+  CloudAccountTaskKind kind,
+  CloudAccountTaskState state, {
+  String? accountId,
+  String? label,
+  String? code,
+  String? link,
+  DateTime? until,
+  bool answerReady = false,
+  int updated = 1,
+}) => CloudAccountTask(
+  (b) => b
+    ..id = uuid(0xf00 + n)
+    ..kind = kind
+    ..accountId = accountId
+    ..label = label
+    ..state = state
+    ..code = code
+    ..link = link
+    ..linkExpiresAt = link == null
+        ? null
+        : until ?? cloudNow.add(const Duration(minutes: 9))
+    ..answerReady = answerReady
+    ..createdAt = ago(updated)
+    ..expiresAt = cloudNow.add(const Duration(minutes: 30))
+    ..updatedAt = ago(updated),
+);
+
+/// What a service says about itself.
+CloudServiceState serviceState({
+  int n = 1,
+  String? version = '1.4.0',
+  int? interval = 60,
+  int reported = 1,
+  List<(String, String?)> alerts = const [],
+}) => CloudServiceState(
+  (b) => b
+    ..id = uuid(0x900 + n)
+    ..version = version
+    ..reportIntervalSeconds = interval
+    ..reportedAt = ago(reported)
+    ..alerts.addAll([
+      for (final (code, account) in alerts)
+        CloudAlert(
+          (b) => b
+            ..code = code
+            ..accountId = account
+            ..since = ago(20),
+        ),
+    ]),
 );
 
 CloudSettings wishes({
@@ -144,6 +204,15 @@ class MemoryCloud implements CloudPort {
   List<CloudLogEntry> logList = [];
   List<CloudUsageHour> hours = [];
   List<CloudServiceInfo> serviceList = [];
+  List<CloudServiceState> stateList = [];
+  List<CloudAccountTask> taskList = [];
+
+  /// The wishes and codes that arrived, with the text of the confirmation.
+  final List<String> asked = [];
+  final List<String> codes = [];
+
+  /// Thrown by the next wish about an account or code.
+  Object? refused;
   final Map<String, CloudPlaceSetting> placeMap = {};
 
   /// The items per page.
@@ -220,6 +289,7 @@ class MemoryCloud implements CloudPort {
                 label: a.label,
                 cloudEnabled: a.cloudEnabled,
                 localLogin: a.localLogin,
+                next: a.next,
                 paused: paused,
                 usage: a.usage,
                 loginExpiresAt: a.loginExpiresAt,
@@ -284,10 +354,101 @@ class MemoryCloud implements CloudPort {
     _change(id, (b) => b..sendAgain = sendAgain);
   }
 
+  void _dismiss(CloudSession seen) {
+    final now = sessionList.firstWhere((s) => s.id == seen.id);
+    if (cloudSessionOpen(now)) {
+      throw refusal(409, 'conflict', reason: 'session_open');
+    }
+    if (now.stateSince != seen.stateSince) {
+      throw refusal(409, 'conflict', reason: 'state_changed');
+    }
+    _change(
+      seen.id,
+      (b) => b
+        ..dismissedAt = cloudNow
+        ..actor = CloudActor.nobody,
+    );
+  }
+
   @override
-  Future<CloudPageOf<CloudLogEntry>> log({String? cursor}) async {
+  Future<void> dismissSession(CloudSession session) async => _dismiss(session);
+
+  @override
+  Future<int> dismissSessions(List<CloudSession> sessions) async {
+    if (failure case final failure?) throw failure;
+    var left = 0;
+    for (final s in sessions) {
+      try {
+        _dismiss(s);
+      } on DioException {
+        left++;
+      }
+    }
+    return left;
+  }
+
+  @override
+  Future<List<CloudAccountTask>> accountTasks() async {
+    _read('tasks');
+    return taskList;
+  }
+
+  @override
+  Future<void> startAccountTask(
+    CloudAccountTaskKind kind, {
+    String? accountId,
+    String? label,
+    required String purpose,
+  }) async {
+    final error = refused;
+    refused = null;
+    if (error != null) throw error;
+    asked.add(purpose);
+    taskList = [
+      accountTask(
+        taskList.length + 1,
+        kind,
+        CloudAccountTaskState.waiting,
+        accountId: accountId,
+        label: label,
+      ),
+      ...taskList,
+    ];
+  }
+
+  /// Changes the newest task, as the service does.
+  void moveTask(void Function(CloudAccountTaskBuilder b) change) =>
+      taskList = [taskList.first.rebuild(change), ...taskList.skip(1)];
+
+  @override
+  Future<void> answerAccountTask(
+    String taskId,
+    String code, {
+    required String purpose,
+  }) async {
+    final error = refused;
+    refused = null;
+    if (error != null) throw error;
+    codes.add(code);
+    moveTask((b) => b..answerReady = true);
+  }
+
+  @override
+  Future<List<CloudServiceState>> serviceStates() async {
+    _read('serviceStates');
+    return stateList;
+  }
+
+  @override
+  Future<CloudPageOf<CloudLogEntry>> log({
+    String? cursor,
+    String? subjectId,
+  }) async {
     _read('log');
-    return _page(logList, cursor);
+    return _page([
+      for (final e in logList)
+        if (subjectId == null || subjectId == e.subjectId) e,
+    ], cursor);
   }
 
   @override
@@ -399,7 +560,7 @@ Widget cloudScene(
 );
 
 /// A server with something of everything: one session that needs the owner, two that work, one
-/// that waits, two accounts, one without a reading.
+/// that waits, two accounts, one without a reading, and a sign-in that waits for its code.
 MemoryCloud busyCloud() => MemoryCloud()
   ..accountList = [
     account(
@@ -410,7 +571,22 @@ MemoryCloud busyCloud() => MemoryCloud()
       loginExpiresAt: cloudNow.add(const Duration(days: 40)),
       localLogin: CloudLocalLogin.active,
     ),
-    account(accountB, 'Account B', seven: 17),
+    account(
+      accountB,
+      'Account B',
+      seven: 17,
+      localLogin: CloudLocalLogin.available,
+      next: true,
+    ),
+  ]
+  ..taskList = [
+    accountTask(
+      1,
+      CloudAccountTaskKind.signIn,
+      CloudAccountTaskState.link,
+      accountId: accountA,
+      link: 'https://login.example.com/start',
+    ),
   ]
   ..sessionList = [
     session(
@@ -420,6 +596,7 @@ MemoryCloud busyCloud() => MemoryCloud()
       accountId: accountA,
       branch: 'feat/release-notes',
       url: 'https://claude.ai/code/session_example',
+      pullRequest: 'https://git.example.com/pulls/1',
       since: 12,
       created: 90,
     ),
@@ -453,12 +630,14 @@ MemoryCloud busyCloud() => MemoryCloud()
   ]
   ..serviceList = [
     (
+      id: uuid(0x901),
       name: 'Cloud service',
       lastSeen: ago(3),
       hasKey: true,
       keyExpiresAt: cloudNow.add(const Duration(days: 60)),
     ),
   ]
+  ..stateList = [serviceState()]
   ..hours = [
     for (var i = 160; i > 0; i--)
       if (i < 60 || i > 80)
@@ -514,6 +693,7 @@ CloudBarView cloudBarScene({
                 five: 100,
                 seven: 91,
                 localLogin: CloudLocalLogin.available,
+                next: true,
                 loginExpiresAt: cloudNow.add(const Duration(days: 5)),
               ),
               account(uuid(0xa3), 'Account C', cloudEnabled: false),
@@ -527,6 +707,7 @@ CloudBarView cloudBarScene({
             ],
             open: sessions,
             all: sessions,
+            services: const [],
           ),
     usage: {
       accountA: [
@@ -546,5 +727,6 @@ CloudBarView cloudBarScene({
     readingOld: const Duration(minutes: 10),
     loginWarning: const Duration(days: 7),
     failure: failure,
+    mac: true,
   );
 }

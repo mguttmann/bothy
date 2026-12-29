@@ -13505,4 +13505,196 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get cloudSetBarFailed =>
       'Das hat nicht geklappt. Versuch es noch einmal.';
+
+  @override
+  String get cloudDone => 'Erledigt';
+
+  @override
+  String cloudDoneAll(int count) {
+    return 'Alle $count als erledigt markieren';
+  }
+
+  @override
+  String get cloudDoneLate =>
+      'Die Sitzung hat sich inzwischen geändert. Sieh sie dir noch einmal an.';
+
+  @override
+  String cloudDoneSome(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count Sitzungen haben sich inzwischen geändert und bleiben hier.',
+      one: '1 Sitzung hat sich inzwischen geändert und bleibt hier.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cloudOpenPullRequest => 'Pull Request öffnen';
+
+  @override
+  String get cloudActivate => 'Aktivieren';
+
+  @override
+  String get cloudSignIn => 'Neu anmelden';
+
+  @override
+  String get cloudRemove => 'Entfernen';
+
+  @override
+  String cloudRemoveTitle(String account) {
+    return '$account entfernen?';
+  }
+
+  @override
+  String get cloudRemoveBody =>
+      'Der Dienst vergisst das Konto und seine Anmeldung. Willst du es wieder nutzen, füge es auf deinem Mac neu hinzu.';
+
+  @override
+  String get cloudAdd => 'Konto hinzufügen';
+
+  @override
+  String get cloudAddName => 'Name';
+
+  @override
+  String get cloudAddNameHint =>
+      'Ein kurzer Name, den du erkennst, nicht die E-Mail-Adresse.';
+
+  @override
+  String get cloudAddNameRefused => 'Schreib einen Namen ohne das Zeichen @.';
+
+  @override
+  String get cloudAddStart => 'Anmeldung starten';
+
+  @override
+  String get cloudSignInOnMac =>
+      'Neu anmelden und Konten hinzufügen geht in der Bothy-App auf deinem Mac.';
+
+  @override
+  String cloudTaskAdd(String account) {
+    return 'Neues Konto: $account';
+  }
+
+  @override
+  String get cloudTaskWaiting => 'Wartet auf den Dienst auf deinem Rechner.';
+
+  @override
+  String get cloudTaskOnMac => 'Mach in der Bothy-App auf deinem Mac weiter.';
+
+  @override
+  String cloudTaskLink(String host) {
+    return 'Der Link führt zu $host. Öffne ihn nur, wenn du die Adresse kennst. Melde dich dort an und kopiere den Code.';
+  }
+
+  @override
+  String cloudTaskLinkUntil(String when) {
+    return 'Der Link gilt bis: $when';
+  }
+
+  @override
+  String get cloudTaskLinkOver => 'Der Link gilt nicht mehr. Fang neu an.';
+
+  @override
+  String get cloudTaskOpenLink => 'Im Browser öffnen';
+
+  @override
+  String get cloudTaskCode => 'Einmalcode';
+
+  @override
+  String get cloudTaskSend => 'Code senden';
+
+  @override
+  String get cloudTaskCodeRefused =>
+      'Das ist kein gültiger Code. Kopiere ihn noch einmal von der Seite.';
+
+  @override
+  String get cloudTaskCodeLost =>
+      'Der Code ist nicht angekommen. Gib ihn noch einmal ein.';
+
+  @override
+  String get cloudTaskCodeWrong =>
+      'Der Code hat nicht geklappt. Öffne den neuen Link und gib den neuen Code ein.';
+
+  @override
+  String get cloudTaskCodeWaits =>
+      'Der Code ist da. Der Dienst holt ihn gleich ab.';
+
+  @override
+  String get cloudTaskChecking => 'Der Code wird geprüft.';
+
+  @override
+  String cloudTaskDone(String when) {
+    return 'Erledigt: $when';
+  }
+
+  @override
+  String cloudTaskRefused(String when) {
+    return 'Hat nicht geklappt: $when';
+  }
+
+  @override
+  String get cloudTaskReplaced => 'Eine neuere Anfrage hat sie ersetzt.';
+
+  @override
+  String get cloudTaskExpired => 'Es hat zu lange gedauert. Fang neu an.';
+
+  @override
+  String get cloudTaskTooMany => 'Der Code war zu oft falsch. Fang neu an.';
+
+  @override
+  String cloudTaskOther(String code) {
+    return 'Der Dienst nennt diesen Grund: $code';
+  }
+
+  @override
+  String get cloudTaskUnknown =>
+      'Die Anfrage ist in einem Zustand, den diese App noch nicht kennt.';
+
+  @override
+  String cloudAlert(String code) {
+    return 'Der Dienst meldet ein Problem: $code';
+  }
+
+  @override
+  String cloudAlertAccount(String account, String code) {
+    return 'Der Dienst meldet ein Problem mit $account: $code';
+  }
+
+  @override
+  String cloudServiceVersion(String version) {
+    return 'Version: $version';
+  }
+
+  @override
+  String cloudServiceReported(String when) {
+    return 'Letzte Meldung: $when';
+  }
+
+  @override
+  String get cloudServiceSilent =>
+      'Der Dienst schweigt. Er hätte sich längst melden müssen.';
+
+  @override
+  String stepUpPurposeCloudActivate(String name) {
+    return 'Deine Rechner auf das Konto $name umstellen';
+  }
+
+  @override
+  String stepUpPurposeCloudRemove(String name) {
+    return 'Das Konto $name entfernen';
+  }
+
+  @override
+  String stepUpPurposeCloudSignIn(String name) {
+    return 'Das Konto $name neu anmelden';
+  }
+
+  @override
+  String stepUpPurposeCloudAdd(String name) {
+    return 'Das Konto $name hinzufügen';
+  }
+
+  @override
+  String get stepUpPurposeCloudCode => 'Den Code der Anmeldung senden';
 }

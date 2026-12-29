@@ -18,15 +18,25 @@ CloudNeeds needs({
   bool paused = false,
   List<CloudAccountInfo> accounts = const [],
   List<CloudSession> sessions = const [],
+  List<CloudServiceState> services = const [],
 }) => cloudNeeds(
   settings: wishes(paused: paused),
   accounts: accounts,
   sessions: sessions,
+  services: services,
   now: cloudNow,
   loginWarning: const Duration(days: 7),
 );
 
 void main() {
+  test('a service is silent only when it said how often it reports', () {
+    const grace = Duration(minutes: 10);
+    bool silent(CloudServiceState s) => cloudServiceSilent(s, cloudNow, grace);
+    expect(silent(serviceState(reported: 11)), isFalse);
+    expect(silent(serviceState(reported: 12)), isTrue);
+    expect(silent(serviceState(reported: 900, interval: null)), isFalse);
+  });
+
   group('what needs the owner', () {
     test('nothing while every session works on its own', () {
       expect(
@@ -38,6 +48,37 @@ void main() {
         ).count,
         0,
       );
+    });
+
+    test('a session the owner marked as done no longer', () {
+      final done = session(1, CloudSessionState.launchFailed, dismissed: true);
+      expect(needs(sessions: [done]).count, 0);
+    });
+
+    test('each alert once, without a login that is named already', () {
+      final soon = cloudNow.add(const Duration(days: 2));
+      final n = needs(
+        accounts: [
+          account(accountA, 'Account A', loginExpiresAt: soon),
+          account(accountB, 'Account B'),
+        ],
+        services: [
+          serviceState(
+            alerts: [
+              (cloudAlertLogin, accountA),
+              (cloudAlertLogin, accountB),
+              ('disk_full', null),
+            ],
+          ),
+          serviceState(n: 2, alerts: [('disk_full', null)]),
+        ],
+      );
+      expect(n.logins.single.id, accountA);
+      expect(n.alerts.map((a) => (a.code, a.accountId)), [
+        (cloudAlertLogin, accountB),
+        ('disk_full', null),
+      ]);
+      expect(n.count, 3);
     });
 
     test('open sessions first, then the longest waiting one, each once', () {

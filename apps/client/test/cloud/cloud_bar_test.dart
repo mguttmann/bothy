@@ -245,6 +245,22 @@ void main() {
     expect(tray.statuses.last, isNull);
   });
 
+  test('an account pressed in the panel goes to the window, where the '
+      'confirmation can show', () async {
+    await start();
+    tray.click(TrayAction.panel);
+    await settle();
+    panel.press(CloudBarAccountTask(accountB, signIn: false).encode());
+    await settle();
+    expect(panel.calls.last, 'close');
+    expect(cloud.asked, isEmpty);
+    expect(c.read(cloudWishProvider), (
+      accountId: accountB,
+      signIn: false,
+      at: cloudNow,
+    ));
+  });
+
   test('Open Cloud from the panel and from the menu', () async {
     await start();
     var opened = 0;

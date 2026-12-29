@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:api_client/api_client.dart' hide File;
 import 'package:client/cloud/cloud_session_actions.dart'
-    show cloudAsksToSendAgain;
+    show cloudAsksForDone, cloudAsksToSendAgain;
 import 'package:client/cloud/cloud_states.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -113,6 +113,18 @@ void main() {
       expect(info.actor, CloudActor.nobody);
       expect(info.runState, CloudRunState.running);
     }
+  });
+
+  test('an end marked as done keeps its sentence and needs nobody', () {
+    final done = session(1, CloudSessionState.resultRefused, dismissed: true);
+    expect(cloudStateOf(done).sentence(en), en.cloudStateResultRefused);
+    expect(cloudStateOf(done).runState, CloudRunState.failed);
+    expect(cloudStateOf(done).actor, CloudActor.nobody);
+    expect(cloudAsksForDone(done), isFalse);
+    bool asks(CloudSessionState s) => cloudAsksForDone(session(1, s));
+    expect(asks(CloudSessionState.resultRefused), isTrue);
+    expect(asks(CloudSessionState.finished), isFalse);
+    expect(asks(CloudSessionState.loginExpired), isFalse, reason: 'open');
   });
 
   test('a stop that still stands after the end says nothing any more', () {

@@ -421,6 +421,30 @@ class _Account extends StatelessWidget {
               padding: const EdgeInsets.only(top: DsSpace.s4),
               child: reading,
             ),
+          if (row.canActivate || row.canSignIn)
+            Padding(
+              padding: const EdgeInsets.only(top: DsSpace.s8),
+              child: Wrap(
+                spacing: DsSpace.s8,
+                runSpacing: DsSpace.s8,
+                children: [
+                  if (row.canActivate)
+                    DsButton(
+                      key: const ValueKey('cloudBar.account.activate'),
+                      label: l.cloudActivate,
+                      onPressed: () =>
+                          onAction(CloudBarAccountTask(row.id, signIn: false)),
+                    ),
+                  if (row.canSignIn)
+                    DsButton(
+                      key: const ValueKey('cloudBar.account.signIn'),
+                      label: l.cloudSignIn,
+                      onPressed: () =>
+                          onAction(CloudBarAccountTask(row.id, signIn: true)),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );

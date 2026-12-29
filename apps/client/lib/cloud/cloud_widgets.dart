@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/app_platform.dart';
 import '../app/providers/ports.dart';
 import '../settings/settings_providers.dart' show personTimeZoneProvider;
 import 'cloud_api.dart';
@@ -423,17 +424,34 @@ class CloudUsageBars extends StatelessWidget {
   );
 }
 
-/// On the phone, where a login is not renewed: that this happens on the Mac (28 18.4). Nothing on
-/// a computer.
+/// On every device but the Mac, where a login is not renewed: that this happens on the Mac (28
+/// 18.4). Nothing on the Mac.
 class CloudLoginOnMac extends ConsumerWidget {
   /// Creates the line.
   const CloudLoginOnMac({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(appPortsProvider).platform.isPhone
-      ? CloudNote(AppLocalizations.of(context).cloudLoginOnMac)
-      : const SizedBox.shrink();
+      ref.watch(appPortsProvider).platform == AppPlatform.macos
+      ? const SizedBox.shrink()
+      : CloudNote(AppLocalizations.of(context).cloudLoginOnMac);
+}
+
+/// The sentence of [alert] of a service: the server has only a code (28 17.9), so one that this
+/// app does not know is named as it is.
+String cloudAlertText(
+  AppLocalizations l,
+  CloudAlert alert,
+  List<CloudAccountInfo> accounts,
+) {
+  String? account;
+  for (final a in accounts) {
+    if (a.id == alert.accountId) account = dsIsolate(a.label);
+  }
+  if (account == null) return l.cloudAlert(alert.code);
+  return alert.code == cloudAlertLogin
+      ? l.cloudAccountLoginExpires(account)
+      : l.cloudAlertAccount(account, alert.code);
 }
 
 /// "Show more" under a list of which the server has another page.

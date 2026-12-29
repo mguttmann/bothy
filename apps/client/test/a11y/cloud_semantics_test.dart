@@ -4,6 +4,7 @@
 // state and time in words, the state never by color alone, and every page has labelled
 // controls that stay reachable at text scale 2.
 
+import 'package:api_client/api_client.dart' show CloudSessionState;
 import 'package:client/app/router.dart';
 import 'package:design_system/testing.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,27 @@ void main() {
     );
   }
   dsAccessibilityTests(
+    'Cloud ended sessions and alerts',
+    scroll: false,
+    build: () => Material(
+      child: cloudScene(
+        busyCloud()
+          ..sessionList = [
+            session(1, CloudSessionState.launchFailed, thread: chatA),
+            session(2, CloudSessionState.outOfTime, thread: chatB),
+          ]
+          ..stateList = [
+            serviceState(alerts: [('disk_full', null)]),
+          ],
+      ),
+    ),
+    reachable: (l) => [
+      find.byKey(const ValueKey('cloud.session.done')).first,
+      find.byKey(const ValueKey('cloud.overview.doneAll')),
+      find.byKey(const ValueKey('cloud.overview.alert.0')),
+    ],
+  );
+  dsAccessibilityTests(
     'Cloud session',
     scroll: false,
     build: () => Material(
@@ -34,6 +56,7 @@ void main() {
     ),
     reachable: (l) => [
       find.byKey(const ValueKey('cloud.session.chat')),
+      find.byKey(const ValueKey('cloud.session.pullRequest')),
       find.byKey(const ValueKey('cloud.session.claude')),
     ],
   );

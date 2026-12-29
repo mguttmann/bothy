@@ -14,13 +14,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
 import '../app/api_failure.dart';
+import '../app/app_platform.dart';
 import '../app/providers/ports.dart';
+import 'cloud_account_tasks.dart';
 import 'cloud_api.dart';
+import 'cloud_bar.dart' show cloudWishProvider;
 import 'cloud_facts.dart';
 import 'cloud_overview.dart' show CloudAccountHead;
 import 'cloud_polled.dart';
 import 'cloud_usage_chart.dart';
 import 'cloud_widgets.dart';
+
+typedef _Data = ({
+  List<CloudAccountInfo> accounts,
+  List<CloudAccountTask> tasks,
+});
 
 /// The accounts over [port].
 class CloudAccountsView extends StatelessWidget {
@@ -30,24 +38,316 @@ class CloudAccountsView extends StatelessWidget {
   /// The server.
   final CloudPort port;
 
+  Future<_Data> _load() async {
+    final accounts = port.accounts();
+    final tasks = port.accountTasks();
+    await Future.wait<void>([accounts, tasks]);
+    return (accounts: await accounts, tasks: await tasks);
+  }
+
   @override
-  Widget build(BuildContext context) => CloudPolled<List<CloudAccountInfo>>(
-    load: port.accounts,
-    builder: (context, accounts, refresh) => Column(
+  Widget build(BuildContext context) => CloudPolled<_Data>(
+    load: _load,
+    quick: (data) => data.tasks.any(cloudTaskOpen),
+    builder: (context, data, refresh) =>
+        _AccountsBody(port: port, data: data, refresh: refresh),
+  );
+}
+
+class _AccountsBody extends ConsumerStatefulWidget {
+  const _AccountsBody({
+    required this.port,
+    required this.data,
+    required this.refresh,
+  });
+
+  final CloudPort port;
+  final _Data data;
+  final Future<void> Function() refresh;
+
+  @override
+  ConsumerState<_AccountsBody> createState() => _AccountsBodyState();
+}
+
+class _AccountsBodyState extends ConsumerState<_AccountsBody> {
+  /// The tasks that were open while this page showed them.
+  final Set<String> _seen = {};
+  bool _busy = false;
+
+  /// Why the last wish failed, and the account it was about; null for a new one.
+  ({String? accountId, String text})? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    _see();
+  }
+
+  @override
+  void didUpdateWidget(_AccountsBody old) {
+    super.didUpdateWidget(old);
+    _see();
+  }
+
+  void _see() => _seen.addAll([
+    for (final t in widget.data.tasks)
+      if (cloudTaskOpen(t)) t.id,
+  ]);
+
+  Future<void> _start(
+    CloudAccountTaskKind kind, {
+    CloudAccountInfo? account,
+    String? label,
+  }) async {
+    if (_busy) return;
+    final l = AppLocalizations.of(context);
+    final name = account?.label ?? label!;
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    String? failure;
+    try {
+      await widget.port.startAccountTask(
+        kind,
+        accountId: account?.id,
+        label: label,
+        purpose: switch (kind) {
+          CloudAccountTaskKind.activate => l.stepUpPurposeCloudActivate(name),
+          CloudAccountTaskKind.remove => l.stepUpPurposeCloudRemove(name),
+          CloudAccountTaskKind.signIn => l.stepUpPurposeCloudSignIn(name),
+          _ => l.stepUpPurposeCloudAdd(name),
+        },
+      );
+    } on Object catch (e) {
+      failure = apiFailureText(l, apiFailureOrInternal(e));
+    }
+    await widget.refresh();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _failure = failure == null
+          ? null
+          : (accountId: account?.id, text: failure);
+    });
+  }
+
+  /// Does what the owner pressed in the panel of the menu bar a moment ago (28 18.9).
+  void _takeWish() {
+    if (!mounted) return;
+    final wish = ref.read(cloudWishProvider.notifier).take();
+    final now = ref.read(appPortsProvider).clock.now();
+    if (wish == null || now.difference(wish.at) > _wishAge) return;
+    for (final a in widget.data.accounts) {
+      if (a.id != wish.accountId) continue;
+      unawaited(
+        _start(
+          wish.signIn
+              ? CloudAccountTaskKind.signIn
+              : CloudAccountTaskKind.activate,
+          account: a,
+        ),
+      );
+    }
+  }
+
+  Future<void> _remove(CloudAccountInfo account) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final l = AppLocalizations.of(context);
+        return AlertDialog(
+          title: Text(l.cloudRemoveTitle(dsIsolate(account.label))),
+          content: Text(l.cloudRemoveBody),
+          actions: [
+            DsButton(
+              key: const ValueKey('cloud.remove.cancel'),
+              label: l.cloudCancel,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+            DsButton(
+              key: const ValueKey('cloud.remove.confirm'),
+              label: l.cloudRemove,
+              style: DsButtonStyle.danger,
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+    if ((sure ?? false) && mounted) {
+      await _start(CloudAccountTaskKind.remove, account: account);
+    }
+  }
+
+  Future<void> _add() async {
+    final label = await showDialog<String>(
+      context: context,
+      builder: (_) => const _AddDialog(),
+    );
+    if (label != null && mounted) {
+      await _start(CloudAccountTaskKind.add, label: label);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _AccountsBody(:port, :data, :refresh) = widget;
+    final l = AppLocalizations.of(context);
+    final ports = ref.watch(appPortsProvider);
+    final mac = ports.platform == AppPlatform.macos;
+    if (ref.watch(cloudWishProvider) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _takeWish());
+    }
+    final tasks = cloudTasksShown(
+      data.tasks,
+      seen: _seen,
+      now: ports.clock.now(),
+    );
+    final failure = _failure;
+    Widget task(CloudAccountTask t) => CloudTaskView(
+      key: ValueKey(t.id),
+      port: port,
+      task: t,
+      refresh: refresh,
+    );
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (accounts.isEmpty)
-          CloudNote(AppLocalizations.of(context).cloudNoAccounts),
-        for (final a in accounts)
+        if (!mac)
+          Padding(
+            padding: const EdgeInsets.only(bottom: DsSpace.s12),
+            child: CloudNote(l.cloudSignInOnMac),
+          ),
+        if (data.accounts.isEmpty) CloudNote(l.cloudNoAccounts),
+        for (final a in data.accounts)
           _AccountCard(
             key: ValueKey('cloud.account.${a.id}'),
             port: port,
             account: a,
             refresh: refresh,
+            tasks: [
+              for (final t in tasks)
+                if (t.accountId == a.id) task(t),
+            ],
+            taskFailure: failure?.accountId == a.id ? failure?.text : null,
+            onActivate:
+                a.localLogin != CloudLocalLogin.available ||
+                    _underWay(tasks, CloudAccountTaskKind.activate, a)
+                ? null
+                : () => unawaited(
+                    _start(CloudAccountTaskKind.activate, account: a),
+                  ),
+            onSignIn: mac
+                ? () =>
+                      unawaited(_start(CloudAccountTaskKind.signIn, account: a))
+                : null,
+            // The active one is switched away from first, so the computers keep a login.
+            onRemove:
+                a.localLogin == CloudLocalLogin.active ||
+                    _underWay(tasks, CloudAccountTaskKind.remove, a)
+                ? null
+                : () => unawaited(_remove(a)),
+            busy: _busy,
+          ),
+        for (final t in tasks)
+          if (t.kind == CloudAccountTaskKind.add) task(t),
+        if (failure != null && failure.accountId == null)
+          Semantics(
+            liveRegion: true,
+            child: CloudNote(failure.text, color: context.dsColors.dangerFg),
+          ),
+        if (mac)
+          Padding(
+            padding: const EdgeInsets.only(top: DsSpace.s12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DsButton(
+                key: const ValueKey('cloud.accounts.add'),
+                label: l.cloudAdd,
+                onPressed: _busy ? null : () => unawaited(_add()),
+              ),
+            ),
           ),
       ],
-    ),
+    );
+  }
+
+  static bool _underWay(
+    List<CloudAccountTask> tasks,
+    CloudAccountTaskKind kind,
+    CloudAccountInfo account,
+  ) => tasks.any(
+    (t) => t.kind == kind && t.accountId == account.id && cloudTaskOpen(t),
   );
+}
+
+/// How long a press in the panel of the menu bar counts: a page that could not load must not ask
+/// for a confirmation nobody expects any more.
+const Duration _wishAge = Duration(minutes: 1);
+
+/// Asks for the name of a new account; completes with it, or with null.
+class _AddDialog extends StatefulWidget {
+  const _AddDialog();
+
+  @override
+  State<_AddDialog> createState() => _AddDialogState();
+}
+
+class _AddDialogState extends State<_AddDialog> {
+  /// `CloudAccountAdd.label` takes this many characters (openapi.yaml).
+  static const int _max = 64;
+
+  final TextEditingController _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool get _valid => _name.text.trim().isNotEmpty && !_name.text.contains('@');
+
+  void _done() {
+    if (_valid) Navigator.of(context).pop(_name.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l.cloudAdd),
+      scrollable: true,
+      content: TextField(
+        key: const ValueKey('cloud.add.name'),
+        controller: _name,
+        autofocus: true,
+        maxLength: _max,
+        decoration: InputDecoration(
+          labelText: l.cloudAddName,
+          helperText: l.cloudAddNameHint,
+          helperMaxLines: 3,
+          errorText: _name.text.contains('@') ? l.cloudAddNameRefused : null,
+          errorMaxLines: 3,
+        ),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _done(),
+      ),
+      actions: [
+        DsButton(
+          key: const ValueKey('cloud.add.cancel'),
+          label: l.cloudCancel,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        DsButton(
+          key: const ValueKey('cloud.add.start'),
+          label: l.cloudAddStart,
+          style: DsButtonStyle.primary,
+          onPressed: _valid ? _done : null,
+        ),
+      ],
+    );
+  }
 }
 
 class _AccountCard extends ConsumerStatefulWidget {
@@ -56,11 +356,31 @@ class _AccountCard extends ConsumerStatefulWidget {
     required this.port,
     required this.account,
     required this.refresh,
+    required this.tasks,
+    required this.taskFailure,
+    required this.onActivate,
+    required this.onSignIn,
+    required this.onRemove,
+    required this.busy,
   });
 
   final CloudPort port;
   final CloudAccountInfo account;
   final Future<void> Function() refresh;
+
+  /// What is under way for the account.
+  final List<Widget> tasks;
+
+  /// Why the last wish about it failed, or null.
+  final String? taskFailure;
+
+  /// The wishes that fit the account and this device; null for the others.
+  final VoidCallback? onActivate;
+  final VoidCallback? onSignIn;
+  final VoidCallback? onRemove;
+
+  /// Whether a wish is being sent.
+  final bool busy;
 
   @override
   ConsumerState<_AccountCard> createState() => _AccountCardState();
@@ -114,7 +434,12 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
       account.loginExpiresAt,
       ref.watch(appConfigProvider).cloudLoginWarning,
     );
-    final failure = _failure;
+    final failure = _failure ?? widget.taskFailure;
+    Widget wish(String key, String label, VoidCallback onPressed) => DsButton(
+      key: ValueKey('cloud.account.$key'),
+      label: label,
+      onPressed: widget.busy ? null : onPressed,
+    );
     return CloudCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -127,7 +452,6 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
           if (account.usage case final usage?)
             CloudNote(l.cloudReadAt(times.when(usage.readAt))),
           CloudNote(login.text, color: login.warn ? colors.warningFg : null),
-          if (login.warn) const CloudLoginOnMac(),
           // The pause is about cloud sessions alone.
           if (account.cloudEnabled)
             SwitchListTile(
@@ -139,14 +463,24 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
               onChanged: _pending == null ? (v) => unawaited(_pause(v)) : null,
             ),
           if (failure != null) CloudNote(failure, color: colors.dangerFg),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DsButton(
-              key: const ValueKey('cloud.account.chart'),
-              label: _chart ? l.cloudChartHide : l.cloudChartShow,
-              onPressed: () => setState(() => _chart = !_chart),
-            ),
+          Wrap(
+            spacing: DsSpace.s8,
+            runSpacing: DsSpace.s8,
+            children: [
+              if (widget.onActivate case final onActivate?)
+                wish('activate', l.cloudActivate, onActivate),
+              if (widget.onSignIn case final onSignIn?)
+                wish('signIn', l.cloudSignIn, onSignIn),
+              if (widget.onRemove case final onRemove?)
+                wish('remove', l.cloudRemove, onRemove),
+              DsButton(
+                key: const ValueKey('cloud.account.chart'),
+                label: _chart ? l.cloudChartHide : l.cloudChartShow,
+                onPressed: () => setState(() => _chart = !_chart),
+              ),
+            ],
           ),
+          ...widget.tasks,
           if (_chart)
             Padding(
               padding: const EdgeInsets.only(top: DsSpace.s12),

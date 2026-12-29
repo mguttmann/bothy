@@ -36,8 +36,8 @@ void main() {
     AppLocalizations? l,
     Map<String, List<CloudUsageHour>> usage = const {},
     String? failure,
-    String? nextId,
-    List<String> serviceAlerts = const [],
+    List<(String, String?)> alerts = const [],
+    bool mac = true,
     bool data = true,
   }) => cloudBarView(
     l: l ?? en,
@@ -51,6 +51,7 @@ void main() {
             accounts: accounts,
             open: sessions,
             all: sessions,
+            services: [serviceState(alerts: alerts)],
           )
         : null,
     nearPercent: 80,
@@ -58,8 +59,7 @@ void main() {
     loginWarning: const Duration(days: 7),
     usage: usage,
     failure: failure,
-    nextId: nextId,
-    serviceAlerts: serviceAlerts,
+    mac: mac,
   );
 
   CloudAccountInfo active({
@@ -173,10 +173,11 @@ void main() {
       expect(v.tooltip, contains(en.cloudNeedsYouCount(4)));
     });
 
-    test('an alert of the account service counts, once the server has one', () {
-      final v = viewOf([active()], serviceAlerts: ['No account is free.']);
+    test('an alert of a service counts', () {
+      final v = viewOf([active()], alerts: [('disk_full', null)]);
       expect(v.level, CloudBarLevel.needs);
-      expect(v.alerts, ['No account is free.']);
+      expect(v.alerts, [en.cloudAlert('disk_full')]);
+      expect(v.tooltip, contains(en.cloudNeedsYouCount(1)));
     });
   });
 
@@ -185,9 +186,9 @@ void main() {
       account(uuid(0xa5), 'Account E'),
       account(uuid(0xa3), 'Account C', five: 20, seven: 90),
       account(uuid(0xa4), 'Account D', five: 20, seven: 10),
-      account(accountB, 'Account B', five: 70),
+      account(accountB, 'Account B', five: 70, next: true),
       active(five: 1),
-    ], nextId: accountB);
+    ]);
     expect(v.rows.map((r) => r.name), [
       'Account A',
       'Account B',
@@ -196,6 +197,19 @@ void main() {
       'Account E',
     ]);
     expect(v.rows.map((r) => r.next), [false, true, false, false, false]);
+  });
+
+  test('what can be done with an account, a new login only on the Mac', () {
+    final soon = cloudNow.add(const Duration(days: 2));
+    final accounts = [
+      active(loginExpiresAt: soon),
+      account(accountB, 'Account B', localLogin: CloudLocalLogin.available),
+    ];
+    for (final mac in [true, false]) {
+      final view = CloudBarView.decode(viewOf(accounts, mac: mac).encode());
+      expect(view.rows.map((r) => r.canActivate), [false, true]);
+      expect(view.rows.map((r) => r.canSignIn), [mac, false]);
+    }
   });
 
   test('a reset with the remaining time, in both languages', () {

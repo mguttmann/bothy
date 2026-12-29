@@ -1595,6 +1595,7 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.metrics.flush_interval` | `5m` | the client sends metrics this often, and when it moves to the background or quits |
 | `client.status_poll_interval` | `30s` | the web console and the open status page of the apps read the status page again this often (the apps also follow `status.updated`, which a change of agent components alone does not send) |
 | `client.cloud_poll_interval` | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 18) |
+| `client.cloud_task_poll_interval` | `5s` | the page of the accounts reads again this often while something the owner asked for about an account is under way (28 18.8) |
 | `client.cloud_poll_backoff_max` | `5m` | longest pause between two reads of the area Cloud while they fail; the pause doubles from `client.cloud_poll_interval` |
 | `client.cloud_login_warning` | `7d` | the login of an account and the access key of a service count as "needs you" or are marked from this long before they expire |
 | `client.cloud_usage_near` | `80` | from this used percent on a usage window of an account counts as close to its limit in the menu bar and the notification area |

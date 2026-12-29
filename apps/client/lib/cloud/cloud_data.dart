@@ -9,13 +9,14 @@ import 'package:api_client/api_client.dart';
 import 'cloud_api.dart';
 import 'cloud_facts.dart';
 
-/// The settings, the accounts, every open session, and [all] with the ones that need the owner
-/// and the newest ones, for [cloudNeeds].
+/// The settings, the accounts, every open session, [all] with the ones that need the owner and
+/// the newest ones, and the services with their alerts, for [cloudNeeds].
 typedef CloudData = ({
   CloudSettings settings,
   List<CloudAccountInfo> accounts,
   List<CloudSession> open,
   List<CloudSession> all,
+  List<CloudServiceState> services,
 });
 
 /// Reads the data from [port].
@@ -28,12 +29,14 @@ Future<CloudData> loadCloudData(CloudPort port) async {
     (c) => port.sessions(cursor: c, actor: CloudActor.owner),
   );
   final newest = port.sessions();
+  final services = port.serviceStates();
   // Together, so the first failure is the one the page names and none stays unhandled.
-  await Future.wait<void>([settings, accounts, open, needy, newest]);
+  await Future.wait<void>([settings, accounts, open, needy, newest, services]);
   return (
     settings: await settings,
     accounts: await accounts,
     open: await open,
     all: [...await open, ...await needy, ...(await newest).items],
+    services: await services,
   );
 }

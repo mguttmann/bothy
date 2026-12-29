@@ -168,3 +168,65 @@ abstract class _$CloudBarOpened extends $Notifier<int> {
     return element.handleCreate(ref, build);
   }
 }
+
+/// What the owner pressed at an account in the panel, until the page of the accounts takes it. It
+/// lives in memory only.
+
+@ProviderFor(CloudWish)
+final cloudWishProvider = CloudWishProvider._();
+
+/// What the owner pressed at an account in the panel, until the page of the accounts takes it. It
+/// lives in memory only.
+final class CloudWishProvider
+    extends $NotifierProvider<CloudWish, CloudAccountWish?> {
+  /// What the owner pressed at an account in the panel, until the page of the accounts takes it. It
+  /// lives in memory only.
+  CloudWishProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'cloudWishProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$cloudWishHash();
+
+  @$internal
+  @override
+  CloudWish create() => CloudWish();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(CloudAccountWish? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<CloudAccountWish?>(value),
+    );
+  }
+}
+
+String _$cloudWishHash() => r'acefe55d274838a138e0a39f7aa8a9c6984fa7b2';
+
+/// What the owner pressed at an account in the panel, until the page of the accounts takes it. It
+/// lives in memory only.
+
+abstract class _$CloudWish extends $Notifier<CloudAccountWish?> {
+  CloudAccountWish? build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<CloudAccountWish?, CloudAccountWish?>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<CloudAccountWish?, CloudAccountWish?>,
+              CloudAccountWish?,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The REST side of the cloud agents in the apps (docs/spec/28-cloud-agents.md 16, 17): what an
-/// owner reads and sets. There is no operation that adds, renews or removes an account; the server
-/// has none.
+/// owner reads, wishes and starts.
 library;
 
 import 'package:api_client/api_client.dart';
+import 'package:auth/auth.dart' show stepUpPurposeExtra;
 
 /// One page of a list with the cursor of the next one, null on the last page.
 typedef CloudPageOf<T> = ({List<T> items, String? next});
@@ -42,6 +42,8 @@ Future<List<T>> cloudAllPages<T>(
 
 /// One app that reports cloud agents: when it last used an access key and when that key expires.
 typedef CloudServiceInfo = ({
+  /// The ID of the app, also of its [CloudServiceState].
+  String id,
   String name,
 
   /// Last use of an access key, some minutes coarse (`identity.last_active_granularity`), or
@@ -65,6 +67,9 @@ typedef CloudAccountInfo = ({
   bool cloudEnabled,
   CloudLocalLogin localLogin,
 
+  /// Whether the service switches the computers of the owner to it next.
+  bool next,
+
   /// Whether the owner paused it for new cloud sessions; the login of the computers stays.
   bool paused,
   CloudUsage? usage,
@@ -78,6 +83,7 @@ CloudAccountInfo cloudAccountOf(CloudAccount a) => (
   label: a.label,
   cloudEnabled: a.cloudEnabled,
   localLogin: a.localLogin,
+  next: a.next,
   paused: a.paused,
   usage: a.usage,
   loginExpiresAt: a.loginExpiresAt,
@@ -136,8 +142,38 @@ abstract interface class CloudPort {
     required bool sendAgain,
   });
 
-  /// One page of the log, newest first (`listCloudLog`).
-  Future<CloudPageOf<CloudLogEntry>> log({String? cursor});
+  /// Marks the ended [session], in the state the owner saw, as done (`dismissCloudSession`);
+  /// `409 conflict` when it is open or in another state by now.
+  Future<void> dismissSession(CloudSession session);
+
+  /// Marks all of [sessions] as done, each in the state the owner saw (`dismissCloudSessions`),
+  /// and returns how many of them the server left out because they changed.
+  Future<int> dismissSessions(List<CloudSession> sessions);
+
+  /// What the owner asked for about accounts, newest first (`listCloudAccountTasks`).
+  Future<List<CloudAccountTask>> accountTasks();
+
+  /// Asks the services for [kind] about the account [accountId], or for a new one with [label]
+  /// (`activateCloudAccount`, `removeCloudAccount`, `signInCloudAccount`, `addCloudAccount`). The
+  /// confirmation that it needs shows [purpose].
+  Future<void> startAccountTask(
+    CloudAccountTaskKind kind, {
+    String? accountId,
+    String? label,
+    required String purpose,
+  });
+
+  /// Hands over the one-time [code] of the sign-in [taskId] (`answerCloudAccountTask`). The code is
+  /// a secret: nobody keeps or logs it.
+  Future<void> answerAccountTask(
+    String taskId,
+    String code, {
+    required String purpose,
+  });
+
+  /// One page of the log, newest first (`listCloudLog`), with [subjectId] only the entries about
+  /// that session, account or service.
+  Future<CloudPageOf<CloudLogEntry>> log({String? cursor, String? subjectId});
 
   /// The default place and every switch that is not inherited (`listCloudPlaces`, all pages).
   Future<({CloudPlaceValue defaultPlace, List<CloudPlaceSetting> items})>
@@ -153,19 +189,23 @@ abstract interface class CloudPort {
     CloudPlacePut next,
   );
 
+  /// What each service that reported says about itself, with its alerts (`listCloudServices`).
+  Future<List<CloudServiceState>> serviceStates();
+
   /// The apps with the scope `cloud:report` and the use of their access keys (`listApps`,
-  /// `listTokens`): the only sign of life of a service the server has.
+  /// `listTokens`), also the ones that never reported.
   Future<List<CloudServiceInfo>> services();
 }
 
 /// [CloudPort] over the generated client of the signed-in session.
 ///
-/// Example: `final cloud = ApiCloudPort(services.auth.api); await cloud.accounts();`
+/// Example: `ApiCloudPort(services.auth.api, newIdempotencyKey: services.ids.next)`
 final class ApiCloudPort implements CloudPort {
-  /// Creates the adapter over [_api].
-  ApiCloudPort(this._api);
+  /// Creates the adapter over [_api]; [_newIdempotencyKey] returns a fresh key per request.
+  ApiCloudPort(this._api, {required this._newIdempotencyKey});
 
   final ApiClient _api;
+  final String Function() _newIdempotencyKey;
 
   CloudApi get _cloud => _api.getCloudApi();
 
@@ -246,8 +286,109 @@ final class ApiCloudPort implements CloudPort {
   }
 
   @override
-  Future<CloudPageOf<CloudLogEntry>> log({String? cursor}) async {
-    final page = (await _cloud.listCloudLog(cursor: cursor)).data!;
+  Future<void> dismissSession(CloudSession session) async {
+    await _cloud.dismissCloudSession(
+      cloudSessionId: session.id,
+      idempotencyKey: _newIdempotencyKey(),
+      cloudSessionDismissal: CloudSessionDismissal(
+        (b) => b..stateSince = session.stateSince,
+      ),
+    );
+  }
+
+  /// `CloudSessionsDismissal.sessions` takes this many (openapi.yaml).
+  static const int _dismissMax = 200;
+
+  @override
+  Future<int> dismissSessions(List<CloudSession> sessions) async {
+    var left = sessions.length;
+    for (var from = 0; from < sessions.length; from += _dismissMax) {
+      final part = sessions.skip(from).take(_dismissMax);
+      final done = (await _cloud.dismissCloudSessions(
+        idempotencyKey: _newIdempotencyKey(),
+        cloudSessionsDismissal: CloudSessionsDismissal(
+          (b) => b
+            ..sessions.addAll([
+              for (final s in part)
+                CloudSeenSession(
+                  (b) => b
+                    ..id = s.id
+                    ..stateSince = s.stateSince,
+                ),
+            ]),
+        ),
+      )).data!;
+      left -= done.items.length;
+    }
+    return left;
+  }
+
+  @override
+  Future<List<CloudAccountTask>> accountTasks() async =>
+      (await _cloud.listCloudAccountTasks()).data!.items.toList();
+
+  @override
+  Future<void> startAccountTask(
+    CloudAccountTaskKind kind, {
+    String? accountId,
+    String? label,
+    required String purpose,
+  }) async {
+    final key = _newIdempotencyKey();
+    final extra = {stepUpPurposeExtra: purpose};
+    switch (kind) {
+      case CloudAccountTaskKind.activate:
+        await _cloud.activateCloudAccount(
+          accountId: accountId!,
+          idempotencyKey: key,
+          extra: extra,
+        );
+      case CloudAccountTaskKind.remove:
+        await _cloud.removeCloudAccount(
+          accountId: accountId!,
+          idempotencyKey: key,
+          extra: extra,
+        );
+      case CloudAccountTaskKind.signIn:
+        await _cloud.signInCloudAccount(
+          accountId: accountId!,
+          idempotencyKey: key,
+          extra: extra,
+        );
+      case CloudAccountTaskKind.add:
+        await _cloud.addCloudAccount(
+          cloudAccountAdd: CloudAccountAdd((b) => b..label = label),
+          idempotencyKey: key,
+          extra: extra,
+        );
+      default:
+        throw ArgumentError.value(kind, 'kind');
+    }
+  }
+
+  // Without a key: the server stores nothing of a request with a code (28 17.8).
+  @override
+  Future<void> answerAccountTask(
+    String taskId,
+    String code, {
+    required String purpose,
+  }) async {
+    await _cloud.answerCloudAccountTask(
+      accountTaskId: taskId,
+      cloudAccountTaskAnswer: CloudAccountTaskAnswer((b) => b..answer = code),
+      extra: {stepUpPurposeExtra: purpose},
+    );
+  }
+
+  @override
+  Future<CloudPageOf<CloudLogEntry>> log({
+    String? cursor,
+    String? subjectId,
+  }) async {
+    final page = (await _cloud.listCloudLog(
+      cursor: cursor,
+      subjectId: subjectId,
+    )).data!;
     return (items: page.items.toList(), next: page.nextCursor);
   }
 
@@ -294,6 +435,10 @@ final class ApiCloudPort implements CloudPort {
   }.data!;
 
   @override
+  Future<List<CloudServiceState>> serviceStates() async =>
+      (await _cloud.listCloudServices()).data!.items.toList();
+
+  @override
   Future<List<CloudServiceInfo>> services() async {
     final out = <CloudServiceInfo>[];
     String? cursor;
@@ -303,7 +448,7 @@ final class ApiCloudPort implements CloudPort {
         if (app.installation.grantedScopes.contains(
           AppScope.cloudColonReport,
         )) {
-          out.add(_service(app.displayName, await _tokens(app.id)));
+          out.add(_service(app.id, app.displayName, await _tokens(app.id)));
         }
       }
       cursor = page.nextCursor;
@@ -325,7 +470,11 @@ final class ApiCloudPort implements CloudPort {
     return out;
   }
 
-  static CloudServiceInfo _service(String name, List<ApiToken> tokens) {
+  static CloudServiceInfo _service(
+    String id,
+    String name,
+    List<ApiToken> tokens,
+  ) {
     // Before the first use of any key the newest one counts.
     int byUse(ApiToken a, ApiToken b) =>
         (b.lastUsedAt ?? b.createdAt).compareTo(a.lastUsedAt ?? a.createdAt);
@@ -338,6 +487,7 @@ final class ApiCloudPort implements CloudPort {
         if (t.revokedAt == null) t,
     ]..sort(byUse);
     return (
+      id: id,
       name: name,
       lastSeen: used.lastOrNull,
       hasKey: valid.isNotEmpty,

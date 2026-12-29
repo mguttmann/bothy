@@ -5,6 +5,7 @@ label "The cloud session works."
 label "Since: Today, 8:48 AM"
 button, label "Stop", action tap
 button, label "Open chat", action tap
+button, label "Open pull request", action tap
 button, label "Open on claude.ai", action tap
 label "Account"
 label "⁨Account A⁩"

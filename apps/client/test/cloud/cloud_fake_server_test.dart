@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:api_client/api_client.dart'
     show
+        CloudAccountTaskKind,
+        CloudAccountTaskState,
         CloudActor,
         CloudLocalLogin,
         CloudPlace,
@@ -17,6 +19,7 @@ import 'package:api_client/api_client.dart'
         CloudPlaceValue,
         CloudSessionState,
         CloudSettingsPut;
+import 'package:auth/auth.dart' show StepUpCredentials, StepUpPrompt;
 import 'package:client/app/api_failure.dart';
 import 'package:client/app/router.dart';
 import 'package:client/cloud/cloud_api.dart';
@@ -33,6 +36,23 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_instance.dart';
 import '../support/widgets.dart';
 import 'support.dart' show messageId;
+
+/// Confirms every step-up and keeps the purposes.
+class _Prompt implements StepUpPrompt {
+  final List<String> asked = [];
+
+  @override
+  Future<bool> ask(String purposeText) async {
+    asked.add(purposeText);
+    return true;
+  }
+
+  @override
+  Future<StepUpCredentials?> askPassword(
+    String purposeText, {
+    bool rejected = false,
+  }) async => null;
+}
 
 void main() {
   HttpOverrides? saved;
@@ -179,6 +199,108 @@ void main() {
         predicate((e) => apiFailureOf(e!)?.reason == 'message_not_unclear'),
       ),
     );
+  });
+
+  test(
+    'ended sessions are marked as done in the state the owner saw',
+    () async {
+      final cloud = fake.server.world.cloud;
+      String failed() => cloud.addSession(
+        state: 'out_of_time',
+        runState: 'failed',
+        actor: 'owner',
+      );
+      final a = failed();
+      final b = failed();
+      await login(WorldSeed.alexLogin);
+      final port = c.read(cloudPortProvider)!;
+      final seen = (await port.sessions()).items;
+      cloud.sessions[b]!['state_since'] = '2026-10-10T09:00:00.000Z';
+      await expectLater(
+        port.dismissSession(seen.firstWhere((s) => s.id == b)),
+        throwsA(predicate((e) => apiFailureOf(e!)?.reason == 'state_changed')),
+      );
+      expect(await port.dismissSessions(seen), 1);
+      expect((await port.session(a)).dismissedAt, isNotNull);
+      expect((await port.sessions(actor: CloudActor.owner)).items.single.id, b);
+      await port.dismissSession(await port.session(b));
+      expect((await port.sessions(actor: CloudActor.owner)).items, isEmpty);
+    },
+  );
+
+  test('a sign-in with its confirmation, link and code; the log of one '
+      'session and the alerts', () async {
+    final prompt = _Prompt();
+    c.dispose();
+    await fake.stop();
+    fake = await FakeInstance.start(stepUpPrompt: prompt);
+    c = appContainer(fake);
+    final world = fake.server.world;
+    final cloud = world.cloud;
+    final a = cloud.addAccount(label: 'Account A', next: true);
+    final id = cloud.addSession(state: 'working', runState: 'running');
+    cloud
+      ..addLog(action: 'started', subject: 'service', code: 'service_started')
+      ..addLog(
+        action: 'started',
+        subject: 'session',
+        code: 'session_launched',
+        subjectId: id,
+      )
+      ..reportService(
+        cloud.addService(name: 'Cloud service'),
+        version: '1.4.0',
+        alerts: [('login_expires_soon', a)],
+      );
+    await login(WorldSeed.alexLogin);
+    final port = c.read(cloudPortProvider)!;
+    expect((await port.accounts()).single.next, isTrue);
+    expect((await port.log(subjectId: id)).items.single.subjectId, id);
+    final state = (await port.serviceStates()).single;
+    expect(state.id, (await port.services()).single.id);
+    expect(state.alerts.single.accountId, a);
+
+    void forget() {
+      for (final s in world.sessions.values) {
+        s.stepUpAt = null;
+      }
+      prompt.asked.clear();
+    }
+
+    for (final (kind, account, label) in [
+      (CloudAccountTaskKind.activate, a, null),
+      (CloudAccountTaskKind.remove, a, null),
+      (CloudAccountTaskKind.add, null, 'Account C'),
+      (CloudAccountTaskKind.signIn, a, null),
+    ]) {
+      forget();
+      await port.startAccountTask(
+        kind,
+        accountId: account,
+        label: label,
+        purpose: 'Purpose of $kind',
+      );
+      expect(prompt.asked, ['Purpose of $kind']);
+      final task = (await port.accountTasks()).first;
+      expect((task.kind, task.accountId, task.label), (kind, account, label));
+    }
+    final task = (await port.accountTasks()).first;
+    forget();
+    Future<void> answer() =>
+        port.answerAccountTask(task.id, 'example-code', purpose: 'Code');
+    Matcher fails(String reason) =>
+        throwsA(predicate((e) => apiFailureOf(e!)?.reason == reason));
+    await expectLater(answer(), fails('no_link'));
+    cloud.accountTasks[task.id]!
+      ..['state'] = 'link'
+      ..['link'] = 'https://login.example.com/start';
+    await answer();
+    expect(prompt.asked, ['Code']);
+    expect(cloud.answers, {task.id: 'example-code'});
+    await expectLater(answer(), fails('answer_given'));
+    final now = (await port.accountTasks()).first;
+    expect(now.state, CloudAccountTaskState.link);
+    expect(now.answerReady, isTrue);
   });
 
   test('places inherit, and the settings take one version once', () async {

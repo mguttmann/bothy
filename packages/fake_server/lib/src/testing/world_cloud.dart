@@ -37,6 +37,16 @@ final class FakeCloud {
   /// The cloud sessions (API `CloudSession`) by ID, oldest first.
   final Map<String, JsonMap> sessions = {};
 
+  /// What the owner asked for about accounts (API `CloudAccountTask`) by ID, oldest first. A test
+  /// plays the service: it changes the state, the link and the code.
+  final Map<String, JsonMap> accountTasks = {};
+
+  /// The codes that wait for the service, by task ID; a real server never shows them again.
+  final Map<String, String> answers = {};
+
+  /// What the services say about themselves (API `CloudServiceState`) by app ID.
+  final Map<String, JsonMap> serviceStates = {};
+
   /// The log (API `CloudLogEntry`), oldest first.
   final List<JsonMap> log = [];
 
@@ -55,6 +65,7 @@ final class FakeCloud {
     bool cloudEnabled = true,
     String localLogin = 'none',
     bool paused = false,
+    bool next = false,
     int? fiveHour,
     int? sevenDay,
     DateTime? readAt,
@@ -74,6 +85,7 @@ final class FakeCloud {
       'label': label,
       'cloud_enabled': cloudEnabled,
       'local_login': localLogin,
+      'next': next,
       'paused': paused,
       if (fiveHour != null || sevenDay != null || readAt != null)
         'usage': {
@@ -98,6 +110,7 @@ final class FakeCloud {
     String? branch,
     String? sessionRef,
     String? unclearMessageId,
+    String? pullRequestUrl,
     DateTime? since,
     DateTime? createdAt,
   }) {
@@ -113,6 +126,7 @@ final class FakeCloud {
       'branch': ?branch,
       'session_ref': ?sessionRef,
       'unclear_message_id': ?unclearMessageId,
+      'pull_request_url': ?pullRequestUrl,
       if (sessionRef != null) 'url': 'https://claude.ai/code/$sessionRef',
       'created_at': _world.stamp(createdAt ?? since),
       'reported_at': _world.stamp(),
@@ -135,6 +149,53 @@ final class FakeCloud {
     'subject_id': ?subjectId,
     'code': code,
   });
+
+  /// Adds a task about the account [accountId], or about a new one with [label]. An open one of
+  /// the same kind, for a removal and a sign-in of the same account, ends with `replaced`.
+  JsonMap addTask(String kind, {String? accountId, String? label}) {
+    for (final t in accountTasks.values) {
+      final same =
+          t['kind'] == kind &&
+          (kind == 'activate' || t['account_id'] == accountId);
+      if (same && const {'waiting', 'link', 'checking'}.contains(t['state'])) {
+        t
+          ..['state'] = 'refused'
+          ..['code'] = 'replaced'
+          ..['answer_ready'] = false
+          ..remove('link')
+          ..remove('link_expires_at');
+        answers.remove(t['id']);
+      }
+    }
+    final id = _world.nextId();
+    return accountTasks[id] = {
+      'id': id,
+      'kind': kind,
+      'account_id': ?accountId,
+      'label': ?label,
+      'state': 'waiting',
+      'answer_ready': false,
+      'created_at': _world.stamp(),
+      'expires_at': _world.stamp(_world.now().add(const Duration(minutes: 30))),
+      'updated_at': _world.stamp(),
+    };
+  }
+
+  /// Lets the service [id] report about itself, with alerts as (code, account ID).
+  void reportService(
+    String id, {
+    String? version,
+    List<(String, String?)> alerts = const [],
+  }) => serviceStates[id] = {
+    'id': id,
+    'version': ?version,
+    'report_interval_seconds': 60,
+    'reported_at': _world.stamp(),
+    'alerts': [
+      for (final (code, account) in alerts)
+        {'code': code, 'account_id': ?account, 'since': _world.stamp()},
+    ],
+  };
 
   /// Adds an app that may report, with one access key last used at [lastSeen]; returns its ID.
   String addService({

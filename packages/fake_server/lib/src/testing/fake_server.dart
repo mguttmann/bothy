@@ -186,7 +186,7 @@ final class FakeServer {
     registerHostHandlers(rest, actions, audit);
     registerTerminalHandlers(rest);
     registerComputerHandlers(rest);
-    registerCloudHandlers(rest);
+    registerCloudHandlers(rest, actions);
     registerThreadViewHandlers(rest);
     registerAgentHandlers(rest, actions, audit);
     registerBuiltinAgentHandlers(rest, actions, audit);

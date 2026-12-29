@@ -15,12 +15,14 @@ import 'package:l10n/l10n.dart';
 import '../app/providers/ports.dart';
 import '../app/router.dart';
 import 'cloud_api.dart';
+import 'cloud_facts.dart' show cloudServiceSilent;
 import 'cloud_polled.dart';
 import 'cloud_states.dart';
 import 'cloud_widgets.dart';
 
 typedef _Data = ({
   List<CloudServiceInfo> services,
+  Map<String, CloudServiceState> states,
   List<CloudAccountInfo> accounts,
   List<CloudSession> failed,
 });
@@ -35,11 +37,13 @@ class CloudMonitoringView extends ConsumerWidget {
 
   Future<_Data> _load() async {
     final services = port.services();
+    final states = port.serviceStates();
     final accounts = port.accounts();
     final sessions = port.sessions(open: false);
-    await Future.wait<void>([services, accounts, sessions]);
+    await Future.wait<void>([services, states, accounts, sessions]);
     return (
       services: await services,
+      states: {for (final s in await states) s.id: s},
       accounts: await accounts,
       failed: [
         for (final s in (await sessions).items)
@@ -58,7 +62,8 @@ class CloudMonitoringView extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final colors = context.dsColors;
     final times = CloudTimes.of(context, ref);
-    final warning = ref.watch(appConfigProvider).cloudLoginWarning;
+    final config = ref.watch(appConfigProvider);
+    final warning = config.cloudLoginWarning;
     Widget named(String key, String name, List<Widget> lines) => CloudCard(
       key: ValueKey(key),
       child: Column(
@@ -75,12 +80,28 @@ class CloudMonitoringView extends ConsumerWidget {
     );
     Widget service(int i, CloudServiceInfo s) {
       final expires = s.keyExpiresAt;
+      final state = data.states[s.id];
       return named('cloud.service.$i', s.name, [
         CloudNote(
           s.lastSeen == null
               ? l.cloudServiceNeverSeen
               : l.cloudServiceSeen(times.when(s.lastSeen!)),
         ),
+        if (state != null) ...[
+          CloudNote(l.cloudServiceReported(times.when(state.reportedAt))),
+          if (cloudServiceSilent(state, times.now, config.cloudReadingOld))
+            CloudNote(l.cloudServiceSilent, color: colors.warningFg),
+          if (state.version case final version?)
+            CloudNote(l.cloudServiceVersion(version)),
+          for (final a in state.alerts)
+            CloudNote(
+              [
+                cloudAlertText(l, a, data.accounts),
+                l.cloudSince(times.when(a.since)),
+              ].join(' · '),
+              color: colors.warningFg,
+            ),
+        ],
         if (!s.hasKey)
           CloudNote(l.cloudServiceNoKey, color: colors.warningFg)
         else if (expires != null)

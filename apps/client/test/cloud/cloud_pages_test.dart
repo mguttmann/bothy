@@ -6,6 +6,7 @@
 
 import 'package:api_client/api_client.dart';
 import 'package:client/app/router.dart';
+import 'package:client/cloud/cloud_facts.dart' show cloudAlertLogin;
 import 'package:client/cloud/cloud_page.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -219,6 +220,135 @@ void main() {
         },
       );
 
+      testWidgets('an ended session is marked as done, here and on its page', (
+        tester,
+      ) async {
+        final cloud = MemoryCloud()
+          ..sessionList = [
+            session(1, CloudSessionState.launchFailed, thread: chatA),
+          ];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(
+          find.byKey(const ValueKey('cloud.overview.doneAll')),
+          findsNothing,
+        );
+        // It moved on since the page was read: the owner has to look again.
+        final seen = cloud.sessionList;
+        cloud.sessionList = [
+          session(1, CloudSessionState.outOfTime, thread: chatA, since: 1),
+        ];
+        await tap(tester, 'cloud.session.done');
+        expect(seen.single.dismissedAt, isNull);
+        expect(cloud.sessionList.single.dismissedAt, isNull);
+        expect(find.text(en.cloudDoneLate), findsOneWidget);
+        expect(find.text(en.cloudStateOutOfTime), findsOneWidget);
+        await tap(tester, 'cloud.session.done');
+        expect(cloud.sessionList.single.dismissedAt, isNotNull);
+        expect(find.text(en.cloudNothingNeedsYou), findsOneWidget);
+        expect(find.text(en.cloudDoneLate), findsNothing);
+
+        cloud.sessionList = [
+          session(2, CloudSessionState.launchFailed, thread: chatA),
+        ];
+        router.go('/cloud/sessions/${uuid(0xc02)}');
+        await tester.pumpAndSettle();
+        expect(find.text(en.cloudTurnOwner), findsOneWidget);
+        await tap(tester, 'cloud.session.done');
+        expect(find.text(en.cloudTurnOwner), findsNothing);
+        expect(find.text(en.cloudStateLaunchFailed), findsOneWidget);
+        expect(find.byKey(const ValueKey('cloud.session.done')), findsNothing);
+      });
+
+      testWidgets('all ended ones together, only as the page shows them', (
+        tester,
+      ) async {
+        final cloud = MemoryCloud()
+          ..sessionList = [
+            session(1, CloudSessionState.launchFailed, thread: chatA),
+            session(2, CloudSessionState.outOfTime, thread: chatB),
+            session(3, CloudSessionState.loginExpired, thread: chatB),
+          ];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(find.text(en.cloudNeedsYouCount(3)), findsOneWidget);
+        // One changes and one more ends before the press.
+        cloud.sessionList = [
+          cloud.sessionList[0],
+          session(2, CloudSessionState.resultRefused, since: 1),
+          cloud.sessionList[2],
+          session(4, CloudSessionState.launchFailed, since: 0),
+        ];
+        expect(find.text(en.cloudDoneAll(2)), findsOneWidget);
+        await tap(tester, 'cloud.overview.doneAll');
+        expect(
+          [for (final s in cloud.sessionList) s.dismissedAt != null],
+          [true, false, false, false],
+        );
+        expect(find.text(en.cloudDoneSome(1)), findsOneWidget);
+        expect(find.text(en.cloudNeedsYouCount(3)), findsOneWidget);
+      });
+
+      testWidgets('an alert of a service and the next account', (tester) async {
+        final cloud = busyCloud()
+          ..sessionList = []
+          ..accountList = [
+            account(accountA, 'Account A', localLogin: CloudLocalLogin.active),
+            account(accountB, 'Account B', next: true),
+          ]
+          ..stateList = [
+            serviceState(
+              reported: 30,
+              alerts: [('login_failed', accountB), (cloudAlertLogin, accountA)],
+            ),
+          ];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        final failed = en.cloudAlertAccount(
+          dsIsolate('Account B'),
+          'login_failed',
+        );
+        final login = en.cloudAccountLoginExpires(dsIsolate('Account A'));
+        expect(find.text(en.cloudNeedsYouCount(2)), findsOneWidget);
+        expect(find.text(failed), findsOneWidget);
+        expect(find.text(login), findsOneWidget);
+        expect(
+          inKey('cloud.overview.account.$accountB', find.text(en.cloudBarNext)),
+          findsOneWidget,
+        );
+        expect(find.text(en.cloudBarNext), findsOneWidget);
+        await tap(tester, 'cloud.overview.alert.0');
+        expect(at(), '/cloud/monitoring');
+        expect(find.textContaining(failed), findsOneWidget);
+        expect(find.textContaining(login), findsOneWidget);
+        expect(find.text(en.cloudServiceSilent), findsOneWidget);
+      });
+
+      testWidgets('the pull request opens in the browser, only as https', (
+        tester,
+      ) async {
+        const button = ValueKey('cloud.session.pullRequest');
+        final path = '/cloud/sessions/${uuid(0xc01)}';
+        final cloud = MemoryCloud()
+          ..sessionList = [
+            session(
+              1,
+              CloudSessionState.finished,
+              pullRequest: 'https://git.example.com/pulls/1',
+            ),
+          ];
+        await pump(tester, cloud, path, phone: phone);
+        await tap(tester, button.value);
+        expect(browser.opened, [Uri.parse('https://git.example.com/pulls/1')]);
+        cloud.sessionList = [
+          session(
+            1,
+            CloudSessionState.finished,
+            pullRequest: 'http://git.example.com/pulls/1',
+          ),
+        ];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        await pump(tester, cloud, path, phone: phone);
+        expect(find.byKey(button), findsNothing);
+      });
+
       testWidgets('a login that ends is renewed on the Mac, says the phone', (
         tester,
       ) async {
@@ -235,7 +365,7 @@ void main() {
         expect(find.text(en.cloudLoginOnMac), matcher);
         router.go('/cloud/accounts');
         await tester.pumpAndSettle();
-        expect(find.text(en.cloudLoginOnMac), matcher);
+        expect(find.text(en.cloudSignInOnMac), matcher);
         cloud
           ..accountList = []
           ..sessionList = [session(1, CloudSessionState.loginExpired)];
@@ -560,6 +690,12 @@ void main() {
           find.text(en.cloudServiceSeen(clock('8:57 AM'))),
           findsOneWidget,
         );
+        expect(
+          find.text(en.cloudServiceReported(clock('8:59 AM'))),
+          findsOneWidget,
+        );
+        expect(find.text(en.cloudServiceVersion('1.4.0')), findsOneWidget);
+        expect(find.text(en.cloudServiceSilent), findsNothing);
         expect(find.byKey(ValueKey('cloud.failed.${uuid(0xc01)}')), findsOne);
         expect(
           find.byKey(ValueKey('cloud.failed.${uuid(0xc02)}')),

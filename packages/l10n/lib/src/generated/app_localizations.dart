@@ -21241,6 +21241,288 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That did not work. Try again.'**
   String get cloudSetBarFailed;
+
+  /// Button of an ended cloud session that needs the owner: nothing is left to do about it.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get cloudDone;
+
+  /// Button below the ended cloud sessions that need the owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all {count} as done'**
+  String cloudDoneAll(int count);
+
+  /// The server did not mark the session as done, because it is in another state by now.
+  ///
+  /// In en, this message translates to:
+  /// **'The session has changed in the meantime. Look at it again.'**
+  String get cloudDoneLate;
+
+  /// The server left out some of the sessions that were marked as done together.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 session has changed in the meantime and stays here.} other{{count} sessions have changed in the meantime and stay here.}}'**
+  String cloudDoneSome(int count);
+
+  /// Opens the pull or merge request with the result of a cloud session in the browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Open pull request'**
+  String get cloudOpenPullRequest;
+
+  /// Button of an account: the computers of the owner use it from now on.
+  ///
+  /// In en, this message translates to:
+  /// **'Make active'**
+  String get cloudActivate;
+
+  /// Button of an account and heading of the task: a new login of the account.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again'**
+  String get cloudSignIn;
+
+  /// Button of an account and of the question before it is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get cloudRemove;
+
+  /// Question before an account is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {account}?'**
+  String cloudRemoveTitle(String account);
+
+  /// What happens when an account is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'The service forgets the account and its login. To use it again, add it anew on your Mac.'**
+  String get cloudRemoveBody;
+
+  /// Button below the accounts and title of its dialog, in the Mac app.
+  ///
+  /// In en, this message translates to:
+  /// **'Add account'**
+  String get cloudAdd;
+
+  /// Field of the dialog that adds an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get cloudAddName;
+
+  /// Hint of the name of a new account.
+  ///
+  /// In en, this message translates to:
+  /// **'A short name you recognize, not the email address.'**
+  String get cloudAddNameHint;
+
+  /// Error of the name of a new account that looks like an email address.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a name without the sign @.'**
+  String get cloudAddNameRefused;
+
+  /// Button of the dialog that adds an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Start sign-in'**
+  String get cloudAddStart;
+
+  /// On every device but the Mac, on the page of the accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'You sign in again and add accounts in the Bothy app on your Mac.'**
+  String get cloudSignInOnMac;
+
+  /// Heading of the task that adds an account.
+  ///
+  /// In en, this message translates to:
+  /// **'New account: {account}'**
+  String cloudTaskAdd(String account);
+
+  /// State of a task about an account: no service has done anything yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the service on your computer.'**
+  String get cloudTaskWaiting;
+
+  /// A sign-in that is under way, on every device but the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Go on in the Bothy app on your Mac.'**
+  String get cloudTaskOnMac;
+
+  /// Step of a sign-in, with the host of the link before it is opened.
+  ///
+  /// In en, this message translates to:
+  /// **'The link leads to {host}. Open it only if you know this address. Sign in there and copy the code.'**
+  String cloudTaskLink(String host);
+
+  /// End of the validity of the link of a sign-in.
+  ///
+  /// In en, this message translates to:
+  /// **'The link is valid until: {when}'**
+  String cloudTaskLinkUntil(String when);
+
+  /// The link of a sign-in has expired.
+  ///
+  /// In en, this message translates to:
+  /// **'The link is no longer valid. Start again.'**
+  String get cloudTaskLinkOver;
+
+  /// Opens the link of a sign-in.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in the browser'**
+  String get cloudTaskOpenLink;
+
+  /// Field for the code of a sign-in.
+  ///
+  /// In en, this message translates to:
+  /// **'One-time code'**
+  String get cloudTaskCode;
+
+  /// Sends the code of a sign-in.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get cloudTaskSend;
+
+  /// The server refused the form of the code.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a valid code. Copy it from the page again.'**
+  String get cloudTaskCodeRefused;
+
+  /// The server no longer has the code, for example after a restart.
+  ///
+  /// In en, this message translates to:
+  /// **'The code did not get through. Enter it again.'**
+  String get cloudTaskCodeLost;
+
+  /// The service sent another link after a code.
+  ///
+  /// In en, this message translates to:
+  /// **'The code did not work. Open the new link and enter the new code.'**
+  String get cloudTaskCodeWrong;
+
+  /// State of a sign-in after the code was entered.
+  ///
+  /// In en, this message translates to:
+  /// **'The code is there. The service picks it up in a moment.'**
+  String get cloudTaskCodeWaits;
+
+  /// State of a sign-in after the service took the code.
+  ///
+  /// In en, this message translates to:
+  /// **'The code is being checked.'**
+  String get cloudTaskChecking;
+
+  /// A task about an account that worked.
+  ///
+  /// In en, this message translates to:
+  /// **'Done: {when}'**
+  String cloudTaskDone(String when);
+
+  /// A task about an account that failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Did not work: {when}'**
+  String cloudTaskRefused(String when);
+
+  /// Why a task about an account ended: code replaced.
+  ///
+  /// In en, this message translates to:
+  /// **'A newer request replaced it.'**
+  String get cloudTaskReplaced;
+
+  /// Why a task about an account ended: code expired.
+  ///
+  /// In en, this message translates to:
+  /// **'It took too long. Start again.'**
+  String get cloudTaskExpired;
+
+  /// Why a sign-in ended: code too_many_answers.
+  ///
+  /// In en, this message translates to:
+  /// **'The code was wrong too often. Start again.'**
+  String get cloudTaskTooMany;
+
+  /// Why a task about an account ended: a code this app does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'The service names this reason: {code}'**
+  String cloudTaskOther(String code);
+
+  /// A task about an account in a state of a newer server.
+  ///
+  /// In en, this message translates to:
+  /// **'The request is in a state that this app does not know yet.'**
+  String get cloudTaskUnknown;
+
+  /// An alert of a service with a code this app does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'The service reports a problem: {code}'**
+  String cloudAlert(String code);
+
+  /// An alert of a service about an account with a code this app does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'The service reports a problem with {account}: {code}'**
+  String cloudAlertAccount(String account, String code);
+
+  /// Version of a reporting service.
+  ///
+  /// In en, this message translates to:
+  /// **'Version: {version}'**
+  String cloudServiceVersion(String version);
+
+  /// Time of the last report of a service.
+  ///
+  /// In en, this message translates to:
+  /// **'Last report: {when}'**
+  String cloudServiceReported(String when);
+
+  /// The last report of a service is older than it should be.
+  ///
+  /// In en, this message translates to:
+  /// **'The service is silent. It should have reported by now.'**
+  String get cloudServiceSilent;
+
+  /// Purpose of the confirmation before the active account is switched.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch your computers to the account {name}'**
+  String stepUpPurposeCloudActivate(String name);
+
+  /// Purpose of the confirmation before an account is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the account {name}'**
+  String stepUpPurposeCloudRemove(String name);
+
+  /// Purpose of the confirmation before a new login of an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign the account {name} in again'**
+  String stepUpPurposeCloudSignIn(String name);
+
+  /// Purpose of the confirmation before an account is added.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the account {name}'**
+  String stepUpPurposeCloudAdd(String name);
+
+  /// Purpose of the confirmation before the code of a sign-in is sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the code of the sign-in'**
+  String get stepUpPurposeCloudCode;
 }
 
 class _AppLocalizationsDelegate

@@ -21,7 +21,9 @@ part 'providers.g.dart';
 @Riverpod(keepAlive: true)
 CloudPort? cloudPort(Ref ref) {
   final services = ref.watch(signedInServicesProvider);
-  return services == null ? null : ApiCloudPort(services.auth.api);
+  return services == null
+      ? null
+      : ApiCloudPort(services.auth.api, newIdempotencyKey: services.ids.next);
 }
 
 /// Whether the signed-in person gets the area Cloud: an owner whose server answers

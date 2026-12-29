@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What the owner can decide about a cloud session (docs/spec/28-cloud-agents.md 17.2, 18.3):
-/// stop it, and say whether an uncertain message is sent again.
+/// stop it, say whether an uncertain message is sent again, and mark an end as done.
 library;
 
 import 'dart:async';
@@ -13,7 +13,7 @@ import 'package:l10n/l10n.dart';
 
 import '../app/api_failure.dart';
 import 'cloud_api.dart';
-import 'cloud_states.dart' show cloudSessionOpen, cloudStopStands;
+import 'cloud_states.dart';
 import 'cloud_widgets.dart' show CloudNote;
 
 /// Whether [session] waits for the answer about a message. Without the ID of the message the
@@ -23,6 +23,11 @@ bool cloudAsksToSendAgain(CloudSession session) =>
     session.unclearMessageId != null &&
     session.sendAgain == null &&
     !cloudStopStands(session);
+
+/// Whether [session] ended and needs the owner until it is marked as done.
+bool cloudAsksForDone(CloudSession session) =>
+    !cloudSessionOpen(session) &&
+    cloudStateOf(session).actor == CloudActor.owner;
 
 /// The buttons that fit the state of [session], or nothing.
 class CloudSessionActions extends StatefulWidget {
@@ -73,12 +78,17 @@ class _CloudSessionActionsState extends State<CloudSessionActions> {
       await wish();
     } on Object catch (e) {
       final failure = apiFailureOrInternal(e);
-      if (failure.reason != 'message_not_unclear') {
+      final late = switch (failure.reason) {
+        'message_not_unclear' => l.cloudAnswerLate,
+        'state_changed' || 'session_open' => l.cloudDoneLate,
+        _ => null,
+      };
+      if (late == null) {
         message = apiFailureText(l, failure);
       } else if (onLate != null) {
-        onLate(l.cloudAnswerLate);
+        onLate(late);
       } else {
-        message = l.cloudAnswerLate;
+        message = late;
       }
     }
     await widget.refresh();
@@ -97,6 +107,7 @@ class _CloudSessionActionsState extends State<CloudSessionActions> {
     final asks = cloudAsksToSendAgain(session);
     // Also after a stop: another one holds for work that began since (28 17.2).
     final stop = withStop && cloudSessionOpen(session);
+    final done = cloudAsksForDone(session);
     Widget button(
       String key,
       String label,
@@ -117,7 +128,7 @@ class _CloudSessionActionsState extends State<CloudSessionActions> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (asks || stop)
+        if (asks || stop || done)
           Wrap(
             spacing: DsSpace.s8,
             runSpacing: DsSpace.s8,
@@ -137,6 +148,8 @@ class _CloudSessionActionsState extends State<CloudSessionActions> {
               ],
               if (stop)
                 button('stop', l.cloudStop, () => port.stopSession(session.id)),
+              if (done)
+                button('done', l.cloudDone, () => port.dismissSession(session)),
             ],
           ),
         if (message != null)

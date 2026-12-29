@@ -1421,7 +1421,86 @@ void main() {
       await answer(message);
       await refused(answer('f' * 32), 409, 'conflict');
       await cloud.stopCloudSession(cloudSessionId: unclear);
-      await cloud.listCloudLog();
+      await cloud.listCloudLog(subjectId: session);
+      final failed = world.cloud.addSession(
+        state: 'out_of_time',
+        runState: 'failed',
+        actor: 'owner',
+        pullRequestUrl: 'https://git.example.com/pulls/1',
+      );
+      final seen = (await cloud.getCloudSession(cloudSessionId: failed))
+          .data!
+          .stateSince;
+      Future<Object?> dismiss(String id, DateTime since) =>
+          cloud.dismissCloudSession(
+            cloudSessionId: id,
+            cloudSessionDismissal: CloudSessionDismissal(
+              (b) => b..stateSince = since,
+            ),
+            idempotencyKey: world.nextId(),
+          );
+      await refused(dismiss(session, seen), 409, 'conflict');
+      await refused(
+        dismiss(failed, seen.subtract(const Duration(minutes: 1))),
+        409,
+        'conflict',
+      );
+      await dismiss(failed, seen);
+      final together = await cloud.dismissCloudSessions(
+        idempotencyKey: world.nextId(),
+        cloudSessionsDismissal: CloudSessionsDismissal(
+          (b) => b.sessions.addAll([
+            for (final id in [failed, session])
+              CloudSeenSession(
+                (b) => b
+                  ..id = id
+                  ..stateSince = seen,
+              ),
+          ]),
+        ),
+      );
+      expect(together.data!.items.single.dismissedAt, isNotNull);
+      await cloud.activateCloudAccount(
+        accountId: account,
+        idempotencyKey: world.nextId(),
+      );
+      await cloud.removeCloudAccount(
+        accountId: account,
+        idempotencyKey: world.nextId(),
+      );
+      await cloud.signInCloudAccount(
+        accountId: account,
+        idempotencyKey: world.nextId(),
+      );
+      final added = (await cloud.addCloudAccount(
+        cloudAccountAdd: CloudAccountAdd((b) => b..label = 'Account C'),
+        idempotencyKey: world.nextId(),
+      )).data!;
+      Future<Object?> code() => cloud.answerCloudAccountTask(
+        accountTaskId: added.id,
+        cloudAccountTaskAnswer: CloudAccountTaskAnswer(
+          (b) => b..answer = 'example-code',
+        ),
+      );
+      await refused(code(), 409, 'conflict');
+      world.cloud.accountTasks[added.id]!
+        ..['state'] = 'link'
+        ..['link'] = 'https://login.example.com/start'
+        ..['link_expires_at'] = world.stamp(
+          world.now().add(const Duration(minutes: 10)),
+        );
+      await code();
+      await refused(code(), 409, 'conflict');
+      expect((await cloud.listCloudAccountTasks()).data!.items, hasLength(4));
+      world.cloud.reportService(
+        world.cloud.services.keys.single,
+        version: '1.4.0',
+        alerts: [('login_expires_soon', account)],
+      );
+      expect(
+        (await cloud.listCloudServices()).data!.items.single.alerts,
+        hasLength(1),
+      );
       final thread = h.seed.releaseNotes;
       final channel = world.threads[thread]!['channel_id']! as String;
       final local = CloudPlacePut(

@@ -19942,5 +19942,299 @@
   "cloudSetBarFailed": "That did not work. Try again.",
   "@cloudSetBarFailed": {
     "description": "The switch for the menu bar could not be stored."
+  },
+  "cloudDone": "Done",
+  "@cloudDone": {
+    "description": "Button of an ended cloud session that needs the owner: nothing is left to do about it."
+  },
+  "cloudDoneAll": "Mark all {count} as done",
+  "@cloudDoneAll": {
+    "description": "Button below the ended cloud sessions that need the owner.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "cloudDoneLate": "The session has changed in the meantime. Look at it again.",
+  "@cloudDoneLate": {
+    "description": "The server did not mark the session as done, because it is in another state by now."
+  },
+  "cloudDoneSome": "{count, plural, =1{1 session has changed in the meantime and stays here.} other{{count} sessions have changed in the meantime and stay here.}}",
+  "@cloudDoneSome": {
+    "description": "The server left out some of the sessions that were marked as done together.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "cloudOpenPullRequest": "Open pull request",
+  "@cloudOpenPullRequest": {
+    "description": "Opens the pull or merge request with the result of a cloud session in the browser."
+  },
+  "cloudActivate": "Make active",
+  "@cloudActivate": {
+    "description": "Button of an account: the computers of the owner use it from now on."
+  },
+  "cloudSignIn": "Sign in again",
+  "@cloudSignIn": {
+    "description": "Button of an account and heading of the task: a new login of the account."
+  },
+  "cloudRemove": "Remove",
+  "@cloudRemove": {
+    "description": "Button of an account and of the question before it is removed."
+  },
+  "cloudRemoveTitle": "Remove {account}?",
+  "@cloudRemoveTitle": {
+    "description": "Question before an account is removed.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudRemoveBody": "The service forgets the account and its login. To use it again, add it anew on your Mac.",
+  "@cloudRemoveBody": {
+    "description": "What happens when an account is removed."
+  },
+  "cloudAdd": "Add account",
+  "@cloudAdd": {
+    "description": "Button below the accounts and title of its dialog, in the Mac app."
+  },
+  "cloudAddName": "Name",
+  "@cloudAddName": {
+    "description": "Field of the dialog that adds an account."
+  },
+  "cloudAddNameHint": "A short name you recognize, not the email address.",
+  "@cloudAddNameHint": {
+    "description": "Hint of the name of a new account."
+  },
+  "cloudAddNameRefused": "Write a name without the sign @.",
+  "@cloudAddNameRefused": {
+    "description": "Error of the name of a new account that looks like an email address."
+  },
+  "cloudAddStart": "Start sign-in",
+  "@cloudAddStart": {
+    "description": "Button of the dialog that adds an account."
+  },
+  "cloudSignInOnMac": "You sign in again and add accounts in the Bothy app on your Mac.",
+  "@cloudSignInOnMac": {
+    "description": "On every device but the Mac, on the page of the accounts."
+  },
+  "cloudTaskAdd": "New account: {account}",
+  "@cloudTaskAdd": {
+    "description": "Heading of the task that adds an account.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account C"
+      }
+    }
+  },
+  "cloudTaskWaiting": "Waiting for the service on your computer.",
+  "@cloudTaskWaiting": {
+    "description": "State of a task about an account: no service has done anything yet."
+  },
+  "cloudTaskOnMac": "Go on in the Bothy app on your Mac.",
+  "@cloudTaskOnMac": {
+    "description": "A sign-in that is under way, on every device but the Mac."
+  },
+  "cloudTaskLink": "The link leads to {host}. Open it only if you know this address. Sign in there and copy the code.",
+  "@cloudTaskLink": {
+    "description": "Step of a sign-in, with the host of the link before it is opened.",
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "login.example.com"
+      }
+    }
+  },
+  "cloudTaskLinkUntil": "The link is valid until: {when}",
+  "@cloudTaskLinkUntil": {
+    "description": "End of the validity of the link of a sign-in.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudTaskLinkOver": "The link is no longer valid. Start again.",
+  "@cloudTaskLinkOver": {
+    "description": "The link of a sign-in has expired."
+  },
+  "cloudTaskOpenLink": "Open in the browser",
+  "@cloudTaskOpenLink": {
+    "description": "Opens the link of a sign-in."
+  },
+  "cloudTaskCode": "One-time code",
+  "@cloudTaskCode": {
+    "description": "Field for the code of a sign-in."
+  },
+  "cloudTaskSend": "Send code",
+  "@cloudTaskSend": {
+    "description": "Sends the code of a sign-in."
+  },
+  "cloudTaskCodeRefused": "This is not a valid code. Copy it from the page again.",
+  "@cloudTaskCodeRefused": {
+    "description": "The server refused the form of the code."
+  },
+  "cloudTaskCodeLost": "The code did not get through. Enter it again.",
+  "@cloudTaskCodeLost": {
+    "description": "The server no longer has the code, for example after a restart."
+  },
+  "cloudTaskCodeWrong": "The code did not work. Open the new link and enter the new code.",
+  "@cloudTaskCodeWrong": {
+    "description": "The service sent another link after a code."
+  },
+  "cloudTaskCodeWaits": "The code is there. The service picks it up in a moment.",
+  "@cloudTaskCodeWaits": {
+    "description": "State of a sign-in after the code was entered."
+  },
+  "cloudTaskChecking": "The code is being checked.",
+  "@cloudTaskChecking": {
+    "description": "State of a sign-in after the service took the code."
+  },
+  "cloudTaskDone": "Done: {when}",
+  "@cloudTaskDone": {
+    "description": "A task about an account that worked.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudTaskRefused": "Did not work: {when}",
+  "@cloudTaskRefused": {
+    "description": "A task about an account that failed.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudTaskReplaced": "A newer request replaced it.",
+  "@cloudTaskReplaced": {
+    "description": "Why a task about an account ended: code replaced."
+  },
+  "cloudTaskExpired": "It took too long. Start again.",
+  "@cloudTaskExpired": {
+    "description": "Why a task about an account ended: code expired."
+  },
+  "cloudTaskTooMany": "The code was wrong too often. Start again.",
+  "@cloudTaskTooMany": {
+    "description": "Why a sign-in ended: code too_many_answers."
+  },
+  "cloudTaskOther": "The service names this reason: {code}",
+  "@cloudTaskOther": {
+    "description": "Why a task about an account ended: a code this app does not know.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "login_failed"
+      }
+    }
+  },
+  "cloudTaskUnknown": "The request is in a state that this app does not know yet.",
+  "@cloudTaskUnknown": {
+    "description": "A task about an account in a state of a newer server."
+  },
+  "cloudAlert": "The service reports a problem: {code}",
+  "@cloudAlert": {
+    "description": "An alert of a service with a code this app does not know.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "disk_full"
+      }
+    }
+  },
+  "cloudAlertAccount": "The service reports a problem with {account}: {code}",
+  "@cloudAlertAccount": {
+    "description": "An alert of a service about an account with a code this app does not know.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      },
+      "code": {
+        "type": "String",
+        "example": "login_failed"
+      }
+    }
+  },
+  "cloudServiceVersion": "Version: {version}",
+  "@cloudServiceVersion": {
+    "description": "Version of a reporting service.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.4.0"
+      }
+    }
+  },
+  "cloudServiceReported": "Last report: {when}",
+  "@cloudServiceReported": {
+    "description": "Time of the last report of a service.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudServiceSilent": "The service is silent. It should have reported by now.",
+  "@cloudServiceSilent": {
+    "description": "The last report of a service is older than it should be."
+  },
+  "stepUpPurposeCloudActivate": "Switch your computers to the account {name}",
+  "@stepUpPurposeCloudActivate": {
+    "description": "Purpose of the confirmation before the active account is switched.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "stepUpPurposeCloudRemove": "Remove the account {name}",
+  "@stepUpPurposeCloudRemove": {
+    "description": "Purpose of the confirmation before an account is removed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "stepUpPurposeCloudSignIn": "Sign the account {name} in again",
+  "@stepUpPurposeCloudSignIn": {
+    "description": "Purpose of the confirmation before a new login of an account.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "stepUpPurposeCloudAdd": "Add the account {name}",
+  "@stepUpPurposeCloudAdd": {
+    "description": "Purpose of the confirmation before an account is added.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account C"
+      }
+    }
+  },
+  "stepUpPurposeCloudCode": "Send the code of the sign-in",
+  "@stepUpPurposeCloudCode": {
+    "description": "Purpose of the confirmation before the code of a sign-in is sent."
   }
 }

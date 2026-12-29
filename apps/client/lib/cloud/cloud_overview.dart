@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
 import '../app/providers/ports.dart';
 import '../app/router.dart';
 import 'cloud_api.dart';
@@ -59,6 +60,29 @@ class _OverviewBody extends ConsumerStatefulWidget {
 class _OverviewBodyState extends ConsumerState<_OverviewBody> {
   /// The answer came too late; here, because the card that asked is gone then.
   String? _late;
+  bool _settling = false;
+
+  /// Marks exactly the [sessions] on the page as done.
+  Future<void> _settle(List<CloudSession> sessions) async {
+    final l = AppLocalizations.of(context);
+    setState(() {
+      _settling = true;
+      _late = null;
+    });
+    String? text;
+    try {
+      final left = await widget.port.dismissSessions(sessions);
+      if (left > 0) text = l.cloudDoneSome(left);
+    } on Object catch (e) {
+      text = apiFailureText(l, apiFailureOrInternal(e));
+    }
+    await widget.refresh();
+    if (!mounted) return;
+    setState(() {
+      _settling = false;
+      _late = text;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +97,12 @@ class _OverviewBodyState extends ConsumerState<_OverviewBody> {
       sessions: data.all,
       now: times.now,
       loginWarning: ref.watch(appConfigProvider).cloudLoginWarning,
+      services: data.services,
     );
+    final ended = [
+      for (final s in needs.sessions)
+        if (cloudAsksForDone(s)) s,
+    ];
     final count = needs.count;
     final newest = cloudNewestReport(data.accounts, data.all);
     void open(CloudSession s) =>
@@ -84,7 +113,7 @@ class _OverviewBodyState extends ConsumerState<_OverviewBody> {
       accounts: data.accounts,
       times: times,
       onOpen: () => open(s),
-      actions: cloudAsksToSendAgain(s)
+      actions: cloudAsksToSendAgain(s) || cloudAsksForDone(s)
           ? CloudSessionActions(
               port: port,
               session: s,
@@ -171,6 +200,39 @@ class _OverviewBodyState extends ConsumerState<_OverviewBody> {
             ),
           ),
         for (final s in needs.sessions) session(s),
+        if (ended.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: DsSpace.s12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DsButton(
+                key: const ValueKey('cloud.overview.doneAll'),
+                label: l.cloudDoneAll(ended.length),
+                onPressed: _settling ? null : () => unawaited(_settle(ended)),
+              ),
+            ),
+          ),
+        for (final (i, a) in needs.alerts.indexed)
+          CloudCard(
+            key: ValueKey('cloud.overview.alert.$i'),
+            onTap: () =>
+                context.go(const CloudLocation(CloudSection.monitoring).path),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const CloudTurnBadge(),
+                const SizedBox(height: DsSpace.s4),
+                Text(
+                  cloudAlertText(l, a, data.accounts),
+                  style: dsTextStyle(DsType.body)
+                      .copyWith(color: colors.textPrimary),
+                ),
+                const SizedBox(height: DsSpace.s4),
+                CloudNote(l.cloudSince(times.when(a.since))),
+                if (a.code == cloudAlertLogin) const CloudLoginOnMac(),
+              ],
+            ),
+          ),
         for (final a in needs.logins)
           CloudCard(
             key: ValueKey('cloud.overview.login.${a.id}'),
@@ -233,7 +295,7 @@ class _OverviewBodyState extends ConsumerState<_OverviewBody> {
   }
 }
 
-/// The name of an account with its marks: active on the computers of the owner, then cloud,
+/// The name of an account with its marks: active on the computers of the owner, next, then cloud,
 /// paused for the cloud, or local only.
 class CloudAccountHead extends StatelessWidget {
   /// Creates the head.
@@ -261,6 +323,12 @@ class CloudAccountHead extends StatelessWidget {
             text: l.cloudActiveLocal,
             background: colors.infoSubtle,
             foreground: colors.infoFg,
+          ),
+        if (account.next)
+          DsBadge(
+            text: l.cloudBarNext,
+            background: colors.surfaceSunken,
+            foreground: colors.textPrimary,
           ),
         if (account.cloudEnabled && account.paused)
           DsBadge(

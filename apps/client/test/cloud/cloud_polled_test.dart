@@ -19,7 +19,7 @@ void main() {
 
   setUp(() => cloud = busyCloud());
 
-  Widget page({bool enabled = true}) => ProviderScope(
+  Widget page({bool enabled = true, bool quick = false}) => ProviderScope(
     overrides: cloudOverrides(cloud),
     child: hostScreen(
       Material(
@@ -27,6 +27,7 @@ void main() {
           enabled: enabled,
           child: CloudPolled<List<CloudAccountInfo>>(
             load: cloud.accounts,
+            quick: (_) => quick,
             builder: (context, data, refresh) => TextButton(
               onPressed: refresh,
               child: Text('${data.length} accounts'),
@@ -52,6 +53,19 @@ void main() {
     await tester.tap(find.text('2 accounts'));
     await tester.pump();
     expect(reads(), 3);
+  });
+
+  testWidgets('while something is under way it reads more often', (
+    tester,
+  ) async {
+    await tester.pumpWidget(page(quick: true));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(reads(), 2);
+    cloud.failure = offline();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 9));
+    expect(reads(), 3, reason: 'failures still make it slower');
   });
 
   testWidgets('below another page it does not read, and at once after', (

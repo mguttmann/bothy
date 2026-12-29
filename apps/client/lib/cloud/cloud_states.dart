@@ -216,6 +216,11 @@ CloudStateInfo cloudStateOf(CloudSession session) {
   CloudStateInfo decided(String Function(AppLocalizations l) sentence) =>
       CloudStateInfo(session.runState, CloudActor.nobody, sentence);
   if (cloudStopStands(session)) return decided((l) => l.cloudStopAsked);
+  final known = cloudStates[session.state];
+  // The owner marked the end as done (28 17.2): what happened stays, nobody has to act.
+  if (known != null && session.dismissedAt != null) {
+    return CloudStateInfo(known.runState, CloudActor.nobody, known.sentence);
+  }
   if (session.state == CloudSessionState.messageUnclear) {
     switch (session.sendAgain) {
       case true:
@@ -225,7 +230,7 @@ CloudStateInfo cloudStateOf(CloudSession session) {
       case null:
     }
   }
-  return cloudStates[session.state] ??
+  return known ??
       CloudStateInfo(
         session.runState,
         session.actor,

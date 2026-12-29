@@ -148,10 +148,6 @@ class _CloudSessionsViewState extends ConsumerState<CloudSessionsView> {
   }
 }
 
-/// How many pages of the log the page of a session searches for its entries; the server has no
-/// filter for them.
-const int _historyPages = 3;
-
 typedef _Detail = ({
   CloudSession session,
   List<CloudAccountInfo> accounts,
@@ -194,23 +190,15 @@ class _CloudSessionViewState extends ConsumerState<CloudSessionView> {
       rethrow;
     }
     final accounts = widget.port.accounts();
-    final log = cloudPages(
-      _historyPages,
-      (cursor) => widget.port.log(cursor: cursor),
-    );
+    final log = widget.port.log(subjectId: session.id);
     await Future.wait<void>([accounts, log]);
     final (:items, :next) = await log;
     return (
       detail: (
         session: session,
         accounts: await accounts,
-        log: [
-          for (final e in items)
-            if (e.subjectId == session.id) e,
-        ],
-        // The entries read reach back before the session: nothing older can be missing.
-        older:
-            next != null && !items.last.occurredAt.isBefore(session.createdAt),
+        log: items,
+        older: next != null,
       ),
     );
   }
@@ -234,6 +222,7 @@ class _CloudSessionViewState extends ConsumerState<CloudSessionView> {
     final session = data.session;
     final info = cloudStateOf(session);
     final url = cloudBrowserUrl(session.url);
+    final request = cloudBrowserUrl(session.pullRequestUrl);
     final thread = session.threadId;
     return Column(
       key: const ValueKey('cloud.session.page'),
@@ -284,6 +273,13 @@ class _CloudSessionViewState extends ConsumerState<CloudSessionView> {
                 key: const ValueKey('cloud.session.chat'),
                 label: l.cloudOpenChat,
                 onPressed: () => context.go('/t/$thread'),
+              ),
+            if (request != null)
+              DsButton(
+                key: const ValueKey('cloud.session.pullRequest'),
+                label: l.cloudOpenPullRequest,
+                onPressed: () =>
+                    unawaited(ref.read(appPortsProvider).browser.open(request)),
               ),
             if (url != null)
               DsButton(

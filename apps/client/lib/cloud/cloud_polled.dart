@@ -36,10 +36,18 @@ Duration cloudPollPause(int failures, Duration interval, Duration max) {
 /// with a note. A read that is overtaken by a newer one is dropped.
 class CloudPolled<T extends Object> extends ConsumerStatefulWidget {
   /// Creates the reader.
-  const CloudPolled({super.key, required this.load, required this.builder});
+  const CloudPolled({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.quick,
+  });
 
   /// Reads the data of the page.
   final Future<T> Function() load;
+
+  /// Whether the next read after this answer comes after `client.cloud_task_poll_interval`.
+  final bool Function(T data)? quick;
 
   /// Shows the data.
   final Widget Function(
@@ -124,10 +132,12 @@ class _CloudPolledState<T extends Object>
       _failures = error == null ? 0 : _failures + 1;
     });
     final config = ref.read(appConfigProvider);
+    final last = _data;
+    final quick = last != null && (widget.quick?.call(last) ?? false);
     _timer = Timer(
       cloudPollPause(
         _failures,
-        config.cloudPollInterval,
+        quick ? config.cloudTaskPollInterval : config.cloudPollInterval,
         config.cloudPollBackoffMax,
       ),
       () => unawaited(_read()),

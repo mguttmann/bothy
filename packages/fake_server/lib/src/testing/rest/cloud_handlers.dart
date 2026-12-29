@@ -8,13 +8,16 @@
 /// a direct message, a deleted channel and their threads have no switch (`404`) and are not in
 /// the list, a reason with control characters or an access key is `400 validation_failed`, and
 /// the settings check `If-Match` (`412 version_conflict`), and an answer about a message the
-/// session does not wait for is `409 conflict`. With `offered` false every operation
+/// session does not wait for is `409 conflict`. An ended session is marked as done only in the state
+/// the owner saw, account tasks need a step-up, and a code only goes to a task with a link. With `offered` false every operation
 /// is an unknown path, as on a server before stage CA. `submitCloudReport`, `getRunCloudPlace`
 /// and `checkCloudRun` are not served: no app calls them.
 library;
 
+import '../action_catalog.dart';
 import '../rest_fake.dart';
 import '../world.dart';
+import 'admin_handlers.dart' show requireCatalogStepUp;
 
 /// The page size of the lists without a `limit` (`api.page_size_default`).
 const int _pageSize = 50;
@@ -25,8 +28,8 @@ final RegExp _refusedText = RegExp(
   r'[\x00-\x1f\x7f]|\bbothy_(agt|app|pat)_[A-Za-z0-9]{16}',
 );
 
-/// Registers the cloud handlers on [rest].
-void registerCloudHandlers(RestFake rest) {
+/// Registers the cloud handlers on [rest], with the step-up of [catalog].
+void registerCloudHandlers(RestFake rest, ActionCatalog catalog) {
   final world = rest.world;
   final cloud = world.cloud;
 
@@ -36,6 +39,9 @@ void registerCloudHandlers(RestFake rest) {
       throw const FakeProblem(403, 'forbidden', reason: 'owner_only');
     }
   }
+
+  bool sameTime(Object? a, Object? b) =>
+      DateTime.parse('$a').isAtSameMomentAs(DateTime.parse('$b'));
 
   JsonMap page(FakeRequest r, List<JsonMap> all) {
     final from = int.parse(r.query('cursor') ?? '0');
@@ -120,7 +126,90 @@ void registerCloudHandlers(RestFake rest) {
         (throw const FakeProblem(404, 'not_found'));
   }
 
+  bool open(JsonMap session) =>
+      const {'queued', 'running'}.contains(session['run_state']);
+
+  /// Whether the ended [session] is still in the state since [stateSince]; then it is marked.
+  bool dismiss(JsonMap session, Object? stateSince) {
+    if (open(session) || !sameTime(session['state_since'], stateSince)) {
+      return false;
+    }
+    session
+      ..['dismissed_at'] ??= world.stamp()
+      ..['actor'] = 'nobody';
+    return true;
+  }
+
+  /// Starts a task of [kind] about the account the path names, or a new one.
+  FakeResponse startTask(FakeRequest r, String kind) {
+    owner(r);
+    requireCatalogStepUp(r, rest.contract, catalog);
+    final account = r.pathParams['account_id'];
+    if (account != null && !cloud.accounts.containsKey(account)) {
+      throw const FakeProblem(404, 'not_found');
+    }
+    final task = cloud.addTask(
+      kind,
+      accountId: account,
+      label: account == null ? r.json['label'] as String? : null,
+    );
+    return FakeResponse(201, {...task});
+  }
+
   rest
+    ..handle('dismissCloudSession', (r) {
+      final session = wished(r);
+      if (!dismiss(session, r.json['state_since'])) {
+        throw FakeProblem(
+          409,
+          'conflict',
+          reason: open(session) ? 'session_open' : 'state_changed',
+        );
+      }
+      return FakeResponse(200, {...session});
+    })
+    ..handle('dismissCloudSessions', (r) {
+      owner(r);
+      return FakeResponse(200, {
+        'items': [
+          for (final seen in (r.json['sessions']! as List).cast<JsonMap>())
+            if (cloud.sessions[seen['id']] case final session?)
+              if (dismiss(session, seen['state_since'])) session,
+        ],
+      });
+    })
+    ..handle('listCloudAccountTasks', (r) {
+      owner(r);
+      return FakeResponse(200, {
+        'items': cloud.accountTasks.values.toList().reversed.toList(),
+      });
+    })
+    ..handle('activateCloudAccount', (r) => startTask(r, 'activate'))
+    ..handle('removeCloudAccount', (r) => startTask(r, 'remove'))
+    ..handle('signInCloudAccount', (r) => startTask(r, 'sign_in'))
+    ..handle('addCloudAccount', (r) => startTask(r, 'add'))
+    ..handle('answerCloudAccountTask', (r) {
+      owner(r);
+      requireCatalogStepUp(r, rest.contract, catalog);
+      final task =
+          cloud.accountTasks[r.param('account_task_id')] ??
+          (throw const FakeProblem(404, 'not_found'));
+      final until = task['link_expires_at'] as String?;
+      if (task['state'] != 'link' ||
+          (until != null && !DateTime.parse(until).isAfter(world.now()))) {
+        throw const FakeProblem(409, 'conflict', reason: 'no_link');
+      }
+      if (task['answer_ready'] == true) {
+        throw const FakeProblem(409, 'conflict', reason: 'answer_given');
+      }
+      cloud.answers[task['id']! as String] = r.json['answer']! as String;
+      task['answer_ready'] = true;
+      return FakeResponse(200, {...task});
+    })
+    ..handle('listCloudServices', (r) {
+      owner(r);
+      return FakeResponse(200, {'items': cloud.serviceStates.values.toList()});
+    })
     ..handle('getCloudSettings', (r) {
       owner(r);
       return FakeResponse(200, {...cloud.settings});
@@ -163,16 +252,14 @@ void registerCloudHandlers(RestFake rest) {
     })
     ..handle('listCloudSessions', (r) {
       owner(r);
-      final open = r.query('open');
+      final wanted = r.query('open');
       final actor = r.query('actor');
       final thread = r.query('thread_id');
       return FakeResponse(
         200,
         page(r, [
           for (final s in cloud.sessions.values.toList().reversed)
-            if ((open == null ||
-                    open ==
-                        '${const {'queued', 'running'}.contains(s['run_state'])}') &&
+            if ((wanted == null || wanted == '${open(s)}') &&
                 (actor == null || actor == s['actor']) &&
                 (thread == null || thread == s['thread_id']))
               s,
@@ -189,7 +276,7 @@ void registerCloudHandlers(RestFake rest) {
     })
     ..handle('stopCloudSession', (r) {
       final session = wished(r);
-      if (const {'queued', 'running'}.contains(session['run_state'])) {
+      if (open(session)) {
         session['stop_requested_at'] = world.stamp();
       }
       return FakeResponse(200, {...session});
@@ -205,7 +292,14 @@ void registerCloudHandlers(RestFake rest) {
     })
     ..handle('listCloudLog', (r) {
       owner(r);
-      return FakeResponse(200, page(r, cloud.log.reversed.toList()));
+      final subject = r.query('subject_id');
+      return FakeResponse(
+        200,
+        page(r, [
+          for (final e in cloud.log.reversed)
+            if (subject == null || subject == e['subject_id']) e,
+        ]),
+      );
     })
     ..handle('listCloudPlaces', (r) {
       owner(r);

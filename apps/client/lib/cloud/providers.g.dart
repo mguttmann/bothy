@@ -52,7 +52,7 @@ final class CloudPortProvider
   }
 }
 
-String _$cloudPortHash() => r'e91dc12337743bd72290a184800b5be03cd34149';
+String _$cloudPortHash() => r'e92b2eb59140857f8ecb9dd9d97d5afdd1921c54';
 
 /// Whether the signed-in person gets the area Cloud: an owner whose server answers
 /// `getCloudSettings`. A person who is no owner sends no request; a server before stage CA

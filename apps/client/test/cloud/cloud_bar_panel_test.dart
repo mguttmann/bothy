@@ -126,6 +126,22 @@ void main() {
     expect(calls.last.method, 'close');
   });
 
+  testWidgets('make active and sign in again stand where they fit', (
+    tester,
+  ) async {
+    await pump(tester);
+    for (final (button, signIn) in [('activate', false), ('signIn', true)]) {
+      final target = find.byKey(ValueKey('cloudBar.account.$button'));
+      expect(target, findsOneWidget);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      expect(
+        actions().last,
+        CloudBarAccountTask(accountB, signIn: signIn).encode(),
+      );
+    }
+  });
+
   testWidgets('a later view replaces the first, theme and language included', (
     tester,
   ) async {

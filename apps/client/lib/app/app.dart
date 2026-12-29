@@ -293,6 +293,12 @@ class _ClientAppState extends ConsumerState<ClientApp> {
       unawaited(ref.read(windowBehaviorProvider).open());
       _router.go(cloudPath);
     });
+    // An account chosen in that panel: the page of the accounts asks for the confirmation.
+    ref.listen(cloudWishProvider, (_, wish) {
+      if (wish == null) return;
+      unawaited(ref.read(windowBehaviorProvider).open());
+      _router.go(const CloudLocation(CloudSection.accounts).path);
+    });
     // Push on iOS, macOS and Android follows the signed-in account (M5-04, M5-05).
     ref.watch(pushPlatformProvider);
     // Sharing on iOS and macOS follows the signed-in account (M5-06).
