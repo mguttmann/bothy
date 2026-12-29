@@ -1438,4 +1438,6 @@ server; when that file is broken, nothing new starts until the server answers.
 
 A stop and an answer stay at the server until it hears that they are done. New work or a new doubt can
 come before that. So the end of the former work, and the answer that was taken, are reported first,
-and until then no stop and no answer about this order is carried out.
+and until then no stop and no answer about this order is carried out. The time of a
+change is never before the one of the change before it, also when the clock of the host was set back;
+the server would else take the end for a late report and skip it.

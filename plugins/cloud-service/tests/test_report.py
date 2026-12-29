@@ -455,6 +455,37 @@ def test_an_old_stop_does_not_meet_new_work(world: World) -> None:
     assert world.server.stops == set()
 
 
+def test_every_end_reaches_the_server_before_new_work(world: World) -> None:
+    """Also when the clock was set back a little, and when a report is lost in between."""
+    order = world.start()
+    world.finish(order)
+    world.report()
+    for number in range(3):
+        world.cloud.reply = works
+        world.send(order, f"part {number}")
+        world.until(lambda: world.state(order) == "working")
+        world.report()
+        world.server.stops = {session_id(order)}
+        world.skew -= 200.0
+        world.session_of(order).entries += [
+            x | {"timestamp": e.moment(world.now)}
+            for x in finishes(str(world.order(order).session), "")
+        ]
+        world.finish(order)
+        world.send(order, "new work")
+        world.until(lambda: world.state(order) == "working")
+        world.server.plan = [NoAnswerError("no_answer")]
+        world.reporter.once()
+        world.report()
+        assert (world.server.stops, world.order(order).stop) == (set(), "")
+        assert world.told(order)["state"] == "working"
+        world.cloud.reply = finishes
+        world.send(order, "and end")
+        world.finish(order)
+        world.report()
+        assert world.told(order)["state"] == "finished"
+
+
 def test_a_stop_that_stays_after_the_end_is_answered_once_more(world: World) -> None:
     order = world.start()
     world.finish(order)

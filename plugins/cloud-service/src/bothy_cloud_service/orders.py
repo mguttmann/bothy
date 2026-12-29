@@ -84,7 +84,7 @@ class Order:
         files: names of its files, in the folder `files`.
         depth: 1 for an order of a run, one more for an order of an order.
         accepted_at: Unix time.
-        changed_at: Unix time of the last change.
+        changed_at: Unix time of the last change, never before the one before it.
         phase: the step.
         phase_at: Unix time at which this step began.
         state: the state of section 10.
@@ -321,7 +321,10 @@ class Orders:
             new = dataclasses.replace(old, **change(old))
             if new != old:
                 now = self.now()
-                new = dataclasses.replace(new, changed_at=now, revision=old.revision + 1)
+                # Never before the last change, also when the clock was set back: the server takes
+                # an earlier state for a late one and would not hear of an end.
+                changed = max(now, old.changed_at)
+                new = dataclasses.replace(new, changed_at=changed, revision=old.revision + 1)
                 if new.phase is not old.phase:
                     new = dataclasses.replace(new, phase_at=now)
                 if self._tell is not None:
