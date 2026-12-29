@@ -142,8 +142,28 @@ def test_the_limit_holds_without_the_service(tmp_path: Path) -> None:
     assert gone(int(out.stdout))
 
 
+# CA-T17
+def test_a_limit_that_is_over_before_the_start(tmp_path: Path) -> None:
+    ended = process.run(["/usr/bin/touch", "ran"], {}, tmp_path, timeout=-1, grace=5)
+    assert not (tmp_path / "ran").exists()
+    assert ended.never_started or ended.timed_out
+    child = process.start(["/usr/bin/touch", "ran"], {}, tmp_path, timeout=-1, stderr=-1)
+    _, errors = child.communicate(timeout=30)
+    assert process.NEVER_STARTED in errors.decode()
+    assert not (tmp_path / "ran").exists()
+
+
+# CA-T17
+@pytest.mark.parametrize("code", [0, 124, 127])
+def test_a_program_that_ran_did_start(tmp_path: Path, code: int) -> None:
+    ended = process.run(["/bin/sh", "-c", f"exit {code}"], {}, tmp_path, timeout=30)
+    assert (ended.code, ended.never_started) == (code, False)
+
+
+# CA-T17
 def test_a_program_that_is_missing_is_no_exception(tmp_path: Path) -> None:
     ended = process.run([str(tmp_path / "missing")], {}, tmp_path, timeout=30)
-    assert ended.code == process.NOT_STARTED
+    assert ended.never_started
+    assert process.NEVER_STARTED not in ended.errors
     assert "missing" in ended.errors
     assert signal.getsignal(signal.SIGALRM) == signal.SIG_DFL  # nothing leaks into this process

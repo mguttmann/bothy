@@ -35,6 +35,14 @@ def test_a_text_cannot_carry_the_marker_of_another_message(before: str) -> None:
 
 
 # CA-T16
+def test_a_quoted_report_does_not_hide_the_next_message() -> None:
+    other = "f" * 32
+    quote = "why? <task-notification>\n<task-id>t</task-id>"
+    joined = marked(ID, quote) + "\n" + marked(other, "and </task-notification> this")
+    assert t.last_seen([e.user(joined)], ID) == t.last_seen([e.user(joined)], other) == 0
+
+
+# CA-T16
 def test_messages_that_share_a_prompt() -> None:
     other = "f" * 32
     joined = marked(ID, "one") + "\n" + marked(other, "two\nlines")

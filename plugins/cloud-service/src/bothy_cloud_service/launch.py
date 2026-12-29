@@ -166,11 +166,13 @@ def launch(settings: ClientSettings, order: LaunchOrder, folder: Path) -> Launch
     session, url = screen.session()
     if session is not None:
         problem = None
-    elif client.returncode == process.NOT_STARTED:
+    elif process.NEVER_STARTED in screen.text():
         problem = LaunchProblem.NOT_STARTED
     elif client.returncode == -signal.SIGALRM:
         problem = LaunchProblem.TIMEOUT
-    return LaunchResult(session, url, problem, screen.text()[-20000:], left)
+    return LaunchResult(
+        session, url, problem, screen.text().replace(process.NEVER_STARTED, "")[-20000:], left
+    )
 
 
 class _Screen:

@@ -372,6 +372,57 @@ def test_a_full_disk_loses_no_entry(
     assert len(world.calls("send")) == 1
 
 
+# CA-T18
+def test_an_unreadable_transcript_does_not_hold_a_message_for_ever(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    world.plan(send=["refuse"], read={"mode": "error"})
+    conversation.queue("ja")
+    conversation.deliver()
+    clock.now += conversation.settings.arrival_timeout - 1
+    assert conversation.deliver().kind is Delivery.UNREADABLE
+    clock.now += 2
+    answer = conversation.deliver()
+    assert answer.kind is Delivery.UNCLEAR
+    assert answer.detail
+    assert len(world.calls("send")) == 1
+
+
+# CA-T17
+def test_a_client_that_never_started_leaves_the_message_stored(
+    world: World, conversation: Conversation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    missing = dataclasses.replace(conversation.settings, client=tmp_path / "missing")
+    broken = Conversation(missing, conversation.folder)
+    broken.queue("ja")
+    answer = broken.deliver()
+    assert answer.kind is Delivery.NOT_STARTED
+    assert answer.retry_after > 0
+    assert "missing" in answer.detail
+    assert Conversation(missing, conversation.folder).messages[0].state is MessageState.STORED
+
+    def full(*_: object, **__: object) -> None:
+        raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(subprocess, "Popen", full)
+        assert broken.deliver().kind is Delivery.NOT_STARTED
+    again = Conversation(world.settings, conversation.folder)
+    assert again.deliver().kind is Delivery.TAKEN
+    assert len(world.calls("send")) == 1
+
+
+# CA-T17
+@pytest.mark.parametrize("code", [124, 127])
+def test_the_exit_code_of_a_client_that_ran_proves_nothing(
+    world: World, conversation: Conversation, code: int
+) -> None:
+    world.plan(send=[f"take-exit-{code}"])
+    conversation.queue("ja")
+    assert conversation.deliver().kind is Delivery.UNCONFIRMED
+    assert conversation.messages[0].state is MessageState.SENDING
+
+
 def finish(world: World, conversation: Conversation, clock: Clock) -> Turn:
     """Read twice with the settle time between."""
     conversation.refresh()
@@ -456,6 +507,49 @@ def test_a_follow_up_while_agents_run_ends_nothing(
     assert finish(world, conversation, clock) is Turn.WORKING
     world.add(e.notice("a1", "g1"), e.says("All done."), e.stop())
     assert finish(world, conversation, clock) is Turn.ENDED
+
+
+# CA-T14
+def test_a_stopped_workflow_does_not_keep_later_turns_open(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    conversation.queue("start the workflow")
+    conversation.deliver()
+    world.add(
+        e.calls("Workflow", "w", script="x"),
+        e.returns("w", "Workflow launched", status="async_launched", taskId="t1"),
+        e.calls("TaskStop", "s", task_id="t1"),
+        e.returns("s", "x", task_id="t1", task_type="local_workflow"),
+        e.says("Stopped."),
+        e.stop(),
+    )
+    assert finish(world, conversation, clock) is Turn.ENDED
+    conversation.queue("and now?")
+    conversation.deliver()
+    world.add(e.says("Nothing runs."), e.stop())
+    assert finish(world, conversation, clock) is Turn.ENDED
+
+
+def test_the_turn_names_its_oldest_open_work(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    conversation.queue("go")
+    conversation.deliver()
+    conversation.refresh()
+    assert conversation.turn().waits_for is None
+    started = e.returns("a", "x", status="async_launched", agentId="g1")
+    started["timestamp"] = e.moment(clock.now - 90)
+    world.add(e.calls("Agent", "a", prompt="x"), started, e.says("Waiting."), e.stop())
+    conversation.refresh()
+    reading = conversation.turn()
+    assert reading.state is Turn.WORKING
+    assert reading.waits_for is not None
+    assert reading.waits_for.kind == "agent"
+    assert reading.waits_for.age == pytest.approx(90, abs=0.01)
+    assert reading.waits_for.since == pytest.approx(clock.now - 90, abs=0.01)
+    world.add(e.notice("a", "g1"), e.says("Done."), e.stop())
+    conversation.refresh()
+    assert conversation.turn().waits_for is None
 
 
 # CA-T16

@@ -19,7 +19,8 @@ folder of its own, never in the everyday one.
 | `launch` | creates a session in a pseudo terminal (5.3) |
 | `sender`, `reader` | one message, one free read (5.4, 5.5) |
 | `marker`, `outbox` | the marker and the messages on disk (6) |
-| `store`, `transcript` | the transcript copy and what its entries say (7) |
+| `store`, `transcript`, `rows` | the transcript copy and what its entries say (7) |
+| `background` | which background work is still open (7.3) |
 | `conversation` | all of it for one session |
 
 A conversation folder has one writer; the service that enforces this comes with CA-06.

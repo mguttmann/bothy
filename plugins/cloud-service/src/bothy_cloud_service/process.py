@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import secrets
 import signal
 import subprocess  # nosec B404 - argument lists, never a shell, absolute program paths
 import sys
@@ -19,10 +20,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-__all__ = ["NOT_STARTED", "Ended", "end", "run", "start"]
+__all__ = ["NEVER_STARTED", "Ended", "end", "run", "start"]
 
-NOT_STARTED = 127
-"""Exit code of a client that could not be started."""
+NEVER_STARTED = f"never-started-{secrets.token_hex(16)}"
+"""What stands on the standard error of a client that was not started.
+
+An exit code cannot tell: a client that ran and handed a message over can end with any code."""
 
 _WRAPPER = Path(__file__).with_name("_bounded_exec.py")
 
@@ -37,6 +40,7 @@ class Ended:
         errors: the end of its standard error.
         timed_out: whether it reached its limit.
         left: process ID of a client that outlived its kill, else None.
+        never_started: whether it is certain that no client ran.
     """
 
     code: int | None
@@ -44,6 +48,7 @@ class Ended:
     errors: str
     timed_out: bool = False
     left: int | None = None
+    never_started: bool = False
 
 
 def start(  # noqa: PLR0913 - the streams are those of subprocess.Popen
@@ -71,7 +76,12 @@ def start(  # noqa: PLR0913 - the streams are those of subprocess.Popen
     """
     wrapped = [
         *(sys.executable, "-I", "-S", str(_WRAPPER)),
-        *(repr(time.time() + timeout), "terminal" if terminal else "pipe", ",".join(environment)),
+        *(
+            NEVER_STARTED,
+            repr(time.time() + timeout),
+            "terminal" if terminal else "pipe",
+            ",".join(environment),
+        ),
         *argv,
     ]
     return subprocess.Popen(  # noqa: S603  # nosec B603 - argument list, no shell
@@ -106,15 +116,18 @@ def run(  # noqa: PLR0913 - limits and input are keyword only
     text: str = "",
 ) -> Ended:
     """Run a client to its end with `text` on its standard input."""
-    process = start(
-        argv,
-        environment,
-        folder,
-        timeout=timeout,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    try:
+        process = start(
+            argv,
+            environment,
+            folder,
+            timeout=timeout,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    except OSError as error:
+        return Ended(None, b"", str(error), never_started=True)
     try:
         output, errors = process.communicate(text.encode(), timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -125,4 +138,7 @@ def run(  # noqa: PLR0913 - limits and input are keyword only
             if pipe is not None:
                 with contextlib.suppress(OSError):
                     pipe.close()
-    return Ended(process.returncode, output, errors[-2000:].decode("utf-8", "replace"))
+    said = errors[-2000:].decode("utf-8", "replace")
+    never = NEVER_STARTED in said
+    said = said.replace(NEVER_STARTED, "").strip()
+    return Ended(process.returncode, output, said, never_started=never)

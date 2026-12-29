@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from bothy_cloud_service import transcript
+from bothy_cloud_service.background import open_tasks
 from bothy_cloud_service.launch import (
     SESSION_ID,
     LaunchOrder,
@@ -28,7 +29,7 @@ from bothy_cloud_service.launch import (
 from bothy_cloud_service.marker import marked
 from bothy_cloud_service.outbox import Message, MessageState, Outbox
 from bothy_cloud_service.reader import ReadError, read_transcript
-from bothy_cloud_service.sender import send
+from bothy_cloud_service.sender import NeverStartedError, send
 from bothy_cloud_service.settings import CLOCK_SKEW, ClientSettings
 from bothy_cloud_service.store import (
     StoreError,
@@ -45,6 +46,7 @@ __all__ = [
     "ReadResult",
     "Turn",
     "TurnReading",
+    "WaitsFor",
 ]
 
 
@@ -67,6 +69,8 @@ class Delivery(StrEnum):
     """Whether it arrived cannot be read now; nothing was sent."""
     UNCLEAR = "unclear"
     """Nothing proves whether it arrived; the owner decides (`resolve`)."""
+    NOT_STARTED = "not_started"
+    """No client could be started, so nothing was handed over; the message is stored as before."""
     NO_SESSION = "no_session"
     """There is no session to send to."""
 
@@ -117,11 +121,33 @@ class Turn(StrEnum):
 
 
 @dataclass(frozen=True)
+class WaitsFor:
+    """The oldest background work that keeps a turn open.
+
+    Attributes:
+        kind: `agent`, `workflow`, `command` or `watch`.
+        since: Unix time of its start by the clock of the service, None when unknown.
+        age: seconds since then, None when unknown.
+    """
+
+    kind: str
+    since: float | None
+    age: float | None
+
+
+@dataclass(frozen=True)
 class TurnReading:
-    """The turn state and the last text the session wrote in this turn."""
+    """Where a turn stands.
+
+    Attributes:
+        state: the turn state.
+        text: the last text the session wrote in this turn.
+        waits_for: the oldest open background work, None without any.
+    """
 
     state: Turn
     text: str = ""
+    waits_for: WaitsFor | None = None
 
 
 class Conversation:
@@ -268,7 +294,12 @@ class Conversation:
             if found is not None:
                 return found
         message = self._hand_over(message)
-        problem = send(self.settings, self.session, marked(message.id, message.text))
+        try:
+            problem = send(self.settings, self.session, marked(message.id, message.text))
+        except NeverStartedError as error:
+            message = self._outbox.change(message, state=MessageState.STORED)
+            wait = self.settings.kill_grace
+            return Delivered(Delivery.NOT_STARTED, message, wait, str(error))
         if problem is not None:
             wait = self._limit_left(message)
             return Delivered(Delivery.UNCONFIRMED, message, wait, problem)
@@ -313,6 +344,9 @@ class Conversation:
             changed = self._outbox.change(message, state=MessageState.TAKEN)
             return Delivered(Delivery.TAKEN, changed)
         if not read.complete:
+            if self._since(message) >= self.settings.arrival_timeout:
+                detail = f"the transcript cannot be read: {read.detail}"
+                return Delivered(Delivery.UNCLEAR, message, detail=detail)
             return Delivered(Delivery.UNREADABLE, message, detail=read.detail)
         return self._without_trace(message)
 
@@ -356,10 +390,19 @@ class Conversation:
         text = transcript.last_text(self.entries, start)
         ended = self._ended()
         if ended is None:
-            return TurnReading(Turn.WORKING, text)
+            return TurnReading(Turn.WORKING, text, self._oldest_open(start))
         looked = self._looked_ended[0] if self._looked_ended is not None else None
         same = self._confirmed and looked == ended
         return TurnReading(Turn.ENDED if same else Turn.SETTLING, text)
+
+    def _oldest_open(self, start: int) -> WaitsFor | None:
+        """The background work that has been open for the longest time."""
+        tasks = open_tasks(self.entries, transcript.turn_begin(self.entries, start))
+        if not tasks:
+            return None
+        since = tasks[0].since
+        age = None if since is None else max(0.0, self._wall() - since)
+        return WaitsFor(tasks[0].kind, since, age)
 
     def _turn_start(self) -> int | None:
         """Index after which the entries belong to the last message the service took."""

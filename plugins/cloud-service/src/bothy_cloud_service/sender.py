@@ -8,10 +8,14 @@ import tempfile
 from pathlib import Path
 
 from bothy_cloud_service import process
-from bothy_cloud_service.clientenv import client_environment
+from bothy_cloud_service.clientenv import ConfigFolderError, client_environment
 from bothy_cloud_service.settings import ClientSettings
 
-__all__ = ["send"]
+__all__ = ["NeverStartedError", "send"]
+
+
+class NeverStartedError(Exception):
+    """No client ran, so nothing was handed over; the message says why."""
 
 
 def send(settings: ClientSettings, session: str, text: str) -> str | None:
@@ -19,11 +23,18 @@ def send(settings: ClientSettings, session: str, text: str) -> str | None:
 
     Any other outcome is returned as a reason and proves nothing: the service may have taken the
     message although the client failed, hung or was killed.
+
+    Raises:
+        NeverStartedError: it is certain that no client ran.
     """
-    settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    environment = client_environment(settings.config_dir, terminal=False)
+    try:
+        settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        environment = client_environment(settings.config_dir, terminal=False)
+        empty = tempfile.TemporaryDirectory(dir=settings.work_dir, ignore_cleanup_errors=True)
+    except (OSError, ConfigFolderError) as error:
+        raise NeverStartedError(str(error)) from error
     argv = [str(settings.client), "-p", "--cloud", session, "--output-format", "json"]
-    with tempfile.TemporaryDirectory(dir=settings.work_dir, ignore_cleanup_errors=True) as folder:
+    with empty as folder:
         ended = process.run(
             argv,
             environment,
@@ -32,6 +43,8 @@ def send(settings: ClientSettings, session: str, text: str) -> str | None:
             grace=settings.kill_grace,
             text=text,
         )
+    if ended.never_started:
+        raise NeverStartedError(ended.errors)
     try:
         answer = json.loads(ended.output)
     except (ValueError, RecursionError):

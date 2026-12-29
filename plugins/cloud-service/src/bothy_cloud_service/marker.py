@@ -18,9 +18,10 @@ from __future__ import annotations
 import re
 import secrets
 
-__all__ = ["marked", "markers_of", "new_marker", "text_before_markers"]
+__all__ = ["marked", "markers_of", "new_marker"]
 
 _MARKER = re.compile(r"^[ \t]*\[bothy-message ([0-9a-f]{32})\][ \t]*\r?$", re.MULTILINE)
+_OWN_SIGNS = re.compile(r"\[(?=bothy-message)|</?(?=task-notification)")
 
 
 def new_marker() -> str:
@@ -31,17 +32,13 @@ def new_marker() -> str:
 def marked(message: str, text: str) -> str:
     """Return `text` as it is sent for the message with the ID `message`.
 
-    A marker that the text quotes gets a space after its bracket, so it is none any more.
+    A marker, or a tag of the client's reports, that the text quotes gets a space after its
+    bracket, so it is none any more.
     """
-    return f"[bothy-message {message}]\n{text.replace('[bothy-message', '[ bothy-message')}"
+    quoted = _OWN_SIGNS.sub(r"\g<0> ", text)
+    return f"[bothy-message {message}]\n{quoted}"
 
 
 def markers_of(text: str) -> list[str]:
     """Return the IDs of the messages that `text`, a prompt of the session, consists of."""
     return _MARKER.findall(text)
-
-
-def text_before_markers(text: str) -> str:
-    """Return the part of a prompt that stands before the first of our messages."""
-    found = _MARKER.search(text)
-    return text[: found.start()] if found else text

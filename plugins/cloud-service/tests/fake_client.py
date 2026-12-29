@@ -76,9 +76,11 @@ def _send(world: Path, plan: dict[str, object], argv: list[str], text: str) -> i
         with (world / "late.jsonl").open("a", encoding="utf-8") as out:
             out.write(json.dumps(text) + "\n")
         return 0
-    if step in ("take", "take-queued", "take-hang", "take-silent"):
+    if step.startswith("take"):
         _take(world, text, step == "take-queued")
         (world / "taken").touch()
+    if step.startswith("take-exit-"):
+        return int(step.rpartition("-")[2])
     if step in ("hang", "take-hang"):
         time.sleep(HANG_SECONDS)
     if step == "refuse":

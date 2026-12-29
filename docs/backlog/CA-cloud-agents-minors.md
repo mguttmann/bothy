@@ -12,3 +12,16 @@ reads and takes them along.
   per blocking call, a bound on reads at the same time, and a measurement of its memory.
 - A launch that is repeated after a crash of the service does not wait for the end of the first
   client; the claim of the launch folder (CA-05) is to stop the second session.
+- The process ID of a client that survived its kill is dropped in `sender.py` and `reader.py`,
+  although 28 section 5.2 names it to the caller.
+- `outbox.py` does not notice a missing message file.
+- A state folder that exists with loose rights is accepted as it is.
+- The facts about the client in 28 have no source address and date, and the one minute for different
+  clocks is not a named value.
+- A background command of an earlier turn is dropped although it may still run; CA-07 measures it.
+- `isMeta` inside an `attachment` is not checked.
+- A `transcript.jsonl` that is deleted during operation is not noticed.
+- CA-07 also records how long a sleeping session takes to show a message.
+- A result that is "not in this copy" may keep the `uuid` of its entry; a later full entry is then
+  ignored. CA-07 looks whether that happens.
+- A session that plans its own wake-up is not seen as open work.
