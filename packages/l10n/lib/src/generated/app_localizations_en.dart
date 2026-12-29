@@ -7508,6 +7508,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsStartAtLogin => 'Start at login';
 
   @override
+  String get settingsStartHidden => 'Start without a window';
+
+  @override
+  String get settingsStartHiddenHint =>
+      'The app starts in the background. Its icon opens the window.';
+
+  @override
   String get settingsStartAtLoginUnavailable =>
       'This system does not offer starting at login for the app.';
 

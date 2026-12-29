@@ -6,12 +6,14 @@
 import 'package:client/cloud/cloud_bar.dart';
 import 'package:client/cloud/cloud_bar_panel.dart';
 import 'package:client/cloud/cloud_bar_view.dart';
+import 'package:client/cloud/cloud_usage_chart.dart' show CloudSparkline;
 import 'package:client/desktop/tray_panel.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/structure.dart' show uuid;
 import '../support/widgets.dart' show en;
 import 'support.dart';
 
@@ -82,6 +84,28 @@ void main() {
       calls.lastWhere((c) => c.method == 'height').arguments,
       tester.getSize(find.byType(CloudBarPanel)).height,
     );
+  });
+
+  testWidgets('ten accounts: the active one first and in full, the others '
+      'shorter, the buttons always in sight', (tester) async {
+    first = cloudBarScene(more: 7).encode();
+    await pump(tester);
+    expect(calls.lastWhere((c) => c.method == 'height').arguments, 720);
+    tester.view.physicalSize = const Size(460, 720);
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('cloudBar.open'));
+    expect(open.hitTestable(), findsOneWidget);
+    expect(find.byType(CloudSparkline), findsOneWidget);
+    double top(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('cloudBar.account.$id'))).dy;
+    for (final n in [accountB, for (var i = 0; i < 7; i++) uuid(0xb0 + i)]) {
+      expect(top(accountA), lessThan(top(n)));
+    }
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey('cloudBar.account.${uuid(0xa3)}')),
+      200,
+    );
+    expect(open.hitTestable(), findsOneWidget);
   });
 
   testWidgets('the buttons send their action', (tester) async {

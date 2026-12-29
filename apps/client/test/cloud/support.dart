@@ -462,11 +462,12 @@ MemoryCloud busyCloud() => MemoryCloud()
         ),
   ];
 
-/// The view of the menu bar with three accounts; with [failure] nothing was read yet.
+/// The view of the menu bar with three accounts and [more]; with [failure] nothing was read yet.
 CloudBarView cloudBarScene({
   bool dark = false,
   String language = 'en',
   String? failure,
+  int more = 0,
 }) {
   final l = lookupAppLocalizations(Locale(language));
   CloudUsageHour hour(int ago, int percent) => CloudUsageHour(
@@ -508,6 +509,13 @@ CloudBarView cloudBarScene({
                 loginExpiresAt: cloudNow.add(const Duration(days: 5)),
               ),
               account(uuid(0xa3), 'Account C', cloudEnabled: false),
+              for (var i = 0; i < more; i++)
+                account(
+                  uuid(0xb0 + i),
+                  'Account ${String.fromCharCode(0x44 + i)}',
+                  five: 60 - i * 7,
+                  seven: 20 + i * 9,
+                ),
             ],
             open: sessions,
             all: sessions,
@@ -520,6 +528,11 @@ CloudBarView cloudBarScene({
         for (var i = 0; i < 168; i++)
           if (i < 60 || i > 75) hour(i, 91 - i ~/ 2),
       ],
+      for (var n = 0; n < more; n++)
+        uuid(0xb0 + n): [
+          for (var i = 0; i < 168; i++)
+            hour(i, (20 + n * 9 - i ~/ 8).clamp(0, 100)),
+        ],
     },
     nearPercent: 80,
     readingOld: const Duration(minutes: 10),

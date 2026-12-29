@@ -23,8 +23,13 @@ class FakeWindow implements DesktopWindow {
   Stream<DesktopWindowEvent> get events => _events.stream;
 
   @override
-  Future<void> start({required bool preventClose}) async =>
-      calls.add('start preventClose=$preventClose');
+  Future<bool> start({required bool preventClose}) async {
+    calls.add('start preventClose=$preventClose');
+    return !startedHidden;
+  }
+
+  /// Whether the app started without showing the window.
+  bool startedHidden = false;
 
   @override
   Future<void> hide() async {

@@ -1982,6 +1982,8 @@
   "trayQuit": "Beenden",
   "settingsNotificationsWhileRunning": "Hinweise kommen nur, solange die App läuft.",
   "settingsStartAtLogin": "Bei Anmeldung starten",
+  "settingsStartHidden": "Ohne Fenster starten",
+  "settingsStartHiddenHint": "Die App startet im Hintergrund. Ihr Symbol öffnet das Fenster.",
   "settingsStartAtLoginUnavailable": "Dieses System bietet den Start bei Anmeldung für die App nicht an.",
   "importTitle": "Import aus Discord",
   "importAdd": "Quelle hinzufügen",

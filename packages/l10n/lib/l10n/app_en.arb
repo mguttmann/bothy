@@ -11451,6 +11451,14 @@
   "@settingsStartAtLogin": {
     "description": "Switch in the Notifications settings: start the app when the person signs in to the computer; a device setting (15 section 10.3)."
   },
+  "settingsStartHidden": "Start without a window",
+  "@settingsStartHidden": {
+    "description": "Switch below Start at login: the app then starts without showing its window."
+  },
+  "settingsStartHiddenHint": "The app starts in the background. Its icon opens the window.",
+  "@settingsStartHiddenHint": {
+    "description": "Hint of the switch Start without a window; the icon is the one in the Dock, the menu bar or the notification area."
+  },
   "settingsStartAtLoginUnavailable": "This system does not offer starting at login for the app.",
   "@settingsStartAtLoginUnavailable": {
     "description": "Shown instead of the switch Start at login where the system offers no login start (15 section 10.3)."

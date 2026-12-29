@@ -275,6 +275,10 @@ void main() {
       await item.setEnabled(false);
       expect(methods(calls), ['isSupported', 'isEnabled', 'setEnabled']);
       expect(calls.last.arguments, false);
+      await item.setHidden(true);
+      expect(calls.last.method, 'setHidden');
+      expect(calls.last.arguments, true);
+      expect(await item.isHidden(), isFalse, reason: 'the runner said nothing');
     });
 
     test('a runner without the channel or an error offers none', () async {

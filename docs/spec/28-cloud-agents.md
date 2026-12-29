@@ -674,9 +674,11 @@ overview, and lists every account, the active one first, then by 5-hour share: b
 remaining time and time of the reset; the 7-day share as a line over seven days with its change
 against a day before; what holds it back (paused, local only, login); the time of the reading. It
 pauses and resumes an account and the starts, reads again, and opens the area Cloud in the window.
-It holds no session and no data of its own.
+It holds no session and no data of its own. Many accounts scroll while the buttons stay in sight; with
+more than four, all but the active one are shorter, without the line over seven days.
 
 **The app meanwhile.** On macOS closing the window hides it while the display is on, as on Windows;
 Quit ends the app. The Dock icon and "Open" bring the window back, and so does the end of the
 display. The data are read as in 18.8, but also with the window hidden. After a login of the system
-the app starts by itself only with "Start at login" ([15](15-client-architecture.md) 10.3).
+the app starts by itself only with "Start at login", on request without its window
+([15](15-client-architecture.md) 10.3).

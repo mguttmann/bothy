@@ -38,7 +38,8 @@ enum DesktopWindowEvent {
 /// The window of the app, the port [WindowBehavior] drives.
 abstract interface class DesktopWindow {
   /// Prepares the window; with [preventClose] a close only reports [DesktopWindowEvent.close].
-  Future<void> start({required bool preventClose});
+  /// Returns false when the app started without showing it (D-CA-25-12).
+  Future<bool> start({required bool preventClose});
 
   /// The events of the window.
   Stream<DesktopWindowEvent> get events;
@@ -59,7 +60,7 @@ final class NoDesktopWindow implements DesktopWindow {
   const NoDesktopWindow();
 
   @override
-  Future<void> start({required bool preventClose}) async {}
+  Future<bool> start({required bool preventClose}) async => true;
 
   @override
   Stream<DesktopWindowEvent> get events => const Stream.empty();
@@ -90,9 +91,12 @@ final class ChannelDesktopWindow implements DesktopWindow {
       StreamController<DesktopWindowEvent>.broadcast();
 
   @override
-  Future<void> start({required bool preventClose}) async {
+  Future<bool> start({required bool preventClose}) async {
     _channel.setMethodCallHandler(_onCall);
-    await _channel.invokeMethod<void>('start', {'preventClose': preventClose});
+    return await _channel.invokeMethod<bool>('start', {
+          'preventClose': preventClose,
+        }) ??
+        true;
   }
 
   @override
@@ -169,7 +173,8 @@ final class WindowBehavior implements TrayWindow {
   Future<void> start() async {
     _sub ??= window.events.listen(_on);
     _started = true;
-    await window.start(preventClose: hideOnClose);
+    final shown = await window.start(preventClose: hideOnClose);
+    if (!shown) _on(DesktopWindowEvent.hide);
   }
 
   /// Changes [hideOnClose] while the app runs: on macOS the accounts in the menu bar turn it on

@@ -39,13 +39,14 @@ const EncodableValue* Field(const EncodableMap& map, const char* key) {
 
 }  // namespace
 
-DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window)
+DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window,
+                           bool started_hidden)
     : window_(window), taskbar_created_(RegisterWindowMessageW(L"TaskbarCreated")) {
   window_channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger, "bothy/desktop_window", &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler(
-      [this](const flutter::MethodCall<EncodableValue>& call,
-             std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+      [this, started_hidden](const flutter::MethodCall<EncodableValue>& call,
+                             std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
         const std::string& method = call.method_name();
         if (method == "start") {
           const auto* args = std::get_if<EncodableMap>(call.arguments());
@@ -53,7 +54,7 @@ DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window)
           prevent_close_ = prevent != nullptr && std::get_if<bool>(prevent) != nullptr &&
                            std::get<bool>(*prevent);
           minimized_ = IsIconic(window_) != 0;
-          result->Success();
+          result->Success(EncodableValue(!started_hidden || IsWindowVisible(window_) != 0));
         } else if (method == "hide") {
           ShowWindow(window_, SW_HIDE);
           result->Success();

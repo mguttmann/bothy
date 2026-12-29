@@ -1083,6 +1083,9 @@ https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registr
 as a login item", macOS 13.0 and later,
 https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp, retrieved
 2026-10-23 [verified]), kept only by the system and off until the person turns it on (D-M4-30-4).
+While it is on, "Start without a window" starts the app in the background (D-CA-25-12): on Windows
+the value ends with `--start-hidden`, on macOS the user default `StartHidden` holds it. The icon of
+the app, a link or a second start shows the window.
 
 **Read threads (01 10.3).** A connected desktop app, Windows or macOS, removes the local
 notification of a thread when the person has read it, on this device or on another one

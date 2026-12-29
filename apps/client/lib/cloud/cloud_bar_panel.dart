@@ -77,15 +77,11 @@ class _CloudBarPanelAppState extends State<CloudBarPanelApp> {
             child: Focus(
               autofocus: true,
               child: Scaffold(
-                body: SingleChildScrollView(
-                  child: _Measured(
-                    onHeight: (h) =>
-                        unawaited(widget.host.height(math.min(h, _maxHeight))),
-                    child: CloudBarPanel(
-                      view: view,
-                      onAction: (a) => unawaited(widget.host.act(a.encode())),
-                    ),
-                  ),
+                body: CloudBarPanel(
+                  view: view,
+                  onAction: (a) => unawaited(widget.host.act(a.encode())),
+                  onHeight: (h) =>
+                      unawaited(widget.host.height(math.min(h, _maxHeight))),
                 ),
               ),
             ),
@@ -96,10 +92,16 @@ class _CloudBarPanelAppState extends State<CloudBarPanelApp> {
   }
 }
 
-/// The content of the panel.
-class CloudBarPanel extends StatelessWidget {
+/// The content of the panel: the accounts, which scroll when there are many, and below them the
+/// buttons, which always stay in sight.
+class CloudBarPanel extends StatefulWidget {
   /// Creates the content of [view].
-  const CloudBarPanel({super.key, required this.view, required this.onAction});
+  const CloudBarPanel({
+    super.key,
+    required this.view,
+    required this.onAction,
+    this.onHeight,
+  });
 
   /// What to show.
   final CloudBarView view;
@@ -107,13 +109,64 @@ class CloudBarPanel extends StatelessWidget {
   /// Sends what the person pressed.
   final void Function(CloudBarAction action) onAction;
 
+  /// Gets the height that shows everything without scrolling, after each change.
+  final void Function(double height)? onHeight;
+
+  /// With more accounts all but the active one are shown shorter.
+  static const int _full = 4;
+
   @override
-  Widget build(BuildContext context) {
+  State<CloudBarPanel> createState() => _CloudBarPanelState();
+}
+
+class _CloudBarPanelState extends State<CloudBarPanel> {
+  double? _list;
+  double? _buttons;
+
+  void _measured() {
+    if ((_list, _buttons) case (final list?, final buttons?)) {
+      widget.onHeight?.call(list + buttons);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Flexible(
+        child: SingleChildScrollView(
+          child: _Measured(
+            onHeight: (h) {
+              _list = h;
+              _measured();
+            },
+            child: _content(context),
+          ),
+        ),
+      ),
+      _Measured(
+        onHeight: (h) {
+          _buttons = h;
+          _measured();
+        },
+        child: _actions(context),
+      ),
+    ],
+  );
+
+  Widget _content(BuildContext context) {
+    final CloudBarPanel(:view, :onAction) = widget;
     final l = AppLocalizations.of(context);
     final colors = context.dsColors;
     final failure = view.failure;
     return Padding(
-      padding: const EdgeInsets.all(DsSpace.s12),
+      padding: const EdgeInsets.fromLTRB(
+        DsSpace.s12,
+        DsSpace.s12,
+        DsSpace.s12,
+        0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -154,33 +207,45 @@ class CloudBarPanel extends StatelessWidget {
             _Account(
               key: ValueKey('cloudBar.account.${row.id}'),
               row: row,
+              short: view.rows.length > CloudBarPanel._full && !row.active,
               onAction: onAction,
             ),
-          Wrap(
-            spacing: DsSpace.s8,
-            runSpacing: DsSpace.s8,
-            children: [
-              DsButton(
-                key: const ValueKey('cloudBar.open'),
-                label: l.cloudBarOpenCloud,
-                style: DsButtonStyle.primary,
-                onPressed: () => onAction(const CloudBarOpenCloud()),
-              ),
-              if (!view.loading && view.rows.isNotEmpty)
-                DsButton(
-                  key: const ValueKey('cloudBar.starts'),
-                  label: view.startsPaused
-                      ? l.cloudResumeStarts
-                      : l.cloudSetPause,
-                  onPressed: () =>
-                      onAction(CloudBarPauseStarts(paused: !view.startsPaused)),
-                ),
-              DsButton(
-                key: const ValueKey('cloudBar.refresh'),
-                label: l.cloudRefresh,
-                onPressed: () => onAction(const CloudBarRefresh()),
-              ),
-            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext context) {
+    final CloudBarPanel(:view, :onAction) = widget;
+    final l = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DsSpace.s12,
+        DsSpace.s8,
+        DsSpace.s12,
+        DsSpace.s12,
+      ),
+      child: Wrap(
+        spacing: DsSpace.s8,
+        runSpacing: DsSpace.s8,
+        children: [
+          DsButton(
+            key: const ValueKey('cloudBar.open'),
+            label: l.cloudBarOpenCloud,
+            style: DsButtonStyle.primary,
+            onPressed: () => onAction(const CloudBarOpenCloud()),
+          ),
+          if (!view.loading && view.rows.isNotEmpty)
+            DsButton(
+              key: const ValueKey('cloudBar.starts'),
+              label: view.startsPaused ? l.cloudResumeStarts : l.cloudSetPause,
+              onPressed: () =>
+                  onAction(CloudBarPauseStarts(paused: !view.startsPaused)),
+            ),
+          DsButton(
+            key: const ValueKey('cloudBar.refresh'),
+            label: l.cloudRefresh,
+            onPressed: () => onAction(const CloudBarRefresh()),
           ),
         ],
       ),
@@ -239,9 +304,18 @@ class _Alerts extends StatelessWidget {
 
 /// One account: name, both windows, trend, state and the time of the reading.
 class _Account extends StatelessWidget {
-  const _Account({super.key, required this.row, required this.onAction});
+  const _Account({
+    super.key,
+    required this.row,
+    required this.short,
+    required this.onAction,
+  });
 
   final CloudBarRow row;
+
+  /// Without the line over seven days; the reading and the trend stand beside the
+  /// name.
+  final bool short;
   final void Function(CloudBarAction action) onAction;
 
   @override
@@ -251,6 +325,16 @@ class _Account extends StatelessWidget {
     final accent = context.dsAccent;
     final read = row.read;
     final trend = row.trend;
+    final reading = CloudNote(
+      [
+        if (read == null)
+          l.cloudNoReading
+        else
+          row.readOld ? l.cloudBarOld(read) : read,
+        if (short) ?trend,
+      ].join(' · '),
+      color: row.readOld ? colors.warningFg : null,
+    );
     return CloudCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -280,6 +364,7 @@ class _Account extends StatelessWidget {
                         background: colors.surfaceSunken,
                         foreground: colors.textPrimary,
                       ),
+                    if (short) reading,
                   ],
                 ),
               ),
@@ -306,7 +391,7 @@ class _Account extends StatelessWidget {
                 ),
               ],
             ),
-          if (row.points.isNotEmpty)
+          if (row.points.isNotEmpty && !short)
             Padding(
               padding: const EdgeInsets.only(top: DsSpace.s8),
               child: Row(
@@ -331,17 +416,11 @@ class _Account extends StatelessWidget {
               padding: const EdgeInsets.only(top: DsSpace.s4),
               child: CloudNote(s.text, color: s.warn ? colors.warningFg : null),
             ),
-          Padding(
-            padding: const EdgeInsets.only(top: DsSpace.s4),
-            child: CloudNote(
-              read == null
-                  ? l.cloudNoReading
-                  : row.readOld
-                  ? l.cloudBarOld(read)
-                  : read,
-              color: row.readOld ? colors.warningFg : null,
+          if (!short)
+            Padding(
+              padding: const EdgeInsets.only(top: DsSpace.s4),
+              child: reading,
             ),
-          ),
         ],
       ),
     );

@@ -7542,6 +7542,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsStartAtLogin => 'Bei Anmeldung starten';
 
   @override
+  String get settingsStartHidden => 'Ohne Fenster starten';
+
+  @override
+  String get settingsStartHiddenHint =>
+      'Die App startet im Hintergrund. Ihr Symbol öffnet das Fenster.';
+
+  @override
   String get settingsStartAtLoginUnavailable =>
       'Dieses System bietet den Start bei Anmeldung für die App nicht an.';
 

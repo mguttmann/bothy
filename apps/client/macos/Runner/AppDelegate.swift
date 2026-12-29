@@ -20,7 +20,7 @@ class AppDelegate: FlutterAppDelegate {
     -> Bool
   {
     // A click on the Dock icon brings the hidden window back.
-    if DesktopShell.shared.staysWithoutWindow { DesktopShell.shared.showWindow() }
+    DesktopShell.shared.showHiddenWindow()
     return true
   }
 
@@ -37,6 +37,7 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func application(_ application: NSApplication, open urls: [URL]) {
+    DesktopShell.shared.showHiddenWindow()
     for url in urls {
       DeepLinkChannel.shared.receive(url.absoluteString)
     }
@@ -84,7 +85,23 @@ final class DeepLinkChannel {
 /// 15-client-architecture.md 10.3, docs/DECISIONS.md D-M4-30-4): the login item of the app
 /// (`SMAppService.mainApp`, macOS 13 and later, the deployment target of the app). The system
 /// keeps the value.
+///
+/// `isHidden` and `setHidden` keep in the user defaults whether that start shows no window
+/// (docs/decisions.d/CA-25.md D-CA-25-12).
 enum LoginItemChannel {
+  private static let hiddenKey = "StartHidden"
+
+  /// Whether the system started the app at the login and the person wants no window then. Only
+  /// while the app launches: the reason is in the Apple event of the launch.
+  static var launchesHidden: Bool {
+    guard UserDefaults.standard.bool(forKey: hiddenKey),
+      let event = NSAppleEventManager.shared().currentAppleEvent,
+      event.eventID == AEEventID(kAEOpenApplication)
+    else { return false }
+    return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+      == OSType(keyAELaunchedAsLogInItem)
+  }
+
   /// Connects the channel to the engine of the main window.
   static func attach(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "bothy/start_at_login", binaryMessenger: messenger)
@@ -100,11 +117,17 @@ enum LoginItemChannel {
             try SMAppService.mainApp.register()
           } else {
             try SMAppService.mainApp.unregister()
+            UserDefaults.standard.removeObject(forKey: hiddenKey)
           }
           result(nil)
         } catch {
           result(FlutterError(code: "login_item", message: nil, details: nil))
         }
+      case "isHidden":
+        result(UserDefaults.standard.bool(forKey: hiddenKey))
+      case "setHidden":
+        UserDefaults.standard.set((call.arguments as? Bool) == true, forKey: hiddenKey)
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -201,12 +224,14 @@ final class DesktopShell: NSObject, NSWindowDelegate {
   private var trayChannel: FlutterMethodChannel?
   private var observers: [NSObjectProtocol] = []
   private var preventClose = false
+  private var startedHidden = false
   private var activity: NSObjectProtocol?
   private var statusItem: NSStatusItem?
   private var menu = NSMenu()
 
   /// Whether a close hides the window and the app stays (docs/decisions.d/CA-25.md D-CA-25-2).
-  var staysWithoutWindow: Bool { preventClose }
+  /// or it started without one and still waits for the first time it is shown.
+  var staysWithoutWindow: Bool { preventClose || startedHidden }
 
   /// The button of the menu bar item, the place of the panel (`TrayPanel`).
   var statusButton: NSStatusBarButton? { statusItem?.button }
@@ -229,6 +254,15 @@ final class DesktopShell: NSObject, NSWindowDelegate {
           self?.windowEvent(event)
         })
     }
+    // The window is on screen for an instant before this: the engine starts with its view.
+    observers.append(
+      NotificationCenter.default.addObserver(
+        forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: nil
+      ) { [weak self] _ in
+        guard LoginItemChannel.launchesHidden else { return }
+        self?.startedHidden = true
+        self?.window?.orderOut(nil)
+      })
     let windowChannel = FlutterMethodChannel(
       name: "bothy/desktop_window", binaryMessenger: messenger)
     windowChannel.setMethodCallHandler { [weak self] call, result in
@@ -253,7 +287,7 @@ final class DesktopShell: NSObject, NSWindowDelegate {
         preventClose
         ? ProcessInfo.processInfo.beginActivity(
           options: .userInitiatedAllowingIdleSystemSleep, reason: "Accounts in the menu bar") : nil
-      result(nil)
+      result(!startedHidden)
     case "hide":
       window?.orderOut(nil)
       windowEvent("hide")
@@ -269,8 +303,14 @@ final class DesktopShell: NSObject, NSWindowDelegate {
     }
   }
 
+  /// Shows the window when it is hidden or minimized.
+  func showHiddenWindow() {
+    if window?.isVisible == false { showWindow() }
+  }
+
   /// Shows the window and brings it to the front.
   func showWindow() {
+    startedHidden = false
     if window?.isMiniaturized == true { window?.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
     window?.makeKeyAndOrderFront(nil)

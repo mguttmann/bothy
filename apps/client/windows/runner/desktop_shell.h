@@ -17,7 +17,7 @@
 // 10.3; V3-APP-BUILD replaced the packages window_manager and tray_manager with it):
 //
 // - `bothy/desktop_window`: `start` with `preventClose` (a close then only reports `close` and
-//   the window stays), `hide`, `show` (restores a minimized window and brings it to the front)
+//   the window stays; answers false while a window that started hidden is still hidden), `hide`, `show` (restores a minimized window and brings it to the front)
 //   and `destroy` (ends the window and with it the app, after the call has returned); the runner
 //   calls `event` with `close`, `focus`, `blur`, `minimize`, `restore`, `show` or `hide`
 //   (desktop_events.h).
@@ -31,7 +31,8 @@ class DesktopShell {
   static constexpr UINT kTrayMessage = WM_APP + 0x31;
   static constexpr UINT kDestroyMessage = WM_APP + 0x32;
 
-  DesktopShell(flutter::BinaryMessenger* messenger, HWND window);
+  // |started_hidden|: the runner does not show the window by itself (start_hidden.h).
+  DesktopShell(flutter::BinaryMessenger* messenger, HWND window, bool started_hidden);
   ~DesktopShell();
 
   DesktopShell(const DesktopShell&) = delete;

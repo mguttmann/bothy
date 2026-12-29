@@ -93,6 +93,21 @@ void main() {
     await b.dispose();
   });
 
+  test('started without a window it is not active until Open', () async {
+    window.startedHidden = true;
+    final b = behavior(hideOnClose: false);
+    await b.start();
+    expect(b.active, isFalse);
+    // macOS: the accounts come into the menu bar and go again; the window must be reachable.
+    await b.setHideOnClose(true);
+    expect(window.calls, isNot(contains('show')));
+    await b.setHideOnClose(false);
+    expect(window.calls.last, 'show');
+    await pumpEventQueue();
+    expect(b.active, isTrue);
+    await b.dispose();
+  });
+
   test('Open shows the hidden window and makes it active again', () async {
     final b = behavior(hideOnClose: true);
     await b.start();

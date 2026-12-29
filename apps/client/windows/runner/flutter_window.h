@@ -25,9 +25,10 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|; |link| is the deep
-  // link the app was started with, kept until Dart asks for it.
+  // link the app was started with, kept until Dart asks for it. With |hidden| the window stays
+  // hidden until Dart or a second start shows it (start_hidden.h).
   FlutterWindow(const flutter::DartProject& project,
-                std::optional<std::string> link);
+                std::optional<std::string> link, bool hidden);
   virtual ~FlutterWindow();
 
  protected:
@@ -40,6 +41,7 @@ class FlutterWindow : public Win32Window {
  private:
   // The project to run.
   flutter::DartProject project_;
+  const bool hidden_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

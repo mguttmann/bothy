@@ -12005,6 +12005,18 @@ abstract class AppLocalizations {
   /// **'Start at login'**
   String get settingsStartAtLogin;
 
+  /// Switch below Start at login: the app then starts without showing its window.
+  ///
+  /// In en, this message translates to:
+  /// **'Start without a window'**
+  String get settingsStartHidden;
+
+  /// Hint of the switch Start without a window; the icon is the one in the Dock, the menu bar or the notification area.
+  ///
+  /// In en, this message translates to:
+  /// **'The app starts in the background. Its icon opens the window.'**
+  String get settingsStartHiddenHint;
+
   /// Shown instead of the switch Start at login where the system offers no login start (15 section 10.3).
   ///
   /// In en, this message translates to:
