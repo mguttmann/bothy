@@ -21978,7 +21978,7 @@ paths:
                   value:
                     starts_paused: false
                     default_place: local
-                    max_sessions: 4
+                    max_sessions_per_account: 15
                     version: 2
                     updated_at: '2026-12-29T09:30:00.000Z'
         '401':
@@ -21994,7 +21994,7 @@ paths:
       summary: Set the wishes for cloud sessions
       tags: [Cloud]
       description: |-
-        Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+        Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
       x-authz-action: cloud.settings.set
       x-rate-limit-class: rl.write
       parameters:
@@ -22011,7 +22011,7 @@ paths:
                 value:
                   starts_paused: false
                   default_place: local
-                  max_sessions: 4
+                  max_sessions_per_account: 15
       responses:
         '200':
           description: OK.
@@ -22034,7 +22034,7 @@ paths:
                   value:
                     starts_paused: false
                     default_place: local
-                    max_sessions: 4
+                    max_sessions_per_account: 15
                     version: 2
                     updated_at: '2026-12-29T09:30:00.000Z'
         '400':
@@ -22351,6 +22351,137 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /cloud/sessions/{cloud_session_id}/stop:
+    post:
+      operationId: stopCloudSession
+      summary: Ask to stop a cloud session
+      tags: [Cloud]
+      description: |-
+        A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.session.stop
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/CloudSessionIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSession'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                    state: working
+                    run_state: running
+                    actor: nobody
+                    state_since: '2026-12-29T09:31:00.000Z'
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    branch: work/example
+                    session_ref: session_EXAMPLE0001
+                    url: https://claude.ai/code/session_EXAMPLE0001
+                    stop_requested_at: '2026-12-29T09:40:00.000Z'
+                    created_at: '2026-12-29T09:30:30.000Z'
+                    reported_at: '2026-12-29T09:31:01.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/sessions/{cloud_session_id}/answer:
+    post:
+      operationId: answerCloudSession
+      summary: Say whether a message in doubt is sent again
+      tags: [Cloud]
+      description: |-
+        For a session in the state `message_unclear`: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 `conflict` with `reason` `message_not_unclear` when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.session.answer
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/CloudSessionIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudSessionAnswer'
+            examples:
+              default:
+                summary: Request
+                value:
+                  message_id: 0123456789abcdef0123456789abcdef
+                  send_again: true
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSession'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                    state: message_unclear
+                    run_state: running
+                    actor: owner
+                    state_since: '2026-12-29T09:31:00.000Z'
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    branch: work/example
+                    session_ref: session_EXAMPLE0001
+                    url: https://claude.ai/code/session_EXAMPLE0001
+                    unclear_message_id: 0123456789abcdef0123456789abcdef
+                    send_again: true
+                    created_at: '2026-12-29T09:30:30.000Z'
+                    reported_at: '2026-12-29T09:31:01.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
   /cloud/log:
     get:
       operationId: listCloudLog
@@ -22451,7 +22582,7 @@ paths:
       summary: Report accounts, cloud sessions and log entries
       tags: [Cloud]
       description: |-
-        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
       x-authz-action: cloud.report.submit
       x-rate-limit-class: rl.write
       parameters:
@@ -22471,6 +22602,7 @@ paths:
                     label: Example account
                     cloud_enabled: true
                     local_login: available
+                    local_login_since: '2026-12-29T09:00:00.000Z'
                     usage:
                       read_at: '2026-12-29T09:30:00.000Z'
                       five_hour:
@@ -22512,10 +22644,13 @@ paths:
                     settings:
                       starts_paused: false
                       default_place: local
-                      max_sessions: 4
+                      max_sessions_per_account: 15
                       version: 2
                       updated_at: '2026-12-29T09:30:00.000Z'
                     paused_account_ids: []
+                    stop_session_ids: []
+                    message_answers: []
+                    skipped: []
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -37421,9 +37556,9 @@ components:
       type: string
       enum: [none, available, active]
     CloudSessionState:
-      description: 'State of a cloud session (docs/spec/28-cloud-agents.md 10).'
+      description: 'State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.'
       type: string
-      enum: [waiting_place, waiting_account, starts_paused, launching, launch_failed, unknown_dialog, starting, working, sending, message_unclear, unreadable, settling, limit_reached, login_expired, machine_lost, finished, finished_without_marker, stopping, stopped, out_of_time]
+      enum: [waiting_place, waiting_account, account_blocked, clock_unknown, starts_paused, not_prepared, launching, launch_failed, unknown_dialog, starting, working, sending, message_unclear, unreadable, settling, importing, waiting_agent, client_missing, limit_reached, login_expired, paid_usage_on, machine_lost, finished, finished_without_marker, import_failed, limit_too_long, records_broken, result_refused, stopping, stopped, platform_tools, out_of_time, unknown]
     CloudRunState:
       description: 'State of the run that belongs to a state of a cloud session.'
       type: string
@@ -37532,7 +37667,7 @@ components:
           description: 'What decided.'
           $ref: '#/components/schemas/CloudRunPlaceSource'
     CloudSettingsPut:
-      description: 'Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service.'
+      description: 'Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service.'
       type: object
       additionalProperties: false
       required: [starts_paused, default_place]
@@ -37544,15 +37679,16 @@ components:
           description: 'Place of a channel without an own switch.'
           $ref: '#/components/schemas/CloudPlaceValue'
         max_sessions:
-          description: 'Most cloud sessions at the same time.'
+          description: 'Most cloud sessions at the same time on all accounts together. Absent: no total limit.'
           type: integer
           minimum: 1
           maximum: 10000
         max_sessions_per_account:
-          description: 'Most cloud sessions at the same time on one account.'
+          description: 'Most cloud sessions at the same time on one account; 15 when the owner sets nothing.'
           type: integer
           minimum: 1
           maximum: 10000
+          default: 15
         max_orders_per_run:
           description: 'Most orders of one run.'
           type: integer
@@ -37564,9 +37700,9 @@ components:
           minimum: 1
           maximum: 10000
     CloudSettings:
-      description: 'The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service.'
+      description: 'The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service.'
       type: object
-      required: [starts_paused, default_place, version, updated_at]
+      required: [starts_paused, default_place, max_sessions_per_account, version, updated_at]
       properties:
         starts_paused:
           description: 'No new cloud session starts while true.'
@@ -37575,12 +37711,12 @@ components:
           description: 'Place of a channel without an own switch.'
           $ref: '#/components/schemas/CloudPlaceValue'
         max_sessions:
-          description: 'Most cloud sessions at the same time.'
+          description: 'Most cloud sessions at the same time on all accounts together. Absent: no total limit.'
           type: integer
           minimum: 1
           maximum: 10000
         max_sessions_per_account:
-          description: 'Most cloud sessions at the same time on one account.'
+          description: 'Most cloud sessions at the same time on one account; 15 when the owner sets nothing.'
           type: integer
           minimum: 1
           maximum: 10000
@@ -37636,7 +37772,7 @@ components:
       required: [id, label, cloud_enabled, local_login, paused, reported_at]
       properties:
         id:
-          description: 'ID that the local service chose, never an ID of the provider.'
+          description: 'ID that the local service chose: a UUID of any version, never an ID of the provider.'
           $ref: '#/components/schemas/Uuid'
         label:
           description: 'Name the owner chose; never an email address, so `@` is refused.'
@@ -37715,7 +37851,7 @@ components:
       required: [id, state, run_state, actor, state_since, created_at, reported_at]
       properties:
         id:
-          description: 'ID that the cloud service chose.'
+          description: 'ID that the cloud service chose: a UUID of any version, the same one in every report.'
           $ref: '#/components/schemas/Uuid'
         state:
           description: 'State.'
@@ -37739,11 +37875,20 @@ components:
           description: 'Branch with the result.'
           type: string
           maxLength: 255
-          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
         session_ref:
           description: 'ID of the session at the provider; absent until it is known.'
           type: string
           pattern: '^session_[A-Za-z0-9_-]{1,128}$'
+        stop_requested_at:
+          description: 'When the owner asked to stop the session; absent without the wish and once the session ended.'
+          $ref: '#/components/schemas/Timestamp'
+        unclear_message_id:
+          description: 'The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.'
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        send_again:
+          description: 'The answer of the owner about `unclear_message_id`; absent before it.'
+          type: boolean
         url:
           description: 'Address of the session on claude.ai, made from `session_ref`.'
           type: string
@@ -37774,7 +37919,7 @@ components:
       required: [id, occurred_at, action, subject, code]
       properties:
         id:
-          description: 'ID that the service chose.'
+          description: 'ID that the service chose: a UUID of any version.'
           $ref: '#/components/schemas/Uuid'
         occurred_at:
           description: 'When.'
@@ -37810,23 +37955,25 @@ components:
       description: 'The state of one account in a report.'
       type: object
       additionalProperties: false
-      required: [id, label, cloud_enabled, local_login]
+      required: [id, label, cloud_enabled, local_login, local_login_since]
       properties:
         id:
-          description: 'ID that the local service chose, never an ID of the provider.'
+          description: 'ID that the local service chose: a UUID of any version, never an ID of the provider.'
           $ref: '#/components/schemas/Uuid'
         label:
-          description: 'Name the owner chose; never an email address, so `@` is refused.'
+          description: 'Name the owner chose; never an email address: with an `@` the account is skipped.'
           type: string
           minLength: 1
           maxLength: 64
-          pattern: '^[^@]+$'
         cloud_enabled:
           description: 'The account may take cloud sessions.'
           type: boolean
         local_login:
           description: 'Whether the local machines can use the login of this account, and whether they use it now.'
           $ref: '#/components/schemas/CloudLocalLogin'
+        local_login_since:
+          description: 'Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.'
+          $ref: '#/components/schemas/Timestamp'
         usage:
           description: 'A new reading; absent keeps the stored one.'
           $ref: '#/components/schemas/CloudUsage'
@@ -37840,11 +37987,13 @@ components:
       required: [id, state, changed_at]
       properties:
         id:
-          description: 'ID that the cloud service chose.'
+          description: 'ID that the cloud service chose: a UUID of any version, the same one in every report.'
           $ref: '#/components/schemas/Uuid'
         state:
-          description: 'State.'
-          $ref: '#/components/schemas/CloudSessionState'
+          description: 'A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.'
+          type: string
+          minLength: 1
+          maxLength: 64
         changed_at:
           description: 'When this entry last changed at the service; an older entry than the stored one is skipped.'
           $ref: '#/components/schemas/Timestamp'
@@ -37855,14 +38004,17 @@ components:
           description: 'Account the session runs on.'
           $ref: '#/components/schemas/Uuid'
         branch:
-          description: 'Branch with the result.'
+          description: 'Branch with the result, as git allows it, without `@`.'
           type: string
           maxLength: 255
-          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
         session_ref:
           description: 'ID of the session at the provider; absent until it is known.'
           type: string
-          pattern: '^session_[A-Za-z0-9_-]{1,128}$'
+          maxLength: 255
+        unclear_message_id:
+          description: 'With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.'
+          type: string
+          maxLength: 64
     CloudReport:
       description: 'Report of a local service. Every member is optional.'
       type: object
@@ -37875,13 +38027,13 @@ components:
           items:
             $ref: '#/components/schemas/CloudAccountReport'
         removed_account_ids:
-          description: 'Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.'
+          description: 'Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.'
           type: array
           maxItems: 50
           items:
             $ref: '#/components/schemas/Uuid'
         sessions:
-          description: 'Cloud sessions to create or replace.'
+          description: 'Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.'
           type: array
           maxItems: 200
           items:
@@ -37909,10 +38061,38 @@ components:
         channel_id:
           description: 'The channel of that thread.'
           $ref: '#/components/schemas/Uuid'
+    CloudMessageAnswer:
+      description: 'The answer of the owner about a message in doubt.'
+      type: object
+      required: [session_id, message_id, send_again]
+      properties:
+        session_id:
+          description: 'The session.'
+          $ref: '#/components/schemas/Uuid'
+        message_id:
+          description: 'The message, as the service reported it.'
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        send_again:
+          description: 'True: send it again. False: leave it.'
+          type: boolean
+    CloudSessionAnswer:
+      description: 'Request of `cloud.session.answer`.'
+      type: object
+      additionalProperties: false
+      required: [message_id, send_again]
+      properties:
+        message_id:
+          description: '`unclear_message_id` of the session, so an answer never meets a later message.'
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        send_again:
+          description: 'True: send it again. False: leave it.'
+          type: boolean
     CloudWishes:
       description: 'What the services have to respect.'
       type: object
-      required: [settings, paused_account_ids]
+      required: [settings, paused_account_ids, stop_session_ids, message_answers, skipped]
       properties:
         settings:
           description: 'Pause, default place and limits.'
@@ -37922,6 +38102,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Uuid'
+        stop_session_ids:
+          description: 'Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.'
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
+        message_answers:
+          description: 'Answers of the owner about messages in doubt; each stays until the service reports another state or message.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudMessageAnswer'
+        skipped:
+          description: 'Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.'
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
     ComputerSessionList:
       description: 'Computer sessions of the owner (`computer.session.read`).'
       type: object

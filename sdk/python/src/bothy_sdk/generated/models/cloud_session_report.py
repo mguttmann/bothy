@@ -7,7 +7,6 @@ from uuid import UUID
 
 from attrs import define as _attrs_define
 
-from ..models.cloud_session_state import CloudSessionState
 from ..types import UNSET, Unset
 
 T = TypeVar("T", bound="CloudSessionReport")
@@ -19,26 +18,29 @@ class CloudSessionReport:
 
     Attributes:
         id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
-        state (CloudSessionState): State of a cloud session (docs/spec/28-cloud-agents.md 10).
+        state (str): A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
         changed_at (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         thread_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         account_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
-        branch (str | Unset): Branch with the result.
+        branch (str | Unset): Branch with the result, as git allows it, without `@`.
         session_ref (str | Unset): ID of the session at the provider; absent until it is known.
+        unclear_message_id (str | Unset): With the state `message_unclear`: the random ID of the message in doubt (28
+            6.1), 32 hex digits in lower case. The owner answers for exactly this message.
     """
 
     id: UUID
-    state: CloudSessionState
+    state: str
     changed_at: datetime.datetime
     thread_id: UUID | Unset = UNSET
     account_id: UUID | Unset = UNSET
     branch: str | Unset = UNSET
     session_ref: str | Unset = UNSET
+    unclear_message_id: str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         id = str(self.id)
 
-        state = self.state.value
+        state = self.state
 
         changed_at = self.changed_at.isoformat()
 
@@ -53,6 +55,8 @@ class CloudSessionReport:
         branch = self.branch
 
         session_ref = self.session_ref
+
+        unclear_message_id = self.unclear_message_id
 
         field_dict: dict[str, Any] = {}
 
@@ -71,6 +75,8 @@ class CloudSessionReport:
             field_dict["branch"] = branch
         if session_ref is not UNSET:
             field_dict["session_ref"] = session_ref
+        if unclear_message_id is not UNSET:
+            field_dict["unclear_message_id"] = unclear_message_id
 
         return field_dict
 
@@ -79,7 +85,7 @@ class CloudSessionReport:
         d = dict(src_dict)
         id = UUID(d.pop("id"))
 
-        state = CloudSessionState(d.pop("state"))
+        state = d.pop("state")
 
         changed_at = datetime.datetime.fromisoformat(d.pop("changed_at"))
 
@@ -101,6 +107,8 @@ class CloudSessionReport:
 
         session_ref = d.pop("session_ref", UNSET)
 
+        unclear_message_id = d.pop("unclear_message_id", UNSET)
+
         cloud_session_report = cls(
             id=id,
             state=state,
@@ -109,6 +117,7 @@ class CloudSessionReport:
             account_id=account_id,
             branch=branch,
             session_ref=session_ref,
+            unclear_message_id=unclear_message_id,
         )
 
         return cloud_session_report

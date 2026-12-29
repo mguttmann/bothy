@@ -93,13 +93,15 @@ def sync_detailed(
 ) -> Response[CloudSettings | Problem]:
     """Set the wishes for cloud sessions
 
-     Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-
-    agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+     Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and
+    an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md
+    17.4). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         if_match (str):
-        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes; an absent limit
-            means the own value of the cloud service.
+        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes. An absent
+            `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an
+            absent limit of orders the own value of the cloud service.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,13 +131,15 @@ def sync(
 ) -> CloudSettings | Problem | None:
     """Set the wishes for cloud sessions
 
-     Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-
-    agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+     Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and
+    an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md
+    17.4). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         if_match (str):
-        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes; an absent limit
-            means the own value of the cloud service.
+        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes. An absent
+            `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an
+            absent limit of orders the own value of the cloud service.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -160,13 +164,15 @@ async def asyncio_detailed(
 ) -> Response[CloudSettings | Problem]:
     """Set the wishes for cloud sessions
 
-     Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-
-    agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+     Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and
+    an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md
+    17.4). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         if_match (str):
-        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes; an absent limit
-            means the own value of the cloud service.
+        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes. An absent
+            `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an
+            absent limit of orders the own value of the cloud service.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -194,13 +200,15 @@ async def asyncio(
 ) -> CloudSettings | Problem | None:
     """Set the wishes for cloud sessions
 
-     Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-
-    agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+     Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and
+    an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md
+    17.4). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         if_match (str):
-        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes; an absent limit
-            means the own value of the cloud service.
+        body (CloudSettingsPut): Request of `cloud.settings.set`: all wishes. An absent
+            `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an
+            absent limit of orders the own value of the cloud service.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

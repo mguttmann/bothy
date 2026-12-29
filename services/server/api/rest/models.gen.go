@@ -1547,24 +1547,37 @@ func (e CloudRunState) Valid() bool {
 
 // Defines values for CloudSessionState.
 const (
+	CloudSessionStateAccountBlocked        CloudSessionState = "account_blocked"
+	CloudSessionStateClientMissing         CloudSessionState = "client_missing"
+	CloudSessionStateClockUnknown          CloudSessionState = "clock_unknown"
 	CloudSessionStateFinished              CloudSessionState = "finished"
 	CloudSessionStateFinishedWithoutMarker CloudSessionState = "finished_without_marker"
+	CloudSessionStateImportFailed          CloudSessionState = "import_failed"
+	CloudSessionStateImporting             CloudSessionState = "importing"
 	CloudSessionStateLaunchFailed          CloudSessionState = "launch_failed"
 	CloudSessionStateLaunching             CloudSessionState = "launching"
 	CloudSessionStateLimitReached          CloudSessionState = "limit_reached"
+	CloudSessionStateLimitTooLong          CloudSessionState = "limit_too_long"
 	CloudSessionStateLoginExpired          CloudSessionState = "login_expired"
 	CloudSessionStateMachineLost           CloudSessionState = "machine_lost"
 	CloudSessionStateMessageUnclear        CloudSessionState = "message_unclear"
+	CloudSessionStateNotPrepared           CloudSessionState = "not_prepared"
 	CloudSessionStateOutOfTime             CloudSessionState = "out_of_time"
+	CloudSessionStatePaidUsageOn           CloudSessionState = "paid_usage_on"
+	CloudSessionStatePlatformTools         CloudSessionState = "platform_tools"
+	CloudSessionStateRecordsBroken         CloudSessionState = "records_broken"
+	CloudSessionStateResultRefused         CloudSessionState = "result_refused"
 	CloudSessionStateSending               CloudSessionState = "sending"
 	CloudSessionStateSettling              CloudSessionState = "settling"
 	CloudSessionStateStarting              CloudSessionState = "starting"
 	CloudSessionStateStartsPaused          CloudSessionState = "starts_paused"
 	CloudSessionStateStopped               CloudSessionState = "stopped"
 	CloudSessionStateStopping              CloudSessionState = "stopping"
+	CloudSessionStateUnknown               CloudSessionState = "unknown"
 	CloudSessionStateUnknownDialog         CloudSessionState = "unknown_dialog"
 	CloudSessionStateUnreadable            CloudSessionState = "unreadable"
 	CloudSessionStateWaitingAccount        CloudSessionState = "waiting_account"
+	CloudSessionStateWaitingAgent          CloudSessionState = "waiting_agent"
 	CloudSessionStateWaitingPlace          CloudSessionState = "waiting_place"
 	CloudSessionStateWorking               CloudSessionState = "working"
 )
@@ -1572,9 +1585,19 @@ const (
 // Valid indicates whether the value is a known member of the CloudSessionState enum.
 func (e CloudSessionState) Valid() bool {
 	switch e {
+	case CloudSessionStateAccountBlocked:
+		return true
+	case CloudSessionStateClientMissing:
+		return true
+	case CloudSessionStateClockUnknown:
+		return true
 	case CloudSessionStateFinished:
 		return true
 	case CloudSessionStateFinishedWithoutMarker:
+		return true
+	case CloudSessionStateImportFailed:
+		return true
+	case CloudSessionStateImporting:
 		return true
 	case CloudSessionStateLaunchFailed:
 		return true
@@ -1582,13 +1605,25 @@ func (e CloudSessionState) Valid() bool {
 		return true
 	case CloudSessionStateLimitReached:
 		return true
+	case CloudSessionStateLimitTooLong:
+		return true
 	case CloudSessionStateLoginExpired:
 		return true
 	case CloudSessionStateMachineLost:
 		return true
 	case CloudSessionStateMessageUnclear:
 		return true
+	case CloudSessionStateNotPrepared:
+		return true
 	case CloudSessionStateOutOfTime:
+		return true
+	case CloudSessionStatePaidUsageOn:
+		return true
+	case CloudSessionStatePlatformTools:
+		return true
+	case CloudSessionStateRecordsBroken:
+		return true
+	case CloudSessionStateResultRefused:
 		return true
 	case CloudSessionStateSending:
 		return true
@@ -1602,11 +1637,15 @@ func (e CloudSessionState) Valid() bool {
 		return true
 	case CloudSessionStateStopping:
 		return true
+	case CloudSessionStateUnknown:
+		return true
 	case CloudSessionStateUnknownDialog:
 		return true
 	case CloudSessionStateUnreadable:
 		return true
 	case CloudSessionStateWaitingAccount:
+		return true
+	case CloudSessionStateWaitingAgent:
 		return true
 	case CloudSessionStateWaitingPlace:
 		return true
@@ -9946,7 +9985,7 @@ type CloudAccount struct {
 	// CloudEnabled The account may take cloud sessions.
 	CloudEnabled bool `json:"cloud_enabled"`
 
-	// Id ID that the local service chose, never an ID of the provider.
+	// Id ID that the local service chose: a UUID of any version, never an ID of the provider.
 	Id Uuid `json:"id"`
 
 	// Label Name the owner chose; never an email address, so `@` is refused.
@@ -9985,14 +10024,17 @@ type CloudAccountReport struct {
 	// CloudEnabled The account may take cloud sessions.
 	CloudEnabled bool `json:"cloud_enabled"`
 
-	// Id ID that the local service chose, never an ID of the provider.
+	// Id ID that the local service chose: a UUID of any version, never an ID of the provider.
 	Id Uuid `json:"id"`
 
-	// Label Name the owner chose; never an email address, so `@` is refused.
+	// Label Name the owner chose; never an email address: with an `@` the account is skipped.
 	Label string `json:"label"`
 
 	// LocalLogin Whether the local machines can use the login of this account, and whether they use it now.
 	LocalLogin CloudLocalLogin `json:"local_login"`
+
+	// LocalLoginSince Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
+	LocalLoginSince Timestamp `json:"local_login_since"`
 
 	// LoginExpiresAt When the login expires; absent when unknown.
 	LoginExpiresAt *Timestamp `json:"login_expires_at,omitempty"`
@@ -10018,7 +10060,7 @@ type CloudLogEntry struct {
 	// Code Machine-readable detail, for example `session_launched`; never free text.
 	Code string `json:"code"`
 
-	// Id ID that the service chose.
+	// Id ID that the service chose: a UUID of any version.
 	Id Uuid `json:"id"`
 
 	// OccurredAt When.
@@ -10044,6 +10086,18 @@ type CloudLogPage struct {
 
 // CloudLogSubject What it did it to.
 type CloudLogSubject string
+
+// CloudMessageAnswer The answer of the owner about a message in doubt.
+type CloudMessageAnswer struct {
+	// MessageId The message, as the service reported it.
+	MessageId string `json:"message_id"`
+
+	// SendAgain True: send it again. False: leave it.
+	SendAgain bool `json:"send_again"`
+
+	// SessionId The session.
+	SessionId Uuid `json:"session_id"`
+}
 
 // CloudPlace The switch of one channel or thread and the place that applies to a session that starts now. Exactly one of `channel_id` and `thread_id` is set.
 type CloudPlace struct {
@@ -10127,10 +10181,10 @@ type CloudReport struct {
 	// Log New log entries.
 	Log *[]CloudLogEntry `json:"log,omitempty"`
 
-	// RemovedAccountIds Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.
+	// RemovedAccountIds Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.
 	RemovedAccountIds *[]Uuid `json:"removed_account_ids,omitempty"`
 
-	// Sessions Cloud sessions to create or replace.
+	// Sessions Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
 	Sessions *[]CloudSessionReport `json:"sessions,omitempty"`
 }
 
@@ -10178,7 +10232,7 @@ type CloudSession struct {
 	// CreatedAt First report.
 	CreatedAt Timestamp `json:"created_at"`
 
-	// Id ID that the cloud service chose.
+	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
 	Id Uuid `json:"id"`
 
 	// ReportedAt Last report.
@@ -10186,6 +10240,9 @@ type CloudSession struct {
 
 	// RunState State of the run that belongs to it.
 	RunState CloudRunState `json:"run_state"`
+
+	// SendAgain The answer of the owner about `unclear_message_id`; absent before it.
+	SendAgain *bool `json:"send_again,omitempty"`
 
 	// SessionRef ID of the session at the provider; absent until it is known.
 	SessionRef *string `json:"session_ref,omitempty"`
@@ -10196,11 +10253,26 @@ type CloudSession struct {
 	// StateSince When the session entered the state.
 	StateSince Timestamp `json:"state_since"`
 
+	// StopRequestedAt When the owner asked to stop the session; absent without the wish and once the session ended.
+	StopRequestedAt *Timestamp `json:"stop_requested_at,omitempty"`
+
 	// ThreadId Thread the session works for.
 	ThreadId *Uuid `json:"thread_id,omitempty"`
 
+	// UnclearMessageId The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
+	UnclearMessageId *string `json:"unclear_message_id,omitempty"`
+
 	// Url Address of the session on claude.ai, made from `session_ref`.
 	Url *string `json:"url,omitempty"`
+}
+
+// CloudSessionAnswer Request of `cloud.session.answer`.
+type CloudSessionAnswer struct {
+	// MessageId `unclear_message_id` of the session, so an answer never meets a later message.
+	MessageId string `json:"message_id"`
+
+	// SendAgain True: send it again. False: leave it.
+	SendAgain bool `json:"send_again"`
 }
 
 // CloudSessionPage One page of cloud sessions.
@@ -10219,29 +10291,32 @@ type CloudSessionReport struct {
 	// AccountId Account the session runs on.
 	AccountId *Uuid `json:"account_id,omitempty"`
 
-	// Branch Branch with the result.
+	// Branch Branch with the result, as git allows it, without `@`.
 	Branch *string `json:"branch,omitempty"`
 
 	// ChangedAt When this entry last changed at the service; an older entry than the stored one is skipped.
 	ChangedAt Timestamp `json:"changed_at"`
 
-	// Id ID that the cloud service chose.
+	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
 	Id Uuid `json:"id"`
 
 	// SessionRef ID of the session at the provider; absent until it is known.
 	SessionRef *string `json:"session_ref,omitempty"`
 
-	// State State.
-	State CloudSessionState `json:"state"`
+	// State A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
+	State string `json:"state"`
 
 	// ThreadId Thread the session works for.
 	ThreadId *Uuid `json:"thread_id,omitempty"`
+
+	// UnclearMessageId With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.
+	UnclearMessageId *string `json:"unclear_message_id,omitempty"`
 }
 
-// CloudSessionState State of a cloud session (docs/spec/28-cloud-agents.md 10).
+// CloudSessionState State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.
 type CloudSessionState string
 
-// CloudSettings The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service.
+// CloudSettings The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service.
 type CloudSettings struct {
 	// DefaultPlace Place of a channel without an own switch.
 	DefaultPlace CloudPlaceValue `json:"default_place"`
@@ -10252,11 +10327,11 @@ type CloudSettings struct {
 	// MaxOrdersPerRun Most orders of one run.
 	MaxOrdersPerRun *int `json:"max_orders_per_run,omitempty"`
 
-	// MaxSessions Most cloud sessions at the same time.
+	// MaxSessions Most cloud sessions at the same time on all accounts together. Absent: no total limit.
 	MaxSessions *int `json:"max_sessions,omitempty"`
 
-	// MaxSessionsPerAccount Most cloud sessions at the same time on one account.
-	MaxSessionsPerAccount *int `json:"max_sessions_per_account,omitempty"`
+	// MaxSessionsPerAccount Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
+	MaxSessionsPerAccount int `json:"max_sessions_per_account"`
 
 	// StartsPaused No new cloud session starts while true.
 	StartsPaused bool `json:"starts_paused"`
@@ -10268,7 +10343,7 @@ type CloudSettings struct {
 	Version int64 `json:"version"`
 }
 
-// CloudSettingsPut Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service.
+// CloudSettingsPut Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service.
 type CloudSettingsPut struct {
 	// DefaultPlace Place of a channel without an own switch.
 	DefaultPlace CloudPlaceValue `json:"default_place"`
@@ -10279,10 +10354,10 @@ type CloudSettingsPut struct {
 	// MaxOrdersPerRun Most orders of one run.
 	MaxOrdersPerRun *int `json:"max_orders_per_run,omitempty"`
 
-	// MaxSessions Most cloud sessions at the same time.
+	// MaxSessions Most cloud sessions at the same time on all accounts together. Absent: no total limit.
 	MaxSessions *int `json:"max_sessions,omitempty"`
 
-	// MaxSessionsPerAccount Most cloud sessions at the same time on one account.
+	// MaxSessionsPerAccount Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
 	MaxSessionsPerAccount *int `json:"max_sessions_per_account,omitempty"`
 
 	// StartsPaused No new cloud session starts while true.
@@ -10330,11 +10405,20 @@ type CloudUsageWindow struct {
 
 // CloudWishes What the services have to respect.
 type CloudWishes struct {
+	// MessageAnswers Answers of the owner about messages in doubt; each stays until the service reports another state or message.
+	MessageAnswers []CloudMessageAnswer `json:"message_answers"`
+
 	// PausedAccountIds Accounts the owner paused.
 	PausedAccountIds []Uuid `json:"paused_account_ids"`
 
 	// Settings Pause, default place and limits.
 	Settings CloudSettings `json:"settings"`
+
+	// Skipped Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
+	Skipped []FieldError `json:"skipped"`
+
+	// StopSessionIds Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
+	StopSessionIds []Uuid `json:"stop_session_ids"`
 }
 
 // Command defines model for Command.
@@ -21717,6 +21801,18 @@ type ListCloudSessionsParams struct {
 	ThreadId *Uuid `form:"thread_id,omitempty" json:"thread_id,omitempty"`
 }
 
+// AnswerCloudSessionParams defines parameters for AnswerCloudSession.
+type AnswerCloudSessionParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// StopCloudSessionParams defines parameters for StopCloudSession.
+type StopCloudSessionParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // PutCloudSettingsParams defines parameters for PutCloudSettings.
 type PutCloudSettingsParams struct {
 	// IfMatch ETag of the version the change is based on, e.g. `"7"`. Mismatch gives 412 `version_conflict`.
@@ -23031,6 +23127,9 @@ type SetCloudAccountPauseJSONRequestBody = CloudAccountPausePut
 
 // SubmitCloudReportJSONRequestBody defines body for SubmitCloudReport for application/json ContentType.
 type SubmitCloudReportJSONRequestBody = CloudReport
+
+// AnswerCloudSessionJSONRequestBody defines body for AnswerCloudSession for application/json ContentType.
+type AnswerCloudSessionJSONRequestBody = CloudSessionAnswer
 
 // PutCloudSettingsJSONRequestBody defines body for PutCloudSettings for application/json ContentType.
 type PutCloudSettingsJSONRequestBody = CloudSettingsPut

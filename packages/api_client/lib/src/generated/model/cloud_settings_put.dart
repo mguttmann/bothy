@@ -9,13 +9,13 @@ import 'package:built_value/serializer.dart';
 
 part 'cloud_settings_put.g.dart';
 
-/// Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service.
+/// Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service.
 ///
 /// Properties:
 /// * [startsPaused] - No new cloud session starts while true.
 /// * [defaultPlace] - Place of a channel without an own switch.
-/// * [maxSessions] - Most cloud sessions at the same time.
-/// * [maxSessionsPerAccount] - Most cloud sessions at the same time on one account.
+/// * [maxSessions] - Most cloud sessions at the same time on all accounts together. Absent: no total limit.
+/// * [maxSessionsPerAccount] - Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
 /// * [maxOrdersPerRun] - Most orders of one run.
 /// * [maxOrdersPerDay] - Most orders of one day.
 @BuiltValue()
@@ -30,11 +30,11 @@ abstract class CloudSettingsPut
   CloudPlaceValue get defaultPlace;
   // enum defaultPlaceEnum {  cloud,  local,  };
 
-  /// Most cloud sessions at the same time.
+  /// Most cloud sessions at the same time on all accounts together. Absent: no total limit.
   @BuiltValueField(wireName: r'max_sessions')
   int? get maxSessions;
 
-  /// Most cloud sessions at the same time on one account.
+  /// Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
   @BuiltValueField(wireName: r'max_sessions_per_account')
   int? get maxSessionsPerAccount;
 
@@ -52,7 +52,8 @@ abstract class CloudSettingsPut
       _$CloudSettingsPut;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(CloudSettingsPutBuilder b) => b;
+  static void _defaults(CloudSettingsPutBuilder b) =>
+      b..maxSessionsPerAccount = 15;
 
   @BuiltValueSerializer(custom: true)
   static Serializer<CloudSettingsPut> get serializer =>

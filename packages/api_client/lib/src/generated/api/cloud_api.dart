@@ -20,6 +20,7 @@ import 'package:api_client/src/generated/model/cloud_place_put.dart';
 import 'package:api_client/src/generated/model/cloud_report.dart';
 import 'package:api_client/src/generated/model/cloud_run_check.dart';
 import 'package:api_client/src/generated/model/cloud_session.dart';
+import 'package:api_client/src/generated/model/cloud_session_answer.dart';
 import 'package:api_client/src/generated/model/cloud_session_page.dart';
 import 'package:api_client/src/generated/model/cloud_settings.dart';
 import 'package:api_client/src/generated/model/cloud_settings_put.dart';
@@ -33,6 +34,124 @@ class CloudApi {
   final Serializers _serializers;
 
   const CloudApi(this._dio, this._serializers);
+
+  /// Say whether a message in doubt is sent again
+  /// For a session in the state &#x60;message_unclear&#x60;: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 &#x60;conflict&#x60; with &#x60;reason&#x60; &#x60;message_not_unclear&#x60; when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+  ///
+  /// Parameters:
+  /// * [cloudSessionId]
+  /// * [cloudSessionAnswer]
+  /// * [idempotencyKey] - UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [CloudSession] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<CloudSession>> answerCloudSession({
+    required String cloudSessionId,
+    required CloudSessionAnswer cloudSessionAnswer,
+    String? idempotencyKey,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/cloud/sessions/{cloud_session_id}/answer'.replaceAll(
+      '{'
+      r'cloud_session_id'
+      '}',
+      encodeQueryParameter(
+        _serializers,
+        cloudSessionId,
+        const FullType(String),
+      ).toString(),
+    );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        if (idempotencyKey != null) r'Idempotency-Key': idempotencyKey,
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'consoleSession',
+            'keyName': '__Host-console_session',
+            'where': '',
+          },
+          {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      const _type = FullType(CloudSessionAnswer);
+      _bodyData = _serializers.serialize(
+        cloudSessionAnswer,
+        specifiedType: _type,
+      );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _options.compose(_dio.options, _path),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    CloudSession? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null
+          ? null
+          : _serializers.deserialize(
+              rawResponse,
+              specifiedType: const FullType(CloudSession),
+            ) as CloudSession;
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<CloudSession>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
 
   /// Check the run an order names
   /// For the cloud service, as an app with the scope &#x60;cloud:report&#x60; (docs/spec/28-cloud-agents.md 17.6). 200 means that an active owner of the instance, judged now, triggered this run; &#x60;active&#x60; tells whether it still runs. A run that does not exist, one that nobody or somebody else triggered, one whose person is no owner any more, and one in a deleted thread or channel get the same 404. The service accepts an order only for 200 with &#x60;active: true&#x60;.
@@ -994,7 +1113,7 @@ class CloudApi {
   }
 
   /// Set the wishes for cloud sessions
-  /// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+  /// Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
   ///
   /// Parameters:
   /// * [ifMatch] - ETag of the version the change is based on, e.g. `\"7\"`. Mismatch gives 412 `version_conflict`.
@@ -1430,8 +1549,105 @@ class CloudApi {
     );
   }
 
+  /// Ask to stop a cloud session
+  /// A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows &#x60;stop_requested_at&#x60; and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+  ///
+  /// Parameters:
+  /// * [cloudSessionId]
+  /// * [idempotencyKey] - UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [CloudSession] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<CloudSession>> stopCloudSession({
+    required String cloudSessionId,
+    String? idempotencyKey,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/cloud/sessions/{cloud_session_id}/stop'.replaceAll(
+      '{'
+      r'cloud_session_id'
+      '}',
+      encodeQueryParameter(
+        _serializers,
+        cloudSessionId,
+        const FullType(String),
+      ).toString(),
+    );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        if (idempotencyKey != null) r'Idempotency-Key': idempotencyKey,
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'consoleSession',
+            'keyName': '__Host-console_session',
+            'where': '',
+          },
+          {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    CloudSession? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null
+          ? null
+          : _serializers.deserialize(
+              rawResponse,
+              specifiedType: const FullType(CloudSession),
+            ) as CloudSession;
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<CloudSession>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Report accounts, cloud sessions and log entries
-  /// For the local services, as an app with the scope &#x60;cloud:report&#x60; (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 &#x60;validation_failed&#x60;: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+  /// For the local services, as an app with the scope &#x60;cloud:report&#x60; (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in &#x60;skipped&#x60;, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second &#x60;active&#x60; account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
   ///
   /// Parameters:
   /// * [cloudReport]

@@ -3,6 +3,8 @@
 //
 
 // ignore_for_file: unused_element
+import 'package:api_client/src/generated/model/field_error.dart';
+import 'package:api_client/src/generated/model/cloud_message_answer.dart';
 import 'package:built_collection/built_collection.dart';
 import 'package:api_client/src/generated/model/cloud_settings.dart';
 import 'package:built_value/built_value.dart';
@@ -15,6 +17,9 @@ part 'cloud_wishes.g.dart';
 /// Properties:
 /// * [settings] - Pause, default place and limits.
 /// * [pausedAccountIds] - Accounts the owner paused.
+/// * [stopSessionIds] - Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
+/// * [messageAnswers] - Answers of the owner about messages in doubt; each stays until the service reports another state or message.
+/// * [skipped] - Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
 @BuiltValue()
 abstract class CloudWishes implements Built<CloudWishes, CloudWishesBuilder> {
   /// Pause, default place and limits.
@@ -24,6 +29,18 @@ abstract class CloudWishes implements Built<CloudWishes, CloudWishesBuilder> {
   /// Accounts the owner paused.
   @BuiltValueField(wireName: r'paused_account_ids')
   BuiltList<String> get pausedAccountIds;
+
+  /// Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
+  @BuiltValueField(wireName: r'stop_session_ids')
+  BuiltList<String> get stopSessionIds;
+
+  /// Answers of the owner about messages in doubt; each stays until the service reports another state or message.
+  @BuiltValueField(wireName: r'message_answers')
+  BuiltList<CloudMessageAnswer> get messageAnswers;
+
+  /// Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
+  @BuiltValueField(wireName: r'skipped')
+  BuiltList<FieldError> get skipped;
 
   CloudWishes._();
 
@@ -57,6 +74,21 @@ class _$CloudWishesSerializer implements PrimitiveSerializer<CloudWishes> {
     yield serializers.serialize(
       object.pausedAccountIds,
       specifiedType: const FullType(BuiltList, [FullType(String)]),
+    );
+    yield r'stop_session_ids';
+    yield serializers.serialize(
+      object.stopSessionIds,
+      specifiedType: const FullType(BuiltList, [FullType(String)]),
+    );
+    yield r'message_answers';
+    yield serializers.serialize(
+      object.messageAnswers,
+      specifiedType: const FullType(BuiltList, [FullType(CloudMessageAnswer)]),
+    );
+    yield r'skipped';
+    yield serializers.serialize(
+      object.skipped,
+      specifiedType: const FullType(BuiltList, [FullType(FieldError)]),
     );
   }
 
@@ -98,6 +130,29 @@ class _$CloudWishesSerializer implements PrimitiveSerializer<CloudWishes> {
             specifiedType: const FullType(BuiltList, [FullType(String)]),
           ) as BuiltList<String>;
           result.pausedAccountIds.replace(valueDes);
+          break;
+        case r'stop_session_ids':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [FullType(String)]),
+          ) as BuiltList<String>;
+          result.stopSessionIds.replace(valueDes);
+          break;
+        case r'message_answers':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [
+              FullType(CloudMessageAnswer),
+            ]),
+          ) as BuiltList<CloudMessageAnswer>;
+          result.messageAnswers.replace(valueDes);
+          break;
+        case r'skipped':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [FullType(FieldError)]),
+          ) as BuiltList<FieldError>;
+          result.skipped.replace(valueDes);
           break;
         default:
           unhandled.add(key);

@@ -48,6 +48,8 @@ cloud.account.pause
 cloud.place.set
 cloud.report.submit
 cloud.run_place.read
+cloud.session.answer
+cloud.session.stop
 cloud.settings.set
 command.autocomplete
 command.autocomplete.respond

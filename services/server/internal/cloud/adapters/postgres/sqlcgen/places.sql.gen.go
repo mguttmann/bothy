@@ -150,7 +150,7 @@ type UpdateSettingsParams struct {
 	StartsPaused          bool
 	DefaultPlace          string
 	MaxSessions           pgtype.Int4
-	MaxSessionsPerAccount pgtype.Int4
+	MaxSessionsPerAccount int32
 	MaxOrdersPerRun       pgtype.Int4
 	MaxOrdersPerDay       pgtype.Int4
 	UpdatedAt             pgtype.Timestamptz

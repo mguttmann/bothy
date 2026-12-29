@@ -24,11 +24,15 @@ type State struct {
 // Open reports whether the run of the state has not ended.
 func (s State) Open() bool { return s.RunState == runQueued || s.RunState == runRunning }
 
-// states is the table of 28 section 10, in its order; TestStates_MatchTheChapter holds it.
+// states is the table of 28 section 10, in its order, and StateUnknown at the end;
+// TestStates_MatchTheChapter holds it, the contract and the check of the table together.
 var states = []State{
 	{"waiting_place", runQueued, ActorNobody},
 	{"waiting_account", runQueued, ActorNobody},
+	{"account_blocked", runQueued, ActorOwner},
+	{"clock_unknown", runQueued, ActorOwner},
 	{"starts_paused", runQueued, ActorOwner},
+	{"not_prepared", runFailed, ActorOwner},
 	{"launching", runRunning, ActorNobody},
 	{"launch_failed", runFailed, ActorOwner},
 	{"unknown_dialog", runFailed, ActorOwner},
@@ -38,15 +42,32 @@ var states = []State{
 	{"message_unclear", runRunning, ActorOwner},
 	{"unreadable", runRunning, ActorNobody},
 	{"settling", runRunning, ActorNobody},
+	{"importing", runRunning, ActorNobody},
+	{"waiting_agent", runRunning, ActorNobody},
+	{"client_missing", runRunning, ActorOwner},
 	{"limit_reached", runRunning, ActorNobody},
 	{"login_expired", runRunning, ActorOwner},
+	{"paid_usage_on", runRunning, ActorOwner},
 	{"machine_lost", runRunning, ActorNobody},
 	{"finished", runCompleted, ActorNobody},
 	{"finished_without_marker", runCompleted, ActorNobody},
+	{"import_failed", runFailed, ActorOwner},
+	{"limit_too_long", runFailed, ActorOwner},
+	{"records_broken", runFailed, ActorOwner},
+	{"result_refused", runFailed, ActorOwner},
 	{"stopping", runCancelled, ActorNobody},
 	{"stopped", runCancelled, ActorNobody},
+	{"platform_tools", runFailed, ActorOwner},
 	{"out_of_time", runFailed, ActorOwner},
+	{StateUnknown, runRunning, ActorNobody},
 }
+
+const (
+	// StateMessageUnclear is the state in which the owner decides about a message.
+	StateMessageUnclear = "message_unclear"
+	// StateUnknown stands for a state of a newer service that this server does not know.
+	StateUnknown = "unknown"
+)
 
 // StateOf returns the state with this name; ok is false for an unknown one.
 func StateOf(name string) (s State, ok bool) {

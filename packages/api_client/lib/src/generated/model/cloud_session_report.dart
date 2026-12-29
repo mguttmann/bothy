@@ -3,7 +3,6 @@
 //
 
 // ignore_for_file: unused_element
-import 'package:api_client/src/generated/model/cloud_session_state.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -12,24 +11,24 @@ part 'cloud_session_report.g.dart';
 /// The whole current state of one cloud session in a report.
 ///
 /// Properties:
-/// * [id] - ID that the cloud service chose.
-/// * [state] - State.
+/// * [id] - ID that the cloud service chose: a UUID of any version, the same one in every report.
+/// * [state] - A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
 /// * [changedAt] - When this entry last changed at the service; an older entry than the stored one is skipped.
 /// * [threadId] - Thread the session works for.
 /// * [accountId] - Account the session runs on.
-/// * [branch] - Branch with the result.
+/// * [branch] - Branch with the result, as git allows it, without `@`.
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
+/// * [unclearMessageId] - With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.
 @BuiltValue()
 abstract class CloudSessionReport
     implements Built<CloudSessionReport, CloudSessionReportBuilder> {
-  /// ID that the cloud service chose.
+  /// ID that the cloud service chose: a UUID of any version, the same one in every report.
   @BuiltValueField(wireName: r'id')
   String get id;
 
-  /// State.
+  /// A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
   @BuiltValueField(wireName: r'state')
-  CloudSessionState get state;
-  // enum stateEnum {  waiting_place,  waiting_account,  starts_paused,  launching,  launch_failed,  unknown_dialog,  starting,  working,  sending,  message_unclear,  unreadable,  settling,  limit_reached,  login_expired,  machine_lost,  finished,  finished_without_marker,  stopping,  stopped,  out_of_time,  };
+  String get state;
 
   /// When this entry last changed at the service; an older entry than the stored one is skipped.
   @BuiltValueField(wireName: r'changed_at')
@@ -43,13 +42,17 @@ abstract class CloudSessionReport
   @BuiltValueField(wireName: r'account_id')
   String? get accountId;
 
-  /// Branch with the result.
+  /// Branch with the result, as git allows it, without `@`.
   @BuiltValueField(wireName: r'branch')
   String? get branch;
 
   /// ID of the session at the provider; absent until it is known.
   @BuiltValueField(wireName: r'session_ref')
   String? get sessionRef;
+
+  /// With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.
+  @BuiltValueField(wireName: r'unclear_message_id')
+  String? get unclearMessageId;
 
   CloudSessionReport._();
 
@@ -85,7 +88,7 @@ class _$CloudSessionReportSerializer
     yield r'state';
     yield serializers.serialize(
       object.state,
-      specifiedType: const FullType(CloudSessionState),
+      specifiedType: const FullType(String),
     );
     yield r'changed_at';
     yield serializers.serialize(
@@ -117,6 +120,13 @@ class _$CloudSessionReportSerializer
       yield r'session_ref';
       yield serializers.serialize(
         object.sessionRef,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.unclearMessageId != null) {
+      yield r'unclear_message_id';
+      yield serializers.serialize(
+        object.unclearMessageId,
         specifiedType: const FullType(String),
       );
     }
@@ -157,8 +167,8 @@ class _$CloudSessionReportSerializer
         case r'state':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(CloudSessionState),
-          ) as CloudSessionState;
+            specifiedType: const FullType(String),
+          ) as String;
           result.state = valueDes;
           break;
         case r'changed_at':
@@ -199,6 +209,14 @@ class _$CloudSessionReportSerializer
           ) as String?;
           if (valueDes == null) continue;
           result.sessionRef = valueDes;
+          break;
+        case r'unclear_message_id':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.unclearMessageId = valueDes;
           break;
         default:
           unhandled.add(key);

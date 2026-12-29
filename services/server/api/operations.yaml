@@ -17,6 +17,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - addTeamMember
   - answerAgentInterview
   - answerAutocomplete
+  - answerCloudSession
   - answerSearchAssist
   - applyImportBatch
   - approveDevice
@@ -351,6 +352,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - startViewAs
   - stepUpWithPassword
   - stopChannelTeam
+  - stopCloudSession
   - stopComputerSession
   - submitClientMetrics
   - submitCloudReport

@@ -10,7 +10,7 @@ class _$CloudSessionReport extends CloudSessionReport {
   @override
   final String id;
   @override
-  final CloudSessionState state;
+  final String state;
   @override
   final DateTime changedAt;
   @override
@@ -21,6 +21,8 @@ class _$CloudSessionReport extends CloudSessionReport {
   final String? branch;
   @override
   final String? sessionRef;
+  @override
+  final String? unclearMessageId;
 
   factory _$CloudSessionReport([
     void Function(CloudSessionReportBuilder)? updates,
@@ -34,6 +36,7 @@ class _$CloudSessionReport extends CloudSessionReport {
     this.accountId,
     this.branch,
     this.sessionRef,
+    this.unclearMessageId,
   }) : super._();
   @override
   CloudSessionReport rebuild(
@@ -54,7 +57,8 @@ class _$CloudSessionReport extends CloudSessionReport {
         threadId == other.threadId &&
         accountId == other.accountId &&
         branch == other.branch &&
-        sessionRef == other.sessionRef;
+        sessionRef == other.sessionRef &&
+        unclearMessageId == other.unclearMessageId;
   }
 
   @override
@@ -67,6 +71,7 @@ class _$CloudSessionReport extends CloudSessionReport {
     _$hash = $jc(_$hash, accountId.hashCode);
     _$hash = $jc(_$hash, branch.hashCode);
     _$hash = $jc(_$hash, sessionRef.hashCode);
+    _$hash = $jc(_$hash, unclearMessageId.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -80,7 +85,8 @@ class _$CloudSessionReport extends CloudSessionReport {
           ..add('threadId', threadId)
           ..add('accountId', accountId)
           ..add('branch', branch)
-          ..add('sessionRef', sessionRef))
+          ..add('sessionRef', sessionRef)
+          ..add('unclearMessageId', unclearMessageId))
         .toString();
   }
 }
@@ -93,9 +99,9 @@ class CloudSessionReportBuilder
   String? get id => _$this._id;
   set id(String? id) => _$this._id = id;
 
-  CloudSessionState? _state;
-  CloudSessionState? get state => _$this._state;
-  set state(CloudSessionState? state) => _$this._state = state;
+  String? _state;
+  String? get state => _$this._state;
+  set state(String? state) => _$this._state = state;
 
   DateTime? _changedAt;
   DateTime? get changedAt => _$this._changedAt;
@@ -117,6 +123,11 @@ class CloudSessionReportBuilder
   String? get sessionRef => _$this._sessionRef;
   set sessionRef(String? sessionRef) => _$this._sessionRef = sessionRef;
 
+  String? _unclearMessageId;
+  String? get unclearMessageId => _$this._unclearMessageId;
+  set unclearMessageId(String? unclearMessageId) =>
+      _$this._unclearMessageId = unclearMessageId;
+
   CloudSessionReportBuilder() {
     CloudSessionReport._defaults(this);
   }
@@ -131,6 +142,7 @@ class CloudSessionReportBuilder
       _accountId = $v.accountId;
       _branch = $v.branch;
       _sessionRef = $v.sessionRef;
+      _unclearMessageId = $v.unclearMessageId;
       _$v = null;
     }
     return this;
@@ -172,6 +184,7 @@ class CloudSessionReportBuilder
           accountId: accountId,
           branch: branch,
           sessionRef: sessionRef,
+          unclearMessageId: unclearMessageId,
         );
     replace(_$result);
     return _$result;

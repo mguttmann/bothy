@@ -26,6 +26,12 @@ class _$CloudSession extends CloudSession {
   @override
   final String? sessionRef;
   @override
+  final DateTime? stopRequestedAt;
+  @override
+  final String? unclearMessageId;
+  @override
+  final bool? sendAgain;
+  @override
   final String? url;
   @override
   final DateTime createdAt;
@@ -45,6 +51,9 @@ class _$CloudSession extends CloudSession {
     this.accountId,
     this.branch,
     this.sessionRef,
+    this.stopRequestedAt,
+    this.unclearMessageId,
+    this.sendAgain,
     this.url,
     required this.createdAt,
     required this.reportedAt,
@@ -69,6 +78,9 @@ class _$CloudSession extends CloudSession {
         accountId == other.accountId &&
         branch == other.branch &&
         sessionRef == other.sessionRef &&
+        stopRequestedAt == other.stopRequestedAt &&
+        unclearMessageId == other.unclearMessageId &&
+        sendAgain == other.sendAgain &&
         url == other.url &&
         createdAt == other.createdAt &&
         reportedAt == other.reportedAt;
@@ -86,6 +98,9 @@ class _$CloudSession extends CloudSession {
     _$hash = $jc(_$hash, accountId.hashCode);
     _$hash = $jc(_$hash, branch.hashCode);
     _$hash = $jc(_$hash, sessionRef.hashCode);
+    _$hash = $jc(_$hash, stopRequestedAt.hashCode);
+    _$hash = $jc(_$hash, unclearMessageId.hashCode);
+    _$hash = $jc(_$hash, sendAgain.hashCode);
     _$hash = $jc(_$hash, url.hashCode);
     _$hash = $jc(_$hash, createdAt.hashCode);
     _$hash = $jc(_$hash, reportedAt.hashCode);
@@ -105,6 +120,9 @@ class _$CloudSession extends CloudSession {
           ..add('accountId', accountId)
           ..add('branch', branch)
           ..add('sessionRef', sessionRef)
+          ..add('stopRequestedAt', stopRequestedAt)
+          ..add('unclearMessageId', unclearMessageId)
+          ..add('sendAgain', sendAgain)
           ..add('url', url)
           ..add('createdAt', createdAt)
           ..add('reportedAt', reportedAt))
@@ -152,6 +170,20 @@ class CloudSessionBuilder
   String? get sessionRef => _$this._sessionRef;
   set sessionRef(String? sessionRef) => _$this._sessionRef = sessionRef;
 
+  DateTime? _stopRequestedAt;
+  DateTime? get stopRequestedAt => _$this._stopRequestedAt;
+  set stopRequestedAt(DateTime? stopRequestedAt) =>
+      _$this._stopRequestedAt = stopRequestedAt;
+
+  String? _unclearMessageId;
+  String? get unclearMessageId => _$this._unclearMessageId;
+  set unclearMessageId(String? unclearMessageId) =>
+      _$this._unclearMessageId = unclearMessageId;
+
+  bool? _sendAgain;
+  bool? get sendAgain => _$this._sendAgain;
+  set sendAgain(bool? sendAgain) => _$this._sendAgain = sendAgain;
+
   String? _url;
   String? get url => _$this._url;
   set url(String? url) => _$this._url = url;
@@ -180,6 +212,9 @@ class CloudSessionBuilder
       _accountId = $v.accountId;
       _branch = $v.branch;
       _sessionRef = $v.sessionRef;
+      _stopRequestedAt = $v.stopRequestedAt;
+      _unclearMessageId = $v.unclearMessageId;
+      _sendAgain = $v.sendAgain;
       _url = $v.url;
       _createdAt = $v.createdAt;
       _reportedAt = $v.reportedAt;
@@ -230,6 +265,9 @@ class CloudSessionBuilder
           accountId: accountId,
           branch: branch,
           sessionRef: sessionRef,
+          stopRequestedAt: stopRequestedAt,
+          unclearMessageId: unclearMessageId,
+          sendAgain: sendAgain,
           url: url,
           createdAt: BuiltValueNullFieldError.checkNotNull(
             createdAt,

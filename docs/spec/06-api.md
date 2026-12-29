@@ -1369,6 +1369,8 @@ Generated from openapi.yaml.
 | GET | `/api/v1/cloud/accounts/{account_id}/usage` | `listCloudAccountUsage` | `cloud.account.read` | Usage history of an account |
 | GET | `/api/v1/cloud/sessions` | `listCloudSessions` | `cloud.session.read` | List the cloud sessions |
 | GET | `/api/v1/cloud/sessions/{cloud_session_id}` | `getCloudSession` | `cloud.session.read` | Read a cloud session |
+| POST | `/api/v1/cloud/sessions/{cloud_session_id}/stop` | `stopCloudSession` | `cloud.session.stop` | Ask to stop a cloud session |
+| POST | `/api/v1/cloud/sessions/{cloud_session_id}/answer` | `answerCloudSession` | `cloud.session.answer` | Say whether a message in doubt is sent again |
 | GET | `/api/v1/cloud/log` | `listCloudLog` | `cloud.log.read` | List what Bothy started, changed or stopped |
 | GET | `/api/v1/cloud/runs/{run_id}` | `checkCloudRun` | `cloud.run.read` | Check the run an order names |
 | POST | `/api/v1/cloud/reports` | `submitCloudReport` | `cloud.report.submit` | Report accounts, cloud sessions and log entries |

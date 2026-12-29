@@ -38,6 +38,24 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 	return err
 }
 
+const answerMessage = `-- name: AnswerMessage :execrows
+UPDATE cloud_sessions SET send_again = $1::boolean WHERE id = $2 AND unclear_message_id = $3::text
+`
+
+type AnswerMessageParams struct {
+	SendAgain bool
+	ID        pgtype.UUID
+	MessageID string
+}
+
+func (q *Queries) AnswerMessage(ctx context.Context, arg AnswerMessageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, answerMessage, arg.SendAgain, arg.ID, arg.MessageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteAccount = `-- name: DeleteAccount :exec
 DELETE FROM cloud_accounts WHERE id = $1 AND NOT paused
 `
@@ -57,17 +75,22 @@ func (q *Queries) DeleteUsageOfAccount(ctx context.Context, id pgtype.UUID) erro
 }
 
 const endActiveLogin = `-- name: EndActiveLogin :exec
-UPDATE cloud_accounts SET local_login = 'available' WHERE local_login = 'active' AND id <> $1
+UPDATE cloud_accounts SET local_login = 'available', local_login_since = $1 WHERE local_login = 'active' AND id <> $2
 `
 
+type EndActiveLoginParams struct {
+	Since pgtype.Timestamptz
+	ID    pgtype.UUID
+}
+
 // One login of the local machines is active: a report that names it ends the one before.
-func (q *Queries) EndActiveLogin(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, endActiveLogin, id)
+func (q *Queries) EndActiveLogin(ctx context.Context, arg EndActiveLoginParams) error {
+	_, err := q.db.Exec(ctx, endActiveLogin, arg.Since, arg.ID)
 	return err
 }
 
 const getAccount = `-- name: GetAccount :one
-SELECT id, label, cloud_enabled, local_login, paused, usage_read_at, five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at, login_expires_at, updated_at, removed_at FROM cloud_accounts WHERE id = $1 AND removed_at IS NULL
+SELECT id, label, cloud_enabled, local_login, local_login_since, paused, usage_read_at, five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at, login_expires_at, updated_at, removed_at FROM cloud_accounts WHERE id = $1 AND removed_at IS NULL
 `
 
 func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (CloudAccount, error) {
@@ -78,6 +101,7 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (CloudAccount,
 		&i.Label,
 		&i.CloudEnabled,
 		&i.LocalLogin,
+		&i.LocalLoginSince,
 		&i.Paused,
 		&i.UsageReadAt,
 		&i.FiveHourPercent,
@@ -92,7 +116,7 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (CloudAccount,
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, state, state_since, thread_id, account_id, branch, session_ref, changed_at, created_at, updated_at FROM cloud_sessions WHERE id = $1
+SELECT id, state, state_since, thread_id, account_id, branch, session_ref, stop_requested_at, unclear_message_id, send_again, changed_at, created_at, updated_at FROM cloud_sessions WHERE id = $1
 `
 
 func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (CloudSession, error) {
@@ -106,6 +130,9 @@ func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (CloudSession,
 		&i.AccountID,
 		&i.Branch,
 		&i.SessionRef,
+		&i.StopRequestedAt,
+		&i.UnclearMessageID,
+		&i.SendAgain,
 		&i.ChangedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -159,7 +186,7 @@ func (q *Queries) KeepPauseOfAccount(ctx context.Context, arg KeepPauseOfAccount
 
 const listAccounts = `-- name: ListAccounts :many
 
-SELECT id, label, cloud_enabled, local_login, paused, usage_read_at, five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at, login_expires_at, updated_at, removed_at FROM cloud_accounts WHERE removed_at IS NULL ORDER BY label, id
+SELECT id, label, cloud_enabled, local_login, local_login_since, paused, usage_read_at, five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at, login_expires_at, updated_at, removed_at FROM cloud_accounts WHERE removed_at IS NULL ORDER BY label, id
 `
 
 // SPDX-License-Identifier: Apache-2.0
@@ -179,6 +206,7 @@ func (q *Queries) ListAccounts(ctx context.Context) ([]CloudAccount, error) {
 			&i.Label,
 			&i.CloudEnabled,
 			&i.LocalLogin,
+			&i.LocalLoginSince,
 			&i.Paused,
 			&i.UsageReadAt,
 			&i.FiveHourPercent,
@@ -238,8 +266,38 @@ func (q *Queries) ListLog(ctx context.Context, arg ListLogParams) ([]CloudLogEnt
 	return items, nil
 }
 
+const listMessageAnswers = `-- name: ListMessageAnswers :many
+SELECT id, unclear_message_id, send_again FROM cloud_sessions WHERE send_again IS NOT NULL ORDER BY id
+`
+
+type ListMessageAnswersRow struct {
+	ID               pgtype.UUID
+	UnclearMessageID pgtype.Text
+	SendAgain        pgtype.Bool
+}
+
+func (q *Queries) ListMessageAnswers(ctx context.Context) ([]ListMessageAnswersRow, error) {
+	rows, err := q.db.Query(ctx, listMessageAnswers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMessageAnswersRow
+	for rows.Next() {
+		var i ListMessageAnswersRow
+		if err := rows.Scan(&i.ID, &i.UnclearMessageID, &i.SendAgain); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessions = `-- name: ListSessions :many
-SELECT id, state, state_since, thread_id, account_id, branch, session_ref, changed_at, created_at, updated_at FROM cloud_sessions
+SELECT id, state, state_since, thread_id, account_id, branch, session_ref, stop_requested_at, unclear_message_id, send_again, changed_at, created_at, updated_at FROM cloud_sessions
 WHERE state = ANY($1::text[])
   AND ($2::uuid IS NULL OR thread_id = $2::uuid)
   AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
@@ -277,6 +335,9 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]C
 			&i.AccountID,
 			&i.Branch,
 			&i.SessionRef,
+			&i.StopRequestedAt,
+			&i.UnclearMessageID,
+			&i.SendAgain,
 			&i.ChangedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -352,8 +413,32 @@ func (q *Queries) PausedAccountIDs(ctx context.Context) ([]pgtype.UUID, error) {
 	return items, nil
 }
 
+const sessionIDsToStop = `-- name: SessionIDsToStop :many
+SELECT id FROM cloud_sessions WHERE stop_requested_at IS NOT NULL ORDER BY id
+`
+
+func (q *Queries) SessionIDsToStop(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, sessionIDsToStop)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAccountPaused = `-- name: SetAccountPaused :one
-UPDATE cloud_accounts SET paused = $1 WHERE id = $2 AND removed_at IS NULL RETURNING id, label, cloud_enabled, local_login, paused, usage_read_at, five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at, login_expires_at, updated_at, removed_at
+UPDATE cloud_accounts SET paused = $1 WHERE id = $2 AND removed_at IS NULL RETURNING id, label, cloud_enabled, local_login, local_login_since, paused, usage_read_at, five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at, login_expires_at, updated_at, removed_at
 `
 
 type SetAccountPausedParams struct {
@@ -369,6 +454,7 @@ func (q *Queries) SetAccountPaused(ctx context.Context, arg SetAccountPausedPara
 		&i.Label,
 		&i.CloudEnabled,
 		&i.LocalLogin,
+		&i.LocalLoginSince,
 		&i.Paused,
 		&i.UsageReadAt,
 		&i.FiveHourPercent,
@@ -382,12 +468,28 @@ func (q *Queries) SetAccountPaused(ctx context.Context, arg SetAccountPausedPara
 	return i, err
 }
 
+const stopSession = `-- name: StopSession :exec
+UPDATE cloud_sessions SET stop_requested_at = $1 WHERE id = $2 AND state = ANY($3::text[]) AND stop_requested_at IS NULL
+`
+
+type StopSessionParams struct {
+	At     pgtype.Timestamptz
+	ID     pgtype.UUID
+	States []string
+}
+
+func (q *Queries) StopSession(ctx context.Context, arg StopSessionParams) error {
+	_, err := q.db.Exec(ctx, stopSession, arg.At, arg.ID, arg.States)
+	return err
+}
+
 const upsertAccount = `-- name: UpsertAccount :exec
-INSERT INTO cloud_accounts AS a (id, label, cloud_enabled, local_login, usage_read_at, five_hour_percent, five_hour_resets_at,
+INSERT INTO cloud_accounts AS a (id, label, cloud_enabled, local_login, local_login_since, usage_read_at, five_hour_percent, five_hour_resets_at,
     seven_day_percent, seven_day_resets_at, login_expires_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12)
 ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, cloud_enabled = EXCLUDED.cloud_enabled, local_login = EXCLUDED.local_login,
+    local_login_since = EXCLUDED.local_login_since,
     removed_at = NULL,
     login_expires_at = EXCLUDED.login_expires_at, updated_at = EXCLUDED.updated_at,
     usage_read_at = CASE WHEN EXCLUDED.usage_read_at >= COALESCE(a.usage_read_at, '-infinity') THEN EXCLUDED.usage_read_at ELSE a.usage_read_at END,
@@ -402,6 +504,7 @@ type UpsertAccountParams struct {
 	Label            string
 	CloudEnabled     bool
 	LocalLogin       string
+	LocalLoginSince  pgtype.Timestamptz
 	UsageReadAt      pgtype.Timestamptz
 	FiveHourPercent  pgtype.Int4
 	FiveHourResetsAt pgtype.Timestamptz
@@ -418,6 +521,7 @@ func (q *Queries) UpsertAccount(ctx context.Context, arg UpsertAccountParams) er
 		arg.Label,
 		arg.CloudEnabled,
 		arg.LocalLogin,
+		arg.LocalLoginSince,
 		arg.UsageReadAt,
 		arg.FiveHourPercent,
 		arg.FiveHourResetsAt,
@@ -430,28 +534,34 @@ func (q *Queries) UpsertAccount(ctx context.Context, arg UpsertAccountParams) er
 }
 
 const upsertSession = `-- name: UpsertSession :exec
-INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, branch, session_ref, changed_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $3,
-    $8, $8)
+INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, branch, session_ref, unclear_message_id, changed_at, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $3,
+    $9, $9)
 ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
     state_since = CASE WHEN s.state = EXCLUDED.state THEN s.state_since ELSE EXCLUDED.state_since END,
     thread_id = EXCLUDED.thread_id, account_id = EXCLUDED.account_id, branch = EXCLUDED.branch,
+    send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
+    unclear_message_id = EXCLUDED.unclear_message_id,
+    stop_requested_at = CASE WHEN $10::boolean THEN NULL ELSE s.stop_requested_at END,
     session_ref = EXCLUDED.session_ref, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at
 `
 
 type UpsertSessionParams struct {
-	ID         pgtype.UUID
-	State      string
-	ChangedAt  pgtype.Timestamptz
-	ThreadID   pgtype.UUID
-	AccountID  pgtype.UUID
-	Branch     pgtype.Text
-	SessionRef pgtype.Text
-	Now        pgtype.Timestamptz
+	ID               pgtype.UUID
+	State            string
+	ChangedAt        pgtype.Timestamptz
+	ThreadID         pgtype.UUID
+	AccountID        pgtype.UUID
+	Branch           pgtype.Text
+	SessionRef       pgtype.Text
+	UnclearMessageID pgtype.Text
+	Now              pgtype.Timestamptz
+	Ended            bool
 }
 
-// An entry that is older than the stored one is skipped; state_since moves only with the state.
+// An entry that is older than the stored one is skipped; state_since moves only with the state. An
+// answer holds only for its message, and an ended session needs no stop.
 func (q *Queries) UpsertSession(ctx context.Context, arg UpsertSessionParams) error {
 	_, err := q.db.Exec(ctx, upsertSession,
 		arg.ID,
@@ -461,7 +571,9 @@ func (q *Queries) UpsertSession(ctx context.Context, arg UpsertSessionParams) er
 		arg.AccountID,
 		arg.Branch,
 		arg.SessionRef,
+		arg.UnclearMessageID,
 		arg.Now,
+		arg.Ended,
 	)
 	return err
 }

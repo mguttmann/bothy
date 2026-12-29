@@ -4,6 +4,7 @@ package domain
 
 import (
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -27,8 +28,28 @@ func TestStates_MatchTheChapter(t *testing.T) {
 			want = append(want, State{Name: strings.Trim(cells[1], " `"), RunState: strings.Trim(cells[2], " `"), Actor: strings.Trim(cells[3], " `")})
 		}
 	}
-	if len(want) == 0 || !slices.Equal(states, want) {
-		t.Errorf("states\n got %v\nwant %v", states, want)
+	if len(want) == 0 || !slices.Equal(states, append(want, State{StateUnknown, runRunning, ActorNobody})) {
+		t.Errorf("states\n got %v\nwant %v and unknown", states, want)
+	}
+
+	// The contract and the check of the table know the same names.
+	names := StatesWhere(nil, "")
+	for file, form := range map[string]string{
+		"../../../../../docs/api/openapi.yaml":       `(?s)\n    CloudSessionState:\n.*?enum: \[([^\]]*)\]`,
+		"../../../migrations/00141_cloud_agents.sql": `cloud_sessions_state_check CHECK \(state IN \(([^)]*)\)`,
+	} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list := regexp.MustCompile(form).FindStringSubmatch(string(raw))
+		if list == nil {
+			t.Errorf("%s: no list of the states", file)
+			continue
+		}
+		if got := regexp.MustCompile(`\w+`).FindAllString(list[1], -1); !slices.Equal(got, names) {
+			t.Errorf("%s\n got %v\nwant %v", file, got, names)
+		}
 	}
 }
 
@@ -41,7 +62,8 @@ func TestStatesWhere(t *testing.T) {
 	if got := len(StatesWhere(&yes, "")) + len(StatesWhere(&no, "")); got != len(states) {
 		t.Errorf("open and ended: %d of %d states", got, len(states))
 	}
-	if got, want := StatesWhere(&yes, ActorOwner), []string{"starts_paused", "message_unclear", "login_expired"}; !slices.Equal(got, want) {
+	if got, want := StatesWhere(&yes, ActorOwner), []string{"account_blocked", "clock_unknown", "starts_paused", "message_unclear",
+		"client_missing", "login_expired", "paid_usage_on"}; !slices.Equal(got, want) {
 		t.Errorf("open, owner: %v, want %v", got, want)
 	}
 }
@@ -67,8 +89,9 @@ func TestResolve(t *testing.T) {
 func TestLooksLikeSecret(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]bool{
-		"sk-ant-oat01-EXAMPLE": true, "work/ghp_EXAMPLE0001": true, "my bothy_pat_EXAMPLE1": true, "-----" + "BEGIN": true,
-		"work/task-cleanup": false, "risk-assessment-of-everything": false, "needs the host": false, "": false,
+		"sk-ant-oat01-EXAMPLE": true, "work/ghp_EXAMPLE0001": true, "my bothy_pat_EXAMPLE0123456789": true, "-----" + "BEGIN": true,
+		"work/task-cleanup": false, "risk-assessment-of-everything": false, "needs the host": false, "work/bothy_cloud_service": false,
+		"fix/bothy_hermes_adapter": false, "needs bothy_terminal_session here": false, "work/bothy_app_settings_screen": false, "": false,
 	} {
 		if got := LooksLikeSecret(text); got != want {
 			t.Errorf("LooksLikeSecret(%q) = %v", text, got)

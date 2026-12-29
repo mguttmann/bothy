@@ -417,6 +417,10 @@ name the account.
 `launching_time`, `importing_time`, `not_seen_idle` (nothing new came after the stop) or
 `stop_ignored` (the session went on working after it).
 
+The server has one more state, `unknown`, `running` and `nobody`: it stands for a state that a newer
+service reports and this server does not know (17.5). Its sentence: The cloud service reports a state
+that this version of Bothy does not know. It is not in the table, because no service reports it.
+
 ## 11. Risks
 
 | Risk | Answer |
@@ -578,6 +582,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T94 | Work of each kind that never reports; a late report | the turn ends after the limit of 7.3 and names the work, as does the next one; then it works again |
 | CA-T95 | Entries of a local command, or an unknown `isMeta` text, after a stop | the turn ends, for the unknown ones after `cloud.report_timeout` |
 | CA-T60 | Login renewed in a new folder, at work, asleep and after a restart; an answer that names another account; accounts that do not answer | the session goes on with the new folder; it never moves; reads go on, messages wait |
+| CA-T96 | Stop, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
+| CA-T97 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
+| CA-T98 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
 | CA-T100 | Account refused for its limit, in a turn and at a launch | told once per turn; the order goes to another account, or waits with growing pauses |
 | CA-T101 | Report of orders and accounts (20.8) | the form of the server; no title, text, path, login or address; nothing twice |
 | CA-T102 | Server down, wrong token, answer lost or not readable, restart of the service meanwhile | orders go on; growing pauses; afterwards everything once |
@@ -609,7 +616,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T83 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
 | CA-T84 | A runner that never asks for the place | its runs work as before |
 | CA-T85 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; a suspended app | `403`, nothing changed; `401` |
-| CA-T86 | Report: empty, repeated, late, at the same time, with something 17.5 refuses; the active login moves; a paused account goes and comes back | wishes; no double; no step back; refused as a whole; one active login; still paused |
+| CA-T86 | Report: empty, repeated, late, at the same time, with something 17.5 skips, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad part is left out and named; `unknown` and named; `400`; one active login; still paused |
 | CA-T87 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T88 | Retention of history, sessions and log | only rows before the cutoff go |
 | CA-T89 | Check of a run: of the owner, ended, of another person, of a removed owner, unknown, in a deleted thread or channel; as anyone but the app | `200` for the first two; one and the same `404`; `403` |
@@ -679,6 +686,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-13 | The server holds what the owner sees; the truth about sessions and accounts stays with the services. | They must work on while the server restarts, and nobody can order them from outside. |
 | R-CA-14 | The services report as an app with the one scope `cloud:report` and read the wishes in the answer. | One narrow credential that shows neither accounts nor usage, and no second request. |
 | R-CA-15 | One account is one entry with one pause; cloud use and local login are two facts of it. | The cloud and the local machines use the same accounts, so two entries would show one usage twice. |
+| R-CA-16 | A stop and the answer about a message are wishes like the pause; the answer names its message. | The services are not reachable from outside, and an answer must never meet a later message. |
 
 ## 16. The switch cloud or local
 
@@ -745,6 +753,9 @@ with the answer of the server.
    its author (09 section 7), whose place is `local` after 16.3. An interaction it did not pass on
    changes nothing in the session.
 
+Control commands (09 section 10.1), for example a reset, are never passed into a cloud session: the
+runner carries them out itself or refuses them.
+
 The server delivers follow-ups and interactions as before: whether a run works in the cloud is known
 to the runner first, and local runs keep their behavior.
 
@@ -764,7 +775,8 @@ So one account is one entry with one usage and one pause, and two facts say what
 | `cloud_enabled` | the account may take cloud sessions |
 | `local_login` | `none`: the local machines cannot use it; `available`: they can; `active`: it is their login now |
 
-At most one account is `active`. A report that names another one makes the former `available`.
+At most one account is `active`. A report that names another one makes the former `available`. The
+report says since when the login is so (`local_login_since`), so a late one cannot move it back.
 
 `listCloudAccounts` shows per account what section 9 allows: label, these two facts, used percent and
 reset of both windows with the time of the reading, and the login expiry. The ID is one that the
@@ -787,6 +799,23 @@ server from the session ID, `https://claude.ai/code/<session ID>`, so a report c
 address there. `open`, `actor` and `thread_id` filter the list. The server stores no title and no
 text of a session.
 
+The owner has two wishes about a session. Like the pause they are stored, audited and read by the
+service with the answer of its next report; nothing reaches the service at once.
+
+| Operation | Wish | It stays in the answer until |
+|---|---|---|
+| `stopCloudSession` | the session ends; section 8 says what that means | the service reports a state whose run state is `completed`, `failed` or `cancelled` |
+| `answerCloudSession` | the message in doubt is sent again, or not | the service reports another state or another message |
+
+A stop can be repeated and changes nothing for a session that ended. Until the end is reported the
+session shows its old state and `stop_requested_at`. Work that a later message starts in the same
+session is not stopped by an old wish, because the end took the wish away.
+
+For `message_unclear` the service reports the random ID of the message (6.1) as `unclear_message_id`,
+and the owner answers for exactly this message. The last answer counts. `409 conflict` with `reason`
+`message_not_unclear` when the session does not wait for an answer about it: it went on already, or
+the service reported no ID. The service does what 6.2 says for a repetition, or drops the message.
+
 ### 17.3 Log
 
 `listCloudLog` lists what Bothy started, changed or stopped: time, action, subject (`session`,
@@ -796,29 +825,48 @@ free text. What an owner changed is in the audit log.
 ### 17.4 Wishes
 
 `getCloudSettings` and `putCloudSettings` (with `If-Match`): no new starts, the default place, and
-four limits: sessions at the same time, sessions per account, orders per run and orders per day. An
-absent limit means the own value of the service.
+four limits:
+
+| Limit | Without a value |
+|---|---|
+| sessions at the same time on one account | 15, and the service always gets a number, so its own smaller default never applies |
+| sessions at the same time on all accounts together | no total limit |
+| orders per run, orders per day | the own value of the service |
 
 ### 17.5 Report
 
 `submitCloudReport` takes accounts, removed accounts, sessions and log entries and answers with the
-wishes and the IDs of the paused accounts.
+wishes, the IDs of the paused accounts, the sessions to stop, the answers about messages in doubt and
+the parts it skipped.
 
 1. **Credential.** The caller is an app whose one scope is `cloud:report`. It can read no account,
    no session and no log entry back; besides the wishes it learns only 17.6.
 2. **Every member is optional.** An empty report only reads the wishes. What is not named stays as
    it is; an account goes only through `removed_account_ids`, with its history, and its sessions
    and log entries stay.
-3. **All or nothing.** The whole report is refused with `400` for an unknown state, thread or
-   member; two accounts that are `active`; an account that is reported and removed at once; a
-   branch with other characters than letters, digits, `.`, `_`, `/` and `-`; a label with control
-   characters; a text with the known form of a key or token; and a time before 2020 or, for resets
-   and expiry, more than ten years ahead.
-4. **Repeating is safe.** A session entry older than the stored one (`changed_at`) and an older
-   reading (`read_at`) are skipped, and so is a log entry with a known ID. A time ahead of the
-   server's clock counts as the time of arrival. Reports at the same time are stored one after the
-   other.
-5. **Order of updates.** The server is updated before the services: it refuses members it does not
+3. **A bad part is skipped, not the report.** One wrong entry must not keep a pause or a stop from
+   the service. So an invalid part is not stored and named in `skipped` with the pointer to its
+   member, and all other parts are stored in one transaction. Skipped are: an unknown thread; a
+   second `active` account; the zero UUID as an ID; the removal of an account that the same report
+   names; a label with an `@` or a control character; a branch that git does not allow or with an
+   `@`; a wrong session or message ID; a text with the known form of a key or token; and a time before 2020 or,
+   for resets and expiry, more than ten years ahead. Only a body of a wrong form, for example with an
+   unknown member, is refused as a whole with `400`. A session in a state that the server does not
+   know is stored all the same, as `unknown` (10) and without a message ID, and only its state is
+   named in `skipped`.
+4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
+   UUID of any version but the zero one, the same one for the same thing every time. How it derives
+   one from its own IDs is its matter. The server looks them up only among the entries of this
+   chapter, so one never stands for a thread, a run or anything else of the server. A session entry
+   older than the stored one (`changed_at`) and an older reading (`read_at`) are skipped, and so is a
+   log entry with a known ID. A time ahead of the server's clock counts as the time of arrival.
+   Reports at the same time are stored one after the other.
+5. **Size.** One report takes 200 sessions, 200 log entries and 50 accounts, which holds the sessions
+   of ten accounts at the default limit with room to spare. A longer list is refused as a whole with
+   `400`, and nothing of it is stored. A service with more sends the rest in its next report at once:
+   what a report does not name stays as it is, so two reports do the same as one. The wishes in the
+   answer always cover all sessions and accounts, however many the report named.
+6. **Order of updates.** The server is updated before the services: it refuses members it does not
    know (06 section 2). An older service that knows less than the server keeps working.
 
 ### 17.6 Check of a run

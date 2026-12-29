@@ -196,6 +196,7 @@ Serializers _$serializers =
           ..add(CloudLogEntry.serializer)
           ..add(CloudLogPage.serializer)
           ..add(CloudLogSubject.serializer)
+          ..add(CloudMessageAnswer.serializer)
           ..add(CloudPlace.serializer)
           ..add(CloudPlaceChoice.serializer)
           ..add(CloudPlacePage.serializer)
@@ -209,6 +210,7 @@ Serializers _$serializers =
           ..add(CloudRunPlaceSource.serializer)
           ..add(CloudRunState.serializer)
           ..add(CloudSession.serializer)
+          ..add(CloudSessionAnswer.serializer)
           ..add(CloudSessionPage.serializer)
           ..add(CloudSessionReport.serializer)
           ..add(CloudSessionState.serializer)
@@ -2025,10 +2027,6 @@ Serializers _$serializers =
             () => ListBuilder<String>(),
           )
           ..addBuilderFactory(
-            const FullType(BuiltList, const [const FullType(String)]),
-            () => ListBuilder<String>(),
-          )
-          ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(CommandRegister)]),
             () => ListBuilder<CommandRegister>(),
           )
@@ -2151,6 +2149,24 @@ Serializers _$serializers =
               const FullType(ClientVersionRequirement),
             ]),
             () => ListBuilder<ClientVersionRequirement>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(CloudMessageAnswer),
+            ]),
+            () => ListBuilder<CloudMessageAnswer>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(FieldError)]),
+            () => ListBuilder<FieldError>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(String)]),

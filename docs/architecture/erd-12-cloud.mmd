@@ -25,6 +25,7 @@ erDiagram
     text label
     boolean cloud_enabled
     text local_login "UK when active"
+    timestamptz local_login_since
     boolean paused
     timestamptz usage_read_at
     integer five_hour_percent
@@ -49,6 +50,9 @@ erDiagram
     uuid account_id "no FK"
     text branch
     text session_ref
+    timestamptz stop_requested_at
+    text unclear_message_id
+    boolean send_again
     timestamptz changed_at
   }
   cloud_log_entries {
