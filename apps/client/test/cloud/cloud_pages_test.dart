@@ -247,6 +247,33 @@ void main() {
         expect(find.text(en.cloudNothingNeedsYou), findsOneWidget);
         expect(find.text(en.cloudDoneLate), findsNothing);
 
+        // A newer end under the same name takes the mark away, and an old press does not count.
+        for (final since in [1, 0]) {
+          cloud.sessionList = [
+            session(
+              1,
+              CloudSessionState.outOfTime,
+              thread: chatA,
+              since: since,
+            ),
+          ];
+          if (since == 1) {
+            router.go('/cloud/accounts');
+            await tester.pumpAndSettle();
+            router.go('/cloud');
+            await tester.pumpAndSettle();
+          } else {
+            await tap(tester, 'cloud.session.done');
+            expect(cloud.sessionList.single.dismissedAt, isNull);
+            expect(find.text(en.cloudDoneLate), findsOneWidget);
+          }
+          expect(find.text(en.cloudStateOutOfTime), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('cloud.session.done')),
+            findsOneWidget,
+          );
+        }
+
         cloud.sessionList = [
           session(2, CloudSessionState.launchFailed, thread: chatA),
         ];

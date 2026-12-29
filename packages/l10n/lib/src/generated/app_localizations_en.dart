@@ -13510,6 +13510,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String cloudTaskFrom(String name) {
+    return 'The link comes from the service: $name';
+  }
+
+  @override
+  String get cloudTaskFromUnknown =>
+      'The link comes from a service that Bothy no longer knows.';
+
+  @override
   String cloudTaskLinkUntil(String when) {
     return 'The link is valid until: $when';
   }

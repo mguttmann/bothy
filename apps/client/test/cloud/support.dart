@@ -123,6 +123,7 @@ CloudAccountTask accountTask(
   String? code,
   String? link,
   DateTime? until,
+  String? serviceId,
   bool answerReady = false,
   int updated = 1,
 }) => CloudAccountTask(
@@ -133,6 +134,7 @@ CloudAccountTask accountTask(
     ..label = label
     ..state = state
     ..code = code
+    ..serviceId = serviceId
     ..link = link
     ..linkExpiresAt = link == null
         ? null

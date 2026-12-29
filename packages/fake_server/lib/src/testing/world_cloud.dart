@@ -134,6 +134,38 @@ final class FakeCloud {
     return id;
   }
 
+  /// The last `changed_at` of each session a service reported again.
+  final Map<String, DateTime> _changedAt = {};
+
+  /// Lets a service report the session [id] again, by the rules of 28 17.2: an older report than the
+  /// stored one is skipped; a newer one in a state that ended or that waits for the owner is a new
+  /// end or a new need, also under the same name.
+  void reportSession(
+    String id, {
+    required String state,
+    required String runState,
+    String actor = 'nobody',
+    required DateTime changedAt,
+  }) {
+    final session = sessions[id]!;
+    final last =
+        _changedAt[id] ?? DateTime.parse(session['state_since']! as String);
+    if (changedAt.isBefore(last)) return;
+    final same = session['state'] == state;
+    if (same && changedAt == last) return;
+    _changedAt[id] = changedAt;
+    final ended = !const {'queued', 'running'}.contains(runState);
+    session
+      ..['state'] = state
+      ..['run_state'] = runState
+      ..['actor'] = actor
+      ..['reported_at'] = _world.stamp()
+      ..remove('dismissed_at');
+    if (!same || ended || actor == 'owner') {
+      session['state_since'] = _world.stamp(changedAt);
+    }
+  }
+
   /// Adds a log entry.
   void addLog({
     required String action,

@@ -337,7 +337,7 @@ the server. The server has one more value for this chapter, `retention.cloud` ([
 | CA-T40 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
 | CA-T41 | App: an ended session marked as done, alone and with others, one of them changed meanwhile | it needs nobody and keeps its sentence; the changed one stays, and the page says so |
 | CA-T42 | App: the buttons of an account on macOS, Windows, iOS and Android | signing in and adding only on macOS, elsewhere the sentence; "Remove" not for the active account |
-| CA-T43 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | a new account stands once; the host before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
+| CA-T43 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | a new account stands once; the host and the service before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
 | CA-T44 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
 | CA-T45 | App: alerts of services, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
 | CA-T46 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
@@ -762,7 +762,8 @@ code ask for the step-up.
 Below the account stands what is under way: the newest task of each kind while it is open, and a
 refused one for a day, with the reason in words; for a code this app does not know with the code. A
 task that ends while the page is open shows "Done". For a sign-in with a link the Mac app names the
-host of the link and the end of its validity, and offers to open it in the browser of the system, only
+host of the link, one in punycode as it is, the service that sent it by its name (`service_id`, 17.8)
+and the end of its validity, and offers to open it in the browser of the system, only
 as `https`. Below it the owner enters the one-time code. The field hides it and is emptied when the
 code is sent, when the state changes and when the page is left; the app never stores, logs or shows
 it. Then the page says that the code waits, that it is checked, that it did not work and a new link is

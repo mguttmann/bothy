@@ -20053,6 +20053,20 @@
       }
     }
   },
+  "cloudTaskFrom": "The link comes from the service: {name}",
+  "@cloudTaskFrom": {
+    "description": "Below the host of the link of a sign-in: the service that sent it.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Cloud service"
+      }
+    }
+  },
+  "cloudTaskFromUnknown": "The link comes from a service that Bothy no longer knows.",
+  "@cloudTaskFromUnknown": {
+    "description": "Below the host of the link of a sign-in when its service is not in the list any more."
+  },
   "cloudTaskLinkUntil": "The link is valid until: {when}",
   "@cloudTaskLinkUntil": {
     "description": "End of the validity of the link of a sign-in.",

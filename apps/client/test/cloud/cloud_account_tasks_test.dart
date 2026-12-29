@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart' show RecordingBrowser;
+import '../support/structure.dart' show uuid;
 import '../support/widgets.dart';
 import 'support.dart';
 
@@ -289,6 +290,45 @@ void main() {
     await poll(tester);
     expect(find.textContaining('Done: '), findsOneWidget);
     expect(shown(tester), isNot(contains(example)));
+  });
+
+  testWidgets('the link names its service, and a host in punycode as it is', (
+    tester,
+  ) async {
+    CloudAccountTask link(int n) => accountTask(
+      1,
+      CloudAccountTaskKind.signIn,
+      CloudAccountTaskState.link,
+      accountId: accountA,
+      link: 'https://xn--lgin-5qa.example.com/start',
+      serviceId: uuid(0x900 + n),
+    );
+    cloud
+      ..serviceList = [
+        (
+          id: uuid(0x901),
+          name: 'Seat service',
+          lastSeen: null,
+          hasKey: true,
+          keyExpiresAt: null,
+        ),
+      ]
+      ..taskList = [link(1)];
+    await pump(tester);
+    expect(
+      find.text(en.cloudTaskLink(dsIsolate('xn--lgin-5qa.example.com'))),
+      findsOneWidget,
+    );
+    final known = find.text(en.cloudTaskFrom(dsIsolate('Seat service')));
+    expect(known, findsOneWidget);
+    // The name is read once, not with every read of the page.
+    await poll(tester);
+    expect(cloud.reads['services'], 1);
+
+    cloud.taskList = [link(2)];
+    await poll(tester);
+    expect(known, findsNothing);
+    expect(find.text(en.cloudTaskFromUnknown), findsOneWidget);
   });
 
   testWidgets('a code that is refused is gone from the field too', (

@@ -215,7 +215,15 @@ void main() {
       await login(WorldSeed.alexLogin);
       final port = c.read(cloudPortProvider)!;
       final seen = (await port.sessions()).items;
-      cloud.sessions[b]!['state_since'] = '2026-10-10T09:00:00.000Z';
+      final later = seen.first.stateSince.add(const Duration(minutes: 1));
+      void again(String id, DateTime changedAt) => cloud.reportSession(
+        id,
+        state: 'out_of_time',
+        runState: 'failed',
+        actor: 'owner',
+        changedAt: changedAt,
+      );
+      again(b, later);
       await expectLater(
         port.dismissSession(seen.firstWhere((s) => s.id == b)),
         throwsA(predicate((e) => apiFailureOf(e!)?.reason == 'state_changed')),
@@ -225,6 +233,27 @@ void main() {
       expect((await port.sessions(actor: CloudActor.owner)).items.single.id, b);
       await port.dismissSession(await port.session(b));
       expect((await port.sessions(actor: CloudActor.owner)).items, isEmpty);
+      // The same report again keeps the mark, an older one is skipped, a newer end takes it away.
+      again(b, later);
+      again(b, later.subtract(const Duration(seconds: 1)));
+      expect((await port.sessions(actor: CloudActor.owner)).items, isEmpty);
+      final newer = later.add(const Duration(minutes: 1));
+      again(b, newer);
+      final back = (await port.sessions(actor: CloudActor.owner)).items.single;
+      expect((back.id, back.dismissedAt, back.stateSince), (b, null, newer));
+      // Work that goes on keeps the time it began.
+      for (final at in [1, 2]) {
+        cloud.reportSession(
+          b,
+          state: 'working',
+          runState: 'running',
+          changedAt: newer.add(Duration(minutes: at)),
+        );
+      }
+      expect(
+        (await port.session(b)).stateSince,
+        newer.add(const Duration(minutes: 1)),
+      );
     },
   );
 

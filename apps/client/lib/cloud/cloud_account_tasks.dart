@@ -92,12 +92,50 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
   /// The link whose code was sent from here.
   String? _sentFor;
 
+  /// The service that sent the link, with its name, null when it is not in the list any more; null
+  /// before the names were read.
+  ({String id, String? name})? _service;
+
   /// Counts the codes: a new field also forgets what "undo" would bring back.
   int _field = 0;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_readService());
+  }
+
+  /// Reads the name of the service once; after a failure again with the next read of the page.
+  Future<void> _readService() async {
+    final CloudTaskView(:port, task: CloudAccountTask(:state, serviceId: id)) =
+        widget;
+    if (state != CloudAccountTaskState.link ||
+        id == null ||
+        id == _service?.id ||
+        ref.read(appPortsProvider).platform != AppPlatform.macos) {
+      return;
+    }
+    try {
+      final services = await port.services();
+      if (!mounted) return;
+      setState(
+        () => _service = (
+          id: id,
+          name: [
+            for (final s in services)
+              if (s.id == id) s.name,
+          ].firstOrNull,
+        ),
+      );
+    } on Object {
+      // The link and its host stand there without it.
+    }
+  }
+
+  @override
   void didUpdateWidget(CloudTaskView old) {
     super.didUpdateWidget(old);
+    unawaited(_readService());
     if (old.task.state != widget.task.state ||
         old.task.link != widget.task.link) {
       _failure = null;
@@ -250,11 +288,17 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
     if (url == null || (until != null && !until.isAfter(times.now))) {
       return [CloudNote(l.cloudTaskLinkOver, color: colors.warningFg)];
     }
+    final service = _service;
     return [
       CloudNote(
         l.cloudTaskLink(dsIsolate(url.host)),
         color: colors.textPrimary,
       ),
+      if (service != null && service.id == widget.task.serviceId)
+        switch (service.name) {
+          final name? => CloudNote(l.cloudTaskFrom(dsIsolate(name))),
+          null => CloudNote(l.cloudTaskFromUnknown, color: colors.warningFg),
+        },
       if (until != null) CloudNote(l.cloudTaskLinkUntil(times.when(until))),
       const SizedBox(height: DsSpace.s8),
       DsButton(

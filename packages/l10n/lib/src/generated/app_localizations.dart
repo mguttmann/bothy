@@ -21362,6 +21362,18 @@ abstract class AppLocalizations {
   /// **'The link leads to {address}. Open it only if you know this address. Sign in there and copy the code.'**
   String cloudTaskLink(String address);
 
+  /// Below the host of the link of a sign-in: the service that sent it.
+  ///
+  /// In en, this message translates to:
+  /// **'The link comes from the service: {name}'**
+  String cloudTaskFrom(String name);
+
+  /// Below the host of the link of a sign-in when its service is not in the list any more.
+  ///
+  /// In en, this message translates to:
+  /// **'The link comes from a service that Bothy no longer knows.'**
+  String get cloudTaskFromUnknown;
+
   /// End of the validity of the link of a sign-in.
   ///
   /// In en, this message translates to:
