@@ -399,20 +399,20 @@ may be added without both.
 | `not_prepared` | `failed` | `owner` | The order could not be prepared. Check the order, then order again. |
 | `launching` | `running` | `nobody` | The cloud session is being started. |
 | `launch_failed` | `failed` | `owner` | The cloud session did not start. Look on claude.ai whether one exists, then order again. |
-| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order. |
+| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that the cloud service does not answer. Look at the question in the folder of the order. |
 | `starting` | `running` | `nobody` | The cloud session has the order and prepares its machine. |
 | `working` | `running` | `nobody` | The cloud session works. |
 | `sending` | `running` | `nobody` | Your message is on its way. |
 | `message_unclear` | `running` | `owner` | It is not certain that your message arrived. Say whether to send it again. |
-| `unreadable` | `running` | `nobody` | The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then. |
-| `settling` | `running` | `nobody` | The cloud session seems to be finished. Bothy checks once more. |
+| `unreadable` | `running` | `nobody` | The cloud session cannot be read at the moment. The cloud service tries again and sends nothing until then. |
+| `settling` | `running` | `nobody` | The cloud session seems to be finished. The cloud service checks once more. |
 | `importing` | `running` | `nobody` | The result is being fetched and checked. |
 | `waiting_agent` | `running` | `nobody` | Something that the session started in the background has not reported for a long time. |
 | `client_missing` | `running` | `owner` | The Claude client cannot be started on the host. Set it right there; your message is kept and goes out afterwards. |
 | `limit_reached` | `running` | `nobody` | The account is at its limit. Work goes on after the reset. |
 | `login_expired` | `running` | `owner` | The login of the account has expired. Sign in again. |
 | `paid_usage_on` | `running` | `owner` | Paid usage is on for the account. Switch it off to continue. |
-| `machine_lost` | `running` | `nobody` | The machine is gone. Bothy goes on in a new session. |
+| `machine_lost` | `running` | `nobody` | The machine is gone. The cloud service goes on in a new session. |
 | `finished` | `completed` | `nobody` | The cloud session is finished. |
 | `finished_without_marker` | `completed` | `nobody` | The cloud session stopped without a final report. This is what it left. |
 | `import_failed` | `failed` | `owner` | The result could not be fetched in time. The commit is named and not checked. |

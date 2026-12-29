@@ -76,7 +76,7 @@ def test_launch_folder_holds_only_the_launch_commit(world: WorkWorld) -> None:
     assert "`dockerd" in rules
     assert "After a pause" in rules
     assert "repo/bothy-workflows.patch" in rules
-    assert (folder / ".bothy" / "order.md").read_text(encoding="utf-8") == "Change the text.\n"
+    assert (folder / ".bothy/order.md").read_text(encoding="utf-8") == "Change the text.\n"
 
 
 def test_the_git_files_of_the_user_change_no_launch_folder(
@@ -176,7 +176,7 @@ def test_result_lands_checked_in_the_bare_repository(world: WorkWorld) -> None:
     assert git(bare, "show", f"{commit}:docs/a.txt") == "second"
     assert git(bare, "rev-parse", "--is-bare-repository") == "true"
     # Neither the launch files nor a left-over folder of the import.
-    assert ".bothy" not in git(bare, "ls-tree", "-r", "--name-only", commit)
+    assert ".bothy/" not in git(bare, "ls-tree", "-r", "--name-only", commit)
     assert [path.name for path in world.settings.folder.iterdir()] == [ORDER]
     assert world.host.import_result(ORDER, commit) == result
 

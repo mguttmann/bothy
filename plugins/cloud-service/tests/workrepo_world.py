@@ -111,7 +111,7 @@ class Machine:
 
     def state(self, **values: Any) -> dict[str, Any]:
         """The state file, after changing `values` in it."""
-        path = self.root / ".bothy" / "state.json"
+        path = self.root / ".bothy/state.json"
         state = {**json.loads(path.read_text(encoding="utf-8")), **values}
         path.write_text(json.dumps(state), encoding="utf-8")
         return state

@@ -18995,7 +18995,7 @@
   },
   "cloudSectionLog": "Log",
   "@cloudSectionLog": {
-    "description": "Section of the area Cloud: what Bothy started, changed or stopped."
+    "description": "Section of the area Cloud: what the cloud service started, changed or stopped."
   },
   "cloudStateWaitingPlace": "Waits for a free place in the cloud.",
   "@cloudStateWaitingPlace": {
@@ -19029,7 +19029,7 @@
   "@cloudStateLaunchFailed": {
     "description": "Sentence of the state launch_failed of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateUnknownDialog": "The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order.",
+  "cloudStateUnknownDialog": "The Claude client asks something that the cloud service does not answer. Look at the question in the folder of the order.",
   "@cloudStateUnknownDialog": {
     "description": "Sentence of the state unknown_dialog of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19049,11 +19049,11 @@
   "@cloudStateMessageUnclear": {
     "description": "Sentence of the state message_unclear of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateUnreadable": "The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then.",
+  "cloudStateUnreadable": "The cloud session cannot be read at the moment. The cloud service tries again and sends nothing until then.",
   "@cloudStateUnreadable": {
     "description": "Sentence of the state unreadable of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateSettling": "The cloud session seems to be finished. Bothy checks once more.",
+  "cloudStateSettling": "The cloud session seems to be finished. The cloud service checks once more.",
   "@cloudStateSettling": {
     "description": "Sentence of the state settling of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19081,7 +19081,7 @@
   "@cloudStatePaidUsageOn": {
     "description": "Sentence of the state paid_usage_on of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateMachineLost": "The machine is gone. Bothy goes on in a new session.",
+  "cloudStateMachineLost": "The machine is gone. The cloud service goes on in a new session.",
   "@cloudStateMachineLost": {
     "description": "Sentence of the state machine_lost of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19129,7 +19129,7 @@
   "@cloudStateUnknown": {
     "description": "Neutral sentence for a state of a newer server (28 21)."
   },
-  "cloudStateServiceUnknown": "The cloud service reports a state that this version of Bothy does not know.",
+  "cloudStateServiceUnknown": "The cloud service reports a state that this version of the app does not know.",
   "@cloudStateServiceUnknown": {
     "description": "Sentence when the server does not know the state the service reported (28 section 10)."
   },
@@ -20021,7 +20021,7 @@
   "@cloudAddStart": {
     "description": "Button of the dialog that adds an account."
   },
-  "cloudSignInOnMac": "You sign in again and add accounts in the Bothy app on your Mac.",
+  "cloudSignInOnMac": "You sign in again and add accounts in the app on your Mac.",
   "@cloudSignInOnMac": {
     "description": "On every device but the Mac, on the page of the accounts."
   },
@@ -20039,7 +20039,7 @@
   "@cloudTaskWaiting": {
     "description": "State of a task about an account: no service has done anything yet."
   },
-  "cloudTaskOnMac": "Go on in the Bothy app on your Mac.",
+  "cloudTaskOnMac": "Go on in the app on your Mac.",
   "@cloudTaskOnMac": {
     "description": "A sign-in that is under way, on every device but the Mac."
   },
@@ -20063,7 +20063,7 @@
       }
     }
   },
-  "cloudTaskFromUnknown": "The link comes from a service that Bothy no longer knows.",
+  "cloudTaskFromUnknown": "The link comes from a service that the server no longer knows.",
   "@cloudTaskFromUnknown": {
     "description": "Below the host of the link of a sign-in when its service is not in the list any more."
   },
@@ -20145,7 +20145,7 @@
   "@cloudTaskTooMany": {
     "description": "Why a sign-in ended: code too_many_answers."
   },
-  "cloudTaskActivationUnavailable": "Bothy cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.",
+  "cloudTaskActivationUnavailable": "The cloud service cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.",
   "@cloudTaskActivationUnavailable": {
     "description": "Reason of a refused task about an account, code activation_unavailable."
   },

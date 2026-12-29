@@ -93,7 +93,7 @@ func PlausibleTime(t, now time.Time) bool {
 }
 
 // secretForm matches the known forms of a credential: keys of Anthropic and OpenAI, tokens of
-// GitHub, GitLab, Slack, AWS and Bothy, webhook secrets, JSON Web Tokens and PEM blocks. A form
+// GitHub, GitLab, Slack, AWS and this server, webhook secrets, JSON Web Tokens and PEM blocks. A form
 // starts at a word, so the branch work/task-cleanup is none.
 var secretForm = regexp.MustCompile(`(?i)(^|[^a-z0-9])(sk-(ant|proj|svcacct|admin)-|sk-[a-z0-9]{20}|gh[pousr]_[a-z0-9]{8}|github_pat_|glpat-|xox[abeprs]-|bothy_(agt|app|pat|whi|hpc|pvw)_[a-z0-9]{16}|` +
 	`wh(sec|sk)_|akia[0-9a-z]{12}|eyj[a-z0-9_-]{8,}\.[a-z0-9_-]+)|-----begin`)

@@ -43,7 +43,7 @@ STATES = {
     "unknown_dialog": State(
         "failed",
         "owner",
-        "The Claude client asks something that Bothy does not answer. "
+        "The Claude client asks something that the cloud service does not answer. "
         "Look at the question in the folder of the order.",
     ),
     "starting": State(
@@ -60,10 +60,12 @@ STATES = {
         "running",
         "nobody",
         "The cloud session cannot be read at the moment. "
-        "Bothy tries again and sends nothing until then.",
+        "The cloud service tries again and sends nothing until then.",
     ),
     "settling": State(
-        "running", "nobody", "The cloud session seems to be finished. Bothy checks once more."
+        "running",
+        "nobody",
+        "The cloud session seems to be finished. The cloud service checks once more.",
     ),
     "importing": State("running", "nobody", "The result is being fetched and checked."),
     "waiting_agent": State(
@@ -87,7 +89,7 @@ STATES = {
         "running", "owner", "Paid usage is on for the account. Switch it off to continue."
     ),
     "machine_lost": State(
-        "running", "nobody", "The machine is gone. Bothy goes on in a new session."
+        "running", "nobody", "The machine is gone. The cloud service goes on in a new session."
     ),
     "finished": State("completed", "nobody", "The cloud session is finished."),
     "finished_without_marker": State(

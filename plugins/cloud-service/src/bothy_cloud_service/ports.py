@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What the service needs from others (docs/spec/28-cloud-agents.md 20).
 
-Three protocols: the word of the Bothy server on a run, the accounts, and the work repository.
+Three protocols: the word of the server on a run, the accounts, and the work repository.
 Every call may be repeated after a crash with the same order and must then do no harm. An
 exception of a call means "not now": the service tries again with growing pauses.
 """
@@ -61,7 +61,7 @@ class OwnerRun:
 
 
 class RunCheck(Protocol):
-    """Asks the Bothy server about a run.
+    """Asks the server about a run.
 
     The server has the call: `POST /runs/{run_id}/launch-check` (`checkRunLaunch`) allows only a
     running run whose person may still trigger the agent, and answers `billing_mode`; with

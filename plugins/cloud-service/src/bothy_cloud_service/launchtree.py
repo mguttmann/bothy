@@ -86,7 +86,7 @@ def is_guarded(folder: Path) -> bool:
     try:
         settings = json.loads((folder / ".claude" / "settings.json").read_bytes())
         denied, hooks = settings["permissions"]["deny"], settings["hooks"]["PreToolUse"]
-        tool = (folder / ".bothy" / "order.py").read_bytes()
+        tool = (folder / ".bothy/order.py").read_bytes()
     except (OSError, ValueError, KeyError, TypeError):
         return False
     return set(DENIED) <= set(denied) and hooks == _guard() and tool == _TOOL.read_bytes()

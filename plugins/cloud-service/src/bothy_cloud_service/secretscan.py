@@ -36,7 +36,11 @@ _KINDS = (
     ("Slack token", (b"xox",), rb"\bxox[abeoprs]-[0-9A-Za-z-]{20,}"),
     ("Stripe key", (b"k_live_",), rb"\b[rs]k_live_[0-9A-Za-z]{20,}"),
     ("npm token", (b"npm_",), rb"\bnpm_[0-9A-Za-z]{36}\b"),
-    ("API token of Bothy", (b"bothy_",), rb"\bbothy_[a-z]{3}_[0-9A-Za-z]{43}_[0-9A-Za-z]{6}\b"),
+    (
+        "server API token",
+        (b"bothy_",),
+        rb"\bbothy_[a-z]{3}_[0-9A-Za-z]{43}_[0-9A-Za-z]{6}\b",
+    ),
 )
 
 _BASE62 = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -51,7 +55,7 @@ class Finding:
 
 
 def _is_example(found: bytes) -> bool:
-    """Whether a match for a token of Bothy is certainly none, as `apitoken.go` of the server reads.
+    """Whether a match for a server token is certainly none, as `apitoken.go` of the server reads.
 
     The last part of a token is a checksum of its random part, so a wrong one opens nothing. The
     examples of the documents with a right one say so at the start of the random part; that a real

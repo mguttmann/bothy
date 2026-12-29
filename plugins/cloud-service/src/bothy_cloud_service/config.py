@@ -112,7 +112,7 @@ class ServiceConfig:
         account_login: its login folder.
         environment: ID of its cloud environment.
         run_check: `module:function` that makes the `RunCheck`; empty refuses every order.
-        server_url: address of the Bothy server; empty: no check of a run, no report, no wishes.
+        server_url: address of the server; empty: no check of a run, no report, no wishes.
         server_token_file: private file with the token of the app that checks and reports.
         accounts: `module:function` that makes the `Accounts`; empty is the one account.
         work_repository: `module:function` that makes the `WorkRepository`; empty: the shipped.

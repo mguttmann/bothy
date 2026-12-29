@@ -32,7 +32,7 @@ PLACEHOLDER = "REPLACE_WITH_THE_TOKEN"
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PLATFORM_SERVER = re.compile(r"mcp__claude[-_]code[-_]remote", re.IGNORECASE)
 UNFINISHED = "bothy: unfinished work"
-AUTHOR, EMAIL = "Bothy cloud session", "cloud-session@example.com"
+AUTHOR, EMAIL = "Cloud session", "cloud-session@example.com"
 NETWORK_TIMEOUT = 600
 CHECK_TIMEOUT = 20
 LISTED = 20
@@ -49,7 +49,7 @@ class Order:
     def __init__(self, root: Path) -> None:
         """Read the order and the state in the launch tree `root`."""
         self.root = root
-        self.home = root / ".bothy"
+        self.home = root / ".bothy/"
         self.repo = root / "repo"
         order = json.loads((self.home / "order.json").read_text(encoding="utf-8"))
         self.id: str = order["order"]
@@ -380,7 +380,7 @@ def _saved(line: str, large: str) -> str:
 @contextlib.contextmanager
 def _alone(root: Path) -> Iterator[Order]:
     """The order, held by one process at a time: tools and their hooks run in parallel."""
-    with (root / ".bothy" / "state.lock").open("w", encoding="utf-8") as lock:
+    with (root / ".bothy/state.lock").open("w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield Order(root)
 
@@ -396,7 +396,7 @@ def _start(root: Path) -> int:
         if order.state["claim"] == "lost":
             sys.stdout.write(f"{LOST}\n")
             return 0
-        tool = root / ".bothy" / "order.py"
+        tool = root / ".bothy/order.py"
         sys.stdout.write(
             f"This session holds the order {order.id}. Its code is in {order.repo}, "
             f'at the base {order.base}.\nWhen the work is committed, run: python3 "{tool}" finish\n'

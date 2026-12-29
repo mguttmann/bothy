@@ -1,6 +1,6 @@
 button, label "Back to Me", action tap
 header, label "Accounts"
-label "You sign in again and add accounts in the Bothy app on your Mac."
+label "You sign in again and add accounts in the app on your Mac."
 label "⁨Account A⁩"
 label "Active on your computers"
 label "Cloud"
@@ -11,7 +11,7 @@ label "Login expires: Nov 26, 2026, 9:00 AM"
 switch off, label "Pause ⁨Account A⁩ for the cloud\nNo new cloud session starts on it. Open ones go on, and the login on your computers stays.", action tap
 button, label "Show last 7 days", action tap
 label "Sign in again"
-live region, label "Go on in the Bothy app on your Mac."
+live region, label "Go on in the app on your Mac."
 button, label "Spaces\nTab 1 of 4", action tap
 button, label "Mentions\nTab 2 of 4", action tap
 button, label "Running\nTab 3 of 4", action tap

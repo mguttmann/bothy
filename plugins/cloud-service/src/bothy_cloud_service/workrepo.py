@@ -75,7 +75,7 @@ _AUTHOR = {
     f"GIT_{role}_{name}": value
     for role in ("AUTHOR", "COMMITTER")
     for name, value in (
-        ("NAME", "Bothy cloud service"),
+        ("NAME", "Cloud service"),
         ("EMAIL", "cloud-service@example.com"),
         ("DATE", "2026-01-01T00:00:00Z"),
     )

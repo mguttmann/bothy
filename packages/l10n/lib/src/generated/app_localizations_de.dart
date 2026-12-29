@@ -12869,7 +12869,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateUnknownDialog =>
-      'Der Claude-Client fragt etwas, das Bothy nicht beantwortet. Sieh dir die Frage im Ordner des Auftrags an.';
+      'Der Claude-Client fragt etwas, das der Cloud-Dienst nicht beantwortet. Sieh dir die Frage im Ordner des Auftrags an.';
 
   @override
   String get cloudStateStarting =>
@@ -12887,11 +12887,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateUnreadable =>
-      'Die Cloud-Sitzung lässt sich gerade nicht lesen. Bothy versucht es weiter und sendet bis dahin nichts.';
+      'Die Cloud-Sitzung lässt sich gerade nicht lesen. Der Cloud-Dienst versucht es weiter und sendet bis dahin nichts.';
 
   @override
   String get cloudStateSettling =>
-      'Die Cloud-Sitzung scheint fertig zu sein. Bothy prüft noch einmal.';
+      'Die Cloud-Sitzung scheint fertig zu sein. Der Cloud-Dienst prüft noch einmal.';
 
   @override
   String get cloudStateImporting => 'Das Ergebnis wird geholt und geprüft.';
@@ -12918,7 +12918,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateMachineLost =>
-      'Die Maschine ist weg. Bothy macht in einer neuen Sitzung weiter.';
+      'Die Maschine ist weg. Der Cloud-Dienst macht in einer neuen Sitzung weiter.';
 
   @override
   String get cloudStateFinished => 'Die Cloud-Sitzung ist fertig.';
@@ -12964,7 +12964,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateServiceUnknown =>
-      'Der Cloud-Dienst meldet einen Zustand, den diese Version von Bothy nicht kennt.';
+      'Der Cloud-Dienst meldet einen Zustand, den diese Version der App nicht kennt.';
 
   @override
   String get cloudStopAsked =>
@@ -13570,7 +13570,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudSignInOnMac =>
-      'Neu anmelden und Konten hinzufügen geht in der Bothy-App auf deinem Mac.';
+      'Neu anmelden und Konten hinzufügen geht in der App auf deinem Mac.';
 
   @override
   String cloudTaskAdd(String account) {
@@ -13581,7 +13581,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get cloudTaskWaiting => 'Wartet auf den Dienst auf deinem Rechner.';
 
   @override
-  String get cloudTaskOnMac => 'Mach in der Bothy-App auf deinem Mac weiter.';
+  String get cloudTaskOnMac => 'Mach in der App auf deinem Mac weiter.';
 
   @override
   String cloudTaskLink(String address) {
@@ -13595,7 +13595,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudTaskFromUnknown =>
-      'Den Link schickt ein Dienst, den Bothy nicht mehr kennt.';
+      'Den Link schickt ein Dienst, den der Server nicht mehr kennt.';
 
   @override
   String cloudTaskLinkUntil(String when) {
@@ -13656,7 +13656,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudTaskActivationUnavailable =>
-      'Bothy kann die Konten noch nicht umschalten. Das macht vorerst weiter der bisherige Rotator auf deinem Rechner. Wechsle das Konto dort.';
+      'Der Cloud-Dienst kann die Konten noch nicht umschalten. Das macht vorerst weiter der bisherige Rotator auf deinem Rechner. Wechsle das Konto dort.';
 
   @override
   String get cloudTaskAccountActive =>

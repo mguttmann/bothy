@@ -395,7 +395,7 @@ class Desk:
             word = self._runs.confirm(run)
         except Exception:
             raise RequestRefusedError(
-                "run_not_confirmed_now", "The Bothy server cannot confirm the run at the moment."
+                "run_not_confirmed_now", "The server cannot confirm the run at the moment."
             ) from None
         if isinstance(word, Refused):
             raise RequestRefusedError(word.code, "The run is not confirmed as the owner's.")

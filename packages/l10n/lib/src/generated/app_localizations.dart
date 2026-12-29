@@ -20162,7 +20162,7 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get cloudSectionSettings;
 
-  /// Section of the area Cloud: what Bothy started, changed or stopped.
+  /// Section of the area Cloud: what the cloud service started, changed or stopped.
   ///
   /// In en, this message translates to:
   /// **'Log'**
@@ -20219,7 +20219,7 @@ abstract class AppLocalizations {
   /// Sentence of the state unknown_dialog of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order.'**
+  /// **'The Claude client asks something that the cloud service does not answer. Look at the question in the folder of the order.'**
   String get cloudStateUnknownDialog;
 
   /// Sentence of the state starting of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20249,13 +20249,13 @@ abstract class AppLocalizations {
   /// Sentence of the state unreadable of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then.'**
+  /// **'The cloud session cannot be read at the moment. The cloud service tries again and sends nothing until then.'**
   String get cloudStateUnreadable;
 
   /// Sentence of the state settling of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The cloud session seems to be finished. Bothy checks once more.'**
+  /// **'The cloud session seems to be finished. The cloud service checks once more.'**
   String get cloudStateSettling;
 
   /// Sentence of the state importing of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20297,7 +20297,7 @@ abstract class AppLocalizations {
   /// Sentence of the state machine_lost of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The machine is gone. Bothy goes on in a new session.'**
+  /// **'The machine is gone. The cloud service goes on in a new session.'**
   String get cloudStateMachineLost;
 
   /// Sentence of the state finished of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20369,7 +20369,7 @@ abstract class AppLocalizations {
   /// Sentence when the server does not know the state the service reported (28 section 10).
   ///
   /// In en, this message translates to:
-  /// **'The cloud service reports a state that this version of Bothy does not know.'**
+  /// **'The cloud service reports a state that this version of the app does not know.'**
   String get cloudStateServiceUnknown;
 
   /// Sentence of an open cloud session after the owner pressed Stop, until the service reports the end.
@@ -21335,7 +21335,7 @@ abstract class AppLocalizations {
   /// On every device but the Mac, on the page of the accounts.
   ///
   /// In en, this message translates to:
-  /// **'You sign in again and add accounts in the Bothy app on your Mac.'**
+  /// **'You sign in again and add accounts in the app on your Mac.'**
   String get cloudSignInOnMac;
 
   /// Heading of the task that adds an account.
@@ -21353,7 +21353,7 @@ abstract class AppLocalizations {
   /// A sign-in that is under way, on every device but the Mac.
   ///
   /// In en, this message translates to:
-  /// **'Go on in the Bothy app on your Mac.'**
+  /// **'Go on in the app on your Mac.'**
   String get cloudTaskOnMac;
 
   /// Step of a sign-in, with the host of the link before it is opened.
@@ -21371,7 +21371,7 @@ abstract class AppLocalizations {
   /// Below the host of the link of a sign-in when its service is not in the list any more.
   ///
   /// In en, this message translates to:
-  /// **'The link comes from a service that Bothy no longer knows.'**
+  /// **'The link comes from a service that the server no longer knows.'**
   String get cloudTaskFromUnknown;
 
   /// End of the validity of the link of a sign-in.
@@ -21467,7 +21467,7 @@ abstract class AppLocalizations {
   /// Reason of a refused task about an account, code activation_unavailable.
   ///
   /// In en, this message translates to:
-  /// **'Bothy cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.'**
+  /// **'The cloud service cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.'**
   String get cloudTaskActivationUnavailable;
 
   /// Reason of a refused task about an account, code account_active.

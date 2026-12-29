@@ -317,7 +317,7 @@ type SessionPage struct {
 	NextCursor string
 }
 
-// LogEntry is one thing Bothy started, changed or stopped.
+// LogEntry is one thing the cloud service started, changed or stopped.
 type LogEntry struct {
 	ID         ids.ID
 	OccurredAt time.Time

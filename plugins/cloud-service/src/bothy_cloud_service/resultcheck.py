@@ -36,7 +36,7 @@ _NAME = "a file name"
 _GIT_FOLDER = re.compile(r"\.git|git~[0-9]+")
 
 # Paths that steer agents, hooks or automation: shown for the review, not refused.
-_REVIEW_FOLDERS = {".github", ".bothy", ".claude", ".githooks", ".husky", "hooks"}
+_REVIEW_FOLDERS = (".github/", ".bothy/", ".claude/", ".githooks/", ".husky/", "hooks/")
 _REVIEW_NAMES = {
     *("claude.md", "claude.local.md", "agents.md", ".mcp.json"),
     *(".gitmodules", ".gitattributes", ".pre-commit-config.yaml", "lefthook.yml"),
@@ -344,5 +344,7 @@ def _secrets_of(git: Git, folder: Path, names: set[str]) -> dict[str, dict[bytes
 
 
 def _for_review(path: str) -> bool:
-    parts = path.casefold().split("/")
-    return parts[-1] in _REVIEW_NAMES or not _REVIEW_FOLDERS.isdisjoint(parts)
+    path = f"/{path.casefold()}/"
+    return path.split("/")[-2] in _REVIEW_NAMES or any(
+        f"/{name}" in path for name in _REVIEW_FOLDERS
+    )

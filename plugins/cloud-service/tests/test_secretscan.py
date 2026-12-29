@@ -22,7 +22,7 @@ SECRETS = [
     ("Slack token", "xoxb-" + LONG),
     ("Stripe key", "sk_live_" + LONG),
     ("npm token", "npm_" + LONG[:36]),
-    ("API token of Bothy", "bothy_" + "pat_" + LONG[:43] + "_3mVYlo"),
+    ("server API token", "bothy_" + "pat_" + LONG[:43] + "_3mVYlo"),
     *(
         ("private key", f"-----BEGIN {kind}" + "PRIVATE KEY-----\nAAAA\n")
         for kind in ("", "RSA ", "ENCRYPTED ", "OPENSSH ")
@@ -43,7 +43,7 @@ def test_examples_of_a_token_of_bothy_are_none() -> None:
     example = "bothy_" + "whi_EXAMPLE" + "0" * 36 + "_2WwD3e"
     assert secrets_in(example.encode()) == {}
     beside = f"{example} {real}_3mVYlo {example}"
-    assert list(secrets_in(beside.encode()).values()) == ["API token of Bothy"]
+    assert list(secrets_in(beside.encode()).values()) == ["server API token"]
 
 
 def test_plain_text_holds_none() -> None:

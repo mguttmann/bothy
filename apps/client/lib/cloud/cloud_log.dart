@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The log of the area Cloud (docs/spec/28-cloud-agents.md 17.3, 21.3): what Bothy started,
+/// The log of the area Cloud (docs/spec/28-cloud-agents.md 17.3, 21.3): what the service started,
 /// changed or stopped, newest first.
 library;
 

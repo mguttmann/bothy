@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The check of a run at the Bothy server (docs/spec/28-cloud-agents.md 17.6 and 20.3).
+"""The check of a run at the server (docs/spec/28-cloud-agents.md 17.6 and 20.3).
 
 `ServerRunCheck` decides, a `RunSource` asks. The server names a run only when an active owner
 triggered it and says nothing about any other run, so a run without facts is refused.

@@ -196,7 +196,7 @@ enum CloudSection {
   /// Pause, default place and limits, `/cloud/settings`.
   settings,
 
-  /// What Bothy started, changed or stopped, `/cloud/log`.
+  /// What the cloud service started, changed or stopped, `/cloud/log`.
   log,
 }
 

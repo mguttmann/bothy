@@ -12795,7 +12795,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateUnknownDialog =>
-      'The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order.';
+      'The Claude client asks something that the cloud service does not answer. Look at the question in the folder of the order.';
 
   @override
   String get cloudStateStarting =>
@@ -12813,11 +12813,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateUnreadable =>
-      'The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then.';
+      'The cloud session cannot be read at the moment. The cloud service tries again and sends nothing until then.';
 
   @override
   String get cloudStateSettling =>
-      'The cloud session seems to be finished. Bothy checks once more.';
+      'The cloud session seems to be finished. The cloud service checks once more.';
 
   @override
   String get cloudStateImporting => 'The result is being fetched and checked.';
@@ -12844,7 +12844,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateMachineLost =>
-      'The machine is gone. Bothy goes on in a new session.';
+      'The machine is gone. The cloud service goes on in a new session.';
 
   @override
   String get cloudStateFinished => 'The cloud session is finished.';
@@ -12890,7 +12890,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateServiceUnknown =>
-      'The cloud service reports a state that this version of Bothy does not know.';
+      'The cloud service reports a state that this version of the app does not know.';
 
   @override
   String get cloudStopAsked =>
@@ -13492,7 +13492,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudSignInOnMac =>
-      'You sign in again and add accounts in the Bothy app on your Mac.';
+      'You sign in again and add accounts in the app on your Mac.';
 
   @override
   String cloudTaskAdd(String account) {
@@ -13503,7 +13503,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudTaskWaiting => 'Waiting for the service on your computer.';
 
   @override
-  String get cloudTaskOnMac => 'Go on in the Bothy app on your Mac.';
+  String get cloudTaskOnMac => 'Go on in the app on your Mac.';
 
   @override
   String cloudTaskLink(String address) {
@@ -13517,7 +13517,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudTaskFromUnknown =>
-      'The link comes from a service that Bothy no longer knows.';
+      'The link comes from a service that the server no longer knows.';
 
   @override
   String cloudTaskLinkUntil(String when) {
@@ -13578,7 +13578,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudTaskActivationUnavailable =>
-      'Bothy cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.';
+      'The cloud service cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.';
 
   @override
   String get cloudTaskAccountActive =>

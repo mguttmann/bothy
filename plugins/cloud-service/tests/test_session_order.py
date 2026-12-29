@@ -69,7 +69,7 @@ def test_a_second_session_cannot_claim(world: WorkWorld) -> None:
 def test_a_lost_answer_of_the_claim_is_looked_up(world: WorkWorld) -> None:
     machine = world.started()
     state = machine.state()
-    path = machine.root / ".bothy" / "state.json"
+    path = machine.root / ".bothy/state.json"
     path.write_text(json.dumps({"claim_commit": state["claim_commit"]}), encoding="utf-8")
     assert "holds the order" in machine.run("start")[1]
 
@@ -204,7 +204,7 @@ def test_the_server_of_the_provider_is_refused_by_the_guard_too(world: WorkWorld
 
 def test_a_guard_that_fails_refuses(world: WorkWorld) -> None:
     machine = world.started()
-    (machine.root / ".bothy" / "state.json").write_text("{", encoding="utf-8")
+    (machine.root / ".bothy/state.json").write_text("{", encoding="utf-8")
     assert "cannot be checked" in (machine.denied() or "")
 
 
@@ -368,7 +368,7 @@ def test_hooks_of_the_code_do_not_run_with_the_token(world: WorkWorld) -> None:
 
 def _with_address(world: WorkWorld, url: str) -> Machine:
     machine = world.machine()
-    path = machine.root / ".bothy" / "order.json"
+    path = machine.root / ".bothy/order.json"
     order = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**order, "work_url": url}), encoding="utf-8")
     return machine

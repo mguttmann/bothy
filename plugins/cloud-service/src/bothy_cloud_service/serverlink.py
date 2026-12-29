@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The way to the Bothy server: one request, one answer (docs/spec/28-cloud-agents.md 17.6, 20.8).
+"""The way to the server: one request, one answer (docs/spec/28-cloud-agents.md 17.6, 20.8).
 
 The token is read from its file for each request, so a renewed one counts at once. It goes to the
 configured server only: a redirect is not followed and no proxy is used.
