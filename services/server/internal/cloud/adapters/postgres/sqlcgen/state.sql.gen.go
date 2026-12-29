@@ -74,6 +74,32 @@ func (q *Queries) DeleteUsageOfAccount(ctx context.Context, id pgtype.UUID) erro
 	return err
 }
 
+const dismissSession = `-- name: DismissSession :execrows
+UPDATE cloud_sessions SET dismissed_at = COALESCE(dismissed_at, $1) WHERE id = $2 AND state = ANY($3::text[])
+  AND date_trunc('milliseconds', state_since) = date_trunc('milliseconds', $4::timestamptz)
+`
+
+type DismissSessionParams struct {
+	At         pgtype.Timestamptz
+	ID         pgtype.UUID
+	States     []string
+	StateSince pgtype.Timestamptz
+}
+
+// The owner saw state_since with the precision of the API. A repetition keeps the first time.
+func (q *Queries) DismissSession(ctx context.Context, arg DismissSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissSession,
+		arg.At,
+		arg.ID,
+		arg.States,
+		arg.StateSince,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endActiveLogin = `-- name: EndActiveLogin :exec
 UPDATE cloud_accounts SET local_login = 'available', local_login_since = $1 WHERE local_login = 'active' AND id <> $2
 `
@@ -151,7 +177,7 @@ func (q *Queries) GetAccountTask(ctx context.Context, id pgtype.UUID) (CloudAcco
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, state, state_since, thread_id, account_id, branch, session_ref, pull_request_url, stop_requested_at, unclear_message_id, send_again, changed_at, created_at, updated_at FROM cloud_sessions WHERE id = $1
+SELECT id, state, state_since, thread_id, account_id, branch, session_ref, pull_request_url, stop_requested_at, unclear_message_id, send_again, dismissed_at, changed_at, created_at, updated_at FROM cloud_sessions WHERE id = $1
 `
 
 func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (CloudSession, error) {
@@ -169,6 +195,7 @@ func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (CloudSession,
 		&i.StopRequestedAt,
 		&i.UnclearMessageID,
 		&i.SendAgain,
+		&i.DismissedAt,
 		&i.ChangedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -480,24 +507,27 @@ func (q *Queries) ListServices(ctx context.Context) ([]CloudService, error) {
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, state, state_since, thread_id, account_id, branch, session_ref, pull_request_url, stop_requested_at, unclear_message_id, send_again, changed_at, created_at, updated_at FROM cloud_sessions
-WHERE state = ANY($1::text[])
-  AND ($2::uuid IS NULL OR thread_id = $2::uuid)
-  AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
-ORDER BY created_at DESC, id DESC LIMIT $5
+SELECT id, state, state_since, thread_id, account_id, branch, session_ref, pull_request_url, stop_requested_at, unclear_message_id, send_again, dismissed_at, changed_at, created_at, updated_at FROM cloud_sessions
+WHERE state = ANY(CASE WHEN dismissed_at IS NULL THEN $1::text[] ELSE $2::text[] END)
+  AND ($3::uuid IS NULL OR thread_id = $3::uuid)
+  AND ($4::timestamptz IS NULL OR (created_at, id) < ($4::timestamptz, $5::uuid))
+ORDER BY created_at DESC, id DESC LIMIT $6
 `
 
 type ListSessionsParams struct {
-	States   []string
-	ThreadID pgtype.UUID
-	BeforeAt pgtype.Timestamptz
-	BeforeID pgtype.UUID
-	RowLimit int32
+	States          []string
+	DismissedStates []string
+	ThreadID        pgtype.UUID
+	BeforeAt        pgtype.Timestamptz
+	BeforeID        pgtype.UUID
+	RowLimit        int32
 }
 
+// Nobody has to act about a dismissed session, so it is looked for among other states.
 func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]CloudSession, error) {
 	rows, err := q.db.Query(ctx, listSessions,
 		arg.States,
+		arg.DismissedStates,
 		arg.ThreadID,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -522,6 +552,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]C
 			&i.StopRequestedAt,
 			&i.UnclearMessageID,
 			&i.SendAgain,
+			&i.DismissedAt,
 			&i.ChangedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -819,6 +850,7 @@ ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
     send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
     unclear_message_id = EXCLUDED.unclear_message_id,
     stop_requested_at = CASE WHEN $11::boolean AND s.stop_requested_at <= EXCLUDED.changed_at THEN NULL ELSE s.stop_requested_at END,
+    dismissed_at = CASE WHEN s.state = EXCLUDED.state THEN s.dismissed_at END,
     session_ref = EXCLUDED.session_ref, pull_request_url = EXCLUDED.pull_request_url, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at
 `
@@ -839,7 +871,7 @@ type UpsertSessionParams struct {
 
 // An entry that is older than the stored one is skipped; state_since moves only with the state. An
 // answer holds only for its message. An end takes a stop away unless the stop is newer: that one means
-// work of after the end.
+// work of after the end. The mark that the owner put an end away holds for the state it was set on.
 func (q *Queries) UpsertSession(ctx context.Context, arg UpsertSessionParams) error {
 	_, err := q.db.Exec(ctx, upsertSession,
 		arg.ID,

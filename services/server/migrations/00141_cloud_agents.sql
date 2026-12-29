@@ -107,6 +107,8 @@ CREATE TABLE cloud_sessions (
     stop_requested_at  timestamptz,
     unclear_message_id text,
     send_again         boolean,
+    -- When the owner put the end away; it holds for the present state only.
+    dismissed_at       timestamptz,
     changed_at  timestamptz NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),

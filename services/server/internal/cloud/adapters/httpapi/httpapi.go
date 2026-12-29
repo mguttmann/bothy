@@ -226,6 +226,32 @@ func (h *Cloud) StopCloudSession(ctx context.Context, req rest.StopCloudSessionR
 	return rest.StopCloudSession200JSONResponse{Body: sessionREST(s)}, nil
 }
 
+// DismissCloudSession implements rest.StrictServerInterface (POST /cloud/sessions/{cloud_session_id}/dismiss).
+func (h *Cloud) DismissCloudSession(ctx context.Context, req rest.DismissCloudSessionRequestObject) (rest.DismissCloudSessionResponseObject, error) {
+	if req.Body == nil {
+		return nil, missingBody()
+	}
+	s, err := h.overview.DismissSession(ctx, cloud.SeenSession{ID: ids.ID(req.CloudSessionId), StateSince: req.Body.StateSince})
+	if err != nil {
+		return nil, err
+	}
+	return rest.DismissCloudSession200JSONResponse{Body: sessionREST(s)}, nil
+}
+
+// DismissCloudSessions implements rest.StrictServerInterface (POST /cloud/sessions/dismiss).
+func (h *Cloud) DismissCloudSessions(ctx context.Context, req rest.DismissCloudSessionsRequestObject) (rest.DismissCloudSessionsResponseObject, error) {
+	if req.Body == nil {
+		return nil, missingBody()
+	}
+	out, err := h.overview.DismissSessions(ctx, list(req.Body.Sessions, func(s rest.CloudSeenSession) cloud.SeenSession {
+		return cloud.SeenSession{ID: ids.ID(s.Id), StateSince: s.StateSince}
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return rest.DismissCloudSessions200JSONResponse{Body: rest.CloudSessionPage{Items: list(out, sessionREST)}}, nil
+}
+
 // AnswerCloudSession implements rest.StrictServerInterface (POST /cloud/sessions/{cloud_session_id}/answer).
 func (h *Cloud) AnswerCloudSession(ctx context.Context, req rest.AnswerCloudSessionRequestObject) (rest.AnswerCloudSessionResponseObject, error) {
 	if req.Body == nil {
@@ -371,7 +397,7 @@ func sessionREST(s cloud.Session) rest.CloudSession {
 		Actor: rest.CloudActor(s.Actor), StateSince: timestamp(s.StateSince), ThreadId: optional(rest.Uuid(s.ThreadID)),
 		AccountId: optional(rest.Uuid(s.AccountID)), Branch: optional(s.Branch), SessionRef: optional(s.SessionRef),
 		PullRequestUrl:  optional(s.PullRequestURL),
-		StopRequestedAt: optionalTime(s.StopRequestedAt), UnclearMessageId: optional(s.UnclearMessageID), SendAgain: s.SendAgain,
+		StopRequestedAt: optionalTime(s.StopRequestedAt), DismissedAt: optionalTime(s.DismissedAt), UnclearMessageId: optional(s.UnclearMessageID), SendAgain: s.SendAgain,
 		CreatedAt: timestamp(s.CreatedAt), ReportedAt: timestamp(s.ReportedAt)}
 	if s.SessionRef != "" {
 		out.Url = optional(sessionURL + s.SessionRef)

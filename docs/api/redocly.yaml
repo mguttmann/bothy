@@ -145,6 +145,7 @@ rules:
         - cloud.run.read
         - cloud.run_place.read
         - cloud.session.answer
+        - cloud.session.dismiss
         - cloud.session.read
         - cloud.session.stop
         - cloud.settings.read
@@ -458,6 +459,7 @@ rules:
         - cloud.run.read
         - cloud.run_place.read
         - cloud.session.answer
+        - cloud.session.dismiss
         - cloud.session.read
         - cloud.session.stop
         - cloud.settings.read

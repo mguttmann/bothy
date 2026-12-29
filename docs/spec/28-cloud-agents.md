@@ -228,7 +228,7 @@ may be added without both.
 | `account_blocked` | `queued` | `owner` | The account cannot be used. Sign in again, or switch paid usage off. |
 | `clock_unknown` | `queued` | `owner` | The clock of the host is wrong. Set it right to continue. |
 | `starts_paused` | `queued` | `owner` | Starts are paused. Switch them on to continue. |
-| `not_prepared` | `failed` | `owner` | The order could not be prepared. Look at the reason, then order again. |
+| `not_prepared` | `failed` | `owner` | The order could not be prepared. Check the order, then order again. |
 | `launching` | `running` | `nobody` | The cloud session is being started. |
 | `launch_failed` | `failed` | `owner` | The cloud session did not start. Look on claude.ai whether one exists, then order again. |
 | `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order. |
@@ -240,7 +240,7 @@ may be added without both.
 | `settling` | `running` | `nobody` | The cloud session seems to be finished. Bothy checks once more. |
 | `importing` | `running` | `nobody` | The result is being fetched and checked. |
 | `waiting_agent` | `running` | `nobody` | Something that the session started in the background has not reported for a long time. |
-| `client_missing` | `running` | `owner` | The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards. |
+| `client_missing` | `running` | `owner` | The Claude client cannot be started on the host. Set it right there; your message is kept and goes out afterwards. |
 | `limit_reached` | `running` | `nobody` | The account is at its limit. Work goes on after the reset. |
 | `login_expired` | `running` | `owner` | The login of the account has expired. Sign in again. |
 | `paid_usage_on` | `running` | `owner` | Paid usage is on for the account. Switch it off to continue. |
@@ -250,10 +250,10 @@ may be added without both.
 | `import_failed` | `failed` | `owner` | The result could not be fetched in time. The commit is named and not checked. |
 | `limit_too_long` | `failed` | `owner` | The account stayed at its limit for too long. Send a new message to go on. |
 | `records_broken` | `failed` | `owner` | What the host stored of this session cannot be read. Look at the session on claude.ai. |
-| `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the reason. |
+| `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the session on claude.ai. |
 | `stopping` | `cancelled` | `nobody` | Stopped. The cloud session may still work for a moment. |
 | `stopped` | `cancelled` | `nobody` | Stopped. |
-| `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again. |
+| `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at your sessions on claude.ai, then order again. |
 | `out_of_time` | `failed` | `owner` | The order took too long and was stopped. Decide whether to go on. |
 
 The server has one more state, `unknown`, `running` and `nobody`: it stands for a state that a newer
@@ -321,6 +321,7 @@ the server. The server has one more value for this chapter, `retention.cloud` ([
 | CA-T26 | Account tasks replaced, past their time, refused, reported late or by the wrong service; the last code used up; a restart with a code in memory | one open task; the states and codes of 17.8; skipped and named; the owner can enter it again |
 | CA-T27 | Every account task without a step-up, and as anyone but an owner; the code as an owner | `401 step_up_required`; `403`; `403`; nothing changed |
 | CA-T28 | Next account, alerts, version, pull request and log of one session, also of a wrong form or absent | at most one next account; absent keeps, an empty list ends; the bad part is skipped and named |
+| CA-T29 | An end dismissed, repeated, with an old `state_since`, of an open session; several at once with an open, a changed and an unknown one; then the same state and another one reported | `nobody` and the list of the owner without it; `409` with `session_open` and `state_changed`; only those that fit; the mark stays with the same state and goes with another |
 
 ## 14. Tickets
 
@@ -492,6 +493,15 @@ For `message_unclear` the service reports the random ID of the message (6.1) as 
 and the owner answers for exactly this message. The last answer counts. `409 conflict` with `reason`
 `message_not_unclear` when the session does not wait for an answer about it: it went on already, or
 the service reported no ID. The service does what 6.2 says for a repetition, or drops the message.
+
+Some ends need the owner (10), for example a refused result. When nothing is left to do about one,
+`dismissCloudSession` marks it: the session gets `dismissed_at`, its actor is `nobody`, and the filter
+`actor` follows, so the list for the owner holds only what is left. The request names the
+`state_since` that the owner saw. `409 conflict` has the `reason` `session_open` for a session that has
+not ended and `state_changed` for one that is in another state by now. A repetition changes nothing.
+A report with another state takes the mark away, one that repeats the state keeps it. The service gets
+no wish. `dismissCloudSessions` does the same for all the sessions the owner saw, because one run can
+leave many: it leaves out what it cannot dismiss and answers with the others.
 
 ### 17.3 Log
 

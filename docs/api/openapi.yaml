@@ -22477,7 +22477,7 @@ paths:
           type: boolean
       - name: actor
         in: query
-        description: Only sessions in a state in which this actor has to act.
+        description: Only sessions about which this actor has to act; a dismissed one counts for `nobody`.
         schema:
           $ref: '#/components/schemas/CloudActor'
       - name: thread_id
@@ -22630,6 +22630,140 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/sessions/{cloud_session_id}/dismiss:
+    post:
+      operationId: dismissCloudSession
+      summary: Mark an ended cloud session as settled
+      tags: [Cloud]
+      description: |-
+        The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.session.dismiss
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/CloudSessionIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudSessionDismissal'
+            examples:
+              default:
+                summary: Request
+                value:
+                  state_since: '2026-12-29T09:31:00.000Z'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSession'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                    state: result_refused
+                    run_state: failed
+                    actor: nobody
+                    state_since: '2026-12-29T09:31:00.000Z'
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    dismissed_at: '2026-12-29T09:50:00.000Z'
+                    created_at: '2026-12-29T09:30:30.000Z'
+                    reported_at: '2026-12-29T09:49:01.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/sessions/dismiss:
+    post:
+      operationId: dismissCloudSessions
+      summary: Mark several ended cloud sessions as settled
+      tags: [Cloud]
+      description: |-
+        What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that is in another state by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.session.dismiss
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudSessionsDismissal'
+            examples:
+              default:
+                summary: Request
+                value:
+                  sessions:
+                  - id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                    state_since: '2026-12-29T09:31:00.000Z'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSessionPage'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    items:
+                    - id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                      state: result_refused
+                      run_state: failed
+                      actor: nobody
+                      state_since: '2026-12-29T09:31:00.000Z'
+                      thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                      account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                      dismissed_at: '2026-12-29T09:50:00.000Z'
+                      created_at: '2026-12-29T09:30:30.000Z'
+                      reported_at: '2026-12-29T09:49:01.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
         '429':
@@ -38340,6 +38474,9 @@ components:
         stop_requested_at:
           description: 'When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.'
           $ref: '#/components/schemas/Timestamp'
+        dismissed_at:
+          description: 'When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state.'
+          $ref: '#/components/schemas/Timestamp'
         unclear_message_id:
           description: 'The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.'
           type: string
@@ -38843,6 +38980,40 @@ components:
         send_again:
           description: 'True: send it again. False: leave it.'
           type: boolean
+    CloudSessionDismissal:
+      description: 'Request of `cloud.session.dismiss` for one session.'
+      type: object
+      additionalProperties: false
+      required: [state_since]
+      properties:
+        state_since:
+          description: '`state_since` of the session as the owner saw it, so a newer end is never dismissed unseen.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudSessionsDismissal:
+      description: 'Request of `cloud.session.dismiss` for several sessions.'
+      type: object
+      additionalProperties: false
+      required: [sessions]
+      properties:
+        sessions:
+          description: 'The sessions the owner saw.'
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/CloudSeenSession'
+    CloudSeenSession:
+      description: 'A session as the owner saw it.'
+      type: object
+      additionalProperties: false
+      required: [id, state_since]
+      properties:
+        id:
+          description: 'The session.'
+          $ref: '#/components/schemas/Uuid'
+        state_since:
+          description: 'Its `state_since`.'
+          $ref: '#/components/schemas/Timestamp'
     CloudStopRequest:
       description: 'The wish of the owner that a session ends.'
       type: object

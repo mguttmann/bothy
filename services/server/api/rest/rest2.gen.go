@@ -386,12 +386,18 @@ type StrictServerInterface interface {
 	// ListCloudSessions List the cloud sessions
 	// (GET /cloud/sessions)
 	ListCloudSessions(ctx context.Context, request ListCloudSessionsRequestObject) (ListCloudSessionsResponseObject, error)
+	// DismissCloudSessions Mark several ended cloud sessions as settled
+	// (POST /cloud/sessions/dismiss)
+	DismissCloudSessions(ctx context.Context, request DismissCloudSessionsRequestObject) (DismissCloudSessionsResponseObject, error)
 	// GetCloudSession Read a cloud session
 	// (GET /cloud/sessions/{cloud_session_id})
 	GetCloudSession(ctx context.Context, request GetCloudSessionRequestObject) (GetCloudSessionResponseObject, error)
 	// AnswerCloudSession Say whether a message in doubt is sent again
 	// (POST /cloud/sessions/{cloud_session_id}/answer)
 	AnswerCloudSession(ctx context.Context, request AnswerCloudSessionRequestObject) (AnswerCloudSessionResponseObject, error)
+	// DismissCloudSession Mark an ended cloud session as settled
+	// (POST /cloud/sessions/{cloud_session_id}/dismiss)
+	DismissCloudSession(ctx context.Context, request DismissCloudSessionRequestObject) (DismissCloudSessionResponseObject, error)
 	// StopCloudSession Ask to stop a cloud session
 	// (POST /cloud/sessions/{cloud_session_id}/stop)
 	StopCloudSession(ctx context.Context, request StopCloudSessionRequestObject) (StopCloudSessionResponseObject, error)
@@ -4885,6 +4891,39 @@ func (sh *strictHandler) ListCloudSessions(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// DismissCloudSessions operation middleware
+func (sh *strictHandler) DismissCloudSessions(w http.ResponseWriter, r *http.Request, params DismissCloudSessionsParams) {
+	var request DismissCloudSessionsRequestObject
+
+	request.Params = params
+
+	var body DismissCloudSessionsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DismissCloudSessions(ctx, request.(DismissCloudSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissCloudSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissCloudSessionsResponseObject); ok {
+		if err := validResponse.VisitDismissCloudSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetCloudSession operation middleware
 func (sh *strictHandler) GetCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath) {
 	var request GetCloudSessionRequestObject
@@ -4938,6 +4977,40 @@ func (sh *strictHandler) AnswerCloudSession(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AnswerCloudSessionResponseObject); ok {
 		if err := validResponse.VisitAnswerCloudSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissCloudSession operation middleware
+func (sh *strictHandler) DismissCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath, params DismissCloudSessionParams) {
+	var request DismissCloudSessionRequestObject
+
+	request.CloudSessionId = cloudSessionId
+	request.Params = params
+
+	var body DismissCloudSessionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DismissCloudSession(ctx, request.(DismissCloudSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissCloudSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissCloudSessionResponseObject); ok {
+		if err := validResponse.VisitDismissCloudSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

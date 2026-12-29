@@ -1378,6 +1378,8 @@ Generated from openapi.yaml.
 | GET | `/api/v1/cloud/sessions` | `listCloudSessions` | `cloud.session.read` | List the cloud sessions |
 | GET | `/api/v1/cloud/sessions/{cloud_session_id}` | `getCloudSession` | `cloud.session.read` | Read a cloud session |
 | POST | `/api/v1/cloud/sessions/{cloud_session_id}/stop` | `stopCloudSession` | `cloud.session.stop` | Ask to stop a cloud session |
+| POST | `/api/v1/cloud/sessions/{cloud_session_id}/dismiss` | `dismissCloudSession` | `cloud.session.dismiss` | Mark an ended cloud session as settled |
+| POST | `/api/v1/cloud/sessions/dismiss` | `dismissCloudSessions` | `cloud.session.dismiss` | Mark several ended cloud sessions as settled |
 | POST | `/api/v1/cloud/sessions/{cloud_session_id}/answer` | `answerCloudSession` | `cloud.session.answer` | Say whether a message in doubt is sent again |
 | GET | `/api/v1/cloud/account-tasks` | `listCloudAccountTasks` | `cloud.account.read` | List the account tasks |
 | POST | `/api/v1/cloud/account-tasks/{account_task_id}/answer` | `answerCloudAccountTask` | `cloud.account_task.answer` | Enter the code of a sign-in |

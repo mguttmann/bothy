@@ -48,7 +48,7 @@ Only this module writes and reads these tables by SQL (03-data-model.md, princip
 
 ## Actions (05-actions.md)
 
-`cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.account.activate`, `cloud.account.remove`, `cloud.account.sign_in`, `cloud.account_task.answer`, `cloud.account_task.take`, `cloud.session.read`, `cloud.session.stop`, `cloud.session.answer`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read`.
+`cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.account.activate`, `cloud.account.remove`, `cloud.account.sign_in`, `cloud.account_task.answer`, `cloud.account_task.take`, `cloud.session.read`, `cloud.session.stop`, `cloud.session.dismiss`, `cloud.session.answer`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read`.
 
 ## Events and WebSocket ops
 

@@ -3140,6 +3140,7 @@ Purpose: a cloud session as the cloud service reports it. Module: `cloud`.
 | `stop_requested_at` | `timestamptz` | yes | | last wish of the owner; NULL again when the session ended after it |
 | `unclear_message_id` | `text` | yes | | 32 hex digits; only with state `message_unclear` |
 | `send_again` | `boolean` | yes | | answer of the owner about `unclear_message_id`; NULL before it |
+| `dismissed_at` | `timestamptz` | yes | | when the owner marked the end as settled; NULL again with another state |
 | `changed_at` | `timestamptz` | no | | last change at the service; an older report is skipped |
 | `created_at` | `timestamptz` | no | `now()` | first report |
 | `updated_at` | `timestamptz` | no | `now()` | last report |

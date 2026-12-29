@@ -178,14 +178,17 @@ import 'package:api_client/src/generated/model/cloud_run_check.dart';
 import 'package:api_client/src/generated/model/cloud_run_place.dart';
 import 'package:api_client/src/generated/model/cloud_run_place_source.dart';
 import 'package:api_client/src/generated/model/cloud_run_state.dart';
+import 'package:api_client/src/generated/model/cloud_seen_session.dart';
 import 'package:api_client/src/generated/model/cloud_service_list.dart';
 import 'package:api_client/src/generated/model/cloud_service_report.dart';
 import 'package:api_client/src/generated/model/cloud_service_state.dart';
 import 'package:api_client/src/generated/model/cloud_session.dart';
 import 'package:api_client/src/generated/model/cloud_session_answer.dart';
+import 'package:api_client/src/generated/model/cloud_session_dismissal.dart';
 import 'package:api_client/src/generated/model/cloud_session_page.dart';
 import 'package:api_client/src/generated/model/cloud_session_report.dart';
 import 'package:api_client/src/generated/model/cloud_session_state.dart';
+import 'package:api_client/src/generated/model/cloud_sessions_dismissal.dart';
 import 'package:api_client/src/generated/model/cloud_settings.dart';
 import 'package:api_client/src/generated/model/cloud_settings_put.dart';
 import 'package:api_client/src/generated/model/cloud_stop_request.dart';
@@ -945,14 +948,17 @@ part 'serializers.g.dart';
   CloudRunPlace,
   CloudRunPlaceSource,
   CloudRunState,
+  CloudSeenSession,
   CloudServiceList,
   CloudServiceReport,
   CloudServiceState,
   CloudSession,
   CloudSessionAnswer,
+  CloudSessionDismissal,
   CloudSessionPage,
   CloudSessionReport,
   CloudSessionState,
+  CloudSessionsDismissal,
   CloudSettings,
   CloudSettingsPut,
   CloudStopRequest,
@@ -2129,6 +2135,10 @@ Serializers serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(CostBucket)]),
             () => ListBuilder<CostBucket>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudSeenSession)]),
+            () => ListBuilder<CloudSeenSession>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(CostTotal)]),

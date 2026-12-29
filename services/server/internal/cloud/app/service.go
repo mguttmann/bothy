@@ -60,13 +60,17 @@ type Repository interface {
 	AddUsage(ctx context.Context, account ids.ID, h cloud.UsageHour) error
 	Usage(ctx context.Context, account ids.ID, from, to time.Time) ([]cloud.UsageHour, error)
 	Session(ctx context.Context, id ids.ID) (cloud.Session, bool, error)
-	Sessions(ctx context.Context, states []string, threadID ids.ID, before Position, limit int) ([]cloud.Session, error)
+	// Sessions returns the sessions in one of states, or in one of dismissed when the owner dismissed them.
+	Sessions(ctx context.Context, states, dismissed []string, threadID ids.ID, before Position, limit int) ([]cloud.Session, error)
 	// EndNextAccount makes every account but except no longer the next one.
 	EndNextAccount(ctx context.Context, except ids.ID) error
 	// PutSession stores a session; ended drops the wish to stop it.
 	PutSession(ctx context.Context, s cloud.SessionReport, ended bool, now time.Time) error
 	// StopSession stores the wish to stop a session in one of states; a second one changes nothing.
 	StopSession(ctx context.Context, id ids.ID, states []string, at time.Time) error
+	// DismissSession marks a session in one of states that is in its state since the time the owner
+	// saw; done is false for any other one.
+	DismissSession(ctx context.Context, s cloud.SeenSession, states []string, at time.Time) (done bool, err error)
 	// AnswerMessage stores the answer for the message that is unclear now; found is false otherwise.
 	AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (found bool, err error)
 	SessionsToStop(ctx context.Context) ([]cloud.StopRequest, error)

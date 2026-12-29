@@ -66,7 +66,7 @@ WHERE account_id = @account_id AND hour >= @from_hour AND hour < @to_hour ORDER 
 
 -- An entry that is older than the stored one is skipped; state_since moves only with the state. An
 -- answer holds only for its message. An end takes a stop away unless the stop is newer: that one means
--- work of after the end.
+-- work of after the end. The mark that the owner put an end away holds for the state it was set on.
 -- name: UpsertSession :exec
 INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, branch, session_ref, pull_request_url, unclear_message_id, changed_at, created_at, updated_at)
 VALUES (@id, @state, @changed_at, sqlc.narg(thread_id), sqlc.narg(account_id), sqlc.narg(branch), sqlc.narg(session_ref), sqlc.narg(pull_request_url), sqlc.narg(unclear_message_id), @changed_at,
@@ -77,12 +77,18 @@ ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
     send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
     unclear_message_id = EXCLUDED.unclear_message_id,
     stop_requested_at = CASE WHEN @ended::boolean AND s.stop_requested_at <= EXCLUDED.changed_at THEN NULL ELSE s.stop_requested_at END,
+    dismissed_at = CASE WHEN s.state = EXCLUDED.state THEN s.dismissed_at END,
     session_ref = EXCLUDED.session_ref, pull_request_url = EXCLUDED.pull_request_url, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at;
 
 -- The last wish counts: its time tells the service which work it means.
 -- name: StopSession :exec
 UPDATE cloud_sessions SET stop_requested_at = @at WHERE id = @id AND state = ANY(@states::text[]);
+
+-- The owner saw state_since with the precision of the API. A repetition keeps the first time.
+-- name: DismissSession :execrows
+UPDATE cloud_sessions SET dismissed_at = COALESCE(dismissed_at, @at) WHERE id = @id AND state = ANY(@states::text[])
+  AND date_trunc('milliseconds', state_since) = date_trunc('milliseconds', @state_since::timestamptz);
 
 -- name: AnswerMessage :execrows
 UPDATE cloud_sessions SET send_again = @send_again::boolean WHERE id = @id AND unclear_message_id = @message_id::text;
@@ -96,9 +102,10 @@ SELECT id, unclear_message_id, send_again FROM cloud_sessions WHERE send_again I
 -- name: GetSession :one
 SELECT * FROM cloud_sessions WHERE id = @id;
 
+-- Nobody has to act about a dismissed session, so it is looked for among other states.
 -- name: ListSessions :many
 SELECT * FROM cloud_sessions
-WHERE state = ANY(@states::text[])
+WHERE state = ANY(CASE WHEN dismissed_at IS NULL THEN @states::text[] ELSE @dismissed_states::text[] END)
   AND (sqlc.narg(thread_id)::uuid IS NULL OR thread_id = sqlc.narg(thread_id)::uuid)
   AND (sqlc.narg(before_at)::timestamptz IS NULL OR (created_at, id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::uuid))
 ORDER BY created_at DESC, id DESC LIMIT @row_limit;

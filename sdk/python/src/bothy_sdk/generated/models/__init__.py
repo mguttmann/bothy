@@ -216,14 +216,17 @@ from .cloud_run_check import CloudRunCheck
 from .cloud_run_place import CloudRunPlace
 from .cloud_run_place_source import CloudRunPlaceSource
 from .cloud_run_state import CloudRunState
+from .cloud_seen_session import CloudSeenSession
 from .cloud_service_list import CloudServiceList
 from .cloud_service_report import CloudServiceReport
 from .cloud_service_state import CloudServiceState
 from .cloud_session import CloudSession
 from .cloud_session_answer import CloudSessionAnswer
+from .cloud_session_dismissal import CloudSessionDismissal
 from .cloud_session_page import CloudSessionPage
 from .cloud_session_report import CloudSessionReport
 from .cloud_session_state import CloudSessionState
+from .cloud_sessions_dismissal import CloudSessionsDismissal
 from .cloud_settings import CloudSettings
 from .cloud_settings_put import CloudSettingsPut
 from .cloud_stop_request import CloudStopRequest
@@ -1235,14 +1238,17 @@ __all__ = (
     "CloudRunPlace",
     "CloudRunPlaceSource",
     "CloudRunState",
+    "CloudSeenSession",
     "CloudServiceList",
     "CloudServiceReport",
     "CloudServiceState",
     "CloudSession",
     "CloudSessionAnswer",
+    "CloudSessionDismissal",
     "CloudSessionPage",
     "CloudSessionReport",
     "CloudSessionState",
+    "CloudSessionsDismissal",
     "CloudSettings",
     "CloudSettingsPut",
     "CloudStopRequest",

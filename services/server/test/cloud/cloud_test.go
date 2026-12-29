@@ -392,14 +392,17 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 	strangers := e.strangers()
 	e.exec(`INSERT INTO feature_flags (key, enabled) VALUES ('tokens.personal_enabled', true) ON CONFLICT (key) DO UPDATE SET enabled = true`)
 	personal := e.s.NewTokenClient(t, e.owner)
-	account, session := ids.New().String(), ids.New().String()
+	account, session, ended, since := ids.New().String(), ids.New().String(), ids.New().String(), stamp(time.Now())
 	if got := e.report(service, map[string]any{
 		"accounts": []any{map[string]any{"id": account, "label": "Example account", "cloud_enabled": true, "local_login": "available", "local_login_since": stamp(time.Now())}},
-		"sessions": []any{map[string]any{"id": session, "state": "message_unclear", "unclear_message_id": unclear, "changed_at": stamp(time.Now())}},
+		"sessions": []any{map[string]any{"id": session, "state": "message_unclear", "unclear_message_id": unclear, "changed_at": stamp(time.Now())},
+			map[string]any{"id": ended, "state": "result_refused", "changed_at": since}},
 	}); got.Status != http.StatusOK {
 		t.Fatalf("report: %d %s", got.Status, got.Body)
 	}
-	routes := e.ownerRoutes(thread, account, session)
+	routes := append(e.ownerRoutes(thread, account, session),
+		route{http.MethodPost, "/cloud/sessions/" + ended + "/dismiss", map[string]any{"state_since": since}},
+		route{http.MethodPost, "/cloud/sessions/dismiss", map[string]any{"sessions": []any{map[string]any{"id": ended, "state_since": since}}}})
 	guarded := stepUpRoutes(account)
 	for _, r := range append(slices.Clone(routes), guarded...) {
 		if got := e.status(personal, r.method, r.path, r.body); got != http.StatusForbidden {
@@ -415,7 +418,7 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 		}
 	}
 	if n := e.count(`SELECT (SELECT count(*) FROM cloud_places) + (SELECT count(*) FROM cloud_accounts WHERE paused)
-		+ (SELECT count(*) FROM cloud_sessions WHERE stop_requested_at IS NOT NULL OR send_again IS NOT NULL)
+		+ (SELECT count(*) FROM cloud_sessions WHERE stop_requested_at IS NOT NULL OR send_again IS NOT NULL OR dismissed_at IS NOT NULL)
 		+ (SELECT count(*) FROM cloud_account_tasks) + (SELECT version FROM cloud_settings) - 1`); n != 0 {
 		t.Errorf("%d changes by refused requests", n)
 	}
@@ -952,6 +955,91 @@ func TestSession_StopAndAnswer(t *testing.T) {
 		if n := e.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND decision = 'allow'`, action); n != want {
 			t.Errorf("%s: %d audit entries, want %d", action, n, want)
 		}
+	}
+}
+
+// TestSession_Dismiss (CA-T29): the owner marks ends as settled, one or several at once; only the end
+// that the owner saw, and only until the service reports another state.
+func TestSession_Dismiss(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	clock := time.Now().Add(-time.Hour)
+	send := func(state string, sessions ...string) (since string) {
+		t.Helper()
+		clock = clock.Add(time.Second)
+		var in []any
+		for _, id := range sessions {
+			in = append(in, map[string]any{"id": id, "state": state, "changed_at": stamp(clock)})
+		}
+		if got := e.report(service, map[string]any{"sessions": in}); got.Status != http.StatusOK || len(pointers(e.object(got))) != 0 {
+			t.Fatalf("report: %d %s", got.Status, got.Body)
+		}
+		return stamp(clock)
+	}
+	found := func(filter string) []string {
+		t.Helper()
+		out := []string{}
+		for _, s := range e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions?"+filter, nil, http.StatusOK))["items"].([]any) {
+			out = append(out, s.(map[string]any)["id"].(string))
+		}
+		slices.Sort(out)
+		return out
+	}
+	wantFound := func(when, filter string, want ...string) {
+		t.Helper()
+		slices.Sort(want)
+		if got := found(filter); !slices.Equal(got, want) {
+			t.Errorf("%s: %s lists %v, want %v", when, filter, got, want)
+		}
+	}
+	dismiss := func(id, since string) harness.Response {
+		return e.owner.Do(t.Context(), harness.Request{Method: http.MethodPost, Path: "/cloud/sessions/" + id + "/dismiss", Body: map[string]any{"state_since": since}})
+	}
+
+	one, two, open, changed := ids.New().String(), ids.New().String(), ids.New().String(), ids.New().String()
+	since := send("result_refused", one, two, changed)
+	working := send("message_unclear", open)
+	later := send("import_failed", changed)
+
+	e.wantConflict(dismiss(open, working), "session_open")
+	e.wantConflict(dismiss(changed, since), "state_changed")
+	if got := dismiss(ids.New().String(), since); got.Status != http.StatusNotFound {
+		t.Errorf("an unknown session: %d, want 404", got.Status)
+	}
+	wantFound("nothing dismissed", "actor=owner", one, two, open, changed)
+
+	first, second := e.object(dismiss(one, since)), e.object(dismiss(one, since))
+	if first["actor"] != "nobody" || first["state"] != "result_refused" || first["dismissed_at"] == nil || first["dismissed_at"] != second["dismissed_at"] {
+		t.Errorf("dismissed %v, again %v", first, second)
+	}
+	wantFound("one dismissed", "actor=owner", two, open, changed)
+	wantFound("one dismissed", "actor=nobody", one)
+	wantFound("one dismissed", "open=false", one, two, changed)
+	wantFound("one dismissed", "open=true&actor=nobody")
+
+	seen := func(id, since string) map[string]any { return map[string]any{"id": id, "state_since": since} }
+	got := e.object(e.must(e.owner, http.MethodPost, "/cloud/sessions/dismiss", map[string]any{"sessions": []any{
+		seen(two, since), seen(two, since), seen(open, working), seen(changed, since), seen(ids.New().String(), since)}}, http.StatusOK))
+	if items := got["items"].([]any); len(items) != 1 || items[0].(map[string]any)["id"] != two || items[0].(map[string]any)["actor"] != "nobody" {
+		t.Errorf("several at once: %v", got)
+	}
+	wantFound("several dismissed", "actor=owner", open, changed)
+
+	send("result_refused", one)
+	wantFound("the same state again", "actor=owner", open, changed)
+	send("working", one)
+	if s := e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions/"+one, nil, http.StatusOK)); s["dismissed_at"] != nil {
+		t.Errorf("the mark outlived its state: %v", s)
+	}
+	send("result_refused", one)
+	wantFound("a new end", "actor=owner", one, open, changed)
+	e.wantConflict(dismiss(one, since), "state_changed")
+	if got := dismiss(changed, later); got.Status != http.StatusOK {
+		t.Errorf("the end the owner saw: %d %s", got.Status, got.Body)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = 'cloud.session.dismiss' AND decision = 'allow'`); n != 4 {
+		t.Errorf("%d audit entries, want 4", n)
 	}
 }
 

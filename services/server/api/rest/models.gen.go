@@ -10446,6 +10446,15 @@ type CloudRunPlaceSource string
 // CloudRunState State of the run that belongs to a state of a cloud session.
 type CloudRunState string
 
+// CloudSeenSession A session as the owner saw it.
+type CloudSeenSession struct {
+	// Id The session.
+	Id Uuid `json:"id"`
+
+	// StateSince Its `state_since`.
+	StateSince Timestamp `json:"state_since"`
+}
+
 // CloudServiceList The reporting services.
 type CloudServiceList struct {
 	// Items The services.
@@ -10493,6 +10502,9 @@ type CloudSession struct {
 	// CreatedAt First report.
 	CreatedAt Timestamp `json:"created_at"`
 
+	// DismissedAt When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state.
+	DismissedAt *Timestamp `json:"dismissed_at,omitempty"`
+
 	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
 	Id Uuid `json:"id"`
 
@@ -10539,6 +10551,12 @@ type CloudSessionAnswer struct {
 	SendAgain bool `json:"send_again"`
 }
 
+// CloudSessionDismissal Request of `cloud.session.dismiss` for one session.
+type CloudSessionDismissal struct {
+	// StateSince `state_since` of the session as the owner saw it, so a newer end is never dismissed unseen.
+	StateSince Timestamp `json:"state_since"`
+}
+
 // CloudSessionPage One page of cloud sessions.
 type CloudSessionPage struct {
 	// Items The sessions.
@@ -10582,6 +10600,12 @@ type CloudSessionReport struct {
 
 // CloudSessionState State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.
 type CloudSessionState string
+
+// CloudSessionsDismissal Request of `cloud.session.dismiss` for several sessions.
+type CloudSessionsDismissal struct {
+	// Sessions The sessions the owner saw.
+	Sessions []CloudSeenSession `json:"sessions"`
+}
 
 // CloudSettings The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service.
 type CloudSettings struct {
@@ -22130,15 +22154,27 @@ type ListCloudSessionsParams struct {
 	// Open `true` for sessions whose run is queued or running, `false` for ended ones; without it, all.
 	Open *bool `form:"open,omitempty" json:"open,omitempty"`
 
-	// Actor Only sessions in a state in which this actor has to act.
+	// Actor Only sessions about which this actor has to act; a dismissed one counts for `nobody`.
 	Actor *CloudActor `form:"actor,omitempty" json:"actor,omitempty"`
 
 	// ThreadId Only sessions of this thread.
 	ThreadId *Uuid `form:"thread_id,omitempty" json:"thread_id,omitempty"`
 }
 
+// DismissCloudSessionsParams defines parameters for DismissCloudSessions.
+type DismissCloudSessionsParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // AnswerCloudSessionParams defines parameters for AnswerCloudSession.
 type AnswerCloudSessionParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// DismissCloudSessionParams defines parameters for DismissCloudSession.
+type DismissCloudSessionParams struct {
 	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
@@ -23470,8 +23506,14 @@ type SetCloudAccountPauseJSONRequestBody = CloudAccountPausePut
 // SubmitCloudReportJSONRequestBody defines body for SubmitCloudReport for application/json ContentType.
 type SubmitCloudReportJSONRequestBody = CloudReport
 
+// DismissCloudSessionsJSONRequestBody defines body for DismissCloudSessions for application/json ContentType.
+type DismissCloudSessionsJSONRequestBody = CloudSessionsDismissal
+
 // AnswerCloudSessionJSONRequestBody defines body for AnswerCloudSession for application/json ContentType.
 type AnswerCloudSessionJSONRequestBody = CloudSessionAnswer
+
+// DismissCloudSessionJSONRequestBody defines body for DismissCloudSession for application/json ContentType.
+type DismissCloudSessionJSONRequestBody = CloudSessionDismissal
 
 // PutCloudSettingsJSONRequestBody defines body for PutCloudSettings for application/json ContentType.
 type PutCloudSettingsJSONRequestBody = CloudSettingsPut

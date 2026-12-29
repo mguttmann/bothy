@@ -30,6 +30,8 @@ class _$CloudSession extends CloudSession {
   @override
   final DateTime? stopRequestedAt;
   @override
+  final DateTime? dismissedAt;
+  @override
   final String? unclearMessageId;
   @override
   final bool? sendAgain;
@@ -55,6 +57,7 @@ class _$CloudSession extends CloudSession {
     this.sessionRef,
     this.pullRequestUrl,
     this.stopRequestedAt,
+    this.dismissedAt,
     this.unclearMessageId,
     this.sendAgain,
     this.url,
@@ -83,6 +86,7 @@ class _$CloudSession extends CloudSession {
         sessionRef == other.sessionRef &&
         pullRequestUrl == other.pullRequestUrl &&
         stopRequestedAt == other.stopRequestedAt &&
+        dismissedAt == other.dismissedAt &&
         unclearMessageId == other.unclearMessageId &&
         sendAgain == other.sendAgain &&
         url == other.url &&
@@ -104,6 +108,7 @@ class _$CloudSession extends CloudSession {
     _$hash = $jc(_$hash, sessionRef.hashCode);
     _$hash = $jc(_$hash, pullRequestUrl.hashCode);
     _$hash = $jc(_$hash, stopRequestedAt.hashCode);
+    _$hash = $jc(_$hash, dismissedAt.hashCode);
     _$hash = $jc(_$hash, unclearMessageId.hashCode);
     _$hash = $jc(_$hash, sendAgain.hashCode);
     _$hash = $jc(_$hash, url.hashCode);
@@ -127,6 +132,7 @@ class _$CloudSession extends CloudSession {
           ..add('sessionRef', sessionRef)
           ..add('pullRequestUrl', pullRequestUrl)
           ..add('stopRequestedAt', stopRequestedAt)
+          ..add('dismissedAt', dismissedAt)
           ..add('unclearMessageId', unclearMessageId)
           ..add('sendAgain', sendAgain)
           ..add('url', url)
@@ -186,6 +192,10 @@ class CloudSessionBuilder
   set stopRequestedAt(DateTime? stopRequestedAt) =>
       _$this._stopRequestedAt = stopRequestedAt;
 
+  DateTime? _dismissedAt;
+  DateTime? get dismissedAt => _$this._dismissedAt;
+  set dismissedAt(DateTime? dismissedAt) => _$this._dismissedAt = dismissedAt;
+
   String? _unclearMessageId;
   String? get unclearMessageId => _$this._unclearMessageId;
   set unclearMessageId(String? unclearMessageId) =>
@@ -225,6 +235,7 @@ class CloudSessionBuilder
       _sessionRef = $v.sessionRef;
       _pullRequestUrl = $v.pullRequestUrl;
       _stopRequestedAt = $v.stopRequestedAt;
+      _dismissedAt = $v.dismissedAt;
       _unclearMessageId = $v.unclearMessageId;
       _sendAgain = $v.sendAgain;
       _url = $v.url;
@@ -279,6 +290,7 @@ class CloudSessionBuilder
           sessionRef: sessionRef,
           pullRequestUrl: pullRequestUrl,
           stopRequestedAt: stopRequestedAt,
+          dismissedAt: dismissedAt,
           unclearMessageId: unclearMessageId,
           sendAgain: sendAgain,
           url: url,

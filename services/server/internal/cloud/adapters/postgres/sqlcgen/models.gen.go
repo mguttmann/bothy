@@ -80,6 +80,7 @@ type CloudSession struct {
 	StopRequestedAt  pgtype.Timestamptz
 	UnclearMessageID pgtype.Text
 	SendAgain        pgtype.Bool
+	DismissedAt      pgtype.Timestamptz
 	ChangedAt        pgtype.Timestamptz
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz

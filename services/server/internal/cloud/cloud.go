@@ -38,6 +38,12 @@ const (
 // message.
 const ReasonMessageNotUnclear = "message_not_unclear"
 
+// The reasons of a conflict when the owner dismisses a session.
+const (
+	ReasonSessionOpen  = "session_open"
+	ReasonStateChanged = "state_changed"
+)
+
 // The kinds of an account task (28 section 17.8).
 const (
 	TaskActivate = "activate"
@@ -114,6 +120,13 @@ type Overview interface {
 	// second wish and one for an ended session change nothing. Audited. Errors: forbidden,
 	// not_found.
 	StopSession(ctx context.Context, id ids.ID) (Session, error)
+	// DismissSession marks an ended session as settled, so nobody has to act about it, until the
+	// service reports another state. A repetition changes nothing. Audited. Errors: forbidden,
+	// not_found, conflict with ReasonSessionOpen or ReasonStateChanged.
+	DismissSession(ctx context.Context, s SeenSession) (Session, error)
+	// DismissSessions does the same with several and returns those that are dismissed now; an
+	// unknown one, an open one and one that changed are left out. Errors: forbidden.
+	DismissSessions(ctx context.Context, s []SeenSession) ([]Session, error)
 	// AnswerMessage says whether the message in doubt is sent again; the last answer counts.
 	// Audited. Errors: forbidden, not_found, conflict with ReasonMessageNotUnclear when the
 	// session does not wait for an answer about this message.
@@ -276,11 +289,19 @@ type Session struct {
 	PullRequestURL string
 	// StopRequestedAt is zero without the wish of the owner to stop.
 	StopRequestedAt time.Time
+	// DismissedAt is zero unless the owner dismissed the present state; Actor is nobody then.
+	DismissedAt time.Time
 	// UnclearMessageID is the message the owner decides about, "" for none; SendAgain is the
 	// answer, nil before it.
 	UnclearMessageID      string
 	SendAgain             *bool
 	CreatedAt, ReportedAt time.Time
+}
+
+// SeenSession is a session with the start of the state the owner saw.
+type SeenSession struct {
+	ID         ids.ID
+	StateSince time.Time
 }
 
 // SessionFilter narrows Sessions; zero members do not.

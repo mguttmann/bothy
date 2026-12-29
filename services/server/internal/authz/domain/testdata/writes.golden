@@ -54,6 +54,7 @@ cloud.place.set
 cloud.report.submit
 cloud.run_place.read
 cloud.session.answer
+cloud.session.dismiss
 cloud.session.stop
 cloud.settings.set
 command.autocomplete

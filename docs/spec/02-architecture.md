@@ -321,7 +321,7 @@ table with the catalogue (section 7.3).
 | `privacy` | `gdpr.request.create`, `gdpr.request.read`, `gdpr.request.decide`, `gdpr.export.download` |
 | `status` | `status.public.read`, `status.read`, `status.manage` |
 | `terminal` | `host.read`, `host.manage`, `host.pair`, `host.connect`, `terminal.open`, `terminal.attach`, `terminal.stream`, `terminal.read_own`, `terminal.close`, `terminal.terminate`, `computer.desktops.list`, `computer.open`, `computer.attach`, `computer.session.read`, `computer.stop`, `computer.device.disable`, `computer.terminate` |
-| `cloud` | `cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.account.activate`, `cloud.account.remove`, `cloud.account.sign_in`, `cloud.account_task.answer`, `cloud.account_task.take`, `cloud.session.read`, `cloud.session.stop`, `cloud.session.answer`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read` |
+| `cloud` | `cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.account.activate`, `cloud.account.remove`, `cloud.account.sign_in`, `cloud.account_task.answer`, `cloud.account_task.take`, `cloud.session.read`, `cloud.session.stop`, `cloud.session.dismiss`, `cloud.session.answer`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read` |
 
 Rationale for borderline cases:
 

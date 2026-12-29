@@ -116,6 +116,8 @@ enabled:             # operationIds that have a handler; sorted ascending
   - disableChannelTeam
   - disableComputerDevice
   - disableUser
+  - dismissCloudSession
+  - dismissCloudSessions
   - downloadFile
   - downloadGdprExport
   - downloadThumbnail

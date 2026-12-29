@@ -229,7 +229,7 @@ var requirementGroups = []struct {
 	{"an active owner in a session", All(HumanSession, Owner), []string{
 		"cloud.account.activate", "cloud.account.pause", "cloud.account.read", "cloud.account.remove", "cloud.account.sign_in",
 		"cloud.account_task.answer", "cloud.log.read", "cloud.place.read", "cloud.place.set",
-		"cloud.session.answer", "cloud.session.read", "cloud.session.stop", "cloud.settings.read", "cloud.settings.set", "computer.device.disable", "computer.stop",
+		"cloud.session.answer", "cloud.session.dismiss", "cloud.session.read", "cloud.session.stop", "cloud.settings.read", "cloud.settings.set", "computer.device.disable", "computer.stop",
 	}},
 	{"manage on source and target", All(HasCap(CapManage), TargetHasCap(CapManage)), []string{"thread.move"}},
 	{"write", All(AtLeast(LevelWrite), HasCapIf(CapManage, FactRestrictedTags)), []string{"thread.tags.set"}},

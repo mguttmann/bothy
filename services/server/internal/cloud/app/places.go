@@ -16,6 +16,7 @@ import (
 const (
 	attrPlace        = "place"
 	attrPaused       = "paused"
+	attrSession      = "cloud_session_id"
 	attrStartsPaused = "starts_paused"
 	attrDefaultPlace = "default_place"
 

@@ -221,14 +221,17 @@ Serializers _$serializers =
           ..add(CloudRunPlace.serializer)
           ..add(CloudRunPlaceSource.serializer)
           ..add(CloudRunState.serializer)
+          ..add(CloudSeenSession.serializer)
           ..add(CloudServiceList.serializer)
           ..add(CloudServiceReport.serializer)
           ..add(CloudServiceState.serializer)
           ..add(CloudSession.serializer)
           ..add(CloudSessionAnswer.serializer)
+          ..add(CloudSessionDismissal.serializer)
           ..add(CloudSessionPage.serializer)
           ..add(CloudSessionReport.serializer)
           ..add(CloudSessionState.serializer)
+          ..add(CloudSessionsDismissal.serializer)
           ..add(CloudSettings.serializer)
           ..add(CloudSettingsPut.serializer)
           ..add(CloudStopRequest.serializer)
@@ -1336,6 +1339,10 @@ Serializers _$serializers =
               const FullType(CloudPlaceSetting),
             ]),
             () => ListBuilder<CloudPlaceSetting>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudSeenSession)]),
+            () => ListBuilder<CloudSeenSession>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [

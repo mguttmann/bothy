@@ -384,12 +384,18 @@ type ServerInterface interface {
 	// ListCloudSessions List the cloud sessions
 	// (GET /cloud/sessions)
 	ListCloudSessions(w http.ResponseWriter, r *http.Request, params ListCloudSessionsParams)
+	// DismissCloudSessions Mark several ended cloud sessions as settled
+	// (POST /cloud/sessions/dismiss)
+	DismissCloudSessions(w http.ResponseWriter, r *http.Request, params DismissCloudSessionsParams)
 	// GetCloudSession Read a cloud session
 	// (GET /cloud/sessions/{cloud_session_id})
 	GetCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath)
 	// AnswerCloudSession Say whether a message in doubt is sent again
 	// (POST /cloud/sessions/{cloud_session_id}/answer)
 	AnswerCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath, params AnswerCloudSessionParams)
+	// DismissCloudSession Mark an ended cloud session as settled
+	// (POST /cloud/sessions/{cloud_session_id}/dismiss)
+	DismissCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath, params DismissCloudSessionParams)
 	// StopCloudSession Ask to stop a cloud session
 	// (POST /cloud/sessions/{cloud_session_id}/stop)
 	StopCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath, params StopCloudSessionParams)
@@ -6133,6 +6139,47 @@ func (siw *ServerInterfaceWrapper) ListCloudSessions(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// DismissCloudSessions operation middleware
+func (siw *ServerInterfaceWrapper) DismissCloudSessions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DismissCloudSessionsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissCloudSessions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetCloudSession operation middleware
 func (siw *ServerInterfaceWrapper) GetCloudSession(w http.ResponseWriter, r *http.Request) {
 
@@ -6200,6 +6247,56 @@ func (siw *ServerInterfaceWrapper) AnswerCloudSession(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AnswerCloudSession(w, r, cloudSessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DismissCloudSession operation middleware
+func (siw *ServerInterfaceWrapper) DismissCloudSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "cloud_session_id" -------------
+	var cloudSessionId CloudSessionIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cloud_session_id", r.PathValue("cloud_session_id"), &cloudSessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cloud_session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DismissCloudSessionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissCloudSession(w, r, cloudSessionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17189,6 +17286,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/sessions", wrapper.ListCloudSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/sessions/{cloud_session_id}", wrapper.GetCloudSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cloud/sessions/{cloud_session_id}/stop", wrapper.StopCloudSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cloud/sessions/{cloud_session_id}/dismiss", wrapper.DismissCloudSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cloud/sessions/dismiss", wrapper.DismissCloudSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cloud/sessions/{cloud_session_id}/answer", wrapper.AnswerCloudSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/account-tasks", wrapper.ListCloudAccountTasks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cloud/account-tasks/{account_task_id}/answer", wrapper.AnswerCloudAccountTask)

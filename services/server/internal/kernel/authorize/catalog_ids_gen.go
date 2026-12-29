@@ -159,6 +159,8 @@ const (
 	ActionCloudRunPlaceRead Action = "cloud.run_place.read"
 	// ActionCloudSessionAnswer is the action cloud.session.answer.
 	ActionCloudSessionAnswer Action = "cloud.session.answer"
+	// ActionCloudSessionDismiss is the action cloud.session.dismiss.
+	ActionCloudSessionDismiss Action = "cloud.session.dismiss"
 	// ActionCloudSessionRead is the action cloud.session.read.
 	ActionCloudSessionRead Action = "cloud.session.read"
 	// ActionCloudSessionStop is the action cloud.session.stop.
@@ -618,6 +620,7 @@ var actionByID = map[string]Action{
 	"cloud.run.read":               ActionCloudRunRead,
 	"cloud.run_place.read":         ActionCloudRunPlaceRead,
 	"cloud.session.answer":         ActionCloudSessionAnswer,
+	"cloud.session.dismiss":        ActionCloudSessionDismiss,
 	"cloud.session.read":           ActionCloudSessionRead,
 	"cloud.session.stop":           ActionCloudSessionStop,
 	"cloud.settings.read":          ActionCloudSettingsRead,
@@ -886,6 +889,7 @@ var actionList = []Action{
 	ActionCloudRunRead,
 	ActionCloudRunPlaceRead,
 	ActionCloudSessionAnswer,
+	ActionCloudSessionDismiss,
 	ActionCloudSessionRead,
 	ActionCloudSessionStop,
 	ActionCloudSettingsRead,

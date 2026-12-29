@@ -36,6 +36,7 @@ class CloudSession:
         pull_request_url (str | Unset): Address of the pull or merge request with the result.
         stop_requested_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
             `Z`.
+        dismissed_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         unclear_message_id (str | Unset): The message of which nobody knows whether it arrived; `answerCloudSession`
             decides about it. Only with the state `message_unclear`.
         send_again (bool | Unset): The answer of the owner about `unclear_message_id`; absent before it.
@@ -55,6 +56,7 @@ class CloudSession:
     session_ref: str | Unset = UNSET
     pull_request_url: str | Unset = UNSET
     stop_requested_at: datetime.datetime | Unset = UNSET
+    dismissed_at: datetime.datetime | Unset = UNSET
     unclear_message_id: str | Unset = UNSET
     send_again: bool | Unset = UNSET
     url: str | Unset = UNSET
@@ -93,6 +95,10 @@ class CloudSession:
         if not isinstance(self.stop_requested_at, Unset):
             stop_requested_at = self.stop_requested_at.isoformat()
 
+        dismissed_at: str | Unset = UNSET
+        if not isinstance(self.dismissed_at, Unset):
+            dismissed_at = self.dismissed_at.isoformat()
+
         unclear_message_id = self.unclear_message_id
 
         send_again = self.send_again
@@ -124,6 +130,8 @@ class CloudSession:
             field_dict["pull_request_url"] = pull_request_url
         if stop_requested_at is not UNSET:
             field_dict["stop_requested_at"] = stop_requested_at
+        if dismissed_at is not UNSET:
+            field_dict["dismissed_at"] = dismissed_at
         if unclear_message_id is not UNSET:
             field_dict["unclear_message_id"] = unclear_message_id
         if send_again is not UNSET:
@@ -177,6 +185,13 @@ class CloudSession:
         else:
             stop_requested_at = datetime.datetime.fromisoformat(_stop_requested_at)
 
+        _dismissed_at = d.pop("dismissed_at", UNSET)
+        dismissed_at: datetime.datetime | Unset
+        if isinstance(_dismissed_at, Unset):
+            dismissed_at = UNSET
+        else:
+            dismissed_at = datetime.datetime.fromisoformat(_dismissed_at)
+
         unclear_message_id = d.pop("unclear_message_id", UNSET)
 
         send_again = d.pop("send_again", UNSET)
@@ -197,6 +212,7 @@ class CloudSession:
             session_ref=session_ref,
             pull_request_url=pull_request_url,
             stop_requested_at=stop_requested_at,
+            dismissed_at=dismissed_at,
             unclear_message_id=unclear_message_id,
             send_again=send_again,
             url=url,

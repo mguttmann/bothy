@@ -6235,6 +6235,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cloud/sessions/{cloud_session_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an ended cloud session as settled
+         * @description The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a session (07 2.16).
+         */
+        post: operations["dismissCloudSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark several ended cloud sessions as settled
+         * @description What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that is in another state by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+         */
+        post: operations["dismissCloudSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cloud/sessions/{cloud_session_id}/answer": {
         parameters: {
             query?: never;
@@ -14208,6 +14248,8 @@ export interface components {
             pull_request_url?: string;
             /** @description When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended. */
             stop_requested_at?: components["schemas"]["Timestamp"];
+            /** @description When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state. */
+            dismissed_at?: components["schemas"]["Timestamp"];
             /** @description The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`. */
             unclear_message_id?: string;
             /** @description The answer of the owner about `unclear_message_id`; absent before it. */
@@ -14502,6 +14544,23 @@ export interface components {
             message_id: string;
             /** @description True: send it again. False: leave it. */
             send_again: boolean;
+        };
+        /** @description Request of `cloud.session.dismiss` for one session. */
+        CloudSessionDismissal: {
+            /** @description `state_since` of the session as the owner saw it, so a newer end is never dismissed unseen. */
+            state_since: components["schemas"]["Timestamp"];
+        };
+        /** @description Request of `cloud.session.dismiss` for several sessions. */
+        CloudSessionsDismissal: {
+            /** @description The sessions the owner saw. */
+            sessions: components["schemas"]["CloudSeenSession"][];
+        };
+        /** @description A session as the owner saw it. */
+        CloudSeenSession: {
+            /** @description The session. */
+            id: components["schemas"]["Uuid"];
+            /** @description Its `state_since`. */
+            state_since: components["schemas"]["Timestamp"];
         };
         /** @description The wish of the owner that a session ends. */
         CloudStopRequest: {
@@ -28257,7 +28316,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description `true` for sessions whose run is queued or running, `false` for ended ones; without it, all. */
                 open?: boolean;
-                /** @description Only sessions in a state in which this actor has to act. */
+                /** @description Only sessions about which this actor has to act; a dismissed one counts for `nobody`. */
                 actor?: components["schemas"]["CloudActor"];
                 /** @description Only sessions of this thread. */
                 thread_id?: components["schemas"]["Uuid"];
@@ -28347,6 +28406,82 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    dismissCloudSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionDismissal"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    dismissCloudSessions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionsDismissal"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSessionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];

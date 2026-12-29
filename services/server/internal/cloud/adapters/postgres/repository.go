@@ -198,8 +198,8 @@ func (r *Repository) Session(ctx context.Context, id ids.ID) (cloud.Session, boo
 }
 
 // Sessions implements app.Repository.
-func (r *Repository) Sessions(ctx context.Context, states []string, threadID ids.ID, before app.Position, limit int) ([]cloud.Session, error) {
-	rows, err := r.read(ctx).ListSessions(ctx, sqlcgen.ListSessionsParams{States: states, ThreadID: pg.NullableUUID(threadID),
+func (r *Repository) Sessions(ctx context.Context, states, dismissed []string, threadID ids.ID, before app.Position, limit int) ([]cloud.Session, error) {
+	rows, err := r.read(ctx).ListSessions(ctx, sqlcgen.ListSessionsParams{States: states, DismissedStates: dismissed, ThreadID: pg.NullableUUID(threadID),
 		BeforeAt: optionalTime(before.At), BeforeID: pg.NullableUUID(before.ID), RowLimit: pg.Limit(limit)})
 	return many(rows, err, toSession, "listing the cloud sessions")
 }
@@ -218,6 +218,17 @@ func (r *Repository) StopSession(ctx context.Context, id ids.ID, states []string
 	return r.write(ctx, "storing the wish to stop a session", func(q *sqlcgen.Queries) error {
 		return q.StopSession(ctx, sqlcgen.StopSessionParams{ID: pg.UUID(id), States: states, At: pg.Timestamptz(at)})
 	})
+}
+
+// DismissSession implements app.Repository.
+func (r *Repository) DismissSession(ctx context.Context, s cloud.SeenSession, states []string, at time.Time) (done bool, err error) {
+	err = r.write(ctx, "dismissing a session", func(q *sqlcgen.Queries) error {
+		n, err := q.DismissSession(ctx, sqlcgen.DismissSessionParams{ID: pg.UUID(s.ID), States: states, StateSince: pg.Timestamptz(s.StateSince),
+			At: pg.Timestamptz(at)})
+		done = n > 0
+		return err
+	})
+	return done, err
 }
 
 // AnswerMessage implements app.Repository.
@@ -283,7 +294,7 @@ func toAccount(a sqlcgen.CloudAccount) cloud.Account {
 func toSession(s sqlcgen.CloudSession) cloud.Session {
 	out := cloud.Session{ID: pg.IDOf(s.ID), State: s.State, StateSince: pg.TimeOf(s.StateSince), ThreadID: pg.IDOf(s.ThreadID),
 		AccountID: pg.IDOf(s.AccountID), Branch: s.Branch.String, SessionRef: s.SessionRef.String, PullRequestURL: s.PullRequestUrl.String, CreatedAt: pg.TimeOf(s.CreatedAt),
-		ReportedAt: pg.TimeOf(s.UpdatedAt), StopRequestedAt: pg.TimeOf(s.StopRequestedAt), UnclearMessageID: s.UnclearMessageID.String}
+		ReportedAt: pg.TimeOf(s.UpdatedAt), StopRequestedAt: pg.TimeOf(s.StopRequestedAt), DismissedAt: pg.TimeOf(s.DismissedAt), UnclearMessageID: s.UnclearMessageID.String}
 	if s.SendAgain.Valid {
 		out.SendAgain = &s.SendAgain.Bool
 	}

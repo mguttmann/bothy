@@ -25,6 +25,7 @@ part 'cloud_session.g.dart';
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
 /// * [pullRequestUrl] - Address of the pull or merge request with the result.
 /// * [stopRequestedAt] - When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.
+/// * [dismissedAt] - When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state.
 /// * [unclearMessageId] - The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
 /// * [sendAgain] - The answer of the owner about `unclear_message_id`; absent before it.
 /// * [url] - Address of the session on claude.ai, made from `session_ref`.
@@ -79,6 +80,10 @@ abstract class CloudSession
   /// When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.
   @BuiltValueField(wireName: r'stop_requested_at')
   DateTime? get stopRequestedAt;
+
+  /// When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state.
+  @BuiltValueField(wireName: r'dismissed_at')
+  DateTime? get dismissedAt;
 
   /// The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
   @BuiltValueField(wireName: r'unclear_message_id')
@@ -187,6 +192,13 @@ class _$CloudSessionSerializer implements PrimitiveSerializer<CloudSession> {
       yield r'stop_requested_at';
       yield serializers.serialize(
         object.stopRequestedAt,
+        specifiedType: const FullType(DateTime),
+      );
+    }
+    if (object.dismissedAt != null) {
+      yield r'dismissed_at';
+      yield serializers.serialize(
+        object.dismissedAt,
         specifiedType: const FullType(DateTime),
       );
     }
@@ -330,6 +342,14 @@ class _$CloudSessionSerializer implements PrimitiveSerializer<CloudSession> {
           ) as DateTime?;
           if (valueDes == null) continue;
           result.stopRequestedAt = valueDes;
+          break;
+        case r'dismissed_at':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(DateTime),
+          ) as DateTime?;
+          if (valueDes == null) continue;
+          result.dismissedAt = valueDes;
           break;
         case r'unclear_message_id':
           final valueDes = serializers.deserialize(
