@@ -441,6 +441,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T49 | Limit before a follow-up and in the middle of a turn; a limit that the usage does not show; one that never ends | the waiting is no time of the work; one "go on" after the reset; growing pauses; an end after `cloud.limit_wait_longest` |
 | CA-T50 | An agent that never reports | shown with its start before the limit ends the order |
 | CA-T51 | Client that cannot be started | growing pauses, then the owner is told; the message goes out afterwards |
+| CA-T52 | Session that finished while the service was down, in the last interval before a limit, or before the transcript became unreadable; one that finished after the stop | the normal end with its result and no further message; the commit is named |
+| CA-T53 | Preparing, launching and importing after an outage longer than the limit | a try each; the stored session is used; the end only when the try fails |
 
 ## 14. Tickets
 
@@ -479,6 +481,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-37 | Waiting for the reset of an account is no time of the work, up to a limit of its own. | The session waits and goes on after the reset; it does nothing meanwhile. |
 | R-CA-38 | A failure belongs to one order, and every step that holds a place has an end. | One broken order must not hold up the others or keep a place for good. |
 | R-CA-39 | After a stop nothing is sent but the stop, now or later. | A cancelled message would be a paid turn against the owner's word. |
+| R-CA-40 | A limit of time is applied only after a look at the session or a try of the step. | Time passes while the service is down, and finished work must not be thrown away. |
 
 ## 17. The service
 
@@ -563,14 +566,21 @@ environment.
   that came in during the end goes on in the same place.
 - **Time.** `cloud.order_wrap_up_after` and `cloud.order_stop_after` count from the launch or from
   the message that woke the session. Preparing, launching and importing may each take
-  `cloud.order_stop_after` at the longest. The limits are looked at before the step, so nothing that
-  fails in it can put them off. At the end the place is free, and a commit that the session named
-  stays with the order.
+  `cloud.order_stop_after` at the longest. At the end the place is free, and a commit that the session
+  named stays with the order, also when it turns up after the stop.
+- **First look, then decide.** No order ends for its time alone, since after an outage of the service
+  or of the transcript the work may be long done. When a time of the work is reached, the session is
+  read: a turn that is over takes its normal end, one that stopped at a usage limit waits, and only
+  one that still works gets the wrap-up message or the stop. Preparing, launching and importing end
+  for time only after a try of the running service failed. When the session cannot be read for
+  `cloud.stop_longest` after its time, the stop is set without a look.
 - **Limit of the account.** While a message waits for the reset, or the turn stopped at a limit (7.2),
   the order is `limit_reached` with the time of the reset as far as the account names it, and
-  **this time does not count** for the limits above. After a stopped turn the service sends one "go
+  **this time does not count** for the limits above; for a stopped turn it begins with the entry of
+  the limit, also when the service was down then. After a stopped turn the service sends one "go
   on" as soon as a good reading of the usage allows it, but not before that reading is certainly newer
-  than the limit; a message of the owner that waits takes its place. A limit that comes back at once
+  than the limit; a message of the owner that waits takes its place, and a session that went on by
+  itself does not get it. A limit that comes back at once
   is asked again after growing pauses. All waiting of one piece of work together ends after
   `cloud.limit_wait_longest` with `limit_too_long`.
 - **Silent agents.** Background work that has been open for `cloud.agent_silent_after` is shown as
@@ -597,7 +607,9 @@ The order keeps label, login folder and environment of its account. The provider
 serves one configured account. It reads the usage with the control request `get_usage` (no model
 turn) and accepts `rate_limits` only with `five_hour`, `seven_day` and `extra_usage.is_enabled`.
 Everything else, and every reading older than `cloud.usage_max_age`, counts as unknown: no start, no
-message. The form of that answer is not recorded yet (CA-07). While one step reads the usage, others
+message. The form of that answer is not recorded yet (CA-07). An interface that keeps accounts back
+for something else answers `choose` with the reason `reserved` and the time from which it may be over;
+new orders then wait with `waiting_account`, and sessions that run on such an account go on. While one step reads the usage, others
 do not wait for it, and a reading that failed or holds the account is not repeated for 15 seconds.
 
 ### 17.6 Work repository
@@ -615,10 +627,10 @@ The service uses the work repository of CA-05 through the interface `WorkReposit
 - An orderly stop finishes the steps under way; a hard one is what 17.1 is made for.
 - `health.json` in the state folder: time, version, process, whether the clock is believed, orders per
   state, places taken, failing steps, and the account data of section 9. An old time means a dead
-  service.
+  service. After a failed start it says `running: false` with the reason.
 - `service.log` in the state folder: one JSON object per line, at most four files of 5 MB. Members
   come from a fixed list and hold names and numbers. Texts of messages, transcripts, screens and
   errors are never logged; of an exception only its type and place. The reason of a failed start
-  stands there as `not_started`, except for a mistake in the configuration file and for a second
+  stands there as `not_started`, with the order when its file is broken, except for a mistake in the configuration file and for a second
   service on the same folder, which would write into the log of the first: those are on the standard
   error.

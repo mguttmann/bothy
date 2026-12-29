@@ -22,10 +22,19 @@ from typing import Any
 
 from bothy_cloud_service.store import StoreError, private_folder, write_private
 
-__all__ = ["DAY", "NEW_WORK", "FollowUp", "Order", "Orders", "Phase"]
+__all__ = ["DAY", "NEW_WORK", "BrokenOrderError", "FollowUp", "Order", "Orders", "Phase"]
 
 DAY = 86400.0
 _ID = re.compile(r"[0-9a-f]{16}")
+
+
+class BrokenOrderError(StoreError):
+    """The file of `order` cannot be read."""
+
+    def __init__(self, order: str) -> None:
+        """Name the order."""
+        super().__init__(f"the order {order} is broken")
+        self.order = order
 
 
 class Phase(StrEnum):
@@ -210,7 +219,7 @@ class Orders:
         """Load the orders of `folder`; a folder without its order file is an order never taken.
 
         Raises:
-            StoreError: a file is broken. Going on without it would lose an order or a place.
+            BrokenOrderError: a file is broken. Going on without it would lose an order or a place.
         """
         self._root = private_folder(folder)
         self._now = now
@@ -226,7 +235,7 @@ class Orders:
             try:
                 self._orders[path.name] = _loaded(json.loads(file.read_bytes()))
             except (ValueError, TypeError, KeyError) as error:
-                raise StoreError(f"the order {path.name} is broken") from error
+                raise BrokenOrderError(path.name) from error
 
     def new_folder(self) -> Path:
         """A folder with a fresh ID for an order that is not taken yet."""

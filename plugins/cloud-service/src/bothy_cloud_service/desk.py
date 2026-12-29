@@ -378,7 +378,11 @@ class Desk:
             "detail": order.detail,
             "until": order.until or None,
             "since": order.since or None,
-            "dropped": [message.key for message in order.messages if message.dropped],
+            "dropped": [
+                message.key
+                for message in order.messages
+                if message.dropped and message.key and message.key not in order.in_doubt
+            ],
             "in_doubt": list(order.in_doubt),
             "ended": order.phase is Phase.DONE,
             "fetched": order.fetched,

@@ -19,7 +19,7 @@ from bothy_cloud_service.desk import Desk
 from bothy_cloud_service.engine import Engine
 from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.journal import failure, log_to, note
-from bothy_cloud_service.orders import Orders
+from bothy_cloud_service.orders import BrokenOrderError, Orders
 from bothy_cloud_service.ports import (
     Accounts,
     Grant,
@@ -29,7 +29,7 @@ from bothy_cloud_service.ports import (
     WorkRepository,
 )
 from bothy_cloud_service.server import SocketServer
-from bothy_cloud_service.store import StoreError, private_folder, write_private
+from bothy_cloud_service.store import private_folder, write_private
 from bothy_cloud_service.usage import read_usage
 
 __all__ = ["StartError", "serve"]
@@ -41,10 +41,10 @@ Part = TypeVar("Part")
 class StartError(Exception):
     """The service cannot start; the message says why, without any value of the configuration."""
 
-    def __init__(self, code: str, message: str) -> None:
-        """Name the reason for the log and say it in one sentence."""
+    def __init__(self, code: str, message: str, order: str | None = None) -> None:
+        """Name the reason for the log, say it in one sentence, and name the order it is about."""
         super().__init__(message)
-        self.code = code
+        self.code, self.order = code, order
 
 
 def serve(config: ServiceConfig, stop: threading.Event) -> None:
@@ -67,10 +67,12 @@ def serve(config: ServiceConfig, stop: threading.Event) -> None:
         try:
             _serve(config, stop)
         except StartError as error:
-            note("not_started", level=logging.ERROR, code=error.code)
+            note("not_started", level=logging.ERROR, code=error.code, order=error.order)
+            _write_health(config, running=False, reason=error.code, order=error.order)
             raise
         except Exception as error:
             failure("crashed", error)
+            _write_health(config, running=False, reason="crashed")
             raise
         finally:
             handler.close()
@@ -82,8 +84,8 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
     clock = HostClock()
     try:
         orders = Orders(config.state_dir / "orders", clock.now)
-    except StoreError as error:
-        raise StartError("order_broken", str(error)) from None
+    except BrokenOrderError as error:
+        raise StartError("order_broken", str(error), error.order) from None
     engine = Engine(
         config,
         orders,
@@ -118,17 +120,25 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
 
 def _health(config: ServiceConfig, engine: Engine, stop: threading.Event) -> None:
     """Write the health file; whoever reads it takes an old `at` for a dead service."""
-    path = config.state_dir / "health.json"
     while True:
         running = not stop.is_set()
         try:
-            head = {"at": HostClock().now(), "version": __version__, "pid": os.getpid()}
-            write_private(path, head | {"running": running} | engine.health())
+            loop = engine.health()
         except Exception as error:
             failure("health_failed", error)
+        else:
+            _write_health(config, running=running, **loop)
         if not running:
             return
         stop.wait(_HEALTH_SECONDS)
+
+
+def _write_health(config: ServiceConfig, **members: Any) -> None:
+    head = {"at": HostClock().now(), "version": __version__, "pid": os.getpid()}
+    try:
+        write_private(config.state_dir / "health.json", head | members)
+    except OSError as error:
+        failure("health_failed", error)
 
 
 def _part(config: ServiceConfig, name: str, default: Callable[[ServiceConfig], Part]) -> Any | Part:

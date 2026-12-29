@@ -58,7 +58,7 @@ _RESULT = re.compile(
     re.MULTILINE,
 )
 _REASON = re.compile(r"[a-z0-9_-]{1,60}")
-_WAITING = {Hold.LIMIT: "waiting_account", Hold.USAGE_UNKNOWN: "waiting_account"}
+_WAITING = dict.fromkeys((Hold.LIMIT, Hold.USAGE_UNKNOWN, Hold.RESERVED), "waiting_account")
 _RUNNING = {
     Hold.LIMIT: "limit_reached",
     Hold.USAGE_UNKNOWN: "sending",
@@ -128,6 +128,8 @@ class Engine:
         self._failures: Counter[str] = Counter()
         self._refused: dict[str, tuple[float, int, int]] = {}  # until, sessions then, in a row
         self._not_before: dict[str, float] = {}  # order -> steady time of its next try
+        self._tried: dict[str, tuple[Phase, str]] = {}  # last step of each order in this process
+        self._overdue: dict[str, float] = {}  # order -> steady time at which its time was over
         self._known: Sequence[AccountState] = ()
         self._conversations: dict[str, Conversation] = {}
         for order in orders.all():
@@ -363,6 +365,8 @@ class Engine:
         if over is not None:
             pause = self._end(name, over[0], None, detail=over[1])
         else:
+            if order.holds_place:
+                self._tried[name] = (order.phase, order.stop)
             try:
                 pause = steps[order.phase](order)
             except _BrokenError:
@@ -470,6 +474,12 @@ class Engine:
 
     def _follow(self, order: Order) -> float | None:
         conversation = self._conversation(order)
+        due = self._time_up(order)
+        if due:
+            pause = self._look(order, conversation, due)
+            if pause is not None:
+                return pause
+            order = self._orders.get(order.id) or order
         if order.stop_marked != bool(order.stop):
             self._mark(order)
         if order.stop and not order.stop_sent:
@@ -479,6 +489,8 @@ class Engine:
             order = self._send_stop(order, conversation)
         for follow_up in order.messages[len(conversation.messages) - 1 :]:
             conversation.queue(follow_up.text, dropped=follow_up.dropped)
+        if conversation.waiting(GO_ON):
+            self._look_before_go_on(order, conversation)
         waits = self._deliver(order, conversation)
         read = conversation.refresh()
         turn = conversation.turn()
@@ -496,10 +508,18 @@ class Engine:
             return waits  # nothing happens in the session before the reset
         return min(self._limits.read_interval, max(1.0, waits), self._time_left(order))
 
+    def _look_before_go_on(self, order: Order, conversation: Conversation) -> None:
+        """Take the message back when the session went on by itself."""
+        if not conversation.refresh().complete:
+            self._state(order.id, "unreadable")
+            raise _NotNowError("unreadable")
+        if not conversation.turn().limited:
+            conversation.take_back(GO_ON)
+
     def _working(self, order: Order, conversation: Conversation, turn: TurnReading) -> float | None:
         """Every message arrived: see how far the session is."""
         if turn.limited:
-            return self._at_limit(order, conversation)
+            return self._at_limit(order, conversation, turn.limited_since)
         if turn.state is Turn.ENDED:
             return self._ended(order, conversation)
         now = self._clock.now()
@@ -521,10 +541,12 @@ class Engine:
         else:
             self._state(name, "starting")
 
-    def _at_limit(self, order: Order, conversation: Conversation) -> float:
+    def _at_limit(self, order: Order, conversation: Conversation, since: float | None) -> float:
         """The turn stopped at a usage limit: wait for the reset, then say once to go on."""
         had, now = len(conversation.messages) - 1, self._clock.now()
-        order = self._orders.change(order.id, lambda o: {} if o.stop else _limit_begins(o, now))
+        # The limit may have come while the service was down; that time does not count either.
+        began = min(now, max(since or now, order.started_at))
+        order = self._orders.change(order.id, lambda o: {} if o.stop else _limit_begins(o, began))
         wait = self._accounts.may_send(_grant(order))
         if wait is None:
             # The usage may have been read before the session met the limit, or not show it.
@@ -569,6 +591,10 @@ class Engine:
     def _keep_time(self, order: Order) -> tuple[Order, tuple[str, str] | None]:
         """Hold the time limits of an order that has a place, before anything else can fail.
 
+        Nothing ends for its time alone: after an outage the work may be long done. So a step
+        gets a try in this process first, and an open session is read first (`_look`). Only when
+        that fails for `stop_longest` the stop is set without a look.
+
         Returns:
             The order as it is now, and state and reason when it has to end at once.
         """
@@ -581,16 +607,59 @@ class Engine:
             order = self._orders.change(order.id, lambda _: wrong)
         if order.stop or order.limited_at or order.phase is not Phase.OPEN:
             return order, self._over(order, now)
-        spent = now - order.started_at
-        if spent >= limits.order_stop_after:
-            stop = {"stop": "time", "stopped_at": now, "state": "out_of_time"}
-            return self._orders.change(order.id, lambda o: {} if o.stop else stop), None
-        if spent >= limits.order_wrap_up_after and not order.wrapped_up:
-            wrap_up = FollowUp(WRAP_UP)
-            return self._orders.change(
-                order.id, lambda o: {"wrapped_up": True, "messages": (*o.messages, wrap_up)}
-            ), None
+        if self._time_up(order) == "stop":
+            steady = self._clock.steady()
+            if steady - self._overdue.setdefault(order.id, steady) >= limits.stop_longest:
+                order = self._stop_for_time(order)
+        else:
+            self._overdue.pop(order.id, None)
         return order, None
+
+    def _time_up(self, order: Order) -> str:
+        """What is due by the time of the work: `stop`, `wrap_up` or nothing."""
+        if order.stop or order.limited_at or not self._clock.trusted():
+            return ""
+        spent = self._clock.now() - order.started_at
+        if spent >= self._limits.order_stop_after:
+            return "stop"
+        return (
+            "wrap_up" if spent >= self._limits.order_wrap_up_after and not order.wrapped_up else ""
+        )
+
+    def _stop_for_time(self, order: Order) -> Order:
+        stop = {"stop": "time", "stopped_at": self._clock.now(), "state": "out_of_time"}
+        return self._orders.change(order.id, lambda o: {} if o.stop else stop)
+
+    def _look(self, order: Order, conversation: Conversation, due: str) -> float | None:
+        """A limit of time is reached: read the session, and only then decide.
+
+        Returns:
+            Seconds until the next step when the turn is over or stopped at a usage limit; None
+            when the session still works and was told to finish, or shall be stopped now.
+        """
+        if not conversation.refresh().complete:
+            if due == "wrap_up":
+                return None  # the message can wait for the next look
+            self._state(order.id, "unreadable", keep=0.0)
+            raise _NotNowError("unreadable")
+        turn = conversation.turn()
+        if turn.state is Turn.SETTLING:
+            self._state(order.id, "settling")
+            return conversation.settings.turn_settle
+        had = len(conversation.messages) - 1
+        if turn.state is Turn.ENDED and len(order.messages) > had:
+            return self._end(order.id, "finished", had)  # the new message is work of its own
+        if turn.state is Turn.ENDED or (turn.limited and not conversation.open_messages):
+            return self._working(order, conversation, turn)
+        if due == "stop":
+            self._stop_for_time(order)
+        else:
+            more = FollowUp(WRAP_UP)
+            self._orders.change(
+                order.id,
+                lambda o: {} if o.stop else {"wrapped_up": True, "messages": (*o.messages, more)},
+            )
+        return None
 
     def _over(self, order: Order, now: float) -> tuple[str, str] | None:
         """State and reason when a stop, a wait for a reset or a short step took too long."""
@@ -604,7 +673,8 @@ class Engine:
         else:
             over = now - order.phase_at >= limits.order_stop_after
             what = _TOO_LONG[order.phase], f"{order.phase}_time"
-        return what if over else None
+        tried = self._tried.get(order.id) == (order.phase, order.stop)
+        return what if over and tried else None
 
     def _time_left(self, order: Order) -> float:
         end = self._limits.order_stop_after
@@ -706,13 +776,14 @@ class Engine:
         """The turn is over: import the named commit, or ask once for the result line."""
         had = len(conversation.messages) - 1
         commit = result_line(conversation.entries[order.seen_before :], order.id)
+        may_ask = self._time_up(order) != "stop"  # it would be a further turn over time
 
         def go_on(now: Order) -> dict[str, Any]:
             if now.stop or len(now.messages) > had:
                 return {}  # something came in while the transcript was read
             if commit is not None:
                 return {"phase": Phase.IMPORTING, "state": "importing", "commit": commit}
-            if not now.asked:
+            if not now.asked and may_ask:
                 return {"asked": True, "messages": (*now.messages, FollowUp(ASK_FOR_RESULT))}
             return {}
 
@@ -757,6 +828,10 @@ class Engine:
         conversation = self._conversations.get(name)
         seen = len(conversation.entries) if conversation is not None else 0
         outbox = self._closed_outbox(name)
+        known = self._orders.get(name)
+        named = ""
+        if conversation is not None and known is not None and known.stop != "owner":
+            named = result_line(conversation.entries[known.seen_before :], name) or ""
 
         def end(now: Order) -> dict[str, Any]:
             new = had is not None and len(now.messages) > had
@@ -771,10 +846,11 @@ class Engine:
             ends = {"": state, "owner": "stopped", "time": "out_of_time"}[now.stop]
             over = {"phase": Phase.DONE, "state": ends, "ended_at": self._clock.now()}
             over |= {"detail": "", "until": 0.0, "launched_at": 0.0, "limited_at": 0.0}
-            return over | _left_behind(now, outbox) | more
+            return over | {"commit": now.commit or named} | _left_behind(now, outbox) | more
 
         order = self._orders.change(name, end)
-        self._not_before.pop(name, None)
+        for kept in (self._not_before, self._overdue, self._tried):
+            kept.pop(name, None)
         if order.phase is Phase.DONE:
             note("ended", order=name, state=order.state, code=_code(order))
         self.wake(name)  # there may be a place for the next one
@@ -810,7 +886,10 @@ class Engine:
         before = self._delete_before()
         # From here on a follow-up is refused, so nothing wakes an order that is half deleted.
         order = self._orders.change(
-            order.id, lambda o: {} if _at_rest(o, before) else {"expired": True}
+            order.id,
+            lambda o: (
+                {"expired": True} if o.phase is Phase.DONE and not _at_rest(o, before) else {}
+            ),
         )
         if order.expired:
             self._work.cleanup(order.id, work=True)
@@ -891,14 +970,18 @@ def _limit_ends(order: Order, now: float) -> dict[str, Any]:
 
 
 def _left_behind(order: Order, outbox: Conversation | Outbox | None) -> dict[str, Any]:
-    """What became of the follow-ups when a piece of work was ended: dropped, or in doubt."""
+    """What became of the follow-ups when a piece of work was ended: dropped, or in doubt.
+
+    Without a readable outbox nobody knows what arrived. All are closed then, and all are in doubt.
+    """
     known = outbox.messages[1:] if outbox is not None else []
     messages, doubt = [], list(order.in_doubt)
     for number, message in enumerate(order.messages):
         state = known[number].state if number < len(known) else MessageState.DROPPED
         dropped = message.dropped or state is MessageState.DROPPED
         messages.append(dataclasses.replace(message, dropped=dropped))
-        if state is MessageState.DOUBT and message.key and message.key not in doubt:
+        unknown = state is MessageState.DOUBT or (outbox is None and not message.dropped)
+        if unknown and message.key and message.key not in doubt:
             doubt.append(message.key)
     return {"messages": tuple(messages), "in_doubt": tuple(doubt)}
 

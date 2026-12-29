@@ -326,6 +326,21 @@ def test_a_start_that_fails_says_why(program: Program, old: str, new: str, said:
     assert line["code"] in ("part_missing", "account_missing")
 
 
+def test_a_broken_order_is_named_in_log_and_health_file(program: Program) -> None:
+    folder = program.state / "orders" / ("a" * 16)
+    folder.mkdir(parents=True)
+    (folder / "order.json").write_text("{")
+    (program.state / "health.json").write_text('{"at": 1, "running": true}')
+    process = program.spawn()
+    process.communicate(timeout=20)
+    assert process.returncode == 2
+    line = json.loads((program.state / "service.log").read_text().splitlines()[-1])
+    assert (line["code"], line["order"]) == ("order_broken", "a" * 16)
+    health = json.loads((program.state / "health.json").read_text())
+    assert (health["running"], health["reason"]) == (False, "order_broken")
+    assert health["at"] > 1
+
+
 def test_the_log_takes_names_only(tmp_path: Path) -> None:
     handler = journal.log_to(tmp_path / "log")
     try:

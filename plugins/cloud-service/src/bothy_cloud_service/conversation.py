@@ -29,6 +29,7 @@ from bothy_cloud_service.launch import (
 from bothy_cloud_service.marker import marked
 from bothy_cloud_service.outbox import OPEN, Message, MessageState, Outbox
 from bothy_cloud_service.reader import ReadError, read_transcript
+from bothy_cloud_service.rows import time_of
 from bothy_cloud_service.sender import NeverStartedError, send
 from bothy_cloud_service.settings import CLOCK_SKEW, ClientSettings
 from bothy_cloud_service.store import (
@@ -144,12 +145,14 @@ class TurnReading:
         text: the last text the session wrote in this turn.
         waits_for: the oldest open background work, None without any.
         limited: whether the session stopped at a usage limit; it goes on only with a message.
+        limited_since: Unix time of that stop by the clock of the provider, None when unknown.
     """
 
     state: Turn
     text: str = ""
     waits_for: WaitsFor | None = None
     limited: bool = False
+    limited_since: float | None = None
 
 
 class Conversation:
@@ -282,6 +285,16 @@ class Conversation:
             limit = self.settings.message_max_bytes
             raise ValueError(f"a message needs text without NUL bytes and at most {limit} bytes")
         return self._outbox.add(text, MessageState.DROPPED if dropped else MessageState.STORED)
+
+    def waiting(self, text: str) -> bool:
+        """Whether a message with this text was never handed over and is still to be sent."""
+        return any(m.state is MessageState.STORED and m.text == text for m in self.messages)
+
+    def take_back(self, text: str) -> None:
+        """Drop every message with this text that was never handed over."""
+        for message in self.messages:
+            if message.state is MessageState.STORED and message.text == text:
+                self._outbox.change(message, state=MessageState.DROPPED)
 
     def withdraw(self, *, wait: bool = False) -> float:
         """Close every open message, so that none is sent any more.
@@ -422,8 +435,10 @@ class Conversation:
         if start is None:
             return TurnReading(Turn.NOT_SEEN)
         text = transcript.last_text(self.entries, start)
-        if transcript.at_limit(self.entries, start):
-            return TurnReading(Turn.WORKING, text, limited=True)
+        limit = transcript.limit_entry(self.entries, start)
+        if limit is not None:
+            since = time_of(limit)
+            return TurnReading(Turn.WORKING, text, limited=True, limited_since=since)
         ended = self._ended()
         if ended is None:
             return TurnReading(Turn.WORKING, text, self._oldest_open(start))

@@ -86,6 +86,8 @@ class Hold(StrEnum):
     LOGIN_EXPIRED = "login_expired"
     NO_ACCOUNT = "no_account"
     NO_PLACE = "no_place"
+    RESERVED = "reserved"
+    """Accounts could be used, but their owner keeps them for something else for now."""
 
 
 @dataclass(frozen=True)

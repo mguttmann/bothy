@@ -8,9 +8,9 @@ windows have room. Without such a reading there is no start and no message.
 from __future__ import annotations
 
 import threading
-import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 
+from bothy_cloud_service.hostclock import continuous
 from bothy_cloud_service.ports import AccountState, Grant, Hold, Wait
 from bothy_cloud_service.reader import ReadError
 from bothy_cloud_service.usage import Usage
@@ -55,7 +55,7 @@ class OneAccount:
         *,
         max_age: float,
         start_headroom: float,
-        steady: Callable[[], float] = time.monotonic,
+        steady: Callable[[], float] = continuous,
     ) -> None:
         """Offer the account of `grant`.
 
@@ -64,7 +64,8 @@ class OneAccount:
             read: a fresh reading; raises ReadError.
             max_age: `cloud.usage_max_age`.
             start_headroom: `cloud.start_headroom`.
-            steady: monotonic time. The age of a reading never depends on the wall clock.
+            steady: monotonic time that counts the sleep of the host. The age of a reading never
+                depends on the wall clock.
         """
         self._grant, self._read = grant, read
         self._max_age, self._headroom = max_age, start_headroom

@@ -14,13 +14,13 @@ from collections.abc import Callable
 
 from bothy_cloud_service.settings import CLOCK_SKEW
 
-__all__ = ["HostClock"]
+__all__ = ["HostClock", "continuous"]
 
 _FLOOR = 1767225600.0  # 2026-01-01
 _HEALED_AFTER = 600.0
 
 
-def _continuous() -> float:
+def continuous() -> float:
     """Seconds that also count while the host sleeps, so waking up is no jump of the wall clock."""
     return time.clock_gettime(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC))
 
@@ -31,7 +31,7 @@ class HostClock:
     def __init__(
         self,
         wall: Callable[[], float] = time.time,
-        steady: Callable[[], float] = _continuous,
+        steady: Callable[[], float] = continuous,
     ) -> None:
         """Begin without knowing any earlier time."""
         self._wall, self.steady = wall, steady

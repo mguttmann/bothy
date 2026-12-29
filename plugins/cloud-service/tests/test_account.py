@@ -159,3 +159,12 @@ def test_a_usage_of_another_form_is_no_usage(world: World, answer: dict[str, Any
     world.plan(read={"usage": answer})
     with pytest.raises(ReadError):
         read_usage(world.settings, 30.0)
+
+
+def test_the_age_of_a_reading_counts_the_sleep_of_the_host() -> None:
+    import inspect
+
+    from bothy_cloud_service.hostclock import HostClock, continuous
+
+    for made in (OneAccount, HostClock):
+        assert inspect.signature(made).parameters["steady"].default is continuous

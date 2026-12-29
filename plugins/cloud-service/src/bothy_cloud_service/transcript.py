@@ -15,10 +15,10 @@ from bothy_cloud_service.marker import markers_of
 from bothy_cloud_service.rows import Entry, blocks, content_of, text_of, time_of
 
 __all__ = [
-    "at_limit",
     "compacted_since",
     "last_seen",
     "last_text",
+    "limit_entry",
     "queue_emptied",
     "turn_begin",
     "turn_end",
@@ -86,20 +86,17 @@ def turn_end(entries: Sequence[Entry], start: int) -> str | None:
     return str(last.get("uuid") or len(entries))
 
 
-def at_limit(entries: Sequence[Entry], start: int) -> bool:
-    """Whether the last thing after the message at `start` is the client's word on a limit.
+def limit_entry(entries: Sequence[Entry], start: int) -> Entry | None:
+    """The client's word on a usage limit, if that is the last thing after the message at `start`.
 
     The form is constructed after the program text of the client; CA-07 records a real one.
     """
     for entry in reversed(entries[start + 1 :]):
         if entry.get("isSidechain") or entry.get("type") not in ("user", "assistant", "attachment"):
             continue
-        return (
-            entry.get("type") == "assistant"
-            and entry.get("isApiErrorMessage") is True
-            and entry.get("error") == "rate_limit"
-        )
-    return False
+        marked = entry.get("isApiErrorMessage") is True and entry.get("error") == "rate_limit"
+        return entry if marked and entry.get("type") == "assistant" else None
+    return None
 
 
 def turn_begin(entries: Sequence[Entry], start: int) -> int:
