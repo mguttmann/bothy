@@ -382,10 +382,44 @@ def test_an_unreadable_transcript_does_not_hold_a_message_for_ever(
     clock.now += conversation.settings.arrival_timeout - 1
     assert conversation.deliver().kind is Delivery.UNREADABLE
     clock.now += 2
-    answer = conversation.deliver()
+    assert conversation.deliver().kind is Delivery.UNREADABLE
+    answer = conversation.deliver()  # the third failed read in a row
     assert answer.kind is Delivery.UNCLEAR
     assert answer.detail
     assert len(world.calls("send")) == 1
+
+
+def test_one_failed_read_after_a_long_pause_does_not_ask_the_owner(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    world.plan(send=["refuse"], read={"mode": "error"})
+    conversation.queue("ja")
+    conversation.deliver()
+    clock.now += 10 * conversation.settings.arrival_timeout
+    assert [conversation.deliver().kind for _ in range(2)] == [Delivery.UNREADABLE] * 2
+    world.plan()
+    assert conversation.refresh().complete  # begins the count anew
+    world.plan(read={"mode": "error"})
+    assert conversation.deliver().kind is Delivery.UNREADABLE
+
+
+def test_withdrawn_messages_are_never_sent(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    world.plan(send=["take", "refuse"])
+    conversation.queue("first")
+    conversation.deliver()
+    conversation.queue("under way")
+    conversation.deliver()
+    conversation.queue("not sent")
+    assert conversation.withdraw(wait=True) > 0
+    clock.now += 60
+    assert conversation.withdraw(wait=True) == 0
+    states = [message.state for message in conversation.messages]
+    assert states == [MessageState.TAKEN, MessageState.DOUBT, MessageState.DROPPED]
+    again = Conversation(conversation.settings, conversation.folder, wall=clock, steady=clock)
+    assert again.deliver().kind is Delivery.NOTHING
+    assert len(world.calls("send")) == 2
 
 
 # CA-T17

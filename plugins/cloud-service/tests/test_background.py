@@ -184,3 +184,13 @@ def test_the_oldest_comes_first() -> None:
         ("command", 400.0),
         ("agent", 500.0),
     ]
+
+
+def test_a_long_text_full_of_opening_tags_is_read_at_once() -> None:
+    """95 KB of them took seconds when each one was searched to the end of the text."""
+    import time
+
+    text = "<task-notification>" * 20000
+    began = time.monotonic()
+    assert open_tasks([*AGENT, e.queued(text, "task-notification")], 0)
+    assert time.monotonic() - began < 1

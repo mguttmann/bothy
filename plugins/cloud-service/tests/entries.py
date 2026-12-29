@@ -39,6 +39,12 @@ def says(text: str) -> dict[str, Any]:
     return entry("assistant", message={"role": "assistant", "content": content})
 
 
+def limit() -> dict[str, Any]:
+    """The entry with which a turn ends at a usage limit."""
+    text = "You've hit your session limit \u00b7 resets 11:20pm (UTC)"
+    return says(text) | {"isApiErrorMessage": True, "error": "rate_limit"}
+
+
 def calls(tool: str, call: str, **arguments: Any) -> dict[str, Any]:
     content = [{"type": "tool_use", "id": call, "name": tool, "input": arguments}]
     return entry("assistant", message={"role": "assistant", "content": content})

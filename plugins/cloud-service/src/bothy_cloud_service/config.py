@@ -41,6 +41,7 @@ class Limits:
     order_text_max_bytes: int = 32768
     report_max_bytes: int = 1048576
     file_max_bytes: int = 99614720
+    order_max_files: int = 20
     launch_attempts: int = 2
     start_headroom: float = 10.0
     usage_max_age: float = 600.0
@@ -48,7 +49,11 @@ class Limits:
     read_interval: float = 60.0
     retry_min: float = 15.0
     retry_max: float = 900.0
+    send_start_attempts: int = 5
+    agent_silent_after: float = 1800.0
+    limit_wait_longest: float = 691200.0
     stop_quiet: float = 1800.0
+    stop_longest: float = 3600.0
     order_retention: float = 2592000.0
     workers: int = 8
 

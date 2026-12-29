@@ -90,7 +90,7 @@ def _tail(errors: IO[bytes]) -> str:
     """The end of the client's standard error, for the reason of a failure."""
     size = errors.seek(0, os.SEEK_END)
     errors.seek(max(0, size - 500))
-    text = errors.read().decode("utf-8", "replace").strip()
+    text = errors.read().decode("utf-8", "replace").replace(process.NEVER_STARTED, "").strip()
     return f" ({text})" if text else ""
 
 

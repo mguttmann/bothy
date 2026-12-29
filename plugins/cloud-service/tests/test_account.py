@@ -69,9 +69,17 @@ def test_a_reading_is_used_for_its_time_and_never_longer() -> None:
     assert account.may_send(GRANT) == Wait(Hold.USAGE_UNKNOWN)  # the old one never comes back
 
 
-def test_a_limit_is_looked_at_again_at_once() -> None:
-    account = Readings(usage(100), usage(0)).account()
-    assert account.may_send(GRANT) == Wait(Hold.LIMIT, 1000.0)
+def test_a_limit_or_a_failure_is_looked_at_again_soon_but_not_at_once() -> None:
+    readings = Readings(usage(100), None, usage(0))
+    account = readings.account()
+    for now, said in ((0.0, Wait(Hold.LIMIT, 1000.0)), (15.0, Wait(Hold.USAGE_UNKNOWN))):
+        readings.now = now
+        assert account.may_send(GRANT) == said
+        readings.now += 14
+        assert account.may_send(GRANT) == said
+        assert account.choose("o", {}, ()) == said
+    assert readings.count == 2
+    readings.now = 30.0
     assert account.may_send(GRANT) is None
 
 

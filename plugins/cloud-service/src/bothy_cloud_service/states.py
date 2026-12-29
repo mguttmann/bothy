@@ -66,6 +66,17 @@ STATES = {
         "running", "nobody", "The cloud session seems to be finished. Bothy checks once more."
     ),
     "importing": State("running", "nobody", "The result is being fetched and checked."),
+    "waiting_agent": State(
+        "running",
+        "nobody",
+        "Something that the session started in the background has not reported for a long time.",
+    ),
+    "client_missing": State(
+        "running",
+        "owner",
+        "The Claude client cannot be started on the host. "
+        "Look at the reason; your message is kept and goes out afterwards.",
+    ),
     "limit_reached": State(
         "running", "nobody", "The account is at its limit. Work goes on after the reset."
     ),
@@ -83,6 +94,21 @@ STATES = {
         "completed",
         "nobody",
         "The cloud session stopped without a final report. This is what it left.",
+    ),
+    "import_failed": State(
+        "failed",
+        "owner",
+        "The result could not be fetched in time. The commit is named and not checked.",
+    ),
+    "limit_too_long": State(
+        "failed",
+        "owner",
+        "The account stayed at its limit for too long. Send a new message to go on.",
+    ),
+    "records_broken": State(
+        "failed",
+        "owner",
+        "What the host stored of this session cannot be read. Look at the session on claude.ai.",
     ),
     "result_refused": State(
         "failed", "owner", "The result did not pass the checks. Look at the reason."

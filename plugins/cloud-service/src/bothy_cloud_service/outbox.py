@@ -12,7 +12,7 @@ from pathlib import Path
 from bothy_cloud_service.marker import new_marker
 from bothy_cloud_service.store import StoreError, private_folder, write_private
 
-__all__ = ["Message", "MessageState", "Outbox"]
+__all__ = ["OPEN", "Message", "MessageState", "Outbox"]
 
 
 class MessageState(StrEnum):
@@ -24,6 +24,14 @@ class MessageState(StrEnum):
     """Handed to a client; whether the service took it is not known."""
     TAKEN = "taken"
     """The service took it."""
+    DROPPED = "dropped"
+    """Never handed over and never to be: its order was stopped before."""
+    DOUBT = "doubt"
+    """Handed over, and nobody will find out by sending it again: its order was stopped."""
+
+
+OPEN = (MessageState.STORED, MessageState.SENDING)
+"""The states in which a message is still to be brought further."""
 
 
 @dataclass(frozen=True)
@@ -66,9 +74,9 @@ class Outbox:
                 raise StoreError(f"{path.name} is broken") from error
             self.messages.append(message)
 
-    def add(self, text: str) -> Message:
+    def add(self, text: str, state: MessageState = MessageState.STORED) -> Message:
         """Store a new message behind all others."""
-        message = Message(len(self.messages) + 1, new_marker(), text)
+        message = Message(len(self.messages) + 1, new_marker(), text, state)
         self._write(message)
         self.messages.append(message)
         return message
@@ -87,6 +95,14 @@ class Outbox:
         self._write(changed)
         self.messages[message.number - 1] = changed
         return changed
+
+    def withdraw(self) -> None:
+        """Close every message behind the first that is still open; none is sent after this."""
+        for message in self.messages[1:]:
+            if message.state is MessageState.STORED:
+                self.change(message, state=MessageState.DROPPED)
+            elif message.state is MessageState.SENDING:
+                self.change(message, state=MessageState.DOUBT)
 
     def _write(self, message: Message) -> None:
         path = self._folder / f"{message.number:06d}.json"

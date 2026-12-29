@@ -321,6 +321,9 @@ def test_a_start_that_fails_says_why(program: Program, old: str, new: str, said:
     _, errors = process.communicate(timeout=20)
     assert process.returncode == 2
     assert said in errors
+    line = json.loads((program.state / "service.log").read_text().splitlines()[-1])
+    assert (line["event"], line["level"]) == ("not_started", "error")
+    assert line["code"] in ("part_missing", "account_missing")
 
 
 def test_the_log_takes_names_only(tmp_path: Path) -> None:
@@ -352,6 +355,13 @@ def test_the_clock() -> None:
     assert not clock.trusted()
     wall[0] += 3600
     assert clock.trusted()
+    wall[0] += 7200  # ahead of the steady clock: somebody moved it
+    assert not clock.trusted()
+    wall[0] -= 7200
+    assert clock.trusted()
+    wall[0] += 7200
+    steady[0] += 7200  # the host slept
+    assert clock.trusted()
     wall[0] = 0.0
     for _ in range(3):
         assert not clock.trusted()  # before this program existed, however long it runs evenly
@@ -365,5 +375,6 @@ def test_the_launchd_template_is_whole() -> None:
     assert data["Label"] == path.stem
     assert data["ProgramArguments"][1:3] == ["run", "--config"]
     assert data["KeepAlive"] == {"SuccessfulExit": False}
-    assert data["ExitTimeOut"] >= 200  # longer than a launch with its grace period
+    # Longer than a reading of the usage and a launch, each with its grace period.
+    assert data["ExitTimeOut"] >= 260
     assert "EnvironmentVariables" not in data

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import fcntl
 import importlib
+import logging
 import os
 import threading
 from collections.abc import Callable
@@ -40,6 +41,11 @@ Part = TypeVar("Part")
 class StartError(Exception):
     """The service cannot start; the message says why, without any value of the configuration."""
 
+    def __init__(self, code: str, message: str) -> None:
+        """Name the reason for the log and say it in one sentence."""
+        super().__init__(message)
+        self.code = code
+
 
 def serve(config: ServiceConfig, stop: threading.Event) -> None:
     """Run the service until `stop` is set. Steps under way are finished first.
@@ -56,10 +62,16 @@ def serve(config: ServiceConfig, stop: threading.Event) -> None:
             # process, and no client inherits it.
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise StartError("another service works on this state folder") from None
+            raise StartError("folder_taken", "another service works on this state folder") from None
         handler = log_to(folder / "service.log")
         try:
             _serve(config, stop)
+        except StartError as error:
+            note("not_started", level=logging.ERROR, code=error.code)
+            raise
+        except Exception as error:
+            failure("crashed", error)
+            raise
         finally:
             handler.close()
     finally:
@@ -71,7 +83,7 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
     try:
         orders = Orders(config.state_dir / "orders", clock.now)
     except StoreError as error:
-        raise StartError(str(error)) from None
+        raise StartError("order_broken", str(error)) from None
     engine = Engine(
         config,
         orders,
@@ -84,7 +96,8 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
     try:
         server = SocketServer(config.socket, desk.handle)
     except (OSError, ValueError):
-        raise StartError("the socket cannot be made; is the path of the folder too long?") from None
+        text = "the socket cannot be made; is the path of the folder too long?"
+        raise StartError("no_socket", text) from None
     threads = [
         threading.Thread(target=server.serve_forever, name="socket", daemon=True),
         threading.Thread(target=_health, args=(config, engine, stop), name="health", daemon=True),
@@ -126,14 +139,16 @@ def _part(config: ServiceConfig, name: str, default: Callable[[ServiceConfig], P
     try:
         make = getattr(importlib.import_module(module), function)
     except (ImportError, AttributeError, ValueError):
-        raise StartError("a part named as module:function cannot be loaded") from None
+        text = "a part named as module:function cannot be loaded"
+        raise StartError("part_missing", text) from None
     return make(config)
 
 
 def _one_account(config: ServiceConfig) -> Accounts:
     login = Path(config.account_login)
     if not (config.account_label and config.environment and login.is_absolute()):
-        raise StartError("account_label, account_login and environment are needed for the account")
+        text = "account_label, account_login and environment are needed for the account"
+        raise StartError("account_missing", text)
     settings, limits = config.client_settings(login), config.limits
     return OneAccount(
         Grant(config.account_label, login, config.environment),

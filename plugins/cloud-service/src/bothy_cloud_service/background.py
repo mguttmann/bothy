@@ -42,7 +42,7 @@ _STARTED = re.compile(
 _SLOW = re.compile(
     r"^Command did not complete within [^\n]{0,80} moved to the background", re.MULTILINE
 )
-_NOTICE = re.compile(r"<task-notification>(.*?)(?:<summary>|</task-notification>)", re.DOTALL)
+_NOTICE_HEAD_ENDS = re.compile(r"<summary>|</task-notification>")
 _NOTICE_IDS = re.compile(r"<(?:tool-use-id|task-id)>([^<]+)<")
 _WOKEN = re.compile(
     r"<task-notification>\s*<task-id>([^<]+)</task-id>\s*"
@@ -162,9 +162,11 @@ def _notices(entry: Entry) -> str:
 
 def _reported(entry: Entry) -> Iterator[str]:
     """The IDs of every task whose end this entry reports; a report without a status is none."""
-    for notice in _NOTICE.findall(_notices(entry)):
-        if "<status>" in notice:
-            yield from _NOTICE_IDS.findall(notice)
+    # Split first: a search from every opening tag to an end that is missing takes far too long.
+    for notice in _notices(entry).split("<task-notification>")[1:]:
+        end = _NOTICE_HEAD_ENDS.search(notice)
+        if end is not None and "<status>" in notice[: end.start()]:
+            yield from _NOTICE_IDS.findall(notice[: end.start()])
 
 
 def _woken(entry: Entry) -> list[OpenTask]:

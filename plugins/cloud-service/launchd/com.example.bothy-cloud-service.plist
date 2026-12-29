@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Cloud service (docs/spec/28-cloud-agents.md 17.7): a LaunchAgent of the owner. Copy it to
-     ~/Library/LaunchAgents under your own label and replace the label and the example paths. It
-     starts again after a crash, but not after an orderly end; an end waits for the client that is
-     under way, so ExitTimeOut is longer than the longest one. The log is in the state folder. -->
+     ~/Library/LaunchAgents under your own label and replace the label and the example paths.
+     launchd starts it again after a crash, and every ThrottleInterval while it cannot start; the
+     reason stands in service.log in the state folder. A mistake in the configuration file is only
+     shown by check-config. After an orderly end it stays down until the next login. An end waits
+     for the steps under way; what is not over after ExitTimeOut is cut off, and the next start
+     goes on from there. -->
 <plist version="1.0">
 <dict>
 	<key>Label</key>
@@ -25,7 +28,7 @@
 	<key>ThrottleInterval</key>
 	<integer>30</integer>
 	<key>ExitTimeOut</key>
-	<integer>240</integer>
+	<integer>300</integer>
 	<key>ProcessType</key>
 	<string>Background</string>
 	<key>StandardOutPath</key>

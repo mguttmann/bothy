@@ -27,7 +27,7 @@ from bothy_cloud_service.launch import (
     launch_arguments,
 )
 from bothy_cloud_service.marker import marked
-from bothy_cloud_service.outbox import Message, MessageState, Outbox
+from bothy_cloud_service.outbox import OPEN, Message, MessageState, Outbox
 from bothy_cloud_service.reader import ReadError, read_transcript
 from bothy_cloud_service.sender import NeverStartedError, send
 from bothy_cloud_service.settings import CLOCK_SKEW, ClientSettings
@@ -143,11 +143,13 @@ class TurnReading:
         state: the turn state.
         text: the last text the session wrote in this turn.
         waits_for: the oldest open background work, None without any.
+        limited: whether the session stopped at a usage limit; it goes on only with a message.
     """
 
     state: Turn
     text: str = ""
     waits_for: WaitsFor | None = None
+    limited: bool = False
 
 
 class Conversation:
@@ -184,11 +186,17 @@ class Conversation:
         self.session = self._stored_session()
         self._looked_ended: tuple[str, float] | None = None
         self._confirmed = False
+        self._unread = 0  # failed looks for a message in a row
 
     @property
     def messages(self) -> list[Message]:
         """All messages, oldest first."""
         return list(self._outbox.messages)
+
+    @property
+    def open_messages(self) -> bool:
+        """Whether a message is still to be sent or to be found."""
+        return any(message.state in OPEN for message in self._outbox.messages)
 
     @property
     def entries(self) -> list[dict[str, Any]]:
@@ -263,8 +271,8 @@ class Conversation:
 
     # ---- messages -----------------------------------------------------------------------------
 
-    def queue(self, text: str) -> Message:
-        """Store a message; `deliver` sends it.
+    def queue(self, text: str, *, dropped: bool = False) -> Message:
+        """Store a message; `deliver` sends it, unless it is `dropped` and only keeps its place.
 
         Raises:
             ValueError: the text is empty, too long, or holds a NUL byte.
@@ -273,7 +281,32 @@ class Conversation:
         if not text.strip() or "\0" in text or size > self.settings.message_max_bytes:
             limit = self.settings.message_max_bytes
             raise ValueError(f"a message needs text without NUL bytes and at most {limit} bytes")
-        return self._outbox.add(text)
+        return self._outbox.add(text, MessageState.DROPPED if dropped else MessageState.STORED)
+
+    def withdraw(self, *, wait: bool = False) -> float:
+        """Close every open message, so that none is sent any more.
+
+        A message that was never handed over is dropped. One of which nobody knows whether it
+        arrived is looked for once more; without a trace it stays in doubt.
+
+        Args:
+            wait: leave a message alone while its client may still be running.
+
+        Returns:
+            Seconds until that client is gone for certain, 0 when everything is closed.
+        """
+        sending = [m for m in self._outbox.messages[1:] if m.state is MessageState.SENDING]
+        left = max((self._limit_left(message) for message in sending), default=0.0)
+        if wait and left > 0:
+            return left
+        if wait and sending:
+            self.refresh()
+        self._outbox.withdraw()
+        for message in self.messages:
+            seen = transcript.last_seen(self.entries, message.id) is not None
+            if message.state is MessageState.DOUBT and seen:
+                self._outbox.change(message, state=MessageState.TAKEN)
+        return 0.0
 
     def deliver(self) -> Delivered:
         """Bring the oldest open message one step further; never sends one twice blindly.
@@ -282,9 +315,7 @@ class Conversation:
         running, a turn of the session ended after that, and the transcript, read to its end
         still later, does not hold the message.
         """
-        message = next(
-            (m for m in self._outbox.messages if m.state is not MessageState.TAKEN), None
-        )
+        message = next((m for m in self._outbox.messages if m.state in OPEN), None)
         if message is None:
             return Delivered(Delivery.NOTHING)
         if self.session is None:
@@ -344,7 +375,9 @@ class Conversation:
             changed = self._outbox.change(message, state=MessageState.TAKEN)
             return Delivered(Delivery.TAKEN, changed)
         if not read.complete:
-            if self._since(message) >= self.settings.arrival_timeout:
+            self._unread += 1
+            many = self._unread >= self.settings.unreadable_reads
+            if many and self._since(message) >= self.settings.arrival_timeout:
                 detail = f"the transcript cannot be read: {read.detail}"
                 return Delivered(Delivery.UNCLEAR, message, detail=detail)
             return Delivered(Delivery.UNREADABLE, message, detail=read.detail)
@@ -379,6 +412,7 @@ class Conversation:
             read_transcript(self.settings, self.session, keep)
         except ReadError as error:
             return ReadResult(False, len(self.entries) - before, str(error))
+        self._unread = 0
         self._settle()
         return ReadResult(True, len(self.entries) - before)
 
@@ -388,6 +422,8 @@ class Conversation:
         if start is None:
             return TurnReading(Turn.NOT_SEEN)
         text = transcript.last_text(self.entries, start)
+        if transcript.at_limit(self.entries, start):
+            return TurnReading(Turn.WORKING, text, limited=True)
         ended = self._ended()
         if ended is None:
             return TurnReading(Turn.WORKING, text, self._oldest_open(start))
@@ -419,7 +455,7 @@ class Conversation:
     def _ended(self) -> str | None:
         """ID of the entry that seems to end the turn; None while anything is open."""
         start = self._turn_start()
-        if start is None or any(m.state is not MessageState.TAKEN for m in self._outbox.messages):
+        if start is None or self.open_messages:
             return None
         return transcript.turn_end(self.entries, start)
 

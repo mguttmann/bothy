@@ -204,6 +204,8 @@ class Desk:
         self._confirm(run)
 
         def add(now: Order) -> dict[str, Any]:
+            if now.expired:
+                raise _unknown_order()
             if self._sent(now, key, text):
                 return {}
             if now.phase is Phase.DONE and now.session is None:
@@ -232,6 +234,7 @@ class Desk:
         return self._view(found) | {
             "text": self._text(found),
             "commit": found.commit if found.ref else None,
+            "unchecked_commit": None if found.ref else found.commit or None,
             "ref": found.ref or None,
             "review": list(found.review),
             "report": str(report) if found.report else None,
@@ -244,7 +247,8 @@ class Desk:
         def stop(now: Order) -> dict[str, Any]:
             if now.phase is Phase.DONE or now.stop:
                 return {}
-            return {"stop": "owner", "state": "stopping", "detail": "", "until": 0.0}
+            stopped = {"stop": "owner", "stopped_at": self._clock.now(), "state": "stopping"}
+            return stopped | {"detail": "", "until": 0.0, "since": 0.0}
 
         changed = self._orders.change(order, stop)
         self._wake(order)
@@ -255,7 +259,7 @@ class Desk:
     def _get(self, order: object) -> Order:
         found = self._orders.get(order) if isinstance(order, str) else None
         if found is None:
-            raise RequestRefusedError("unknown_order", "There is no such order.")
+            raise _unknown_order()
         return found
 
     def _confirm(self, run: str) -> str:
@@ -322,6 +326,9 @@ class Desk:
 
     def _copy(self, paths: list[str], folder: Path) -> tuple[str, ...]:
         """Copy the files of an order, because the originals may change before the launch."""
+        most = self._config.limits.order_max_files
+        if len(paths) > most:
+            raise RequestRefusedError("file_limit", f"An order has at most {most} files.")
         names = [Path(path).name for path in paths]
         if len({name.casefold() for name in names}) != len(names):
             raise RequestRefusedError("bad_file", "Two files have the same name.")
@@ -370,6 +377,9 @@ class Desk:
             "sentence": state.sentence,
             "detail": order.detail,
             "until": order.until or None,
+            "since": order.since or None,
+            "dropped": [message.key for message in order.messages if message.dropped],
+            "in_doubt": list(order.in_doubt),
             "ended": order.phase is Phase.DONE,
             "fetched": order.fetched,
             "account": order.account or None,
@@ -382,6 +392,10 @@ class Desk:
 def _bad_request() -> RequestRefusedError:
     text = "A member is missing, is not known or has the wrong type."
     return RequestRefusedError("bad_request", text)
+
+
+def _unknown_order() -> RequestRefusedError:
+    return RequestRefusedError("unknown_order", "There is no such order.")
 
 
 def _commit_of(source: Path, base: str) -> str:

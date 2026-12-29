@@ -186,3 +186,18 @@ def test_a_finished_turn_empties_the_queue(tail: list[dict[str, Any]], emptied: 
     assert not t.queue_emptied(entries, 400.0, 499.0)
     assert not t.queue_emptied([ASKED, e.says("x"), e.hook_feedback(), end], 400.0, 600.0)
     assert not t.queue_emptied([end | {"preventedContinuation": True}], 400.0, 600.0)
+
+
+def test_a_turn_that_stopped_at_a_limit() -> None:
+    side = e.says("a subagent") | {"isSidechain": True}
+    for tail in ([], [e.stop()], [side]):
+        assert t.at_limit([ASKED, e.says("x"), e.limit(), *tail], 0)
+    others = [
+        e.says("You've hit your session limit"),  # a text of the session is no word of the client
+        e.limit() | {"error": "overloaded"},
+        e.limit() | {"isSidechain": True},
+    ]
+    for other in others:
+        assert not t.at_limit([ASKED, e.says("x"), other], 0)
+    assert not t.at_limit([ASKED, e.limit(), e.says("on again")], 0)
+    assert not t.at_limit([e.limit(), ASKED], 1)

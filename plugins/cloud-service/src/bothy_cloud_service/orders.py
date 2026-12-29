@@ -41,10 +41,17 @@ class Phase(StrEnum):
 
 @dataclass(frozen=True)
 class FollowUp:
-    """A message behind the first one; `key` is empty for one of the service."""
+    """A message behind the first one.
+
+    Attributes:
+        text: its text.
+        key: the key of the caller, empty for a message of the service.
+        dropped: whether a stop came before it was sent; it is never sent then.
+    """
 
     text: str
     key: str = ""
+    dropped: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,6 +74,7 @@ class Order:
         accepted_at: Unix time.
         changed_at: Unix time of the last change.
         phase: the step.
+        phase_at: Unix time at which this step began.
         state: the state of section 10.
         detail: the name of a reason, or empty; the message ID with `message_unclear`.
         until: Unix time at which a wait may be over, 0 when unknown.
@@ -79,11 +87,18 @@ class Order:
         session: ID of the cloud session.
         messages: follow-ups in their order; the ones that the conversation has not are new.
         answers: the owner's word on messages in doubt: message ID and `repeat` or `drop`.
-        started_at: Unix time at which this piece of work began.
+        in_doubt: keys of messages of which nobody knows whether they arrived before a stop.
+        unstarted: sendings in a row for which no client could be started.
+        since: Unix time since which background work of the session has not reported, else 0.
+        started_at: Unix time at which this piece of work began, moved on by every wait for a reset.
+        limited_at: Unix time since which it waits for the reset of its account, else 0.
+        limited: seconds of the earlier waits of this piece of work.
+        limits: number of these waits.
         seen_before: entries of the transcript from before this piece of work.
         wrapped_up: whether the session was told to commit and finish.
         asked: whether the session was asked for the result line.
         stop: `owner` or `time` once the order shall stop.
+        stopped_at: Unix time of that wish.
         stop_sent: whether the stop message is among `messages`.
         stop_marked: whether the work repository has the stop mark.
         quiet_since: Unix time of the stop, or of the last new entry after it.
@@ -94,6 +109,7 @@ class Order:
         ended_at: Unix time.
         cleaned: whether nothing of the ended work is left to be tidied up.
         fetched: whether the caller has read the result.
+        expired: whether its deletion has begun; nothing wakes it any more.
     """
 
     id: str
@@ -111,6 +127,7 @@ class Order:
     accepted_at: float
     changed_at: float
     phase: Phase = Phase.WAITING
+    phase_at: float = 0.0
     state: str = "waiting_place"
     detail: str = ""
     until: float = 0.0
@@ -123,11 +140,18 @@ class Order:
     session: str | None = None
     messages: tuple[FollowUp, ...] = ()
     answers: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    in_doubt: tuple[str, ...] = ()
+    unstarted: int = 0
+    since: float = 0.0
     started_at: float = 0.0
+    limited_at: float = 0.0
+    limited: float = 0.0
+    limits: int = 0
     seen_before: int = 0
     wrapped_up: bool = False
     asked: bool = False
     stop: str = ""
+    stopped_at: float = 0.0
     stop_sent: bool = False
     stop_marked: bool = False
     quiet_since: float = 0.0
@@ -138,6 +162,7 @@ class Order:
     ended_at: float = 0.0
     cleaned: bool = False
     fetched: bool = False
+    expired: bool = False
 
     @property
     def holds_place(self) -> bool:
@@ -148,10 +173,16 @@ class Order:
 NEW_WORK: Mapping[str, Any] = {
     "detail": "",
     "until": 0.0,
+    "unstarted": 0,
+    "since": 0.0,
     "started_at": 0.0,
+    "limited_at": 0.0,
+    "limited": 0.0,
+    "limits": 0,
     "wrapped_up": False,
     "asked": False,
     "stop": "",
+    "stopped_at": 0.0,
     "stop_sent": False,
     "quiet_since": 0.0,
     "commit": "",
@@ -168,7 +199,7 @@ NEW_WORK: Mapping[str, Any] = {
 def _loaded(data: dict[str, Any]) -> Order:
     messages = tuple(FollowUp(**message) for message in data["messages"])
     more = {"phase": Phase(data["phase"]), "messages": messages}
-    lists = {name: tuple(data[name]) for name in ("files", "review")}
+    lists = {name: tuple(data[name]) for name in ("files", "review", "in_doubt")}
     return Order(**(data | more | lists))
 
 
@@ -190,7 +221,7 @@ class Orders:
                 continue
             file = path / "order.json"
             if not file.exists():
-                shutil.rmtree(path)
+                shutil.rmtree(path, ignore_errors=True)
                 continue
             try:
                 self._orders[path.name] = _loaded(json.loads(file.read_bytes()))
@@ -236,7 +267,10 @@ class Orders:
             old = self._orders[order]
             new = dataclasses.replace(old, **change(old))
             if new != old:
-                new = dataclasses.replace(new, changed_at=self._now())
+                now = self._now()
+                new = dataclasses.replace(new, changed_at=now)
+                if new.phase is not old.phase:
+                    new = dataclasses.replace(new, phase_at=now)
                 write_private(self.folder(order) / "order.json", dataclasses.asdict(new))
                 self._orders[order] = new
             return new
@@ -244,7 +278,7 @@ class Orders:
     def remove(self, order: str) -> None:
         """Delete an order with its messages, its files and its transcript copy."""
         with self._lock:
-            del self._orders[order]
             folder = self.folder(order)
-            (folder / "order.json").unlink()  # without it, a crash leaves a folder to be deleted
-            shutil.rmtree(folder)
+            (folder / "order.json").unlink()  # without it, the next start deletes what is left
+            del self._orders[order]
+            shutil.rmtree(folder, ignore_errors=True)

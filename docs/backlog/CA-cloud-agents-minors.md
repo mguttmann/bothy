@@ -5,13 +5,10 @@ reads and takes them along.
 
 - A message that is lost on its way to an idle session always needs the owner, because no turn ends
   there any more. The recordings of CA-07 may show an entry that proves it sooner.
-- An agent that never reports keeps the turn open until the limits of the order end the run
-  (CA-06). Whether the machine keeps running while an agent works is to be measured in CA-07.
+- Whether the machine keeps running while an agent works is to be measured in CA-07.
 - A copy of a transcript stays in memory as a whole, and every read fetches all of it with a new
-  client. The service of CA-06 is to run many conversations at once: it needs a thread or process
-  per blocking call, a bound on reads at the same time, and a measurement of its memory.
-- A launch that is repeated after a crash of the service does not wait for the end of the first
-  client; the claim of the launch folder (CA-05) is to stop the second session.
+  client. Reads at the same time are bounded by `cloud.workers`; the memory of many conversations is
+  not measured.
 - The process ID of a client that survived its kill is dropped in `sender.py` and `reader.py`,
   although 28 section 5.2 names it to the caller.
 - `outbox.py` does not notice a missing message file.
@@ -25,3 +22,18 @@ reads and takes them along.
 - A result that is "not in this copy" may keep the `uuid` of its entry; a later full entry is then
   ignored. CA-07 looks whether that happens.
 - A session that plans its own wake-up is not seen as open work.
+- `background.py`: the facts of a result should count before its text; only real reports of the
+  client should count, each with its own head; a start that has only its text should give the named ID
+  instead of every word of the text.
+- A message can be left in `sending` when the operating system refuses to start the process.
+- After a clock that jumped ahead is believed again, running orders have lost that much of their
+  time, and the day limit has moved on.
+- The reset that the limit entry of a transcript names in its text is not read; the time comes from
+  the account interface only.
+- Whether `at_limit` meets the real entry, and whether a session goes on by itself after a reset, is
+  to be recorded in CA-07.
+- A `choose` of the account interface that hangs holds up the placing of all orders; the interface
+  asks its implementer for a limit.
+- A stop that arrives while a sending is already under way does not take that message back.
+- When the service dies in the moment it hands over the stop message, the stop is in doubt and not
+  repeated (6.2). The session then learns of it only by the stop mark of the work repository.

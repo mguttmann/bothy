@@ -17,6 +17,9 @@ from bothy_cloud_service.usage import Usage
 
 __all__ = ["OneAccount", "roomiest"]
 
+_AGAIN_AFTER = 15.0
+"""Seconds before a reading that failed, or that holds the account, is repeated."""
+
 
 def roomiest(
     states: Sequence[AccountState], running: Mapping[str, int], full: Collection[str]
@@ -68,6 +71,7 @@ class OneAccount:
         self._steady = steady
         self._reading = threading.Lock()
         self._last: tuple[float, Usage] | None = None
+        self._bad_until = 0.0
 
     def state(self) -> list[AccountState]:
         """The account with its last reading."""
@@ -121,6 +125,8 @@ class OneAccount:
         usage = self._fresh()
         if usage is not None and _hold(usage, self._headroom) is None:
             return usage
+        if self._steady() < self._bad_until:
+            return usage
         if not self._reading.acquire(blocking=False):
             return usage
         try:
@@ -131,6 +137,7 @@ class OneAccount:
         except ReadError:
             return None
         finally:
+            self._bad_until = self._steady() + _AGAIN_AFTER  # one slow reading is enough at a time
             self._reading.release()
         return usage
 
