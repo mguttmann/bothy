@@ -171,6 +171,13 @@ class Git:
         """Return the size of each object without reading it."""
         return dict(self._described(folder, list(names)))
 
+    def kinds(self, folder: Path, names: Iterable[str]) -> dict[str, str]:
+        """Return the type of each object, `missing` for one that is not there."""
+        text = "".join(f"{name}\n" for name in names)
+        form = "--batch-check=%(objectname) %(objecttype)"
+        found = self.line(folder, "cat-file", form, text=text) if text else ""
+        return dict(line.split(" ", 1) for line in found.splitlines())
+
     def contents(
         self, folder: Path, names: Iterable[str] | Mapping[str, int]
     ) -> Iterator[tuple[str, builtins.bytes]]:

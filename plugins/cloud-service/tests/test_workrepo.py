@@ -12,7 +12,7 @@ from typing import Any
 
 import entries
 import pytest
-from workrepo_world import ORDER, Machine, WorkWorld, git, nested
+from workrepo_world import ORDER, Machine, WorkWorld, git, nested, raw_tree
 
 from bothy_cloud_service import gitrun, resultcheck, workrepo
 from bothy_cloud_service.gitrun import Git, TimeUpError
@@ -342,6 +342,145 @@ def test_a_tree_that_repeats_itself_is_refused_before_it_is_walked(
     monkeypatch.setattr(Git, "ended", ended)
     assert refused(world, commit).reason is Refusal.TOO_MANY_PATHS
     assert not {"diff-tree", "ls-tree"} & set(called)
+
+
+# Trees that git and our count could read differently
+
+
+def small(
+    tmp_path: Path, patch: pytest.MonkeyPatch, capture: pytest.CaptureFixture[str]
+) -> WorkWorld:
+    return WorkWorld(tmp_path, patch, capture, result_max_entries=20, result_max_changes=20)
+
+
+def files(folder: Path, count: int) -> str:
+    """A folder with `count` files, written into the repository `folder`."""
+    blob = git(folder, "hash-object", "-w", "--stdin", text="x")
+    return git(
+        folder, "mktree", text="".join(f"100644 blob {blob}\tf{n:02d}\n" for n in range(count))
+    )
+
+
+def returned(world: WorkWorld, tree: str) -> Imported | Refused:
+    """Import a commit with `tree`, put into the work repository without any check."""
+    world.started()
+    commit = git(world.remote, "commit-tree", "-p", world.base, "-m", "x", tree)
+    git(world.remote, "update-ref", _result(commit).partition(":")[2], commit)
+    return world.host.import_result(ORDER, commit)
+
+
+ODD_FOLDERS = [b"040000", b"40755", b"40644", b"40001", b"1040000", b"3040000", b"200000040000"]
+
+
+@pytest.mark.parametrize("mode", [b"40000", *ODD_FOLDERS])
+def test_a_folder_is_counted_whatever_its_mode_says(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: bytes,
+) -> None:
+    world = small(tmp_path, monkeypatch, capsys)
+    result = returned(world, raw_tree(world.remote, (mode, b"d", files(world.remote, 60))))
+    assert isinstance(result, Refused)
+    canonical = mode == b"40000"
+    assert result.reason is (Refusal.TOO_MANY_PATHS if canonical else Refusal.MALFORMED)
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        *ODD_FOLDERS,
+        *(b"100664", b"100600", b"100777", b"0100644", b"1100644", b"120755", b"160755"),
+        *(b"0", b"644", b"60000", b"010000", b"140000"),
+    ],
+)
+def test_only_the_modes_that_git_writes_are_taken(world: WorkWorld, mode: bytes) -> None:
+    of = files(world.remote, 1)
+    if mode not in ODD_FOLDERS:
+        of = git(world.remote, "hash-object", "-w", "--stdin", text="x")
+    # One folder down, where the count has to find it.
+    tree = raw_tree(world.remote, (b"40000", b"d", raw_tree(world.remote, (mode, b"e", of))))
+    result = returned(world, tree)
+    assert isinstance(result, Refused)
+    assert result.reason is Refusal.MALFORMED
+
+
+# Git's own fetch ends before our count, which tests/test_treecount.py shows alone.
+FETCH_FAILS = {
+    *("file is a folder", "program is a folder", "link is a folder", "folder is a file"),
+    *("file is a commit", "one object as both", "empty name", "no object"),
+}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        *("file is a folder", "program is a folder", "link is a folder", "folder is a file"),
+        *("file is a commit", "one object as both", "empty name", "slash", "dot", "dots"),
+        *("twice", "file and folder", "order", "no object"),
+    ],
+)
+def test_a_tree_that_git_does_not_write_is_not_taken(world: WorkWorld, case: str) -> None:
+    folder = files(world.remote, 1)
+    blob = git(world.remote, "hash-object", "-w", "--stdin", text="x")
+    file, directory = b"100644", b"40000"
+    parts = {
+        "file is a folder": [(file, b"a", folder)],
+        "program is a folder": [(b"100755", b"a", folder)],
+        "link is a folder": [(b"120000", b"a", folder)],
+        "folder is a file": [(directory, b"a", blob)],
+        "file is a commit": [(file, b"a", world.base)],
+        "one object as both": [(directory, b"a", folder), (file, b"b", folder)],
+        "empty name": [(file, b"", blob)],
+        "slash": [(file, b"a/b", blob)],
+        "dot": [(file, b".", blob)],
+        "dots": [(directory, b"..", folder)],
+        "twice": [(file, b"a", blob), (file, b"a", blob)],
+        "file and folder": [(file, b"a", blob), (file, b"a.b", blob), (directory, b"a", folder)],
+        "order": [(file, b"b", blob), (file, b"a", blob)],
+        "no object": [(file, b"a", "0" * 40)],
+    }[case]
+    try:
+        result = returned(world, raw_tree(world.remote, *parts))
+    except WorkRepoError:
+        # Git itself does not hand out a commit whose objects do not fit together.
+        assert case in FETCH_FAILS
+        return
+    assert isinstance(result, Refused)
+    assert result.reason is Refusal.MALFORMED
+
+
+def test_old_modes_of_a_base_are_read_as_git_reads_them(world: WorkWorld) -> None:
+    blob = git(world.target, "hash-object", "-w", "--stdin", text="x")
+    parts = [
+        (b"100664", b"a", blob),
+        (b"100775", b"b", blob),
+        (b"40755", b"d", files(world.target, 3)),
+        (b"040000", b"e", files(world.target, 2)),
+    ]
+    base = git(world.target, "commit-tree", "-m", "old", raw_tree(world.target, *parts))
+    world.prepared = world.host.prepare(WorkOrder("order-0004", "Go.", str(world.target)), base, {})
+    world.host.publish(world.prepared)
+    machine = world.started()
+    machine.commit({"new.txt": "n"})
+    result = world.host.import_result("order-0004", machine.finish().commit)
+    assert isinstance(result, Imported)
+    # Git writes the modes anew, which is no change.
+    assert result.paths == ("new.txt",)
+
+
+@pytest.mark.parametrize("mode", ODD_FOLDERS)
+def test_a_folder_of_a_base_is_counted_whatever_its_mode_says(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: bytes,
+) -> None:
+    world = small(tmp_path, monkeypatch, capsys)
+    tree = raw_tree(world.target, (mode, b"d", files(world.target, 60)))
+    base = git(world.target, "commit-tree", "-m", "old", tree)
+    with pytest.raises(ValueError, match="more than 20"):
+        world.host.prepare(WorkOrder("order-0004", "Go.", str(world.target)), base, {})
 
 
 def test_one_file_many_times_counts_for_every_place(

@@ -304,7 +304,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 16.5 only for a committed result, and read only from the output of its own command |
 | CA-T27 | Clean-up | the branches of 16.6 and nothing of another order |
 | CA-T28 | Token | sent to the work repository only; not to hooks of the code; its absence is said |
-| CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it; a bounded number of git calls; long names, long paths and the length of all paths too; each folder read once; one deadline |
+| CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it, also when a mode, a name or an object is not as git writes it; a bounded number of git calls; long names, long paths and the length of all paths too; each folder read once; one deadline |
 | CA-T30 | Secret in the order text, the rules, a file of the order, the base | the first three are not published; the base is named with place and kind |
 
 ## 14. Tickets
@@ -413,8 +413,8 @@ turn, and with `restore <commit>`. The first two print a line that the host find
    below `work/`, so saved work there can be a foreign one. The service looks up the last commit that
    **this session's own transcript** names and sends the session a message to run
    `restore <commit>`. Without such a name it asks the owner; the session only lists the saved
-   commits as not verified. A restore that was cut off is repeated with the same command and starts
-   over; until then the tool saves and finishes nothing.
+   commits as not verified. After a restore that was cut off the tool saves and finishes nothing until
+   a restore, of the same or of another commit, has ended.
 3. **Stop.** An unreadable stop branch changes nothing. On a stop the work is pushed first; the
    session is told that it is saved only after that succeeded, and a failed push is tried again at
    the next look. A lifted stop lets the session work again.
@@ -440,7 +440,7 @@ The import fetches the commit by its ID into a throw-away repository and refuses
 | `bad_id` | not a full commit ID |
 | `foreign_commit` | on no branch of this order, or not built on its base |
 | `empty` | the base itself |
-| `malformed` | git's own check of the objects fails, for example a folder `.git` |
+| `malformed` | git's own check of the objects fails, for example a folder `.git`, or a folder is not written as git writes it |
 | `wrong_tree` | the line names another tree |
 | `too_many_commits` | more than `cloud.result_max_commits` |
 | `too_many_paths` | over one of the five limits for paths and folders of section 12, or folders more than 100 deep |
@@ -461,6 +461,13 @@ The limit covers the accepted commit itself, so a later checkout of it is bounde
 the paths is counted in the same way. With the default limits the list that a later git call writes
 stays below **90 MB**, whatever a session returns: at most 100 bytes beside the path for each changed
 file, and 56 for each file of a base.
+
+Git must not read a folder in another way than the count. So a folder that the base does not hold is
+taken only with the modes `40000`, `100644`, `100755`, `120000` and `160000` written exactly so, each
+for an object of its type, and with names that are not empty, hold no slash, stand once and in the
+order of git. A base can hold modes of old versions of git: they are read by the bits of their type,
+as git does, and its names must be as in every other folder. A commit whose objects git itself cannot
+put together is not handed out by the fetch, which leaves the import undecided.
 
 Every loop over names, objects, commits and transcript entries of a session is linear. The deadline
 is looked at between two files, so the scan of one file of `cloud.file_max_bytes`, about 15 seconds

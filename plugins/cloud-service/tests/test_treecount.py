@@ -7,16 +7,17 @@ them, and a git call other than `cat-file` fails the test.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
-from workrepo_world import git, nested
+from workrepo_world import git, nested, raw_tree
 
 from bothy_cloud_service import treecount
 from bothy_cloud_service.gitrun import Git
 from bothy_cloud_service.process import Ended
-from bothy_cloud_service.treecount import TooManyError, TreeLimits, count_trees
+from bothy_cloud_service.treecount import MalformedError, TooManyError, TreeLimits, count_trees
 
 LIMITS = TreeLimits(entries=10**6, changes=10**6, trees=1000, tree_bytes=10**6, path_bytes=10**6)
 
@@ -40,6 +41,14 @@ def runner() -> Git:
 
 def commit(repo: Path, tree: str) -> str:
     return git(repo, "commit-tree", "-m", "x", tree)
+
+
+def commit_of(repo: Path, tree: str) -> str:
+    """A commit as `commit`, for a tree that git may not want to look at."""
+    text = (
+        f"tree {tree}\nauthor A <a@example.com> 0 +0000\ncommitter A <a@example.com> 0 +0000\n\nx"
+    )
+    return git(repo, "hash-object", "-t", "commit", "-w", "--stdin", "--literally", text=text)
 
 
 def test_small_trees_are_counted_exactly(repo: Path) -> None:
@@ -80,8 +89,8 @@ def test_a_chain_of_folders_ends_the_reading(repo: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(treecount, "_MAX_DEPTH", 5)
     with pytest.raises(TooManyError, match="deep"):
         count_trees(runner(), repo, base, [new], wide)
-    # Two calls per level that was read and one for the names.
-    assert len(calls) <= 11
+    # Three calls per level that was read, two for the base and one for the names.
+    assert len(calls) <= 18
 
 
 def test_a_long_way_beside_a_short_one_counts_as_deep(
@@ -123,6 +132,61 @@ def path_of(repo: Path, *lengths: int) -> str:
     return commit(repo, tree)
 
 
+def test_a_returned_tree_is_only_taken_as_git_writes_it(repo: Path) -> None:
+    folder = nested(repo, 1, 1)
+    blob = git(repo, "hash-object", "-w", "--stdin", text="x")
+    base = commit(repo, folder)
+    file, program, link, directory = b"100644", b"100755", b"120000", b"40000"
+    good = [
+        *((file, b"a", blob), (file, b"a.b", blob), (directory, b"a.c", folder)),
+        *((program, b"b", blob), (link, b"c", blob), (b"160000", b"d", base)),
+        # Sorted as `e.f`, `e/`, `e0`.
+        *((file, b"e.f", blob), (directory, b"e", folder), (file, b"e0", blob)),
+    ]
+    assert count_trees(runner(), repo, base, [commit(repo, raw_tree(repo, *good))], LIMITS)[0] == 11
+    bad = [
+        *([(mode, b"a", folder)] for mode in (file, program, link)),
+        *([(directory, b"a", of)] for of in (blob, base, "1" * 40)),
+        *([(file, b"a", of)] for of in (base, "0" * 40)),
+        [(directory, b"a", folder), (file, b"b", folder)],
+        *([(file, name, blob)] for name in (b"", b".", b"..", b"a/b", b"/")),
+        [(file, b"a", blob), (file, b"a", blob)],
+        [(file, b"a", blob), (file, b"a.b", blob), (directory, b"a", folder)],
+        [(file, b"b", blob), (file, b"a", blob)],
+        [(directory, b"e", folder), (file, b"e.f", blob)],
+        *([(mode, b"a", blob)] for mode in (b"", b"x", b"+100644", b"100_644", b"0o100644")),
+    ]
+    for parts in bad:
+        # Below a folder that is fine, so that the reading has to get there.
+        tree = raw_tree(repo, (directory, b"top", raw_tree(repo, *parts)))
+        with pytest.raises(MalformedError):
+            count_trees(runner(), repo, base, [commit_of(repo, tree)], LIMITS)
+
+
+@pytest.mark.parametrize("cut", [1, 20, 21, 25])
+def test_a_tree_that_ends_too_early(repo: Path, cut: int) -> None:
+    whole = b"100644 abc\0" + bytes(20)
+    with pytest.raises(MalformedError):
+        treecount._parsed(whole[:-cut], "1" * 40, returned=False)
+
+
+def test_modes_of_a_base_are_those_that_git_shows(repo: Path) -> None:
+    folder = nested(repo, 1, 1)
+    blob = git(repo, "hash-object", "-w", "--stdin", text="x")
+    odd = [b"100664", b"100600", b"100775", b"100610", b"120777", b"40755", b"1040000", b"644"]
+    for mode in odd:
+        of = folder if mode[:1] == b"4" or mode == b"1040000" else blob
+        tree = raw_tree(repo, (mode, b"a", of))
+        shown = git(repo, "ls-tree", tree).split()[0].lstrip("0").encode()
+        data = subprocess.run(
+            ["git", "cat-file", "tree", tree],  # noqa: S607 - git of the machine
+            cwd=repo,
+            capture_output=True,
+            check=True,
+        ).stdout
+        assert treecount._parsed(data, tree, returned=False)[0].mode == shown
+
+
 def test_long_names_and_paths_are_refused(repo: Path) -> None:
     base = commit(repo, nested(repo, 1, 1))
     # 255 bytes for a name and 1024 for a path, its slashes counted.
@@ -144,7 +208,7 @@ def test_each_folder_is_walked_a_fixed_number_of_times(
             return super().__iter__()
 
     real = treecount._parsed
-    monkeypatch.setattr(treecount, "_parsed", lambda *given: Counted(real(*given)))
+    monkeypatch.setattr(treecount, "_parsed", lambda *given, **how: Counted(real(*given, **how)))
     names = [f"{number:03d}" for number in range(200)]
     base = commit(repo, nested(repo, 1, 1))
     new = commit(repo, folder_of(repo, names, folder_of(repo, names)))

@@ -294,6 +294,24 @@ def test_a_restore_that_was_cut_off_can_be_repeated(
     assert git(machine.repo, "status", "--porcelain") == "?? open.txt"
 
 
+def test_another_restore_replaces_one_that_was_cut_off(world: WorkWorld) -> None:
+    lost = world.started()
+    first = lost.commit({"a.txt": "1"})
+    lost.run("save")
+    second = lost.commit({"a.txt": "2"})
+    lost.run("save")
+    machine = world.machine("rebuilt")
+    machine.run("start")
+    machine.state(restoring=first)
+    (machine.repo / "half.txt").write_text("half", encoding="utf-8")
+    git(world.remote, "update-ref", "-d", f"refs/heads/work/{ORDER}/wip/{first}")
+    assert machine.run("restore", first)[0] == 1
+    code, out = machine.run("restore", second)
+    assert code == 0, out
+    assert git(machine.repo, "rev-parse", "HEAD") == second
+    assert machine.run("save")[0] == 0
+
+
 def test_a_failed_save_is_said_and_repeated(world: WorkWorld) -> None:
     machine = world.started()
     (machine.repo / "a.txt").write_text("a\n", encoding="utf-8")

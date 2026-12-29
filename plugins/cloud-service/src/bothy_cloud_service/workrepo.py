@@ -40,7 +40,7 @@ from bothy_cloud_service.process import OUTPUT_MAX
 from bothy_cloud_service.resultcheck import Limits, Refusal, RefusedError, check, scan_tip
 from bothy_cloud_service.secretscan import Finding, secrets_in
 from bothy_cloud_service.store import private_folder, write_private
-from bothy_cloud_service.treecount import TooManyError, TreeLimits
+from bothy_cloud_service.treecount import MalformedError, TooManyError, TreeLimits
 
 __all__ = [
     "Branch",
@@ -290,6 +290,8 @@ class WorkRepository:
             found = scan_tip(self._timed(), self._bare, base, self._limits)
         except TooManyError as error:
             raise ValueError(f"the size of the base is not usable: {error}") from error
+        except MalformedError as error:
+            raise ValueError(f"the base is not usable: {error}") from error
         except GitError as error:
             raise WorkRepoError(str(error)) from error
         branches = [Branch(f"base/{order.id}", base)]

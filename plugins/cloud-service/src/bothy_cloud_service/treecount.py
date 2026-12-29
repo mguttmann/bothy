@@ -4,10 +4,16 @@
 A tree that names the same subtree several times on every level is a few kilobytes and expands to
 any number of paths. Git and every checkout walk all of them, so this count comes first: each
 distinct tree is read once and its size is remembered.
+
+The count is worth nothing when git reads a tree in another way than this module. So a returned tree
+is only taken when it is written as git writes trees. A base may hold modes of old versions of git;
+they are read as git reads them, by the bits of the type.
 """
 
 from __future__ import annotations
 
+import re
+import stat
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,7 +21,15 @@ from typing import NamedTuple
 
 from bothy_cloud_service.gitrun import Git
 
-__all__ = ["NAME_BYTES", "PATH_BYTES", "TooLongError", "TooManyError", "TreeLimits", "count_trees"]
+__all__ = [
+    "NAME_BYTES",
+    "PATH_BYTES",
+    "MalformedError",
+    "TooLongError",
+    "TooManyError",
+    "TreeLimits",
+    "count_trees",
+]
 
 NAME_BYTES = 255
 """Longest name of one file or folder."""
@@ -23,9 +37,18 @@ NAME_BYTES = 255
 PATH_BYTES = 1024
 """Longest path, its slashes counted."""
 
-_FOLDER = b"40000"
+_FOLDER, _FILE, _PROGRAM, _LINK = b"40000", b"100644", b"100755", b"120000"
+_SUBMODULE = b"160000"
+_KINDS = {_FOLDER: "tree", _FILE: "blob", _PROGRAM: "blob", _LINK: "blob"}
+"""The modes that git writes for objects of this repository, each with the type it must have."""
+
+_OCTAL = re.compile(rb"[0-7]+")
 _MAX_DEPTH = 100
 """Folders in each other. Every level costs three git calls, so the reading stops there too."""
+
+
+class MalformedError(Exception):
+    """A tree is not written as git writes it, so git may read it in another way."""
 
 
 class TooManyError(Exception):
@@ -79,31 +102,49 @@ class _Trees:
     git: Git
     folder: Path
     limits: TreeLimits
+    held: int = 0
+    entries: int = 0
     content: dict[bytes, list[_Entry]] = field(default_factory=dict)
     below: dict[bytes, _Below] = field(default_factory=dict)
     differ: dict[tuple[bytes, bytes], tuple[int, int]] = field(default_factory=dict)
 
-    def load(self, roots: Sequence[bytes]) -> None:
-        """Read and parse every distinct tree at or below `roots` once, level by level."""
-        held = depth = entries = 0
-        level = set(roots)
+    def load(self, roots: Sequence[bytes], *, returned: bool) -> None:
+        """Read and parse every new tree at or below `roots` once, level by level.
+
+        Args:
+            roots: the trees to start from.
+            returned: whether only what git writes is taken; else old modes are read as git does.
+        """
+        depth = 0
+        level = set(roots) - self.content.keys()
         while level:
             depth += 1
             _bound_depth(depth)
             if len(self.content) + len(level) > self.limits.trees:
                 raise TooManyError(f"more than {self.limits.trees} different folders")
             sizes = self.git.sizes(self.folder, [name.hex() for name in level])
-            held += sum(sizes.values())
-            if held > self.limits.tree_bytes:
-                raise TooManyError(f"its folders alone need more than {held} bytes")
+            self.held += sum(sizes.values())
+            if self.held > self.limits.tree_bytes:
+                raise TooManyError(f"its folders alone need more than {self.held} bytes")
             following = set()
+            named = set()
             for name, data in self.git.timed(self.git.contents(self.folder, sizes)):
-                parsed = _parsed(data)
-                entries += len(parsed)
-                if entries > self.limits.entries:
+                parsed = _parsed(data, name, returned=returned)
+                self.entries += len(parsed)
+                if self.entries > self.limits.entries:
                     raise TooManyError(f"more than {self.limits.entries} entries in its folders")
                 self.content[bytes.fromhex(name)] = parsed
                 following |= {entry.object for entry in parsed if entry.mode == _FOLDER}
+                if returned:
+                    named |= {
+                        (entry.object.hex(), _KINDS[entry.mode])
+                        for entry in parsed
+                        if entry.mode != _SUBMODULE
+                    }
+            kinds = self.git.kinds(self.folder, {name for name, _ in named})
+            for name, kind in self.git.timed(named):
+                if kinds.get(name) != kind:
+                    raise MalformedError(f"a mode for a {kind} names a {kinds.get(name)}")
             level = following - self.content.keys()
 
     def count(self, root: bytes) -> _Below:
@@ -194,7 +235,10 @@ def count_trees(
 
     Every distinct tree is read once and walked a fixed number of times.
 
+    The trees of `base` may hold old modes, the other ones only what git writes.
+
     Raises:
+        MalformedError: a tree is written in another way.
         TooLongError: a name or a path is too long.
         TooManyError: a limit is reached; no more than the limits was read.
         GitError: git failed, or the deadline of `git` has passed.
@@ -202,7 +246,8 @@ def count_trees(
     names = git.names(folder, [f"{commit}^{{tree}}" for commit in (base, *commits)])
     old, *new = [bytes.fromhex(name) for name in names]
     trees = _Trees(git, folder, limits)
-    trees.load([old, *new])
+    trees.load([old], returned=False)
+    trees.load(new, returned=True)
     trees.count(old)
     largest = max(trees.count(root).entries for root in new)
     changed = length = 0
@@ -224,16 +269,43 @@ def _bound_depth(depth: int) -> None:
         raise TooManyError(f"folders more than {_MAX_DEPTH} deep")
 
 
-def _parsed(data: bytes) -> list[_Entry]:
-    """The entries of a tree as git stores them: mode, name, NUL, 20 bytes of the object."""
+def _parsed(data: bytes, tree: str, *, returned: bool) -> list[_Entry]:
+    """The entries of a tree as git stores them: mode, name, NUL, 20 bytes of the object.
+
+    Modes come back as git writes them. Names, their order and their number must be as git writes
+    them in every tree: git compares two trees by walking them side by side.
+    """
     found = []
-    at = 0
+    names = set()
+    at, last = 0, b""
     while at < len(data):
-        space = data.index(b" ", at)
-        end = data.index(b"\0", space)
-        if end - space - 1 > NAME_BYTES:
-            raise TooLongError(f"a name of {end - space - 1} bytes")
-        mode = data[at:space].lstrip(b"0")
-        found.append(_Entry(data[space + 1 : end], mode, data[end + 1 : end + 21]))
-        at = end + 21
+        space, end = data.find(b" ", at), data.find(b"\0", at)
+        if not at < space < end or end + 21 > len(data):
+            raise MalformedError(f"the folder {tree[:12]} cannot be read")
+        written, name = data[at:space], data[space + 1 : end]
+        if len(name) > NAME_BYTES:
+            raise TooLongError(f"a name of {len(name)} bytes")
+        mode = written if written in _KINDS or written == _SUBMODULE else _read_as_git(written)
+        if mode is None or (returned and mode != written):
+            raise MalformedError(f"a mode in the folder {tree[:12]} that git does not write")
+        # Git sorts a folder as if its name ended in a slash.
+        place = name + b"/" if mode == _FOLDER else name
+        if name in (b"", b".", b"..") or b"/" in name or name in names or place <= last:
+            raise MalformedError(f"names in the folder {tree[:12]} that git does not write")
+        names.add(name)
+        found.append(_Entry(name, mode, data[end + 1 : end + 21]))
+        at, last = end + 21, place
     return found
+
+
+def _read_as_git(written: bytes) -> bytes | None:
+    """The mode that git takes a written one for, None when it does not read it at all."""
+    if not _OCTAL.fullmatch(written):
+        return None
+    mode = int(written, 8)
+    kind = stat.S_IFMT(mode & 0o177777)
+    if kind == stat.S_IFDIR:
+        return _FOLDER
+    if kind == stat.S_IFREG:
+        return _PROGRAM if mode & 0o100 else _FILE
+    return _LINK if kind == stat.S_IFLNK else _SUBMODULE

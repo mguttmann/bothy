@@ -236,7 +236,8 @@ class Order:
             raise Problem("This session does not hold the order.")
         if not COMMIT.fullmatch(commit):
             raise Problem("Name the full commit ID.")
-        again = self.state.get("restoring") == commit
+        # After a restore that was cut off, also another commit: the first one may be gone.
+        again = self.state.get("restoring")
         if not again and (
             self.git("status", "--porcelain") or self.git("rev-parse", "HEAD") != self.base
         ):

@@ -19,6 +19,7 @@ from bothy_cloud_service.secretscan import SECRETS_MAX, Finding, secrets_in
 from bothy_cloud_service.treecount import (
     NAME_BYTES,
     PATH_BYTES,
+    MalformedError,
     TooLongError,
     TooManyError,
     TreeLimits,
@@ -137,6 +138,8 @@ def _check(git: Git, folder: Path, base: str, commit: str, limits: Limits) -> Ch
         # Everything below walks the paths, so their number is bounded first.
         count_trees(git, folder, base, commits, limits.trees)
         return _check_paths(git, folder, base, commits, limits)
+    except MalformedError as error:
+        raise RefusedError(Refusal.MALFORMED, str(error)) from error
     except TooLongError as error:
         raise RefusedError(Refusal.BAD_NAME, str(error)) from error
     except TooManyError as error:
@@ -152,6 +155,7 @@ def scan_tip(git: Git, folder: Path, commit: str, limits: Limits) -> tuple[Findi
 
     Raises:
         TooManyError: the commit has more paths than a result may have.
+        MalformedError: git may read one of its folders in another way than this check.
         GitError: git failed.
     """
     count_trees(git, folder, commit, [commit], limits.trees)
