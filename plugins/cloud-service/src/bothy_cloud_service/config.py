@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from bothy_cloud_service.settings import ClientSettings
+from bothy_cloud_service.settings import ClientSettings, Silence
 from bothy_cloud_service.workrepo import WorkRepoSettings
 
 __all__ = ["ConfigError", "Limits", "ServiceConfig", "load_config"]
@@ -62,8 +62,9 @@ class Limits:
 
 _LIMITS = {f.name: f for f in dataclasses.fields(Limits)}
 _CLIENT = {
-    f.name: f for f in dataclasses.fields(ClientSettings) if f.default is not dataclasses.MISSING
+    f.name: f for f in dataclasses.fields(ClientSettings) if isinstance(f.default, int | float)
 }
+_SILENCE = {f"{f.name}_silence": f for f in dataclasses.fields(Silence)}
 # `file_max_bytes` is a limit of the service; both sides get that one value.
 _WORK = {
     f.name: f
@@ -194,6 +195,11 @@ def load_config(path: Path) -> ServiceConfig:
         name: _number(name, cloud.pop(name), _LIMITS) for name in _LIMITS if name in cloud
     }
     client = {name: _number(name, cloud.pop(name), _CLIENT) for name in _CLIENT if name in cloud}
+    silence = {
+        _SILENCE[name].name: _number(name, cloud.pop(name), _SILENCE)
+        for name in _SILENCE
+        if name in cloud
+    }
     work = {name: _number(name, cloud.pop(name), _WORK) for name in _WORK if name in cloud}
     if cloud:
         raise ConfigError(f"cloud.{min(cloud)} is not known")
@@ -213,7 +219,7 @@ def load_config(path: Path) -> ServiceConfig:
         **(texts | {"client": Path(texts["client"]), "state_dir": Path(texts["state_dir"])}),
         starts_paused=paused,
         limits=made,
-        client_values=client,
+        client_values=client | {"silence": Silence(**silence)},
         work_values=work,
         repositories={name: Path(place) for name, place in repositories.items()},
     )

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bothy_cloud_service.config import Limits
 from bothy_cloud_service.process import OUTPUT_MAX
-from bothy_cloud_service.settings import ClientSettings
+from bothy_cloud_service.settings import SILENCE, ClientSettings
 from bothy_cloud_service.workrepo import WorkRepoSettings
 
 CHAPTER = Path(__file__).resolve().parents[3] / "docs" / "spec" / "28-cloud-agents.md"
@@ -22,6 +22,7 @@ def test_defaults_are_those_of_the_chapter() -> None:
     fields = [f for part in parts for f in dataclasses.fields(part)]
     # The other defaults are a program path and an absent key, no named values.
     code = {f.name: f.default for f in fields if isinstance(f.default, int | float)}
+    code |= {f"{kind}_silence": limit for kind, limit in dataclasses.asdict(SILENCE).items()}
     assert {name: float(value) for name, value in table} == code
 
 

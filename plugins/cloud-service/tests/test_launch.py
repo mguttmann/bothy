@@ -143,6 +143,36 @@ def test_a_lost_key_is_pressed_again(world: World, tmp_path: Path) -> None:
     assert launch(world.settings, ORDER, tmp_path).session == SESSION
 
 
+# CA-T92
+def test_a_lost_enter_is_pressed_again_once(world: World, tmp_path: Path) -> None:
+    """A client that took the key erases the dialog at once; this one drew nothing at all."""
+    begin = [draw("trust.txt", key="\x1b[B"), draw("chosen.txt", key="\r")]
+    world.plan(launch={"steps": [*begin, {"key": "\r"}, draw("created.txt")]})
+    assert launch(world.settings, ORDER, tmp_path).session == SESSION
+    assert world.keys() == b"\x1b[B\r\r"
+
+
+# CA-T92
+def test_a_second_lost_enter_is_not_repeated(world: World, tmp_path: Path) -> None:
+    steps = [draw("trust.txt", key="\x1b[B"), draw("chosen.txt", key="\r"), {"key": "\r"}]
+    world.plan(launch={"steps": [*steps, {"listen": True}]})
+    result = launch(dataclasses.replace(world.settings, launch_timeout=10.0), ORDER, tmp_path)
+    assert result.problem is LaunchProblem.TIMEOUT
+    assert world.keys() == b"\x1b[B\r\r"
+
+
+# CA-T92
+@pytest.mark.parametrize("drawn", ["\x1b[2J", "Something else\r\n"])
+def test_enter_is_not_repeated_after_anything_was_drawn(
+    world: World, tmp_path: Path, drawn: str
+) -> None:
+    begin = [draw("trust.txt", key="\x1b[B"), draw("chosen.txt", key="\r")]
+    world.plan(launch={"steps": [*begin, {"draw": drawn, "listen": True}]})
+    result = launch(dataclasses.replace(world.settings, launch_timeout=6.0), ORDER, tmp_path)
+    assert result.problem is LaunchProblem.TIMEOUT
+    assert world.keys() == b"\x1b[B\r"
+
+
 # CA-T02
 def test_hang(world: World, tmp_path: Path) -> None:
     world.plan(launch={"steps": [{"draw": "Starting"}]})

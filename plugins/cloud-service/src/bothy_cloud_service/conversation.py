@@ -124,10 +124,10 @@ class Turn(StrEnum):
 
 @dataclass(frozen=True)
 class WaitsFor:
-    """The oldest background work that keeps a turn open.
+    """The oldest background work without a report.
 
     Attributes:
-        kind: `agent`, `workflow`, `command` or `watch`.
+        kind: `agent`, `workflow`, `command`, `watch` or `tool`.
         since: Unix time of its start by the clock of the service, None when unknown.
         age: seconds since then, None when unknown.
     """
@@ -144,7 +144,8 @@ class TurnReading:
     Attributes:
         state: the turn state.
         text: the last text the session wrote in this turn.
-        waits_for: the oldest open background work, None without any.
+        waits_for: the oldest open background work, None without any. With `ENDED` it is work
+            that was silent for longer than its limit: its outcome is not known.
         limited: whether the session stopped at a usage limit; it goes on only with a message.
         limited_since: Unix time of that stop by the clock of the provider, None when unknown.
         wait: while it is settling, seconds until a further read can prove the end.
@@ -468,18 +469,20 @@ class Conversation:
             since = time_of(limit)
             return TurnReading(Turn.WORKING, text, limited=True, limited_since=since)
         ended = self._ended()
+        open_work = self._oldest_open(start)
         if ended is None:
-            return TurnReading(Turn.WORKING, text, self._oldest_open(start))
+            return TurnReading(Turn.WORKING, text, open_work)
         looked = self._looked_ended[0] if self._looked_ended is not None else None
         if self._confirmed and looked == ended:
-            return TurnReading(Turn.ENDED, text)
+            return TurnReading(Turn.ENDED, text, open_work)
         since = self._looked_ended[1] if self._looked_ended and looked == ended else self._steady()
         wait = max(0.0, since + self._pause(ended) - self._steady())
-        return TurnReading(Turn.SETTLING, text, wait=wait)
+        return TurnReading(Turn.SETTLING, text, open_work, wait=wait)
 
     def _oldest_open(self, start: int) -> WaitsFor | None:
         """The background work that has been open for the longest time."""
-        tasks = open_tasks(self.entries, transcript.turn_begin(self.entries, start))
+        begin = transcript.turn_begin(self.entries, start)
+        tasks = open_tasks(self.entries, begin, self.settings.silence)
         if not tasks:
             return None
         since = tasks[0].since
@@ -515,7 +518,12 @@ class Conversation:
         start = self._turn_start()
         if start is None or self.open_messages:
             return None
-        return transcript.turn_end(self.entries, start)
+        return transcript.turn_end(self.entries, start, self._silence(), self.settings.silence)
+
+    def _silence(self) -> float:
+        """Seconds since the last entry that names a time."""
+        last = next((at for entry in reversed(self.entries) if (at := time_of(entry))), None)
+        return 0.0 if last is None else self._wall() - last
 
     def _settle(self) -> None:
         """Compare the end this read shows with the one of the reads before it."""

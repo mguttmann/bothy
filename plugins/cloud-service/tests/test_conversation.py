@@ -457,6 +457,11 @@ def test_the_exit_code_of_a_client_that_ran_proves_nothing(
     assert conversation.messages[0].state is MessageState.SENDING
 
 
+def at_once(clock: Clock, *rows: dict[str, Any]) -> list[dict[str, Any]]:
+    """The entries with the time of the test."""
+    return [row | {"timestamp": e.moment(clock.now)} for row in rows]
+
+
 def finish(world: World, conversation: Conversation, clock: Clock) -> Turn:
     """Read twice with the settle time between."""
     conversation.refresh()
@@ -533,11 +538,12 @@ def test_a_follow_up_while_agents_run_ends_nothing(
     conversation.queue("start agents")
     conversation.deliver()
     started = e.returns("a1", "Async agent launched.", status="async_launched", agentId="g1")
-    world.add(e.calls("Agent", "a1", prompt="x"), started, e.says("Waiting."), e.stop())
+    rows = [e.calls("Agent", "a1", prompt="x"), started, e.says("Waiting."), e.stop()]
+    world.add(*at_once(clock, *rows))
     assert finish(world, conversation, clock) is Turn.WORKING
     conversation.queue("how far?")
     conversation.deliver()
-    world.add(e.says("Still running."), e.stop())
+    world.add(*at_once(clock, e.says("Still running."), e.stop()))
     assert finish(world, conversation, clock) is Turn.WORKING
     world.add(e.notice("a1", "g1"), e.says("All done."), e.stop())
     assert finish(world, conversation, clock) is Turn.ENDED
@@ -582,6 +588,58 @@ def test_a_report_that_nobody_answers_ends_the_turn_later(
     assert conversation.turn().state is Turn.WORKING
 
 
+# CA-T94
+@pytest.mark.parametrize(
+    ("call", "result", "kind"),
+    [
+        (e.calls("Monitor", "b"), {"taskId": "t1"}, "watch"),
+        (e.calls("Bash", "b"), {"backgroundTaskId": "t1"}, "command"),
+        (e.calls("Agent", "b"), {"status": "async_launched", "agentId": "t1"}, "agent"),
+        (e.calls("Workflow", "b"), {"status": "async_launched", "taskId": "t1"}, "workflow"),
+    ],
+)
+def test_work_without_a_sign_of_life_holds_no_turn_for_ever(
+    world: World,
+    conversation: Conversation,
+    clock: Clock,
+    call: dict[str, Any],
+    result: dict[str, Any],
+    kind: str,
+) -> None:
+    limits = conversation.settings.silence
+    limit = limits.command if kind in ("watch", "command") else limits.agent
+    conversation.queue("go")
+    conversation.deliver()
+    rows = [call, e.returns("b", "x", **result), e.says("I wait."), e.stop()]
+    world.add(*at_once(clock, *rows), e.entry("system", subtype="turn_duration", timestamp=None))
+    clock.now += limit - 30
+    assert finish(world, conversation, clock) is Turn.WORKING
+    clock.now += 30
+    assert finish(world, conversation, clock) is Turn.ENDED
+    lost = conversation.turn().waits_for
+    assert lost is not None
+    assert lost.kind == kind
+    assert lost.age is not None
+    assert lost.age > limit
+    world.add(*at_once(clock, e.notice("b", "t1"), e.says("It came.")))
+    conversation.refresh()
+    assert conversation.turn().state is Turn.WORKING
+    world.add(*at_once(clock, e.stop()))
+    assert finish(world, conversation, clock) is Turn.ENDED
+    assert conversation.turn().waits_for is None
+
+
+# CA-T94
+def test_silence_ends_no_turn_that_did_not_stop(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    conversation.queue("go")
+    conversation.deliver()
+    world.add(e.calls("Monitor", "b"), e.returns("b", "x", taskId="t1"), e.says("I go on."))
+    clock.now += 10 * conversation.settings.silence.agent
+    assert finish(world, conversation, clock) is Turn.WORKING
+
+
 def test_the_turn_names_its_oldest_open_work(
     world: World, conversation: Conversation, clock: Clock
 ) -> None:
@@ -591,7 +649,8 @@ def test_the_turn_names_its_oldest_open_work(
     assert conversation.turn().waits_for is None
     started = e.returns("a", "x", status="async_launched", agentId="g1")
     started["timestamp"] = e.moment(clock.now - 90)
-    world.add(e.calls("Agent", "a", prompt="x"), started, e.says("Waiting."), e.stop())
+    begin = [e.calls("Agent", "a", prompt="x"), started]
+    world.add(*begin, *at_once(clock, e.says("Waiting."), e.stop()))
     conversation.refresh()
     reading = conversation.turn()
     assert reading.state is Turn.WORKING

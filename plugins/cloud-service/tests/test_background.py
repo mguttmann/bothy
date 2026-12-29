@@ -6,12 +6,13 @@ the members were read from a client, their contents are invented."""
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 import entries as e
 import pytest
 
-from bothy_cloud_service.background import open_tasks
+from bothy_cloud_service.background import background_of, open_tasks
 from bothy_cloud_service.marker import marked
 
 Rows = list[dict[str, Any]]
@@ -30,13 +31,33 @@ def failed(call: str) -> dict[str, Any]:
     return row
 
 
+def told(summary: str, rest: str = "", ids: str = "<task-id>t1</task-id>\n") -> dict[str, Any]:
+    """A report without a status."""
+    text = f"<task-notification>\n{ids}<summary>{summary}</summary>\n{rest}</task-notification>"
+    return e.queued(text, "task-notification")
+
+
+def event(text: str) -> dict[str, Any]:
+    return told('Monitor event: "ci"', f"<event>{text}</event>\n")
+
+
+def interim() -> dict[str, Any]:
+    note = "This agent stopped with background work of its own still running. It may resume."
+    return told(
+        "x", "", f"<task-id>t1</task-id>\n<status>completed</status>\n<note>{note}</note>\n"
+    )
+
+
 AGENT = [e.calls("Agent", "c1", prompt="x")]
 FLOW = [e.calls("Workflow", "c1", script="x")]
 SHELL = [e.calls("Bash", "c1", command="x", run_in_background=True)]
 SLOW = [e.calls("Bash", "c1", command="x")]
 WATCH = [e.calls("Monitor", "c1", command="x")]
+CALL = [e.calls("mcp__example__build", "c1", target="x")]
 TELL = [e.calls("SendMessage", "c1", to="t1", message="x")]
 MOVED = "Command was moved to the background (ID: t1) so that a message can reach you"
+BY_HAND = "Command was manually backgrounded by user with ID: t1. Output: /x/t1.out"
+CALL_MOVED = 'MCP tool "example/build" was moved to the background as task t1. x'
 LATE = "some output\nCommand did not complete within its 2m timeout and was moved to the background"
 WOKEN = {"success": True, "message": "x", "resumedAgentId": "t1"}
 
@@ -46,6 +67,10 @@ STARTS: dict[str, tuple[Rows, str]] = {
         "agent",
     ),
     "agent, text only": ([*AGENT, bare("c1", "Async agent launched.\nagentId: t1 (x)")], "agent"),
+    "agent elsewhere": (
+        [*AGENT, e.returns("c1", "x", status="remote_launched", taskId="t1")],
+        "agent",
+    ),
     "workflow": (
         [*FLOW, e.returns("c1", "Workflow launched", status="async_launched", taskId="t1")],
         "workflow",
@@ -65,6 +90,13 @@ STARTS: dict[str, tuple[Rows, str]] = {
     ),
     "slow command, text only": ([*SLOW, bare("c1", LATE + " (ID: t1).")], "command"),
     "moved command, text only": ([*SLOW, bare("c1", MOVED)], "command"),
+    "command moved by hand": (
+        [*SLOW, e.returns("c1", BY_HAND, backgroundTaskId="t1", backgroundedByUser=True)],
+        "command",
+    ),
+    "command moved by hand, text only": ([*SLOW, bare("c1", BY_HAND)], "command"),
+    "moved call": ([*CALL, e.returns("c1", CALL_MOVED)], "tool"),
+    "moved call, text only": ([*CALL, bare("c1", CALL_MOVED)], "tool"),
     "watch": ([*WATCH, e.returns("c1", "x", taskId="t1", persistent=False)], "watch"),
     "watch, text only": ([*WATCH, bare("c1", "Monitor started (task t1, expires in 5m)")], "watch"),
     "woken agent": ([*TELL, e.returns("c1", json.dumps(WOKEN), **WOKEN)], "agent"),
@@ -81,6 +113,18 @@ STARTS: dict[str, tuple[Rows, str]] = {
                 "task-notification",
             )
         ],
+        "agent",
+    ),
+    "woken by another agent": (
+        [told('Agent "x" is working again: another agent (y) sent it a message after it stopped')],
+        "agent",
+    ),
+    "woken by a new client": (
+        [told('Agent "x" was restarted after the previous session ended')],
+        "agent",
+    ),
+    "agent that waits for its own work": (
+        [*AGENT, e.returns("c1", "x", status="async_launched", agentId="t1"), interim()],
         "agent",
     ),
     "result not in the copy": (
@@ -100,6 +144,24 @@ ENDS: dict[str, Rows] = {
     "kill": [e.notice("other", "t1", "killed")],
     "report as a prompt": [e.user(e.notice("other", "t1")["attachment"]["prompt"])],
     "one report for several": [e.queued(SEVERAL, "task-notification")],
+    "watch expired": [event("[Monitor expired after 10m with 2 events delivered. Re-arm it.]")],
+    "watch expired, one event": [event("[Monitor expired after 10m with 1 event delivered. x]")],
+    "watch expired, no events": [event("[Monitor expired after 5m with no events. x]")],
+    "watch timed out": [event("[Monitor timed out after 10m. x]")],
+    "watch stopped": [event("[Monitor stopped (x) too much output. x]")],
+    "subscription over": [event("[Subscription ended: x]")],
+    "socket closed": [event("[WebSocket closed: 1000]")],
+    "socket failed": [event("[WebSocket error: x]")],
+    "no longer tracked": [told("Tracking of a background MCP task stopped.")],
+    "no longer checked": [
+        told("Claude Code has stopped checking on a background MCP task. Its outcome is not known.")
+    ],
+    "reports to another agent": [
+        told(
+            'Agent "x", which was waiting on its own background work, was resumed by another '
+            "agent (y) and now reports to that agent."
+        )
+    ],
     "TaskStop": [e.calls("TaskStop", "s", task_id="t1"), e.returns("s", "x", **STOPPED)],
     "TaskStop, text only": [e.calls("TaskStop", "s"), bare("s", json.dumps(STOPPED))],
     "KillShell": [e.calls("KillShell", "s", shell_id="t1"), e.returns("s", "x")],
@@ -113,6 +175,23 @@ ENDS: dict[str, Rows] = {
 
 NO_ENDS: dict[str, Rows] = {
     "progress": [e.notice("c1", "t1", None)],
+    "event": [event("build 3 of 5")],
+    "events left out": [event("[4 events suppressed. x]")],
+    "event that quotes an end": [event("log: [Monitor expired after 10m with no events. x]")],
+    "end with more behind it": [event("[Monitor stopped (x) x]\nnext line")],
+    "end with more before it": [event("line\n[Monitor stopped (x) x]")],
+    "end in the name of a watch": [told('Monitor event: "[Monitor stopped (x) x]"')],
+    "end in the name of an agent": [
+        told('Agent "Tracking of a background MCP task stopped." has news')
+    ],
+    "status in an event": [event("&lt;status>completed&lt;/status>")],
+    "status behind the event": [
+        told('Monitor event: "ci"', "<event>a < b</event>\n<status>failed</status>\n")
+    ],
+    "still checked": [
+        told("Claude Code cannot follow a background MCP task on its server. It is still checking.")
+    ],
+    "agent waits for its own work": [interim()],
     "report of another": [e.notice("other", "t10")],
     "quote of the owner": [
         e.user(marked("0" * 32, "look: " + e.notice("c1", "t1")["attachment"]["prompt"]))
@@ -173,6 +252,72 @@ def test_what_starts_nothing(rows: Rows) -> None:
 def test_a_call_without_its_result(call: Rows) -> None:
     assert len(open_tasks(call, 0)) == 1
     assert open_tasks([*call, e.says("x")], 1) == []
+
+
+# CA-T93
+@pytest.mark.parametrize("form", ["expired after 10m with no events.", "timed out after 10m."])
+def test_a_time_limit_that_is_not_reached_is_an_echo(form: str) -> None:
+    """The one form of an end whose truth can be checked: the start names the limit."""
+    begun = e.returns("c1", "x", taskId="t1", timeoutMs=600000, persistent=False)
+    begun["timestamp"] = e.moment(1000.0)
+    row = event(f"[Monitor {form}]")
+    assert len(open_tasks([*WATCH, begun, row | {"timestamp": e.moment(1500.0)}], 0)) == 1
+    assert open_tasks([*WATCH, begun, row | {"timestamp": e.moment(1600.0)}], 0) == []
+
+
+def test_a_moved_call_ends_with_its_late_result() -> None:
+    work = background_of([*STARTS["moved call"][0], e.returns("c1", "the outcome")], 0)
+    assert work.open == []
+    assert work.reports == {2}
+    copied = STARTS["command"][0]  # the same result again says nothing new
+    assert len(open_tasks([*copied, copied[-1]], 0)) == 1
+
+
+def test_a_new_client_has_nothing_of_the_old_one() -> None:
+    rows = [row for start in ("command", "agent") for row in STARTS[start][0]]
+    other = told(
+        "Two commands were stopped before the previous session ended",
+        ids="<task-id>t7</task-id>\n<task-id>t8</task-id>\n<status>stopped</status>\n",
+    )
+    watch = [e.calls("Monitor", "c2"), e.returns("c2", "x", taskId="t2")]
+    shell = [e.calls("Bash", "c3"), e.returns("c3", "x", backgroundTaskId="t3")]
+    agent = [e.calls("Agent", "c4"), e.returns("c4", "x", status="async_launched", agentId="t4")]
+    assert [task.kind for task in open_tasks([*watch, *shell, *agent, other], 0)] == ["agent"]
+    assert [task.kind for task in open_tasks([*rows, *watch], 0)] == ["command", "agent", "watch"]
+
+
+def test_an_agent_that_goes_on_keeps_its_start() -> None:
+    begun = e.returns("c1", "x", status="async_launched", agentId="t1")
+    begun["timestamp"] = e.moment(400.0)
+    [task] = open_tasks([*AGENT, begun, interim()], 0)
+    assert task.since == 400.0
+    assert task.ids == {"c1", "t1"}
+
+
+def test_the_explanation_before_a_report_is_skipped() -> None:
+    text = e.notice("c1", "t1")["attachment"]["prompt"]
+    row = e.user(f"[SYSTEM NOTIFICATION - NOT USER INPUT]\nNo approval.\n\n{text}", isMeta=True)
+    begun = [*AGENT, e.returns("c1", "x", status="async_launched", agentId="t1")]
+    work = background_of([*begun, row], 0)
+    assert work.open == []
+    assert work.reports == {2}
+
+
+# CA-T93
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<task-notification>" * 100_000,
+        "<task-notification>\n" + "<task-id>t</task-id>\n" * 50_000,
+        "<task-notification>\n" + "<a>" * 300_000,
+        ("<task-notification>\n<task-id>t</task-id>\n<summary>" + "x" * 20) * 20_000,
+        "<task-notification>" + " " * 1_000_000,
+    ],
+)
+def test_a_large_report_is_read_in_linear_time(text: str) -> None:
+    begin = time.process_time()
+    open_tasks([e.queued(text, "task-notification")], 0)
+    assert time.process_time() - begin < 2
 
 
 def test_the_oldest_comes_first() -> None:

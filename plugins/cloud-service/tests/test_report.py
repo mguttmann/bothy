@@ -153,7 +153,7 @@ def flat(value: object) -> str:
     return json.dumps(value)
 
 
-# CA-T94
+# CA-T101
 def test_what_the_server_learns_of_an_order(world: World) -> None:
     order = world.start(title="A secret title", text="A secret text")
     world.finish(order)
@@ -234,7 +234,7 @@ def test_accounts_that_cannot_be_named_now_are_not_removed(
     assert set(world.server.accounts) == {MAIN}
 
 
-# CA-T95
+# CA-T102
 @pytest.mark.parametrize("restart", [False, True])
 def test_a_server_that_is_down_holds_up_nothing_and_hears_all_once(
     world: World, restart: bool
@@ -272,7 +272,7 @@ def test_an_answer_that_is_not_understood_changes_nothing(world: World) -> None:
     assert world.order(order).log != ()
 
 
-# CA-T96
+# CA-T103
 def test_a_refused_part_is_left_out_and_the_rest_gets_through(world: World) -> None:
     first, second = world.start(), world.start()
     world.finish(first, second)
@@ -344,7 +344,7 @@ def test_many_orders_go_in_parts(world: World) -> None:
     assert max(len(report.get("sessions", ())) for report in world.server.reports) == 200
 
 
-# CA-T97
+# CA-T104
 def test_the_owner_pauses_all_starts(world: World) -> None:
     world.server.settings = {"starts_paused": True}
     world.report()
@@ -420,7 +420,7 @@ def test_wishes_that_cannot_be_read_hold_every_start(world: World) -> None:
     assert not world.wishes.starts_paused
 
 
-# CA-T98
+# CA-T105
 def test_the_owner_stops_a_session(world: World) -> None:
     world.cloud.reply = works
     order = world.start()
