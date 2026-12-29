@@ -10,7 +10,7 @@ import entries as e
 import pytest
 
 from bothy_cloud_service import transcript as t
-from bothy_cloud_service.marker import marked, marker_of, new_marker
+from bothy_cloud_service.marker import marked, markers_of, new_marker
 
 ID = "0123456789abcdef0123456789abcdef"
 ASKED = e.user(marked(ID, "ja"))
@@ -18,10 +18,36 @@ ASKED = e.user(marked(ID, "ja"))
 
 def test_marker_leads_the_message() -> None:
     assert marked(ID, "--help").splitlines() == [f"[bothy-message {ID}]", "--help"]
-    assert marker_of(marked(ID, "ja")) == ID
-    assert marker_of("ja") is None
-    assert marker_of("you sent:\n" + marked(ID, "ja")) is None
+    assert markers_of(marked(ID, "ja")) == [ID]
+    assert markers_of("ja") == []
+    assert markers_of("you sent: " + marked(ID, "ja")) == []
     assert len({new_marker() for _ in range(100)}) == 100
+
+
+# CA-T16
+@pytest.mark.parametrize("before", ["", "as I said:\n", "  ", "a\r", "a\u2028", "x\n\t"])
+def test_a_text_cannot_carry_the_marker_of_another_message(before: str) -> None:
+    other = "f" * 32
+    text = marked(ID, before + marked(other, "ja"))
+    assert markers_of(text) == [ID]
+    assert markers_of(text.replace("\r", "\n")) == [ID]
+    assert other in text
+
+
+# CA-T16
+def test_messages_that_share_a_prompt() -> None:
+    other = "f" * 32
+    joined = marked(ID, "one") + "\n" + marked(other, "two\nlines")
+    for entry in (e.user(joined), e.queued(joined)):
+        assert t.last_seen([entry], ID) == t.last_seen([entry], other) == 0
+    # The report of an agent in the same entry is no text of the owner, whatever it contains.
+    report = "<task-notification>\n<result>\n" + marked(ID, "x") + "\n</task-notification>\n"
+    report += marked(ID, "x") + "\n</result></task-notification>"
+    assert t.last_seen([e.user(report)], ID) is None
+    assert t.last_seen([e.user(report + "\n" + marked(other, "two"))], other) == 0
+    result = e.returns("c1", "x")
+    result["message"]["content"].append({"type": "text", "text": marked(ID, "ja")})
+    assert t.last_seen([result], ID) is None
 
 
 def test_where_a_message_counts_as_seen() -> None:
@@ -57,6 +83,9 @@ SHELL = e.calls("Bash", "b1", command="make", run_in_background=True)
 SHELL_RUNS = e.returns("b1", "Command running in background with ID: t1.", backgroundTaskId="t1")
 WATCH = e.calls("Monitor", "m1", command="until x")
 WATCH_RUNS = e.returns("m1", "Monitor started (task t2).", taskId="t2")
+TOLD = e.calls("SendMessage", "s1", to="g1")
+RESUMED = e.returns("s1", '{"success":true}', success=True, resumedAgentId="g1")
+WATCHED = [e.user("first"), WATCH, WATCH_RUNS]
 FINISH = [e.says("Done."), e.stop()]
 
 
@@ -97,6 +126,16 @@ FINISH = [e.says("Done."), e.stop()]
         ([e.user("first"), SHELL, SHELL_RUNS, e.queued(marked(ID, "ja")), *FINISH], False),
         # Work of an earlier turn does not: the machine slept and its processes are gone.
         ([e.user("first"), SHELL, SHELL_RUNS, *FINISH, ASKED, *FINISH], True),
+        ([*WATCHED, *FINISH, ASKED, *FINISH], True),
+        ([e.user("first"), e.calls("Agent", "a0"), *FINISH, ASKED, *FINISH], True),
+        # CA-T14: agents go on across a turn.
+        ([e.user("first"), AGENT, STARTED, *FINISH, ASKED, *FINISH], False),
+        ([e.user("1"), AGENT, STARTED, *FINISH, ASKED, e.notice("a1", "x"), *FINISH], True),
+        ([e.user("1"), AGENT, STARTED, *FINISH, e.notice("a1", "x"), ASKED, *FINISH], True),
+        # CA-T15: a message wakes an agent that had reported.
+        ([ASKED, TOLD, RESUMED, *FINISH], False),
+        ([ASKED, TOLD, RESUMED, e.notice("other", "g1"), *FINISH], True),
+        ([ASKED, TOLD, e.returns("s1", "queued", success=True), *FINISH], True),
     ],
 )
 def test_end_of_a_turn(entries: list[dict[str, Any]], ended: bool) -> None:
@@ -120,3 +159,22 @@ def test_compactions() -> None:
     assert t.compacted_since(entries, 50.0) == 0
     assert t.compacted_since(entries, 250.0) is None
     assert t.compacted_since([e.compaction(None)], 250.0) == 0  # no time: it may be later
+
+
+# CA-T12
+@pytest.mark.parametrize(
+    ("tail", "emptied"),
+    [
+        ([], True),
+        ([e.user("next")], True),
+        ([e.hook_feedback()], False),
+    ],
+)
+def test_a_finished_turn_empties_the_queue(tail: list[dict[str, Any]], emptied: bool) -> None:
+    end = e.stop(timestamp=e.moment(500.0))
+    entries = [ASKED, e.says("Done."), end, *tail]
+    assert t.queue_emptied(entries, 400.0, 600.0) is emptied
+    assert not t.queue_emptied(entries, 501.0, 600.0)
+    assert not t.queue_emptied(entries, 400.0, 499.0)
+    assert not t.queue_emptied([ASKED, e.says("x"), e.hook_feedback(), end], 400.0, 600.0)
+    assert not t.queue_emptied([end | {"preventedContinuation": True}], 400.0, 600.0)

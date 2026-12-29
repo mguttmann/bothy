@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import errno
+import os
 import stat
 from pathlib import Path
 
@@ -10,7 +12,7 @@ import entries as e
 import pytest
 
 from bothy_cloud_service.outbox import MessageState, Outbox
-from bothy_cloud_service.store import StoreError, TranscriptStore
+from bothy_cloud_service.store import StoreError, TranscriptStore, write_private
 
 
 # CA-T09
@@ -42,6 +44,46 @@ def test_a_torn_last_line_is_dropped_and_read_again(tmp_path: Path) -> None:
     assert store.entries == [one]
     assert store.add([one, two]) == 1
     assert TranscriptStore(path).entries == [one, two]
+
+
+# CA-T13
+@pytest.mark.parametrize("written", [0, 7])
+def test_a_failed_write_leaves_the_copy_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, written: int
+) -> None:
+    """The disk is full after a few bytes; the next read brings the entry again."""
+    path = tmp_path / "t"
+    one, two, three = e.user("one"), e.says("two"), e.says("three")
+    store = TranscriptStore(path)
+    store.add([one])
+    before = path.read_bytes()
+    real = os.write
+    parts = iter([written] if written else [])
+
+    def full(descriptor: int, data: bytes) -> int:
+        for part in parts:
+            return real(descriptor, bytes(data)[:part])
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "write", full)
+        with pytest.raises(OSError, match="No space"):
+            store.add([two, three])
+    assert path.read_bytes() == before
+    assert store.entries == [one]
+    assert store.add([one, two, three]) == 2
+    assert TranscriptStore(path).entries == [one, two, three] == store.entries
+
+
+def test_no_file_is_written_through_a_link(tmp_path: Path) -> None:
+    victim = tmp_path / "victim"
+    victim.write_text("keep", encoding="utf-8")
+    (tmp_path / "s.json.new").symlink_to(victim)
+    write_private(tmp_path / "s.json", {"a": 1})
+    (tmp_path / "t").symlink_to(victim)
+    with pytest.raises(StoreError):
+        TranscriptStore(tmp_path / "t")
+    assert victim.read_text(encoding="utf-8") == "keep"
 
 
 def test_a_broken_line_in_the_middle_is_an_error(tmp_path: Path) -> None:

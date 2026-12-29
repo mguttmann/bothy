@@ -8,6 +8,7 @@ one writer: the caller makes sure that no second process opens the same folder.
 from __future__ import annotations
 
 import dataclasses
+import errno
 import json
 import time
 from collections.abc import Callable
@@ -61,11 +62,11 @@ class Delivery(StrEnum):
     UNCONFIRMED = "unconfirmed"
     """It was handed over without a good answer; a later call looks for it."""
     WAIT = "wait"
-    """An earlier hand-over may still be under way; nothing was done."""
+    """It may still be under way or wait in the queue of the busy session; nothing was sent."""
     UNREADABLE = "unreadable"
     """Whether it arrived cannot be read now; nothing was sent."""
     UNCLEAR = "unclear"
-    """A compaction may have dropped it from the transcript; the owner decides (`resolve`)."""
+    """Nothing proves whether it arrived; the owner decides (`resolve`)."""
     NO_SESSION = "no_session"
     """There is no session to send to."""
 
@@ -144,6 +145,7 @@ class Conversation:
 
         Raises:
             StoreError: a file of the folder is broken.
+            ValueError: the session belongs to another account than `settings` names.
         """
         self.settings = settings
         self.folder = private_folder(folder)
@@ -151,6 +153,8 @@ class Conversation:
         self._outbox = Outbox(folder / "messages")
         self._store = TranscriptStore(folder / "transcript.jsonl")
         self._session_file = folder / "session.json"
+        self._loaded = steady()
+        self._handed_over: dict[str, float] = {}  # message ID -> steady time, of this process
         self.session = self._stored_session()
         self._looked_ended: tuple[str, float] | None = None
         self._confirmed = False
@@ -175,8 +179,7 @@ class Conversation:
         """
         if not SESSION_ID.fullmatch(session) or self.session not in (None, session):
             raise ValueError("not a usable session ID for this conversation")
-        write_private(self._session_file, {"session": session})
-        self.session = session
+        self._bind(session, None)
 
     def launch(self, order: LaunchOrder, folder: Path, *, repeat: bool = False) -> LaunchResult:
         """Create the session with `order` as its first message.
@@ -186,9 +189,12 @@ class Conversation:
 
         Raises:
             LaunchPendingError: a session exists, or may exist and `repeat` is not set.
+            NotADirectoryError: `folder` does not exist.
             ValueError: the order cannot be passed on, or its text is not the first message.
         """
         launch_arguments(order)
+        if not folder.is_dir():
+            raise NotADirectoryError(errno.ENOTDIR, "the launch folder does not exist", str(folder))
         waiting = self._outbox.messages
         tried = bool(waiting) and waiting[0].state is not MessageState.STORED
         if self.session is not None or (tried and not repeat):
@@ -196,23 +202,37 @@ class Conversation:
         if waiting and waiting[0].text != order.text:
             raise ValueError("the text of the order is not the first message of this conversation")
         message = waiting[0] if waiting else self.queue(order.text)
-        message = self._outbox.change(message, state=MessageState.SENDING, sent_at=self._wall())
+        message = self._hand_over(message)
         text = marked(message.id, message.text)
         result = launch(self.settings, dataclasses.replace(order, text=text), folder)
         if result.session is not None:
-            self.adopt(result.session)
+            self._bind(result.session, message.id)
             self._outbox.change(message, state=MessageState.TAKEN)
         elif not result.may_exist and not tried:
             self._outbox.change(message, state=MessageState.STORED)
         return result
 
+    def _bind(self, session: str, launched: str | None) -> None:
+        """Store the session, its login folder and the message that the launch gave it."""
+        login = str(self.settings.config_dir)
+        data = {"session": session, "login": login, "launched": launched}
+        write_private(self._session_file, data)
+        self.session = session
+
     def _stored_session(self) -> str | None:
         if not self._session_file.exists():
             return None
         try:
-            session = json.loads(self._session_file.read_bytes())["session"]
+            data = json.loads(self._session_file.read_bytes())
+            session, login, launched = data["session"], data["login"], data["launched"]
         except (ValueError, TypeError, KeyError) as error:
             raise StoreError(f"{self._session_file.name} is broken") from error
+        if login != str(self.settings.config_dir):
+            raise ValueError("the session of this conversation belongs to another account")
+        for message in self.messages:
+            # The session exists, so the message that created it arrived.
+            if message.id == launched and message.state is not MessageState.TAKEN:
+                self._outbox.change(message, state=MessageState.TAKEN)
         return str(session)
 
     # ---- messages -----------------------------------------------------------------------------
@@ -233,7 +253,8 @@ class Conversation:
         """Bring the oldest open message one step further; never sends one twice blindly.
 
         A message that was handed over before is sent again only when its client can no longer be
-        running, the transcript was read to its end after that, and the message is not in it.
+        running, a turn of the session ended after that, and the transcript, read to its end
+        still later, does not hold the message.
         """
         message = next(
             (m for m in self._outbox.messages if m.state is not MessageState.TAKEN), None
@@ -246,7 +267,7 @@ class Conversation:
             found = self._look_for(message)
             if found is not None:
                 return found
-        message = self._outbox.change(message, state=MessageState.SENDING, sent_at=self._wall())
+        message = self._hand_over(message)
         problem = send(self.settings, self.session, marked(message.id, message.text))
         if problem is not None:
             wait = self._limit_left(message)
@@ -265,10 +286,22 @@ class Conversation:
         state = MessageState.TAKEN if arrived else MessageState.STORED
         self._outbox.change(known, state=state)
 
+    def _hand_over(self, message: Message) -> Message:
+        """Store that the message is given to a client now."""
+        changed = self._outbox.change(message, state=MessageState.SENDING, sent_at=self._wall())
+        self._handed_over[message.id] = self._steady()
+        return changed
+
+    def _since(self, message: Message) -> float:
+        """Seconds since the last hand-over, never less than this process measured itself."""
+        if message.id in self._handed_over:
+            return self._steady() - self._handed_over[message.id]
+        return max(self._wall() - message.sent_at, self._steady() - self._loaded)
+
     def _limit_left(self, message: Message) -> float:
         """Seconds until the client of the last hand-over is gone for certain."""
         limit = self.settings.send_timeout + self.settings.kill_grace
-        return max(0.0, message.sent_at + limit - self._wall())
+        return max(0.0, limit - self._since(message))
 
     def _look_for(self, message: Message) -> Delivered | None:
         """What is known about a hand-over without an answer; None once it proved to be lost."""
@@ -281,9 +314,21 @@ class Conversation:
             return Delivered(Delivery.TAKEN, changed)
         if not read.complete:
             return Delivered(Delivery.UNREADABLE, message, detail=read.detail)
+        return self._without_trace(message)
+
+    def _without_trace(self, message: Message) -> Delivered | None:
+        """What a complete transcript without the message proves; None: it never arrived."""
         if transcript.compacted_since(self.entries, message.sent_at - CLOCK_SKEW) is not None:
-            return Delivered(Delivery.UNCLEAR, message)
-        return None
+            return Delivered(Delivery.UNCLEAR, message, detail="the transcript was compacted")
+        # Until then the client may have delivered it, by the clock of the service.
+        gone = message.sent_at + self.settings.send_timeout + self.settings.kill_grace + CLOCK_SKEW
+        if transcript.queue_emptied(self.entries, gone, self._wall() - CLOCK_SKEW):
+            return None
+        rest = self.settings.arrival_timeout - self._since(message)
+        if rest > 0:
+            detail = "it may wait in the queue of the session"
+            return Delivered(Delivery.WAIT, message, min(rest, CLOCK_SKEW), detail)
+        return Delivered(Delivery.UNCLEAR, message, detail="no turn ended since it was sent")
 
     # ---- transcript and turn ------------------------------------------------------------------
 

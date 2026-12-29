@@ -76,7 +76,7 @@ not find its login), `LANG`, `TERM`, `DISABLE_AUTOUPDATER=1` and `CLAUDE_CONFIG_
 folder of the account. The launch adds `CLAUDE_CODE_ASK_BEFORE_CLOUD_UPLOAD=0`, because its folder
 holds only what is meant for the session. Nothing is inherited: a variable of another session would
 make the client that session's child, and an inherited key would replace the login. The everyday
-login folder `~/.claude` is refused, also through a link: another program may renew that login, and
+login folder `~/.claude` is refused, also through a link or in another spelling: another program may renew that login, and
 a renewal makes the other copy worthless.
 
 ### 5.2 Upper bounds
@@ -140,7 +140,11 @@ Sending and reading run in an empty private folder that is removed afterwards.
 
 Every message starts with the line `[bothy-message <32 hex digits>]`, random per message. So a
 second "ja" differs from the first. The marker stands first, because then no text can be read as an
-option or as a command of the client, and because a marker quoted further down does not count.
+option or as a command of the client.
+
+The client may join messages that waited together into one prompt, so a marker counts at the start
+of any line of a prompt. No text can carry a foreign one: a marker that the owner quotes is sent
+with a space after its bracket, and the reports of background work are left out before the search.
 
 ### 6.2 Never twice, never lost
 
@@ -160,7 +164,21 @@ is found in `sending`, after an error, a timeout or a crash, goes through these 
 4. The marker is missing and the transcript was compacted since the hand-over (with one minute for
    different clocks, or at an unknown time): the message may have arrived and been dropped. **The
    owner decides**; nothing is sent.
-5. The marker is missing otherwise: the message is sent again, with the same marker.
+5. The marker is missing, and **a turn of the session ended after the last moment at which the old
+   client could deliver** (with one minute for different clocks, and at least one minute before the
+   read): the message did not arrive. It is sent again, with the same marker. A missing marker
+   alone proves nothing: a busy session shows a message only when it comes to it, which took
+   minutes in a measurement, and a sleeping one has to start its machine first.
+6. The marker is missing and no turn ended: nothing is sent, and the steps start again later. After
+   `cloud.arrival_timeout` since the hand-over **the owner decides**. A message that shows up later
+   is still found.
+
+The first message is proven by the session ID of its launch: it is `taken` with the ID, also when
+the service crashed in between. All times count with the clock of the running process, so a system
+clock that is set back prolongs no wait.
+
+A session belongs to the login folder it was launched or adopted with; the next message wakes a
+sleeping session on that account only.
 
 A marker counts only in a prompt or in a prompt queued during a turn. Text of the session, tool
 results, hook texts, summaries and entries of subagents are quotes.
@@ -171,7 +189,8 @@ results, hook texts, summaries and entries of subagents are quotes.
 
 After a compaction the provider returns only the entries it kept. So each page is appended to the
 copy as soon as it is read, also when a later page fails. An entry is known by its `uuid`, or by a
-digest without one. The copy only grows; a last line that a crash cut off is dropped and read again,
+digest without one, and counts as known only once it is on disk: after a failed write the copy is
+as before, and the next read brings the entry again. The copy only grows; a last line that a crash cut off is dropped and read again,
 any other damage is an error. All files belong to the user alone.
 
 ### 7.2 End of a turn
@@ -189,11 +208,14 @@ The turn of the last message is over when all of this holds:
 1. every message is `taken`, and the last one is in the copy, or a compaction after it is;
 2. the last entry is a stop summary with `preventedContinuation` false;
 3. the session answered after the message, and no stop hook spoke after the last answer;
-4. no agent is without a report and no background work of the turn is open;
+4. no agent of this or an earlier turn is without a report, also none that a message woke again,
+   and no command or watch of this turn runs in the background;
 5. two complete reads, at least `cloud.turn_settle` apart, show the same last entry. A stop hook can
    make the session go on some seconds after a stop summary.
 
-Work left open by an **earlier** turn does not count, because the machine sleeps between turns.
+A command or watch left open by an **earlier** turn does not count, because the machine sleeps
+between turns. An agent does count, since a follow-up can come while agents work; one that never
+reports keeps the run open until the limits of the order end it.
 A last entry of any other kind, for example a limit or a refused model, reads as "working". The
 limits of the order end such a run (CA-06).
 
@@ -261,6 +283,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.send_timeout` | Cloud service | `120s` | longest sending of one message (5.4) |
 | `cloud.read_timeout` | Cloud service | `180s` | longest read of one transcript, all pages (5.5) |
 | `cloud.kill_grace` | Cloud service | `10s` | wait for a killed client (5.2) |
+| `cloud.arrival_timeout` | Cloud service | `1800s` | after that the owner decides about a message without a trace (6.2) |
 | `cloud.turn_settle` | Cloud service | `10s` | shortest time between the two reads that end a turn (7.2) |
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
@@ -274,13 +297,18 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T02 | A client that hangs, one that cannot be killed, a service that dies | every wait ends; the client ends without the service |
 | CA-T03 | Launch with the trust dialog, in pieces | the one key sequence of 5.3; the whole ID of the `View:` line |
 | CA-T04 | Unknown dialog, also after the trust dialog | no key; launch ended with the screen as reason |
-| CA-T05 | "ja" twice, the second one refused | two markers; only the second is sent again |
-| CA-T06 | Crash between sending and answer, message arrived or not | waits, reads, then `taken` without a second sending, or sent once more |
+| CA-T05 | "ja" twice, the second one refused | two markers; only the second is sent again, after a finished turn |
+| CA-T06 | Crash between sending and answer, message arrived or not | waits, reads, then `taken` without a second sending, or, after a finished turn, sent once more |
 | CA-T07 | Transcript unreadable in any way during a repeat | nothing is sent |
 | CA-T08 | Compaction between sending and look-up | the owner decides |
 | CA-T09 | Compaction after a message was read | entries stay in the copy; the turn still ends |
 | CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
+| CA-T12 | No trace of a message: it waits in a busy session, a turn ended, none ends, crash after the session ID | waits; repeats only after the turn; the owner decides; never sent into its own launch |
+| CA-T13 | Disk full or half a line written while entries are stored | copy as before; the next read brings them |
+| CA-T14 | Follow-up while agents run | the turn goes on until they reported |
+| CA-T15 | Agent woken by a message | open work |
+| CA-T16 | Two messages in one prompt; a text that quotes a marker | both `taken` and the turn ends; the quote is no marker |
 
 ## 14. Tickets
 
@@ -303,7 +331,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-02 | Unknown dialogs are never answered. | An answer nobody chose may cost money or give data away. |
 | R-CA-03 | Every wait on the client has a limit, and the client carries it itself. | A client can hang, and the service can die. |
 | R-CA-04 | A marker per message, and look-up before a repeat. | A comparison of texts cannot tell two equal messages apart. |
-| R-CA-05 | After a compaction the owner decides about a missing message. | A guess would send twice or lose it. |
+| R-CA-05 | A message without a trace is repeated only after a later turn ended; after a compaction, or when no turn ends in time, the owner decides. | A guess would send twice or lose it. |
 | R-CA-06 | Entries are stored as they are read. | After a compaction the provider returns only a part. |
 | R-CA-07 | A turn is over only after two equal reads. | A stop hook can let the turn go on. |
 | R-CA-08 | A stopped run ends although the session may still work. | Nothing on the host can end it, and a run that never ends is worse. |

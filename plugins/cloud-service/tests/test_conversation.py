@@ -8,12 +8,14 @@ All transcripts here are constructed (entries.py, fake_client.py) and not record
 from __future__ import annotations
 
 import dataclasses
+import errno
 import os
 import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import entries as e
 import pytest
@@ -22,7 +24,7 @@ from conftest import SESSION, Clock, World
 from bothy_cloud_service.conversation import Conversation, Delivery, LaunchPendingError, Turn
 from bothy_cloud_service.launch import LaunchOrder
 from bothy_cloud_service.marker import marked
-from bothy_cloud_service.outbox import MessageState
+from bothy_cloud_service.outbox import Message, MessageState, Outbox
 
 ORDER = LaunchOrder(
     text="Do it.", title="CA example", model="m", effort="medium", environment="env_example1"
@@ -61,6 +63,7 @@ def test_a_second_ja_is_not_mistaken_for_the_first(
     assert conversation.deliver().kind is Delivery.TAKEN
     assert conversation.deliver().kind is Delivery.UNCONFIRMED
     past_the_limit(conversation, clock)
+    world.finish_turn(clock)
     assert conversation.deliver().kind is Delivery.TAKEN
     texts = [call["text"] for call in world.calls("send")]
     assert texts[1] == texts[2] == marked(second.id, "ja")
@@ -151,6 +154,10 @@ def test_crash_between_send_and_answer(
     assert after.deliver().kind is Delivery.UNREADABLE  # nothing is sent blindly
     assert len(world.calls("send")) == 1
     world.plan(send=[step, "take"])
+    if step == "hang":
+        assert after.deliver().kind is Delivery.WAIT  # it may stand in the queue of the session
+        assert len(world.calls("send")) == 1
+        world.finish_turn(clock)
     assert after.deliver().kind is Delivery.TAKEN
     texts = [call["text"] for call in world.calls("send")]
     assert texts == [marked(message.id, "ja")] * sends
@@ -252,8 +259,102 @@ def test_an_old_compaction_hides_nothing(
     conversation.queue("ja")
     conversation.deliver()
     past_the_limit(conversation, clock)
+    world.finish_turn(clock)
     assert conversation.deliver().kind is Delivery.TAKEN
     assert len(world.calls("send")) == 2
+
+
+# CA-T12
+def test_a_message_in_the_queue_of_a_busy_session_is_not_sent_again(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    """The service took it, the client gave no answer, and the session is in a long tool call."""
+    world.add(e.user("order"), e.calls("Bash", "b", command="make"))
+    world.plan(send=["late", "take"])
+    message = conversation.queue("ja")
+    assert conversation.deliver().kind is Delivery.UNCONFIRMED
+    past_the_limit(conversation, clock)
+    waiting = conversation.deliver()
+    assert waiting.kind is Delivery.WAIT
+    assert waiting.retry_after > 0
+    world.add(e.returns("b", "ok"), e.says("Next."))
+    clock.now += 300
+    assert conversation.deliver().kind is Delivery.WAIT
+    world.release()
+    assert conversation.deliver().kind is Delivery.TAKEN
+    assert len(world.calls("send")) == 1
+    assert sum(message.id in str(entry) for entry in world.entries()) == 1
+
+
+# CA-T12
+def test_the_owner_decides_when_the_session_never_comes_to_its_queue(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    world.plan(send=["late", "take"])
+    conversation.queue("ja")
+    conversation.deliver()
+    clock.now += conversation.settings.arrival_timeout - 1
+    assert conversation.deliver().kind is Delivery.WAIT
+    clock.now += 2
+    assert conversation.deliver().kind is Delivery.UNCLEAR
+    assert len(world.calls("send")) == 1
+    world.release()  # later than that is still found
+    assert conversation.deliver().kind is Delivery.TAKEN
+
+
+# CA-T12
+def test_a_turn_that_ended_just_now_proves_nothing_yet(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    world.plan(send=["late", "take"])
+    conversation.queue("ja")
+    conversation.deliver()
+    past_the_limit(conversation, clock)
+    world.finish_turn(clock)
+    clock.now -= 30
+    assert conversation.deliver().kind is Delivery.WAIT
+    assert len(world.calls("send")) == 1
+
+
+def test_the_wait_does_not_grow_when_the_clock_is_set_back(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    world.plan(send=["refuse"])
+    steady = Clock(1000.0)
+    settings = conversation.settings
+    limit = settings.send_timeout + settings.kill_grace
+    first = Conversation(settings, conversation.folder, wall=clock, steady=steady)
+    first.queue("ja")
+    first.deliver()
+    clock.now -= 7200
+    steady.now += limit - 10
+    assert first.deliver().retry_after == pytest.approx(10)
+    after = Conversation(settings, conversation.folder, wall=clock, steady=steady)
+    assert after.deliver().retry_after == pytest.approx(limit)
+    steady.now += limit + 1
+    world.plan(read={"mode": "error"})
+    assert after.deliver().kind is Delivery.UNREADABLE
+
+
+# CA-T13
+def test_a_full_disk_loses_no_entry(
+    world: World, conversation: Conversation, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.plan(send=["take-silent", "take"])
+    conversation.queue("ja")
+    conversation.deliver()
+    past_the_limit(conversation, clock)
+
+    def full(_descriptor: int) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", full)
+        with pytest.raises(OSError, match="No space"):
+            conversation.deliver()
+    assert conversation.entries == []
+    assert conversation.deliver().kind is Delivery.TAKEN
+    assert len(world.calls("send")) == 1
 
 
 def finish(world: World, conversation: Conversation, clock: Clock) -> Turn:
@@ -325,6 +426,36 @@ def test_compaction_keeps_the_turn(world: World, conversation: Conversation, clo
     assert finish(world, conversation, clock) is Turn.ENDED
 
 
+# CA-T14
+def test_a_follow_up_while_agents_run_ends_nothing(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    conversation.queue("start agents")
+    conversation.deliver()
+    started = e.returns("a1", "Async agent launched.", status="async_launched", agentId="g1")
+    world.add(e.calls("Agent", "a1", prompt="x"), started, e.says("Waiting."), e.stop())
+    assert finish(world, conversation, clock) is Turn.WORKING
+    conversation.queue("how far?")
+    conversation.deliver()
+    world.add(e.says("Still running."), e.stop())
+    assert finish(world, conversation, clock) is Turn.WORKING
+    world.add(e.notice("a1", "g1"), e.says("All done."), e.stop())
+    assert finish(world, conversation, clock) is Turn.ENDED
+
+
+# CA-T16
+def test_two_follow_ups_in_one_prompt(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    """Two messages waited in the queue, and the client made one prompt of them."""
+    one, two = conversation.queue("one"), conversation.queue("two")
+    conversation.deliver()
+    conversation.deliver()
+    joined = e.user(marked(one.id, "one") + "\n" + marked(two.id, "two"))
+    world.write([e.user("order"), e.says("x"), e.stop(), joined, e.says("Done."), e.stop()])
+    assert finish(world, conversation, clock) is Turn.ENDED
+
+
 def test_compaction_swallowed_a_taken_message(
     world: World, conversation: Conversation, clock: Clock
 ) -> None:
@@ -364,6 +495,50 @@ def test_a_failed_launch_is_repeated_only_on_purpose(
     first, second = world.calls("launch")
     assert first["argv"][-1] == second["argv"][-1]  # the same marker, so a double is recognised
     assert after.messages[0].attempts == 2
+
+
+# CA-T12
+def test_a_crash_after_the_session_was_named(
+    world: World, clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The session exists, so its first message arrived; it is never sent into it again."""
+    created = Path(__file__).with_name("fixtures") / "created.txt"
+    world.plan(launch={"steps": [{"draw": str(created), "file": True}]})
+    made = Conversation(world.settings, tmp_path / "c", wall=clock, steady=clock)
+    real = Outbox.change
+
+    def crash(outbox: Outbox, message: Message, **change: Any) -> Message:
+        if change["state"] is MessageState.TAKEN:
+            raise KeyboardInterrupt
+        return real(outbox, message, **change)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Outbox, "change", crash)
+        with pytest.raises(KeyboardInterrupt):
+            made.launch(ORDER, tmp_path)
+    after = reopened(made, clock)
+    assert after.session == SESSION
+    assert after.messages[0].state is MessageState.TAKEN
+    past_the_limit(after, clock)
+    assert after.deliver().kind is Delivery.NOTHING
+    assert world.calls("send") == []
+
+
+def test_a_launch_without_its_folder_stores_nothing(
+    world: World, clock: Clock, tmp_path: Path
+) -> None:
+    made = Conversation(world.settings, tmp_path / "c", wall=clock, steady=clock)
+    with pytest.raises(NotADirectoryError):
+        made.launch(ORDER, tmp_path / "missing")
+    assert made.messages == []
+
+
+def test_a_conversation_stays_on_its_account(
+    world: World, conversation: Conversation, tmp_path: Path
+) -> None:
+    other = dataclasses.replace(world.settings, config_dir=tmp_path / "other-login")
+    with pytest.raises(ValueError, match="account"):
+        Conversation(other, conversation.folder)
 
 
 def test_a_launch_that_never_started_needs_no_decision(

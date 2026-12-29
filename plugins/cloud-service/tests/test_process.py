@@ -9,11 +9,12 @@ import signal
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
 
-from bothy_cloud_service import process
+from bothy_cloud_service import clientenv, process
 from bothy_cloud_service.clientenv import ConfigFolderError, client_environment
 
 DUMP = "import json, os, signal; print(json.dumps([dict(os.environ), str(signal.getsignal(13))]))"
@@ -77,6 +78,19 @@ def test_the_everyday_login_is_refused(tmp_path: Path) -> None:
         client_environment(link, terminal=False)
     with pytest.raises(ConfigFolderError):
         client_environment(Path("relative"), terminal=False)
+
+
+def test_the_everyday_login_under_another_spelling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a file system without regard to case, `.Claude` is the same folder."""
+    (tmp_path / ".claude").mkdir()
+    if not (tmp_path / ".Claude").exists():
+        pytest.skip("this file system tells upper and lower case apart")
+    account = types.SimpleNamespace(pw_dir=str(tmp_path), pw_name="alex")
+    monkeypatch.setattr(clientenv.pwd, "getpwuid", lambda _uid: account)
+    with pytest.raises(ConfigFolderError):
+        client_environment(tmp_path / ".Claude", terminal=False)
 
 
 # CA-T02
