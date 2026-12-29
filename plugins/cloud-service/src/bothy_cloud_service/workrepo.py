@@ -42,7 +42,7 @@ from bothy_cloud_service.process import OUTPUT_MAX
 from bothy_cloud_service.resultcheck import Limits, Refusal, RefusedError, check, scan_tip
 from bothy_cloud_service.secretscan import Finding, secrets_in
 from bothy_cloud_service.store import private_folder, write_private
-from bothy_cloud_service.treecount import TooManyError, TreeLimits
+from bothy_cloud_service.treecount import MalformedError, TooManyError, TreeLimits
 
 __all__ = [
     "Branch",
@@ -88,7 +88,7 @@ class SecretFoundError(ValueError):
 
 
 class UnusableBaseError(ValueError):
-    """The base has more or longer paths than any result may have."""
+    """The base has more or longer paths than any result may have, or is not as git writes it."""
 
 
 @dataclass(frozen=True)
@@ -267,7 +267,8 @@ class WorkRepository:
 
         Raises:
             SecretFoundError: the order text, the rules or a file holds a secret.
-            UnusableBaseError: the base has too many or too long paths.
+            UnusableBaseError: the base has too many or too long paths, or a folder is not as git
+                writes it.
             ValueError: an ID, a file name or the order text is not usable.
             WorkRepoError: git failed, a file is too large, or the ID belongs to other content.
         """
@@ -299,6 +300,8 @@ class WorkRepository:
             found = scan_tip(self._timed(), self._bare, base, self._limits)
         except TooManyError as error:
             raise UnusableBaseError(f"the size of the base is not usable: {error}") from error
+        except MalformedError as error:
+            raise UnusableBaseError(f"the base is not usable: {error}") from error
         except GitError as error:
             raise WorkRepoError(str(error)) from error
         branches = [Branch(f"base/{order.id}", base)]

@@ -15,10 +15,12 @@ from enum import StrEnum
 from pathlib import Path
 
 from bothy_cloud_service.gitrun import Git, GitError, OutputError, TimeUpError
+from bothy_cloud_service.launchtree import PATCH_FILE
 from bothy_cloud_service.secretscan import SECRETS_MAX, Finding, secrets_in
 from bothy_cloud_service.treecount import (
     NAME_BYTES,
     PATH_BYTES,
+    MalformedError,
     TooLongError,
     TooManyError,
     TreeLimits,
@@ -34,10 +36,11 @@ _NAME = "a file name"
 _GIT_FOLDER = re.compile(r"\.git|git~[0-9]+")
 
 # Paths that steer agents, hooks or automation: shown for the review, not refused.
-_REVIEW_FOLDERS = {".github", ".claude", ".githooks", ".husky", "hooks"}
+_REVIEW_FOLDERS = {".github", ".bothy", ".claude", ".githooks", ".husky", "hooks"}
 _REVIEW_NAMES = {
     *("claude.md", "claude.local.md", "agents.md", ".mcp.json"),
     *(".gitmodules", ".gitattributes", ".pre-commit-config.yaml", "lefthook.yml"),
+    PATCH_FILE,
 }
 
 
@@ -137,6 +140,8 @@ def _check(git: Git, folder: Path, base: str, commit: str, limits: Limits) -> Ch
         # Everything below walks the paths, so their number is bounded first.
         count_trees(git, folder, base, commits, limits.trees)
         return _check_paths(git, folder, base, commits, limits)
+    except MalformedError as error:
+        raise RefusedError(Refusal.MALFORMED, str(error)) from error
     except TooLongError as error:
         raise RefusedError(Refusal.BAD_NAME, str(error)) from error
     except TooManyError as error:
@@ -152,6 +157,7 @@ def scan_tip(git: Git, folder: Path, commit: str, limits: Limits) -> tuple[Findi
 
     Raises:
         TooManyError: the commit has more paths than a result may have.
+        MalformedError: git may read one of its folders in another way than this check.
         GitError: git failed.
     """
     count_trees(git, folder, commit, [commit], limits.trees)

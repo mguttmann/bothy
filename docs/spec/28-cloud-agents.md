@@ -438,7 +438,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T16 | Two messages in one prompt; a text that quotes a marker or a report | both `taken` and the turn ends; the quote is neither |
 | CA-T17 | Client that never started; one that ran and ended with 124 or 127 | `stored` again at once; looked up as in 6.2 |
 | CA-T18 | Transcript that stays unreadable | after `cloud.arrival_timeout` the owner decides |
-| CA-T21 | Launch folder | one commit, no address, the deny rules and the three hooks; the same order gives the same commit |
+| CA-T21 | Launch folder | one commit, no address, the deny rules and the three hooks; the same order gives the same commit; no file that a session returned |
 | CA-T22 | Import of a good result | the commit lies in the local bare repository, not checked out; paths that steer agents and secrets known from the base are named |
 | CA-T23 | Bad link, oversized file, secret in a file, a name or a commit text, submodule, deceiving name, foreign commit, wrong tree | a named refusal; the commit is not in the local bare repository |
 | CA-T24 | Second claim, lost answer, unreachable work repository, rebuilt machine | one session works; every other one may use no tool; saved work comes back only by the name of its commit |
@@ -446,7 +446,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 16.5 only for a committed result, and read only from the output of its own command |
 | CA-T27 | Clean-up | the branches of 16.6 and nothing of another order |
 | CA-T28 | Token | sent to the work repository only; not to hooks of the code; its absence is said |
-| CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it; a bounded number of git calls; long names, long paths and the length of all paths too; each folder read once; one deadline |
+| CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it, also when a mode, a name or an object is not as git writes it; a bounded number of git calls; long names, long paths and the length of all paths too; each folder read once; one deadline |
 | CA-T30 | Secret in the order text, the rules, a file of the order, the base | the first three are not published; the base is named with place and kind |
 | CA-T31 | The service dies once at every write, launch, sending, read and call of the work repository | one session with the order, every message once, the result, clean-up |
 | CA-T32 | More orders than places | the places hold; the oldest order gets the next free one |
@@ -561,17 +561,28 @@ this one repository and nothing else.
 
 The owner pastes two blocks once per environment, from `plugins/cloud-service/environment/`:
 
-- `setup.sh`, the setup script. It denies the provider's server `claude-code-remote`, which starts,
-  changes and messages sessions, for the whole machine. **For an account whose organisation manages
-  its settings that file has no effect** (seen in a real session, CA-07), so the rule and the guard
-  of the launch folder (16.3) are the ones that count. Whether they still hold once a repository is
-  added to the session is not proven. The script fails when git is older than 2.31, which
-  cannot take the token from the environment, or Python older than 3.11.
+- `setup.sh`, the setup script. It fails when git is older than 2.31, which cannot take the token
+  from the environment, or Python older than 3.11. It also writes a deny rule for the provider's
+  server into the managed settings of the machine, as an extra on which nothing relies.
 - `variables.env`, the environment variables: the token, in place of the placeholder.
 
 The tool of 16.4 turns the token into an `Authorization` header (`http.<address>.extraHeader`) for
 the address of the work repository. It is in no file, no argument and no call that does not need the
 network. The session itself can read it, like everything in its environment.
+
+The provider's server `claude-code-remote` starts, changes and messages sessions. **The deny rule in
+the settings of the launch folder (16.3) is the one that counts**; the guard hook of 16.4 is the
+second barrier. Seen in real sessions of one account whose organization has managed settings of its
+own (2026-12-29, client 2.1.358):
+
+| State | Result |
+|---|---|
+| Rule in the managed settings of the machine only, four sessions | no effect: 37 tools of the server offered, one that only reads answered |
+| Rule in the launch folder, one session | none of its tools offered |
+
+Not measured: whether the rule survives a repository that is added to the session; what a session
+gains by editing its own settings; a second client that the session starts; the guard hook against a
+real tool of this server; an account without managed settings of an organization.
 
 ### 16.3 Launch folder
 
@@ -579,6 +590,16 @@ A repository with one commit, no history and no address, so that an upload holds
 files are generated: `CLAUDE.md` with the rules of an order and the working rules of the operator,
 `.claude/settings.json` with the deny rules and three hooks, and in `.bothy/` the order, its
 description and the tool of 16.4. The launch commit is not pushed: the client uploads the folder.
+
+The folder is written anew for every order, from the package, the order and the working rules alone.
+Work of a session is restored below `repo/` and imported as objects, so a returned `.claude/`,
+`.bothy/` or `CLAUDE.md` never becomes a part of it, not even when the next order starts from that
+result; it is named for the owner (16.5).
+
+The rules tell the session three facts of its machine: Docker is installed but not started, what it
+started may have ended after a pause while its files are kept, and a change to workflow files cannot
+be pushed with its token. Such a change comes back as a patch in `bothy-workflows.patch`, which the
+import names for the owner.
 
 The service starts no session from a folder without the deny rules, the guard before every tool or
 the tool itself: the order then ends `not_prepared` with `unguarded_folder`.
@@ -601,8 +622,8 @@ turn, and with `restore <commit>`. The first two print a line that the host find
    below `work/`, so saved work there can be a foreign one. The service looks up the last commit that
    **this session's own transcript** names and sends the session a message to run
    `restore <commit>` (17.6). Without such a name the session only lists the saved commits as not
-   verified, and the order ends without a result. A restore that was cut off is repeated with the same command and starts
-   over; until then the tool saves and finishes nothing.
+   verified, and the order ends without a result. After a restore that was cut off the tool saves
+   and finishes nothing until a restore, of the same or of another commit, has ended.
 3. **Stop.** An unreadable stop branch changes nothing. On a stop the work is pushed first; the
    session is told that it is saved only after that succeeded, and a failed push is tried again at
    the next look. A lifted stop lets the session work again.
@@ -628,7 +649,7 @@ The import fetches the commit by its ID into a throw-away repository and refuses
 | `bad_id` | not a full commit ID |
 | `foreign_commit` | on no branch of this order, or not built on its base |
 | `empty` | the base itself |
-| `malformed` | git's own check of the objects fails, for example a folder `.git` |
+| `malformed` | git's own check of the objects fails, for example a folder `.git`, or a folder is not written as git writes it |
 | `wrong_tree` | the line names another tree |
 | `too_many_commits` | more than `cloud.result_max_commits` |
 | `too_many_paths` | over one of the five limits for paths and folders of section 12, or folders more than 100 deep |
@@ -649,6 +670,13 @@ The limit covers the accepted commit itself, so a later checkout of it is bounde
 the paths is counted in the same way. With the default limits the list that a later git call writes
 stays below **90 MB**, whatever a session returns: at most 100 bytes beside the path for each changed
 file, and 56 for each file of a base.
+
+Git must not read a folder in another way than the count. So a folder that the base does not hold is
+taken only with the modes `40000`, `100644`, `100755`, `120000` and `160000` written exactly so, each
+for an object of its type, and with names that are not empty, hold no slash, stand once and in the
+order of git. A base can hold modes of old versions of git: they are read by the bits of their type,
+as git does, and its names must be as in every other folder. A commit whose objects git itself cannot
+put together is not handed out by the fetch, which leaves the import undecided.
 
 Every loop over names, objects, commits and transcript entries of a session is linear. The deadline
 is looked at between two files, so the scan of one file of `cloud.file_max_bytes`, about 15 seconds

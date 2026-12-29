@@ -96,6 +96,8 @@ class Git:
             "LC_ALL": "C",
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": "/dev/null",
+            # The user's lists of ignored files and attributes are read without any configuration.
+            "XDG_CONFIG_HOME": "/dev/null",
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_ALLOW_PROTOCOL": "file:https:ssh",
         }
@@ -170,6 +172,13 @@ class Git:
     def sizes(self, folder: Path, names: Iterable[str]) -> dict[str, int]:
         """Return the size of each object without reading it."""
         return dict(self._described(folder, list(names)))
+
+    def kinds(self, folder: Path, names: Iterable[str]) -> dict[str, str]:
+        """Return the type of each object, `missing` for one that is not there."""
+        text = "".join(f"{name}\n" for name in names)
+        form = "--batch-check=%(objectname) %(objecttype)"
+        found = self.line(folder, "cat-file", form, text=text) if text else ""
+        return dict(line.split(" ", 1) for line in found.splitlines())
 
     def contents(
         self, folder: Path, names: Iterable[str] | Mapping[str, int]

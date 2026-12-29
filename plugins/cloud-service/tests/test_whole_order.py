@@ -23,7 +23,7 @@ import pytest
 from fakes import KilledError, Service, markers
 from test_engine import own_texts
 from test_workrepo import FAKE
-from workrepo_world import git
+from workrepo_world import git, raw_tree
 
 from bothy_cloud_service.config import ServiceConfig
 from bothy_cloud_service.launchtree import is_guarded
@@ -272,6 +272,18 @@ def test_an_order_with_a_secret_is_not_published(make: Make) -> None:
     result = kit.result(order)
     assert (result["state"], result["detail"]) == ("not_prepared", "secret_in_order")
     assert result["explanation"] == "GitHub token in the order text"
+    assert kit.branches() == set()
+
+
+def test_a_base_that_git_did_not_write_so_is_refused_with_its_reason(make: Make) -> None:
+    kit = make()
+    blob = git(kit.source, "hash-object", "-w", "--stdin", text="x")
+    tree = raw_tree(kit.source, (b"100644", b"b", blob), (b"100644", b"a", blob))
+    order = kit.service.start(base=git(kit.source, "commit-tree", "-m", "odd", tree))
+    kit.service.finish(order)
+    result = kit.result(order)
+    assert (result["state"], result["detail"]) == ("not_prepared", "unusable_base")
+    assert result["explanation"].startswith("the base is not usable: names in the folder ")
     assert kit.branches() == set()
 
 

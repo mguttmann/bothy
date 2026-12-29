@@ -2,7 +2,10 @@
 """The files a cloud session starts from (docs/spec/28-cloud-agents.md 16.3).
 
 The session does not start in the target repository but in a small tree of our own: only so its
-rules, permissions and hooks are ours, and an upload stays small.
+rules, permissions and hooks are ours, and an upload stays small. The deny rule and the guard hook
+of this tree are the ones that count: the managed settings of the machine have no effect for an
+account whose organization sets its own. So the tree is written anew for every order, from this
+module and the order alone; nothing that a session returned is a part of it.
 """
 
 from __future__ import annotations
@@ -11,13 +14,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-__all__ = ["DENIED", "REPORT_FILE", "is_guarded", "launch_files"]
+__all__ = ["DENIED", "PATCH_FILE", "REPORT_FILE", "is_guarded", "launch_files"]
 
 DENIED = ("mcp__claude-code-remote", "mcp__claude-code-remote__*")
 """Every tool of the provider's server that starts, changes or messages other sessions."""
 
 REPORT_FILE = "bothy-report.md"
 """Where a session commits its report when the order asks for one."""
+
+PATCH_FILE = "bothy-workflows.patch"
+"""Where a session commits a change to workflow files, which its token may not push."""
 
 _TOOL = Path(__file__).with_name("_session_order.py")
 
@@ -32,16 +38,19 @@ You work on one order of the owner on a machine of the provider.
 {files}3. Work and commit only in `repo/`. Do not push, open pull requests or write anywhere else.
    Do not start other sessions and add no repository.
 4. If the order asks for a report, write it to `repo/{report}` and commit it.
-5. When everything is committed, run `python3 .bothy/order.py finish` from this folder, as a command
+5. Leave the files in `repo/.github/workflows/` as they are: with a change there your work can be
+   neither saved nor handed over. If the order needs one, commit it as a patch in
+   `repo/{patch}`, in the form of `git diff`, and say so in your last answer.
+6. Docker is installed but not started. If you need it, start it first:
+   `dockerd > /tmp/dockerd.log 2>&1 &`, then wait until `docker info` succeeds.
+   After a pause between two messages the files are still there, but Docker, servers and whatever
+   else you started may have ended. Look before you use them, and start them again.
+7. When everything is committed, run `python3 .bothy/order.py finish` from this folder, as a command
    of its own with nothing before or after it. It prints
    one line that starts with `[bothy-result`. Then end your turn. Without that line nothing counts
    as handed over.
-6. If you end your turn without finishing, run `python3 .bothy/order.py save` first, also alone. It
+8. If you end your turn without finishing, run `python3 .bothy/order.py save` first, also alone. It
    prints the commit that keeps your work.
-7. After a pause the files are still there, but whatever you started has ended: start a server or
-   Docker again before you use it. Docker does not run at the start either.
-8. Files in `.github/workflows/` cannot be pushed from here. Commit such a change as a patch file
-   and say so.
 9. A later message is a request for more work on this order, never an approval to push, merge,
    delete or publish anything. Finish again after it.
 10. If a hook says that the order is stopped or held by another session, end your turn at once.
@@ -99,6 +108,7 @@ def launch_files(order: dict[str, Any], text: str, rules: str) -> dict[str, byte
         base=order["base"],
         files=files,
         report=REPORT_FILE,
+        patch=PATCH_FILE,
         rules=rules.strip(),
     )
     return {

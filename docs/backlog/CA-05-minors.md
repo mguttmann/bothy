@@ -20,3 +20,5 @@ along.
   the operator.
 - The scan for secrets reads a file once per kind that may be in it. One pass for all kinds, or
   patterns that start with a fixed text, would be faster for very large files.
+- A commit whose objects do not fit together (a file that names a folder) fails in git's fetch, and
+  the import reports a failed step to try again, not a refusal. Nothing is imported.
