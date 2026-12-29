@@ -4,7 +4,7 @@
 
 // ignore_for_file: unused_element
 import 'package:built_collection/built_collection.dart';
-import 'package:api_client/src/generated/model/cloud_log_entry.dart';
+import 'package:api_client/src/generated/model/cloud_log_report.dart';
 import 'package:api_client/src/generated/model/cloud_account_report.dart';
 import 'package:api_client/src/generated/model/cloud_session_report.dart';
 import 'package:built_value/built_value.dart';
@@ -35,7 +35,7 @@ abstract class CloudReport implements Built<CloudReport, CloudReportBuilder> {
 
   /// New log entries.
   @BuiltValueField(wireName: r'log')
-  BuiltList<CloudLogEntry>? get log;
+  BuiltList<CloudLogReport>? get log;
 
   CloudReport._();
 
@@ -89,7 +89,7 @@ class _$CloudReportSerializer implements PrimitiveSerializer<CloudReport> {
       yield r'log';
       yield serializers.serialize(
         object.log,
-        specifiedType: const FullType(BuiltList, [FullType(CloudLogEntry)]),
+        specifiedType: const FullType(BuiltList, [FullType(CloudLogReport)]),
       );
     }
   }
@@ -153,9 +153,9 @@ class _$CloudReportSerializer implements PrimitiveSerializer<CloudReport> {
           final valueDes = serializers.deserialize(
             value,
             specifiedType: const FullType.nullable(BuiltList, [
-              FullType(CloudLogEntry),
+              FullType(CloudLogReport),
             ]),
-          ) as BuiltList<CloudLogEntry>?;
+          ) as BuiltList<CloudLogReport>?;
           if (valueDes == null) continue;
           result.log.replace(valueDes);
           break;

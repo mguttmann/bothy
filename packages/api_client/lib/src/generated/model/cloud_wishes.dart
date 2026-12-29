@@ -5,6 +5,7 @@
 // ignore_for_file: unused_element
 import 'package:api_client/src/generated/model/field_error.dart';
 import 'package:api_client/src/generated/model/cloud_message_answer.dart';
+import 'package:api_client/src/generated/model/cloud_stop_request.dart';
 import 'package:built_collection/built_collection.dart';
 import 'package:api_client/src/generated/model/cloud_settings.dart';
 import 'package:built_value/built_value.dart';
@@ -18,6 +19,7 @@ part 'cloud_wishes.g.dart';
 /// * [settings] - Pause, default place and limits.
 /// * [pausedAccountIds] - Accounts the owner paused.
 /// * [stopSessionIds] - Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
+/// * [stopRequests] - The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.
 /// * [messageAnswers] - Answers of the owner about messages in doubt; each stays until the service reports another state or message.
 /// * [skipped] - Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
 @BuiltValue()
@@ -33,6 +35,10 @@ abstract class CloudWishes implements Built<CloudWishes, CloudWishesBuilder> {
   /// Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
   @BuiltValueField(wireName: r'stop_session_ids')
   BuiltList<String> get stopSessionIds;
+
+  /// The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.
+  @BuiltValueField(wireName: r'stop_requests')
+  BuiltList<CloudStopRequest> get stopRequests;
 
   /// Answers of the owner about messages in doubt; each stays until the service reports another state or message.
   @BuiltValueField(wireName: r'message_answers')
@@ -79,6 +85,11 @@ class _$CloudWishesSerializer implements PrimitiveSerializer<CloudWishes> {
     yield serializers.serialize(
       object.stopSessionIds,
       specifiedType: const FullType(BuiltList, [FullType(String)]),
+    );
+    yield r'stop_requests';
+    yield serializers.serialize(
+      object.stopRequests,
+      specifiedType: const FullType(BuiltList, [FullType(CloudStopRequest)]),
     );
     yield r'message_answers';
     yield serializers.serialize(
@@ -137,6 +148,15 @@ class _$CloudWishesSerializer implements PrimitiveSerializer<CloudWishes> {
             specifiedType: const FullType(BuiltList, [FullType(String)]),
           ) as BuiltList<String>;
           result.stopSessionIds.replace(valueDes);
+          break;
+        case r'stop_requests':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [
+              FullType(CloudStopRequest),
+            ]),
+          ) as BuiltList<CloudStopRequest>;
+          result.stopRequests.replace(valueDes);
           break;
         case r'message_answers':
           final valueDes = serializers.deserialize(

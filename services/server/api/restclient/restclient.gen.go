@@ -10028,11 +10028,11 @@ type CloudAccountReport struct {
 	// Id ID that the local service chose: a UUID of any version, never an ID of the provider.
 	Id Uuid `json:"id"`
 
-	// Label Name the owner chose; never an email address: with an `@` the account is skipped.
+	// Label Name the owner chose, 1 to 64 characters; never an email address. With an invalid one a known account keeps its name, and a new one is skipped.
 	Label string `json:"label"`
 
-	// LocalLogin Whether the local machines can use the login of this account, and whether they use it now.
-	LocalLogin CloudLocalLogin `json:"local_login"`
+	// LocalLogin A value of `CloudLocalLogin`: whether the local machines can use the login of this account, and whether they use it now. Another value keeps the stored one.
+	LocalLogin string `json:"local_login"`
 
 	// LocalLoginSince Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
 	LocalLoginSince Timestamp `json:"local_login_since"`
@@ -10041,7 +10041,7 @@ type CloudAccountReport struct {
 	LoginExpiresAt *Timestamp `json:"login_expires_at,omitempty"`
 
 	// Usage A new reading; absent keeps the stored one.
-	Usage *CloudUsage `json:"usage,omitempty"`
+	Usage *CloudUsageReport `json:"usage,omitempty"`
 }
 
 // CloudActor Who has to act in a state.
@@ -10083,6 +10083,27 @@ type CloudLogPage struct {
 	//
 	// Examples: eyJrIjoiMDE5MmY0YTAtN2IxYy03MDAwLThhMDAtMDAwMDAwMDAwMDAxIn0
 	NextCursor *Cursor `json:"next_cursor,omitempty"`
+}
+
+// CloudLogReport One new log entry in a report. An entry with a wrong value is skipped.
+type CloudLogReport struct {
+	// Action A value of `CloudLogAction`.
+	Action string `json:"action"`
+
+	// Code Machine-readable detail, for example `session_launched`: a lower case letter, then lower case letters, digits and `_`, at most 64 characters; never free text.
+	Code string `json:"code"`
+
+	// Id ID that the service chose: a UUID of any version.
+	Id Uuid `json:"id"`
+
+	// OccurredAt When.
+	OccurredAt Timestamp `json:"occurred_at"`
+
+	// Subject A value of `CloudLogSubject`.
+	Subject string `json:"subject"`
+
+	// SubjectId The session or account; absent for `service`.
+	SubjectId *Uuid `json:"subject_id,omitempty"`
 }
 
 // CloudLogSubject What it did it to.
@@ -10180,7 +10201,7 @@ type CloudReport struct {
 	Accounts *[]CloudAccountReport `json:"accounts,omitempty"`
 
 	// Log New log entries.
-	Log *[]CloudLogEntry `json:"log,omitempty"`
+	Log *[]CloudLogReport `json:"log,omitempty"`
 
 	// RemovedAccountIds Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.
 	RemovedAccountIds *[]Uuid `json:"removed_account_ids,omitempty"`
@@ -10254,7 +10275,7 @@ type CloudSession struct {
 	// StateSince When the session entered the state.
 	StateSince Timestamp `json:"state_since"`
 
-	// StopRequestedAt When the owner asked to stop the session; absent without the wish and once the session ended.
+	// StopRequestedAt When the owner last asked to stop the session; absent without the wish and once the session ended.
 	StopRequestedAt *Timestamp `json:"stop_requested_at,omitempty"`
 
 	// ThreadId Thread the session works for.
@@ -10292,7 +10313,7 @@ type CloudSessionReport struct {
 	// AccountId Account the session runs on.
 	AccountId *Uuid `json:"account_id,omitempty"`
 
-	// Branch Branch with the result, as git allows it, without `@`.
+	// Branch Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\`, and not `/`, `.` or `-` as the first.
 	Branch *string `json:"branch,omitempty"`
 
 	// ChangedAt When this entry last changed at the service; an older entry than the stored one is skipped.
@@ -10365,6 +10386,15 @@ type CloudSettingsPut struct {
 	StartsPaused bool `json:"starts_paused"`
 }
 
+// CloudStopRequest The wish of the owner that a session ends.
+type CloudStopRequest struct {
+	// RequestedAt When the owner asked, the last time.
+	RequestedAt Timestamp `json:"requested_at"`
+
+	// SessionId The session.
+	SessionId Uuid `json:"session_id"`
+}
+
 // CloudUsage A reading of the usage of an account.
 type CloudUsage struct {
 	// FiveHour The window of five hours; absent when it was not readable.
@@ -10395,12 +10425,33 @@ type CloudUsageHour struct {
 	SevenDayPercent *int `json:"seven_day_percent,omitempty"`
 }
 
+// CloudUsageReport A reading of the usage of an account in a report.
+type CloudUsageReport struct {
+	// FiveHour The window of five hours; absent when it was not readable.
+	FiveHour *CloudUsageWindowReport `json:"five_hour,omitempty"`
+
+	// ReadAt Time of the reading.
+	ReadAt Timestamp `json:"read_at"`
+
+	// SevenDay The window of seven days; absent when it was not readable.
+	SevenDay *CloudUsageWindowReport `json:"seven_day,omitempty"`
+}
+
 // CloudUsageWindow One usage window of an account.
 type CloudUsageWindow struct {
 	// ResetsAt Time of the reset; absent when unknown.
 	ResetsAt *Timestamp `json:"resets_at,omitempty"`
 
 	// UsedPercent Used share.
+	UsedPercent int `json:"used_percent"`
+}
+
+// CloudUsageWindowReport One usage window of an account in a report.
+type CloudUsageWindowReport struct {
+	// ResetsAt Time of the reset; absent when unknown.
+	ResetsAt *Timestamp `json:"resets_at,omitempty"`
+
+	// UsedPercent Used share, 0 to 100. With another number the window counts as not readable.
 	UsedPercent int `json:"used_percent"`
 }
 
@@ -10417,6 +10468,9 @@ type CloudWishes struct {
 
 	// Skipped Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
 	Skipped []FieldError `json:"skipped"`
+
+	// StopRequests The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.
+	StopRequests []CloudStopRequest `json:"stop_requests"`
 
 	// StopSessionIds Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
 	StopSessionIds []Uuid `json:"stop_session_ids"`

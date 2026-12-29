@@ -161,28 +161,36 @@ void main() {
         expect(find.text(en.cloudStateWorking), findsOneWidget);
       });
 
-      testWidgets('an open session can be stopped once, an ended one not', (
-        tester,
-      ) async {
-        final cloud = busyCloud();
-        await pump(
-          tester,
-          cloud,
-          '/cloud/sessions/${uuid(0xc01)}',
-          phone: phone,
-        );
-        await tap(tester, 'cloud.session.stop');
-        expect(cloud.sessionList.first.stopRequestedAt, isNotNull);
-        expect(find.text(en.cloudStopAsked), findsOneWidget);
-        expect(find.byKey(const ValueKey('cloud.session.stop')), findsNothing);
-        cloud.sessionList = [session(1, CloudSessionState.finished)];
-        router.go('/cloud');
-        await tester.pumpAndSettle();
-        router.go('/cloud/sessions/${uuid(0xc01)}');
-        await tester.pumpAndSettle();
-        expect(find.text(en.cloudStateFinished), findsOneWidget);
-        expect(find.byKey(const ValueKey('cloud.session.stop')), findsNothing);
-      });
+      testWidgets(
+        'an open session can be stopped, also again, an ended one not',
+        (tester) async {
+          final cloud = busyCloud();
+          await pump(
+            tester,
+            cloud,
+            '/cloud/sessions/${uuid(0xc01)}',
+            phone: phone,
+          );
+          await tap(tester, 'cloud.session.stop');
+          expect(cloud.sessionList.first.stopRequestedAt, isNotNull);
+          expect(find.text(en.cloudStopAsked), findsOneWidget);
+          // The server renews the wish, for work that began after the first one.
+          expect(
+            find.byKey(const ValueKey('cloud.session.stop')),
+            findsOneWidget,
+          );
+          cloud.sessionList = [session(1, CloudSessionState.finished)];
+          router.go('/cloud');
+          await tester.pumpAndSettle();
+          router.go('/cloud/sessions/${uuid(0xc01)}');
+          await tester.pumpAndSettle();
+          expect(find.text(en.cloudStateFinished), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('cloud.session.stop')),
+            findsNothing,
+          );
+        },
+      );
 
       testWidgets('a login that ends is renewed on the Mac, says the phone', (
         tester,

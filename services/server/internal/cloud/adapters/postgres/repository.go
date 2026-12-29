@@ -203,7 +203,7 @@ func (r *Repository) Sessions(ctx context.Context, states []string, threadID ids
 func (r *Repository) PutSession(ctx context.Context, s cloud.SessionReport, ended bool, now time.Time) error {
 	return r.write(ctx, "storing a cloud session", func(q *sqlcgen.Queries) error {
 		return q.UpsertSession(ctx, sqlcgen.UpsertSessionParams{ID: pg.UUID(s.ID), State: s.State, ChangedAt: pg.Timestamptz(s.ChangedAt),
-			ThreadID: pg.NullableUUID(s.ThreadID), AccountID: pg.NullableUUID(s.AccountID), Branch: text(s.Branch),
+			ThreadID: optionalID(s.ThreadID), AccountID: optionalID(s.AccountID), Branch: text(s.Branch),
 			SessionRef: text(s.SessionRef), UnclearMessageID: text(s.UnclearMessageID), Ended: ended, Now: pg.Timestamptz(now)})
 	})
 }
@@ -226,9 +226,11 @@ func (r *Repository) AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (
 }
 
 // SessionsToStop implements app.Repository.
-func (r *Repository) SessionsToStop(ctx context.Context) ([]ids.ID, error) {
-	rows, err := r.read(ctx).SessionIDsToStop(ctx)
-	return many(rows, err, pg.IDOf, "listing the sessions to stop")
+func (r *Repository) SessionsToStop(ctx context.Context) ([]cloud.StopRequest, error) {
+	rows, err := r.read(ctx).ListStopRequests(ctx)
+	return many(rows, err, func(s sqlcgen.ListStopRequestsRow) cloud.StopRequest {
+		return cloud.StopRequest{SessionID: pg.IDOf(s.ID), RequestedAt: pg.TimeOf(s.StopRequestedAt)}
+	}, "listing the sessions to stop")
 }
 
 // MessageAnswers implements app.Repository.
@@ -321,6 +323,13 @@ func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} 
 
 func optionalTime(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: !t.IsZero()}
+}
+
+func optionalID(id *ids.ID) pgtype.UUID {
+	if id == nil {
+		return pgtype.UUID{}
+	}
+	return pg.UUID(*id)
 }
 
 // limitOf converts a limit of the wishes; 0 becomes NULL.

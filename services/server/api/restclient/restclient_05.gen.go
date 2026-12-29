@@ -9,6 +9,86 @@ import (
 	"net/http"
 )
 
+// GetBrandingLogoResponse200Headers the declared response headers of an HTTP 200 response for GetBrandingLogo
+type GetBrandingLogoResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// GetBrandingLogoResponse404Headers the declared response headers of an HTTP 404 response for GetBrandingLogo
+type GetBrandingLogoResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// GetBrandingLogoResponse429Headers the declared response headers of an HTTP 429 response for GetBrandingLogo
+type GetBrandingLogoResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// GetBrandingLogoResponseDefaultHeaders the declared response headers of an HTTP default response for GetBrandingLogo
+type GetBrandingLogoResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type GetBrandingLogoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetBrandingLogoResponse200Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetBrandingLogoResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetBrandingLogoResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *GetBrandingLogoResponseDefaultHeaders
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetBrandingLogoResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetBrandingLogoResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetBrandingLogoResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBrandingLogoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBrandingLogoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBrandingLogoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetBrandingLogoResponse) ContentType() string {
 	if r.HTTPResponse != nil {
@@ -25289,58 +25369,4 @@ func (c *ClientWithResponses) SuspendAppWithResponse(ctx context.Context, appId 
 		return nil, err
 	}
 	return ParseSuspendAppResponse(rsp)
-}
-
-// UninstallAppWithBodyWithResponse Uninstall an app
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /apps/{app_id}/uninstall (the `UninstallApp` operationId).
-func (c *ClientWithResponses) UninstallAppWithBodyWithResponse(ctx context.Context, appId AppIdPath, params *UninstallAppParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UninstallAppResponse, error) {
-	rsp, err := c.UninstallAppWithBody(ctx, appId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUninstallAppResponse(rsp)
-}
-
-// UninstallAppWithResponse Uninstall an app
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /apps/{app_id}/uninstall (the `UninstallApp` operationId).
-func (c *ClientWithResponses) UninstallAppWithResponse(ctx context.Context, appId AppIdPath, params *UninstallAppParams, body UninstallAppJSONRequestBody, reqEditors ...RequestEditorFn) (*UninstallAppResponse, error) {
-	rsp, err := c.UninstallApp(ctx, appId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUninstallAppResponse(rsp)
-}
-
-// ListWebhookSubscriptionsWithResponse List outgoing webhook subscriptions
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /apps/{app_id}/webhooks (the `ListWebhookSubscriptions` operationId).
-func (c *ClientWithResponses) ListWebhookSubscriptionsWithResponse(ctx context.Context, appId AppIdPath, reqEditors ...RequestEditorFn) (*ListWebhookSubscriptionsResponse, error) {
-	rsp, err := c.ListWebhookSubscriptions(ctx, appId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListWebhookSubscriptionsResponse(rsp)
-}
-
-// CreateWebhookSubscriptionWithBodyWithResponse Subscribe a URL to events
-//
-// The host and port must be in `webhook.allowed_hosts`; otherwise 400 `webhook_host_not_allowed`. With `enable_hmac` the response carries the `v1` secret once; it is a one-time secret, so a replay with the same `Idempotency-Key` answers 409 `conflict` with `reason` `one_time_secret`.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /apps/{app_id}/webhooks (the `CreateWebhookSubscription` operationId).
-func (c *ClientWithResponses) CreateWebhookSubscriptionWithBodyWithResponse(ctx context.Context, appId AppIdPath, params *CreateWebhookSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWebhookSubscriptionResponse, error) {
-	rsp, err := c.CreateWebhookSubscriptionWithBody(ctx, appId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateWebhookSubscriptionResponse(rsp)
 }

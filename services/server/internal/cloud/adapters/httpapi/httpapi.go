@@ -262,11 +262,11 @@ func (h *Cloud) SubmitCloudReport(ctx context.Context, req rest.SubmitCloudRepor
 		Accounts:        list(value(b.Accounts), accountOf),
 		RemovedAccounts: list(value(b.RemovedAccountIds), func(id rest.Uuid) ids.ID { return ids.ID(id) }),
 		Sessions: list(value(b.Sessions), func(s rest.CloudSessionReport) cloud.SessionReport {
-			return cloud.SessionReport{ID: ids.ID(s.Id), State: s.State, ChangedAt: s.ChangedAt, ThreadID: ids.ID(value(s.ThreadId)),
-				AccountID: ids.ID(value(s.AccountId)), Branch: value(s.Branch), SessionRef: value(s.SessionRef), UnclearMessageID: value(s.UnclearMessageId)}
+			return cloud.SessionReport{ID: ids.ID(s.Id), State: s.State, ChangedAt: s.ChangedAt, ThreadID: (*ids.ID)(s.ThreadId),
+				AccountID: (*ids.ID)(s.AccountId), Branch: value(s.Branch), SessionRef: value(s.SessionRef), UnclearMessageID: value(s.UnclearMessageId)}
 		}),
-		Log: list(value(b.Log), func(e rest.CloudLogEntry) cloud.LogEntry {
-			return cloud.LogEntry{ID: ids.ID(e.Id), OccurredAt: e.OccurredAt, Action: string(e.Action), Subject: string(e.Subject),
+		Log: list(value(b.Log), func(e rest.CloudLogReport) cloud.LogEntry {
+			return cloud.LogEntry{ID: ids.ID(e.Id), OccurredAt: e.OccurredAt, Action: e.Action, Subject: e.Subject,
 				SubjectID: ids.ID(value(e.SubjectId)), Code: e.Code}
 		}),
 	})
@@ -275,7 +275,10 @@ func (h *Cloud) SubmitCloudReport(ctx context.Context, req rest.SubmitCloudRepor
 	}
 	return rest.SubmitCloudReport200JSONResponse{Body: rest.CloudWishes{Settings: settingsREST(a.Settings),
 		PausedAccountIds: list(a.PausedAccounts, func(id ids.ID) rest.Uuid { return rest.Uuid(id) }),
-		StopSessionIds:   list(a.StopSessions, func(id ids.ID) rest.Uuid { return rest.Uuid(id) }),
+		StopSessionIds:   list(a.StopSessions, func(w cloud.StopRequest) rest.Uuid { return rest.Uuid(w.SessionID) }),
+		StopRequests: list(a.StopSessions, func(w cloud.StopRequest) rest.CloudStopRequest {
+			return rest.CloudStopRequest{SessionId: rest.Uuid(w.SessionID), RequestedAt: timestamp(w.RequestedAt)}
+		}),
 		MessageAnswers: list(a.MessageAnswers, func(m cloud.MessageAnswer) rest.CloudMessageAnswer {
 			return rest.CloudMessageAnswer{SessionId: rest.Uuid(m.SessionID), MessageId: m.MessageID, SendAgain: m.SendAgain}
 		}),
@@ -332,7 +335,7 @@ func windowREST(w cloud.Window) *rest.CloudUsageWindow {
 
 // accountOf converts the state of an account in a report.
 func accountOf(a rest.CloudAccountReport) cloud.Account {
-	out := cloud.Account{ID: ids.ID(a.Id), Label: a.Label, CloudEnabled: a.CloudEnabled, LocalLogin: string(a.LocalLogin),
+	out := cloud.Account{ID: ids.ID(a.Id), Label: a.Label, CloudEnabled: a.CloudEnabled, LocalLogin: a.LocalLogin,
 		LocalLoginSince: given(&a.LocalLoginSince),
 		LoginExpiresAt:  given(a.LoginExpiresAt)}
 	if a.Usage != nil {
@@ -341,7 +344,7 @@ func accountOf(a rest.CloudAccountReport) cloud.Account {
 	return out
 }
 
-func windowOf(w *rest.CloudUsageWindow) cloud.Window {
+func windowOf(w *rest.CloudUsageWindowReport) cloud.Window {
 	if w == nil {
 		return cloud.Window{}
 	}

@@ -190,7 +190,7 @@ void registerCloudHandlers(RestFake rest) {
     ..handle('stopCloudSession', (r) {
       final session = wished(r);
       if (const {'queued', 'running'}.contains(session['run_state'])) {
-        session['stop_requested_at'] ??= world.stamp();
+        session['stop_requested_at'] = world.stamp();
       }
       return FakeResponse(200, {...session});
     })

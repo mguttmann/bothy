@@ -84,10 +84,8 @@ class _CloudSessionActionsState extends State<CloudSessionActions> {
     final CloudSessionActions(:port, :session, :withStop) = widget;
     final message = _message;
     final asks = cloudAsksToSendAgain(session);
-    final stop =
-        withStop &&
-        session.stopRequestedAt == null &&
-        cloudSessionOpen(session);
+    // Also after a stop: another one holds for work that began since (28 17.2).
+    final stop = withStop && cloudSessionOpen(session);
     Widget button(
       String key,
       String label,

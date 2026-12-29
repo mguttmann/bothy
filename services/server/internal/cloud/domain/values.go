@@ -8,15 +8,17 @@ import (
 	"unicode/utf8"
 )
 
-// earliest is before every report: the cloud agents are younger.
-var earliest = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+// Earliest is before every report: the cloud agents are younger.
+var Earliest = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// branchForm is what git allows as a branch, without spaces, control characters and @.
+// branchForm refuses the characters git refuses in a branch, @, and a first character /, . or -. The
+// check of cloud_sessions.branch names the same characters, and none by a class.
 var branchForm = regexp.MustCompile(`^[^\x00-\x20\x7f~^:?*\[\\@/.-][^\x00-\x20\x7f~^:?*\[\\@]{0,254}$`)
 
 var (
 	refForm     = regexp.MustCompile(`^session_[A-Za-z0-9_-]{1,128}$`)
 	messageForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	codeForm    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 )
 
 // ValidBranch reports whether s can be the name of a branch.
@@ -28,12 +30,15 @@ func ValidSessionRef(s string) bool { return refForm.MatchString(s) }
 // ValidMessageID reports whether s is the random ID of a message (28 section 6.1).
 func ValidMessageID(s string) bool { return messageForm.MatchString(s) }
 
+// ValidCode reports whether s is a code of a service.
+func ValidCode(s string) bool { return codeForm.MatchString(s) }
+
 // farthest is how far ahead a reset or an expiry may lie.
 const farthest = 10 * 365 * 24 * time.Hour
 
 // PlausibleTime reports whether a reported time lies between 2020 and ten years after now.
 func PlausibleTime(t, now time.Time) bool {
-	return !t.Before(earliest) && !t.After(now.Add(farthest))
+	return !t.Before(Earliest) && !t.After(now.Add(farthest))
 }
 
 // secretForm matches the known forms of a credential: keys of Anthropic and OpenAI, tokens of

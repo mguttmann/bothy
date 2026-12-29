@@ -16,7 +16,7 @@ part 'cloud_session_report.g.dart';
 /// * [changedAt] - When this entry last changed at the service; an older entry than the stored one is skipped.
 /// * [threadId] - Thread the session works for.
 /// * [accountId] - Account the session runs on.
-/// * [branch] - Branch with the result, as git allows it, without `@`.
+/// * [branch] - Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\\`, and not `/`, `.` or `-` as the first.
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
 /// * [unclearMessageId] - With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.
 @BuiltValue()
@@ -42,7 +42,7 @@ abstract class CloudSessionReport
   @BuiltValueField(wireName: r'account_id')
   String? get accountId;
 
-  /// Branch with the result, as git allows it, without `@`.
+  /// Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\\`, and not `/`, `.` or `-` as the first.
   @BuiltValueField(wireName: r'branch')
   String? get branch;
 

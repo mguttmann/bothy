@@ -7,11 +7,10 @@ from uuid import UUID
 
 from attrs import define as _attrs_define
 
-from ..models.cloud_local_login import CloudLocalLogin
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
-    from ..models.cloud_usage import CloudUsage
+    from ..models.cloud_usage_report import CloudUsageReport
 
 
 T = TypeVar("T", bound="CloudAccountReport")
@@ -23,12 +22,13 @@ class CloudAccountReport:
 
     Attributes:
         id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
-        label (str): Name the owner chose; never an email address: with an `@` the account is skipped.
+        label (str): Name the owner chose, 1 to 64 characters; never an email address. With an invalid one a known
+            account keeps its name, and a new one is skipped.
         cloud_enabled (bool): The account may take cloud sessions.
-        local_login (CloudLocalLogin): `none`: the local machines cannot use this login; `available`: they can switch to
-            it; `active`: they use it now. At most one account is `active`.
+        local_login (str): A value of `CloudLocalLogin`: whether the local machines can use the login of this account,
+            and whether they use it now. Another value keeps the stored one.
         local_login_since (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
-        usage (CloudUsage | Unset): A reading of the usage of an account.
+        usage (CloudUsageReport | Unset): A reading of the usage of an account in a report.
         login_expires_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
             `Z`.
     """
@@ -36,9 +36,9 @@ class CloudAccountReport:
     id: UUID
     label: str
     cloud_enabled: bool
-    local_login: CloudLocalLogin
+    local_login: str
     local_login_since: datetime.datetime
-    usage: CloudUsage | Unset = UNSET
+    usage: CloudUsageReport | Unset = UNSET
     login_expires_at: datetime.datetime | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
@@ -48,7 +48,7 @@ class CloudAccountReport:
 
         cloud_enabled = self.cloud_enabled
 
-        local_login = self.local_login.value
+        local_login = self.local_login
 
         local_login_since = self.local_login_since.isoformat()
 
@@ -80,7 +80,7 @@ class CloudAccountReport:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
-        from ..models.cloud_usage import CloudUsage
+        from ..models.cloud_usage_report import CloudUsageReport
 
         d = dict(src_dict)
         id = UUID(d.pop("id"))
@@ -89,16 +89,16 @@ class CloudAccountReport:
 
         cloud_enabled = d.pop("cloud_enabled")
 
-        local_login = CloudLocalLogin(d.pop("local_login"))
+        local_login = d.pop("local_login")
 
         local_login_since = datetime.datetime.fromisoformat(d.pop("local_login_since"))
 
         _usage = d.pop("usage", UNSET)
-        usage: CloudUsage | Unset
+        usage: CloudUsageReport | Unset
         if isinstance(_usage, Unset):
             usage = UNSET
         else:
-            usage = CloudUsage.from_dict(_usage)
+            usage = CloudUsageReport.from_dict(_usage)
 
         _login_expires_at = d.pop("login_expires_at", UNSET)
         login_expires_at: datetime.datetime | Unset
