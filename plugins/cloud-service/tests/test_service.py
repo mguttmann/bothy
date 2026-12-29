@@ -205,6 +205,7 @@ def test_killed_in_the_middle_of_a_sending_and_started_again(
     health = json.loads((program.state / "health.json").read_text())
     assert health["running"] is False
     assert health["orders"] == {"finished": 1}
+    assert health["starts"] == {"blocked": None, "runs": {}}
     log = (program.state / "service.log").read_text()
     assert {json.loads(line)["event"] for line in log.splitlines()} >= {
         "started",

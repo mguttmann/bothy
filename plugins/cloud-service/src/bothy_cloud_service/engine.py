@@ -221,6 +221,9 @@ class Engine:
                     "label": state.label,
                     "paused": state.paused,
                     "hold": state.hold,
+                    "places": self._limits.places_per_account
+                    if state.places is None
+                    else state.places,
                     "used_percent": dict(state.used_percent),
                     "resets_at": dict(state.resets_at),
                     "login_expires_at": state.login_expires_at,

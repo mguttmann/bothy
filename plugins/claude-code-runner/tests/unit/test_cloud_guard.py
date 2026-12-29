@@ -42,7 +42,7 @@ def _order(cloud: FakeCloud, count: int = 1) -> None:
 @pytest.mark.parametrize("tool", ["Agent", "Task", "Workflow"])
 def test_the_three_stages(cloud: FakeCloud, tool: str) -> None:
     found = {
-        stage: decide(_call(tool), stage=stage, state=cloud.folder, places=5)
+        stage: decide(_call(tool), stage=stage, state=cloud.folder, run="run")
         for stage in cloudguard.STAGES
     }
     assert {k: v and v["refused"] for k, v in found.items()} == {
@@ -54,19 +54,22 @@ def test_the_three_stages(cloud: FakeCloud, tool: str) -> None:
 
 def test_prefer_lets_a_call_through_while_no_place_is_free(cloud: FakeCloud) -> None:
     _order(cloud, 2)
+    account = {"label": "one", "hold": None, "places": 2}
+    cloud.health(accounts=[account])
     call = _call()
-    assert decide(call, stage="prefer", state=cloud.folder, places=2) == {
+    assert decide(call, stage="prefer", state=cloud.folder, run="run") == {
         "tool": "Agent",
         "stage": "prefer",
         "refused": False,
         "free": 0,
         "why": "no_place",
     }
-    always = decide(call, stage="always", state=cloud.folder, places=2)
+    always = decide(call, stage="always", state=cloud.folder, run="run")
     assert always is not None
     assert always["refused"]
     cloud.end(cloud.orders[0]["order"])
-    again = decide(call, stage="prefer", state=cloud.folder, places=2)
+    cloud.health(accounts=[account])
+    again = decide(call, stage="prefer", state=cloud.folder, run="run")
     assert again is not None
     assert again["refused"]
 
@@ -74,7 +77,7 @@ def test_prefer_lets_a_call_through_while_no_place_is_free(cloud: FakeCloud) -> 
 @pytest.mark.parametrize("stage", ["prefer", "always"])
 def test_without_the_service_every_call_passes(cloud: FakeCloud, stage: str) -> None:
     cloud.stop()
-    note = decide(_call(), stage=stage, state=cloud.folder, places=5)
+    note = decide(_call(), stage=stage, state=cloud.folder, run="run")
     assert note is not None
     assert (note["refused"], note["why"]) == (False, "service_silent")
 
@@ -86,14 +89,14 @@ def test_a_service_that_hangs_does_not_hold_the_session(
     with socket.socket(socket.AF_UNIX) as deaf:
         deaf.bind(str(short_dir / "service.sock"))
         deaf.listen()
-        note = decide(_call(), stage="always", state=short_dir, places=5)
+        note = decide(_call(), stage="always", state=short_dir, run="run")
     assert note is not None
     assert not note["refused"]
 
 
 def test_subagents_pass(cloud: FakeCloud) -> None:
     call = {**_call(), "agent_id": "a0123456789abcdef"}
-    note = decide(call, stage="always", state=cloud.folder, places=5)
+    note = decide(call, stage="always", state=cloud.folder, run="run")
     assert note is not None
     assert (note["refused"], note["why"]) == (False, "subagent")
 
@@ -113,6 +116,13 @@ def test_subagents_pass(cloud: FakeCloud) -> None:
         ('git commit -m "docs: claude -p"', False),
         ("ls claude; mkdir -p x", False),
         ("cat <<'E'\nit's\nE\nclaude -p x", True),
+        ("cat <<'E' > note.md\nclaude -p x\nE", False),
+        ("cat <<-E | tee note.md\n\tclaude --bg it's\n\tE\nls", False),
+        ("git commit -F - <<E\nclaude -p\nE\nclaude -p x", True),
+        ("bash <<'E'\nclaude -p x\nE", True),
+        ("cd /x && zsh -s <<E\nls\nE", False),
+        ("grep x <<< 'claude -p'", False),
+        ("echo '<<E'\nclaude -p x", True),
     ],
 )
 def test_which_shell_lines_start_an_agent(command: str, agent: bool) -> None:
@@ -138,24 +148,54 @@ def test_which_health_leaves_places() -> None:
     now = 1000.0
 
     def free(accounts: list[dict[str, Any]], **members: Any) -> int:
-        return free_places({"at": now, "accounts": accounts, **members}, [], 5, now)
+        given = [{"places": 5, **a} for a in accounts]
+        return free_places({"at": now, "accounts": given, **members}, [], now)
 
-    good, idle = {"label": "a", "hold": None}, {"label": "b", "hold": "usage_unknown"}
+    good, idle = (
+        {"label": "a", "hold": None, "places": 5},
+        {"label": "b", "hold": "usage_unknown"},
+    )
     assert free([good, idle]) == 10
     assert free([good, idle], places_taken={"a": 4, "z": 9}) == 6
+    assert free([{**good, "places": 15}, {**idle, "places": 2}], places_taken={"b": 3}) == 15
+    assert free([{**good, "places": None}]) == 0  # a service that names no places
     assert free([{**good, "paused": True}, {"label": "c", "hold": "limit"}]) == 0
     assert free([good], clock_trusted=False) == 0
     assert free([good], running=False) == 0
-    assert free_places({"at": now - 120, "accounts": [good]}, [], 5, now) == 0
+    assert free_places({"at": now - 120, "accounts": [good]}, [], now) == 0
     waiting = [{"run_state": "queued", "ended": False}]
-    assert free_places({"at": now, "accounts": [good]}, waiting, 5, now) == 4
+    assert free_places({"at": now, "accounts": [good]}, waiting, now) == 4
+
+
+# CA-T70
+def test_prefer_lets_a_call_through_while_nothing_can_start(cloud: FakeCloud) -> None:
+    def note(stage: str = "prefer") -> Any:
+        return decide(_call(), stage=stage, state=cloud.folder, run="run")
+
+    assert note()["refused"]
+    for starts in (
+        {"blocked": "starts_paused", "runs": {}},
+        {"blocked": None, "runs": {"run": "run_limit"}},
+    ):
+        cloud.health(starts=starts)
+        found = note()
+        assert (found["refused"], found["why"]) == (False, "cannot_start")
+        assert found["cause"] in ("starts_paused", "run_limit")
+        assert note("always")["refused"]
+    cloud.health(starts={"blocked": None, "runs": {"other": "run_limit"}})
+    assert note()["refused"]
+    cloud.health()
+    cloud.refuse = "run_not_confirmed_now"
+    order = {"title": "t", "text": "x", "repository": "r", "base": "main", "want": "report"}
+    cloud.answer({"op": "start_agent", "run": "run", "key": "k", **order})
+    assert note()["cause"] == "run_not_confirmed_now"
 
 
 def _main(
     cloud: FakeCloud, log: Path, text: str, monkeypatch: pytest.MonkeyPatch, stage: str = "always"
 ) -> int:
     monkeypatch.setattr("sys.stdin", io.StringIO(text))
-    words = ["--stage", stage, "--state", str(cloud.folder), "--places", "5"]
+    words = ["--stage", stage, "--state", str(cloud.folder)]
     return main([*words, "--log", str(log), "--run", "r1"])
 
 

@@ -4,7 +4,7 @@
 A run that has the tool ``bothy_cloud`` carries this ``PreToolUse`` hook for ``Agent``, ``Task``,
 ``Workflow`` and ``Bash`` (there only for ``claude -p`` and ``claude --bg``). The stage is
 ``runner.cloud_guard``: ``log`` only writes down what would be refused, ``prefer`` refuses while
-the service has a free place, ``always`` refuses while the service answers.
+the service can take one more order, ``always`` refuses while the service answers.
 
 A session must never starve, so the hook is the opposite of `claude_code_runner.sendguard`: every
 doubt lets the call through. A service that does not answer, a health file that is old, an error
@@ -22,13 +22,23 @@ import re
 import shlex
 import sys
 import time
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from claude_code_runner.cloudsocket import SOCKET_NAME, RefusedError, SilentError, ask, readable
 
-__all__ = ["MATCHER", "STAGES", "decide", "free_places", "local_reason", "main", "starts_agent"]
+__all__ = [
+    "MATCHER",
+    "STAGES",
+    "cannot_start",
+    "decide",
+    "free_places",
+    "local_reason",
+    "main",
+    "starts_agent",
+]
 
 STAGES = ("log", "prefer", "always")
 MATCHER = "Agent|Task|Workflow|Bash"
@@ -88,6 +98,34 @@ def local_reason(tool_input: Mapping[str, Any]) -> str | None:
     return None
 
 
+_HERE = re.compile(r"(?<!<)<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+
+
+def _without_here(line: str, depth: int) -> tuple[str, bool]:
+    """A shell line without its here documents, and whether one of them is a script with an agent.
+
+    The text of a here document is input of its command, and only a shell runs it.
+    """
+    kept: list[str] = []
+    lines = line.split("\n")
+    at, agent = 0, False
+    while at < len(lines):
+        first = lines[at]
+        at += 1
+        kept.append(first)
+        for found in _HERE.finditer(first):
+            tabs, word = found.group(1), found.group(3)
+            after = [text.lstrip("\t") if tabs else text for text in lines[at:]]
+            if word not in after:
+                break  # no here document: a text in quotes, for example
+            size = after.index(word)
+            command = re.split(r"[;&|(]", first[: found.start()])[-1].split()
+            if command and Path(command[0]).name in _SHELLS and depth < 3:
+                agent = agent or starts_agent("\n".join(after[:size]), depth + 1)
+            at += size + 1
+    return "\n".join(kept), agent
+
+
 def _commands(line: str) -> Iterator[list[str]]:
     """The simple commands of a shell line, as words."""
     lexer = shlex.shlex(line.replace("\\\n", " "), posix=True, punctuation_chars="();<>|&\n")
@@ -105,7 +143,7 @@ def _commands(line: str) -> Iterator[list[str]]:
 
 
 def starts_agent(line: str, depth: int = 0) -> bool:
-    """Whether a shell line starts Claude Code without a person in front of it.
+    r"""Whether a shell line starts Claude Code without a person in front of it.
 
     Args:
         line: The command of a ``Bash`` call.
@@ -119,12 +157,17 @@ def starts_agent(line: str, depth: int = 0) -> bool:
         True
         >>> starts_agent("bash -c 'claude --bg x'")
         True
+        >>> starts_agent("cat > note <<'E'\nclaude -p x\nE")
+        False
         >>> starts_agent("grep -rn 'claude -p' docs"), starts_agent("claude --version")
         (False, False)
     """
+    line, agent = _without_here(line, depth)
+    if agent:
+        return True
     try:
         commands = list(_commands(line))
-    except ValueError:  # an open quote: a here document, for example
+    except ValueError:  # an open quote
         found = re.search(r"(?:^|[;&|(]\s*)claude\s[^;&|\n]*(?:-p|--print|--bg)\b", line, re.M)
         return found is not None
     for words in commands:
@@ -151,17 +194,17 @@ def starts_agent(line: str, depth: int = 0) -> bool:
     return False
 
 
-def free_places(health: Mapping[str, Any], orders: Sequence[Any], places: int, now: float) -> int:
+def free_places(health: Mapping[str, Any], orders: Sequence[Any], now: float) -> int:
     """How many more sessions the accounts of the service could take now.
 
     Args:
         health: The health file of the service.
         orders: The orders of its answer to ``list``.
-        places: The places of one account.
         now: The Unix time.
 
     Returns:
-        The number; zero when the health file is old or says that nothing can start.
+        The number; zero when the health file is old, says that nothing can start or names no
+        places.
     """
     at = health.get("at")
     if not isinstance(at, (int, float)) or abs(now - at) > _HEALTH_AGE:
@@ -171,22 +214,39 @@ def free_places(health: Mapping[str, Any], orders: Sequence[Any], places: int, n
     accounts = [a for a in health.get("accounts") or [] if isinstance(a, Mapping)]
     # An idle service has no fresh usage: it reads it before the next start.
     usable = {
-        str(a.get("label"))
+        str(a.get("label")): int(a.get("places") or 0)
         for a in accounts
         if a.get("paused") is not True and a.get("hold") in (None, "", "usage_unknown")
     }
     taken = health.get("places_taken")
     held: dict[str, Any] = dict(taken) if isinstance(taken, Mapping) else {}
-    used = sum(int(v) for a, v in held.items() if a in usable)
     alive = [o for o in orders if isinstance(o, Mapping) and o.get("ended") is not True]
-    alive = [o for o in alive if o.get("account") in usable or o.get("run_state") == "queued"]
-    running: int = sum(o.get("run_state") == "running" for o in alive)
     waiting: int = sum(o.get("run_state") == "queued" for o in alive)
-    return places * len(usable) - max(used, running) - waiting
+    # The file is some seconds old, the orders are not.
+    running = Counter(str(o.get("account")) for o in alive if o.get("run_state") != "queued")
+    free = sum(max(0, n - max(int(held.get(a, 0)), running[a])) for a, n in usable.items())
+    return free - waiting
 
 
-def _room(state: Path, places: int) -> int | None:
-    """The free places, or ``None`` when the service does not answer."""
+def cannot_start(health: Mapping[str, Any], run: str) -> str:
+    """Why a new order of a run would not start, whatever places are free.
+
+    Args:
+        health: The health file of the service.
+        run: The run of the session.
+
+    Returns:
+        The code of the service, such as ``starts_paused`` or ``run_limit``; empty without one.
+    """
+    starts = health.get("starts")
+    starts = starts if isinstance(starts, Mapping) else {}
+    runs = starts.get("runs")
+    own = runs.get(run) if isinstance(runs, Mapping) else None
+    return readable(starts.get("blocked") or own, 60)
+
+
+def _room(state: Path, run: str) -> tuple[int, str] | None:
+    """The free places and why none is of use; ``None`` when the service does not answer."""
     try:
         orders = ask(state / SOCKET_NAME, {"op": "list"}, ASK_SECONDS).get("orders")
     except (SilentError, RefusedError):
@@ -194,9 +254,10 @@ def _room(state: Path, places: int) -> int | None:
     try:
         health = json.loads((state / "health.json").read_text("utf-8"))
     except (OSError, ValueError):
-        return 0
+        return 0, ""
     known = orders if isinstance(orders, list) else []
-    return free_places(health if isinstance(health, dict) else {}, known, places, time.time())
+    health = health if isinstance(health, dict) else {}
+    return free_places(health, known, time.time()), cannot_start(health, run)
 
 
 def _is_agent(tool: object, given: Mapping[str, Any]) -> bool:
@@ -207,7 +268,7 @@ def _is_agent(tool: object, given: Mapping[str, Any]) -> bool:
 
 
 def decide(
-    payload: Mapping[str, Any], *, stage: str, state: Path, places: int
+    payload: Mapping[str, Any], *, stage: str, state: Path, run: str
 ) -> dict[str, Any] | None:
     """Judge one call.
 
@@ -215,7 +276,7 @@ def decide(
         payload: The hook input of the CLI.
         stage: ``runner.cloud_guard``.
         state: The state folder of the service.
-        places: ``runner.cloud_guard_places``.
+        run: The run of the session.
 
     Returns:
         The line for the log, with ``refused``; ``None`` for a call that starts no agent.
@@ -231,13 +292,17 @@ def decide(
     reason = local_reason(given)
     if reason is not None:
         return note | {"why": "local", "reason": reason}
-    room = _room(state, places)
+    room = _room(state, run)
     if room is None:
         return note | {"why": "service_silent"}
-    note["free"] = room
-    if room <= 0 and stage != "always":
-        return note | {"why": "no_place"}
-    return note | {"why": "cloud_has_room" if room > 0 else "always", "refused": stage != "log"}
+    free, cause = room
+    note["free"] = free
+    if cause:
+        note["cause"] = cause
+    open_way = free > 0 and not cause
+    if not open_way and stage != "always":
+        return note | {"why": "cannot_start" if cause else "no_place"}
+    return note | {"why": "cloud_has_room" if open_way else "always", "refused": stage != "log"}
 
 
 def _write(path: Path, line: Mapping[str, Any]) -> None:
@@ -258,12 +323,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser = argparse.ArgumentParser()
         parser.add_argument("--stage", choices=STAGES, required=True)
         parser.add_argument("--state", type=Path, required=True)
-        parser.add_argument("--places", type=int, required=True)
         parser.add_argument("--log", type=Path, required=True)
         parser.add_argument("--run", required=True)
         given = parser.parse_args(argv)
         payload = json.loads(sys.stdin.read())
-        note = decide(payload, stage=given.stage, state=given.state, places=given.places)
+        note = decide(payload, stage=given.stage, state=given.state, run=given.run)
         if note is not None:
             _write(given.log, {"at": round(time.time(), 3), "run": given.run, **note})
             refused = note["refused"] is True

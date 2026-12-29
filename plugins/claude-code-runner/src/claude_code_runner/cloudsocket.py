@@ -12,12 +12,13 @@ from __future__ import annotations
 import json
 import os
 import socket
+import stat
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-__all__ = ["SOCKET_NAME", "RefusedError", "SilentError", "ask", "readable"]
+__all__ = ["SOCKET_NAME", "RefusedError", "Report", "SilentError", "ask", "readable", "report_of"]
 
 SOCKET_NAME = "service.sock"
 """The socket below ``cloud.state_dir``."""
@@ -93,3 +94,46 @@ def readable(text: object, most: int) -> str:
         return ""
     plain = text.replace("\r\n", "\n").replace("\r", "\n")
     return "".join(c for c in plain if c in "\n\t" or c.isprintable())[:most]
+
+
+class Report(NamedTuple):
+    """What an ended order left to read."""
+
+    text: str
+    """Without control characters, at most as long as asked for."""
+    cut: bool
+    path: str
+    """The file of the committed report, empty without one."""
+    missing: bool
+    """The service names a file that cannot be read: `text` is then the last one of the chat."""
+
+
+def report_of(view: Mapping[str, Any], most: int) -> Report:
+    """Return the committed report of an order, or the last text of its session without one.
+
+    Args:
+        view: The answer of the service to ``result``: ``report`` is the path of the file with the
+            committed report, ``text`` what the session wrote last in its chat.
+        most: The largest number of characters.
+
+    Returns:
+        The text to show.
+    """
+    path = view.get("report")
+    path = path if isinstance(path, str) else ""
+    text, more, missing = "", False, False
+    if path:
+        size = 4 * most + 4  # the longest that `most` characters can be, and one more
+        try:
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            with os.fdopen(os.open(path, flags), "rb") as file:
+                if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                    raise OSError
+                data = file.read(size + 1)
+            more = len(data) > size
+            text = readable(data[:size].decode("utf-8", "replace"), most + 1)
+        except (OSError, ValueError):
+            missing = True
+    if not text.strip():
+        more, text = False, readable(view.get("text"), most + 1)
+    return Report(text[:most], more or len(text) > most, readable(path, 1000), missing)

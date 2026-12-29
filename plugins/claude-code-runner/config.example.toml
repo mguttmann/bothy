@@ -152,13 +152,12 @@ computer_request_timeout = "30s"
 # service answers. cloud_results_repository is the local bare repository of the results; the tool
 # names it to the session. cloud_guard is the stage of the hook on local agents of such a run: log
 # only notes them, prefer refuses while a cloud place is free, always refuses while the service
-# works. cloud_guard_places is the service's cloud.places_per_account. cloud_poll_interval is the
+# works. cloud_poll_interval is the
 # pause between two looks at the orders, cloud_service_wait how long an open order keeps a run open
 # while the service does not answer.
 cloud_state_dir = ""
 cloud_results_repository = ""
 cloud_guard = "log"
-cloud_guard_places = 5
 cloud_poll_interval = "15s"
 cloud_service_wait = "15m"
 # The owner trusts every run of this runner: the system prompt then lets a reply show a key or

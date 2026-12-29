@@ -102,7 +102,9 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
         raise StartError("no_socket", text) from None
     threads = [
         threading.Thread(target=server.serve_forever, name="socket", daemon=True),
-        threading.Thread(target=_health, args=(config, engine, stop), name="health", daemon=True),
+        threading.Thread(
+            target=_health, args=(config, engine, desk, stop), name="health", daemon=True
+        ),
     ]
     note("started", count=len(orders.all()))
     try:
@@ -118,12 +120,12 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
         note("stopped")
 
 
-def _health(config: ServiceConfig, engine: Engine, stop: threading.Event) -> None:
+def _health(config: ServiceConfig, engine: Engine, desk: Desk, stop: threading.Event) -> None:
     """Write the health file; whoever reads it takes an old `at` for a dead service."""
     while True:
         running = not stop.is_set()
         try:
-            loop = engine.health()
+            loop = engine.health() | desk.health()
         except Exception as error:
             failure("health_failed", error)
         else:

@@ -265,8 +265,6 @@ class RunnerConfig:
             of the checked results, named to the session for ``git fetch``.
         cloud_guard: ``runner.cloud_guard``: the stage of the hook on local agents: ``log``,
             ``prefer`` or ``always``.
-        cloud_guard_places: ``runner.cloud_guard_places``: the places per account the hook counts
-            with, the service's ``cloud.places_per_account``.
         cloud_poll_interval: ``runner.cloud_poll_interval``: how often the runner asks the service
             about the orders of its runs; above zero.
         cloud_service_wait: ``runner.cloud_service_wait``: how long an open order keeps a run open
@@ -339,7 +337,6 @@ class RunnerConfig:
     cloud_state_dir: Path | None = None
     cloud_results_repository: Path | None = None
     cloud_guard: str = "log"
-    cloud_guard_places: int = 5
     cloud_poll_interval: float = 15.0
     cloud_service_wait: float = 900.0
 
@@ -825,7 +822,6 @@ def load_config(path: Path) -> RunnerConfig:
         cloud_state_dir=_absolute(r, "cloud_state_dir"),
         cloud_results_repository=_absolute(r, "cloud_results_repository"),
         cloud_guard=_cloud_guard(r),
-        cloud_guard_places=_at_least_one(r, "cloud_guard_places", 5),
         cloud_poll_interval=_positive(r, "cloud_poll_interval", "15s"),
         cloud_service_wait=r.duration("cloud_service_wait", "15m"),
     )

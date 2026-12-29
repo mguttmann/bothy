@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import stat
+from collections import Counter
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,17 @@ _FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
 _BASE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._/-]{0,199}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _LISTED = 200
+_REFUSED_FOR = 600.0
+"""Seconds for which the health file names the refusal of a start."""
+_MENDABLE = frozenset(
+    {
+        *("bad_base", "bad_file", "bad_key", "bad_request", "bad_text", "bad_title", "bad_want"),
+        *("file_limit", "key_conflict", "unknown_base"),
+    }
+)
+"""Refusals that another request of the same run can avoid; they say nothing about the next one."""
+_FOR_ALL = frozenset({"run_not_confirmed_now", "run_check_missing", "clock_unknown", "day_limit"})
+"""Refusals that every run would get now."""
 
 
 class RequestRefusedError(Exception):
@@ -56,6 +68,8 @@ class Desk:
         """Serve requests on `orders`; `wake` tells the loop that an order changed."""
         self._config, self._orders, self._runs = config, orders, runs
         self._clock, self._wake = clock, wake
+        self._refusals: dict[str, tuple[str, float]] = {}
+        """The last refused start per run, or of every run under "": code and steady time."""
 
     def handle(self, request: Mapping[str, Any]) -> dict[str, Any]:
         """Carry out one request `{"op": ..., ...}`.
@@ -82,7 +96,44 @@ class Desk:
             raise _bad_request() from None
         if "_parent" in members:  # the service itself names the order that orders (CA-16)
             raise _bad_request()
-        return operation(**members)
+        if operation != self.start_agent:
+            return operation(**members)
+        try:
+            view = operation(**members)
+        except RequestRefusedError as refusal:
+            self._refused_start(members["run"], refusal.code)
+            raise
+        self._refusals.pop("", None)
+        self._refusals.pop(members["run"], None)
+        return view
+
+    # ---- what the health file says of new orders ------------------------------------------------
+
+    def _refused_start(self, run: object, code: str) -> None:
+        if code in _MENDABLE or not isinstance(run, str):
+            return
+        self._refusals["" if code in _FOR_ALL else run] = (code, self._clock.steady())
+
+    def health(self) -> dict[str, Any]:
+        """Why no new order would come to a start now, for all runs or for single ones.
+
+        A local agent is only worth refusing while the cloud can take its work (19.4). A refusal
+        counts for ten minutes, so that a cause that is over is tried again.
+        """
+        since = self._clock.steady() - _REFUSED_FOR
+        for run, (_, at) in list(self._refusals.items()):
+            if at < since:
+                self._refusals.pop(run, None)
+        codes = {run: code for run, (code, _) in list(self._refusals.items())}
+        blocked = codes.pop("", None)
+        if not self._config.repositories:
+            blocked = "no_repository"
+        if self._config.starts_paused:
+            blocked = "starts_paused"
+        most = self._config.limits.orders_per_run
+        ordered = Counter(order.run for order in self._orders.all())
+        full = {run: "run_limit" for run, count in ordered.items() if count >= most}
+        return {"starts": {"blocked": blocked, "runs": codes | full}}
 
     # ---- operations ---------------------------------------------------------------------------
 
