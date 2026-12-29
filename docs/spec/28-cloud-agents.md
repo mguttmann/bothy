@@ -612,9 +612,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T112 | Several orders from the same base, from another one, after a scan that failed | one scan per commit and one at a time; a secret of the other base is found; a failure is not kept |
 | CA-T113 | An order that is ready while others are prepared | its launch gets a place at once |
 | CA-T114 | One account without orders | the usage is read again after half of `cloud.usage_max_age`; a failed reading keeps the last one for its time |
-| CA-T115 | Each message of the service while the account is held by a limit, paid usage, an unknown usage or an expired login; the session is done, still works, or a caller wrote as well | a done session ends its order within two looks; else the message goes out later; the one of the caller always does |
+| CA-T115 | Each message of the service while the account is held by a limit, paid usage, an unknown usage or an expired login; the session is done, still works, or a caller wrote as well | a done session ends its order within two looks, also after an outage past the time of the order and with a message that arrived unconfirmed; else the message goes out later; the one of the caller always does |
 | CA-T116 | Folder of another version of the service before the launch; one that never gets the rules | prepared again and launched; `not_prepared` |
-| CA-T117 | Retries without a client; first reading of a result; clean-up after the end | `changed_at` stays |
+| CA-T117 | Retries without a client; first reading of a result; clean-up after the end; a second end after the clock went back | `changed_at` stays for the first three; the second end gets a later stamp |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
@@ -1366,7 +1366,9 @@ environment.
   before each try and its turn is judged without them. If it is over, they are dropped and the order
   ends as usual. This holds for the wrap-up, the "go on", the word about work left running and the
   stop. The question for the result line is dropped only once there is a result. A message of the
-  owner or of the run is never dropped for that.
+  owner or of the run is never dropped for that. A message that was handed over without an answer of
+  the client is looked for in the transcript also while the account is held, since a read costs
+  nothing; it is sent again only by the proof of 6.
 - **Outcome not known.** A turn that ended only because its background work was silent for longer than
   its limit (7.2) does not end the order. Nothing is imported or cleaned up; the state stays
   `waiting_agent`, and `unreported` says that the work may still run. A late report wakes the session,

@@ -594,6 +594,7 @@ class Engine:
 
     def _follow(self, order: Order) -> float | None:
         conversation = self._conversation(order)
+        conversation.own = _own(order)  # the first look judges the turn as well
         self._check_tools(order, conversation)  # what a step that failed had read
         due = self._time_up(order)
         if due:
@@ -912,6 +913,7 @@ class Engine:
         """
         try:
             complete = self._read(order, conversation).complete
+            conversation.find_sent()  # one that arrived holds the turn no longer
         except Exception:
             if not self._blind_for_long(order, conversation):
                 raise
@@ -1011,6 +1013,8 @@ class Engine:
                 return later
             wait = self._accounts.may_send(_grant(self._renewed(order)))
             if wait is not None:
+                if conversation.find_sent():
+                    continue  # it arrived before the account was held
                 return self._held(order, wait)
             now = self._clock.now()
             latest = self._orders.change(order.id, lambda o, at=now: _limit_ends(o, at))  # type: ignore[misc]

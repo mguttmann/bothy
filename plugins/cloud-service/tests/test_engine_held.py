@@ -16,6 +16,7 @@ from test_engine_faults import HOUR, cancel, limit_reached, run_for
 from bothy_cloud_service.engine import ASK_FOR_RESULT, GO_ON, LEFT_RUNNING, STOP, WRAP_UP
 from bothy_cloud_service.orders import Phase
 from bothy_cloud_service.ports import Hold, Wait
+from bothy_cloud_service.report import _stamp
 
 HOLDS = [Hold.LIMIT, Hold.PAID_USAGE_ON, Hold.USAGE_UNKNOWN, Hold.LOGIN_EXPIRED]
 CALL = "toolu_c1"
@@ -188,6 +189,72 @@ def test_a_message_of_a_caller_is_never_dropped(service: Service, why: Hold) -> 
     assert service.state(order) == "finished"
 
 
+# CA-T115
+@pytest.mark.parametrize("why", HOLDS)
+@pytest.mark.parametrize("down", [0, 1, 3])
+def test_a_session_that_finished_while_the_service_was_down(
+    service: Service, why: Hold, down: int
+) -> None:
+    """Also when the service comes back after the time of the order: it looks before it decides."""
+    service.cloud.reply = works
+    order = service.start()
+    service.until(lambda: service.state(order) == "working")
+    run_for(service, 1.9)
+    hold(service, why)
+    run_for(service, 0.3)
+    finishes_itself(service, order)
+    service.now += down * HOUR
+    service.restart()
+    ended_soon(service, order)
+    assert own_texts(service, order) == []
+
+
+# CA-T115
+@pytest.mark.parametrize("why", HOLDS)
+@pytest.mark.parametrize("own", [True, False])
+@pytest.mark.parametrize("down", [0, 3])
+def test_a_message_that_arrived_unconfirmed_holds_nothing(
+    service: Service, why: Hold, own: bool, down: int
+) -> None:
+    service.cloud.reply = works
+    order = service.start()
+    service.until(lambda: service.state(order) == "working")
+    service.cloud.reply = finishes
+    service.cloud.send_plan = ["late"]  # it arrives, and the client gives no answer
+    if own:
+        run_for(service, 1.9)
+    else:
+        service.send(order, "and this")
+    service.until(lambda: len(service.cloud.sends) == 1)
+    hold(service, why)
+    if down:
+        service.now += down * HOUR
+        service.restart()
+    ended_soon(service, order)
+    assert own_texts(service, order) == [WRAP_UP if own else "and this"]
+    assert len(service.cloud.sends) == 1
+
+
+# CA-T115
+@pytest.mark.parametrize("why", HOLDS)
+def test_a_message_that_got_lost_goes_out_once_after_the_hold(service: Service, why: Hold) -> None:
+    service.cloud.reply = works
+    order = service.start()
+    service.until(lambda: service.state(order) == "working")
+    service.cloud.send_plan = ["lost"]
+    service.send(order, "and this")
+    service.until(lambda: len(service.cloud.sends) == 1)
+    hold(service, why)
+    run_for(service, 0.2)  # a turn that ends only now proves that nothing waits in the queue
+    finishes_itself(service, order)
+    run_for(service, 1)
+    assert (service.order(order).phase, len(service.cloud.sends)) == (Phase.OPEN, 1)
+    service.accounts.waits.clear()
+    service.cloud.reply = finishes
+    service.finish(order)
+    assert (own_texts(service, order), len(service.cloud.sends)) == (["and this"], 2)
+
+
 def planned(due: float) -> Callable[[str, str], list[dict[str, Any]]]:
     asked = e.calls("ScheduleWakeup", "c1", delaySeconds=60, prompt="go on")
     done = e.returns("c1", "x", scheduledFor=int(due * 1000))
@@ -240,3 +307,33 @@ def test_what_nobody_sees_is_no_change_for_the_owner(
     assert service.order(order).changed_at == before.changed_at
     service.orders.change(order, lambda _: {"unstarted": 0, "explanation": "x"})
     assert service.order(order).changed_at == service.now
+
+
+# CA-T117
+def test_a_second_end_after_a_step_back_of_the_clock_is_a_new_one(service: Service) -> None:
+    service.cloud.reply = finishes
+    service.work.refusal = "secret"
+    order = service.start()
+    service.finish(order)
+    first = service.order(order)
+    service.skew = -3 * HOUR
+    service.restart()
+    run_for(service, 0.3)
+    service.send(order, "again")
+    service.finish(order)
+    second = service.order(order)
+    assert (first.state, second.state) == ("result_refused", "result_refused")
+    assert _stamp(second.changed_at) != _stamp(first.changed_at)
+    assert first.changed_at + 0.001 <= second.changed_at < first.changed_at + 1
+
+
+def test_each_change_has_a_stamp_of_its_own(service: Service) -> None:
+    """The stamp for the server has milliseconds, and a sum of fractions does not hit them."""
+    order = service.start()
+    service.skew = -HOUR
+    stamps = []
+    for number in range(3000):
+        service.orders.change(order, lambda _, n=number: {"explanation": str(n)})  # type: ignore[misc]
+        stamps.append(_stamp(service.order(order).changed_at))
+    assert len(set(stamps)) == len(stamps)
+    assert stamps == sorted(stamps, key=str)

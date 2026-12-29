@@ -445,6 +445,23 @@ class Conversation:
         limit = self.settings.send_timeout + self.settings.kill_grace
         return max(0.0, limit - self._since(message))
 
+    def find_sent(self) -> bool:
+        """Look for the oldest open message if it was handed over, without sending anything.
+
+        This costs nothing, so it needs no word of the account. A message that proved to be lost is
+        only to be sent again, as `deliver` would do at once by the same proof.
+
+        Returns:
+            Whether it arrived.
+        """
+        message = next((m for m in self._outbox.messages if m.state in OPEN), None)
+        if message is None or message.state is not MessageState.SENDING:
+            return False
+        found = self._look_for(message)
+        if found is None:
+            self._outbox.change(message, state=MessageState.STORED)
+        return found is not None and found.kind is Delivery.TAKEN
+
     def _look_for(self, message: Message) -> Delivered | None:
         """What is known about a hand-over without an answer; None once it proved to be lost."""
         wait = self._limit_left(message)

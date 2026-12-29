@@ -335,7 +335,9 @@ class Orders:
                 now = self.now()
                 # Never before the last change, also when the clock was set back: the server takes
                 # an earlier state for a late one and would not hear of an end.
-                changed = max(now, old.changed_at)
+                # And always later by a whole stamp of the server, which has milliseconds: the same
+                # time again is a repetition to it.
+                changed = max(now, round(old.changed_at + 0.0015, 3))
                 seen = dataclasses.replace(old, **{name: getattr(new, name) for name in _UNSEEN})
                 if new != seen:  # each later time is a new end or a new need for the owner (17.2)
                     new = dataclasses.replace(new, changed_at=changed, revision=old.revision + 1)
