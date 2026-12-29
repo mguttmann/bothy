@@ -27,7 +27,7 @@ STATES = {
     "result_refused": (
         "failed",
         "owner",
-        "The result did not pass the checks. Look at the reason.",
+        "The result did not pass the checks. Look at the session on claude.ai.",
     ),
     "stopping": ("cancelled", "nobody", "Stopped. The cloud session may still work for a moment."),
     "stopped": ("cancelled", "nobody", "Stopped."),

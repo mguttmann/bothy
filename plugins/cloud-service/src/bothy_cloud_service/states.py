@@ -32,7 +32,7 @@ STATES = {
     ),
     "starts_paused": State("queued", "owner", "Starts are paused. Switch them on to continue."),
     "not_prepared": State(
-        "failed", "owner", "The order could not be prepared. Look at the reason, then order again."
+        "failed", "owner", "The order could not be prepared. Check the order, then order again."
     ),
     "launching": State("running", "nobody", "The cloud session is being started."),
     "launch_failed": State(
@@ -75,7 +75,7 @@ STATES = {
         "running",
         "owner",
         "The Claude client cannot be started on the host. "
-        "Look at the reason; your message is kept and goes out afterwards.",
+        "Set it right there; your message is kept and goes out afterwards.",
     ),
     "limit_reached": State(
         "running", "nobody", "The account is at its limit. Work goes on after the reset."
@@ -111,7 +111,7 @@ STATES = {
         "What the host stored of this session cannot be read. Look at the session on claude.ai.",
     ),
     "result_refused": State(
-        "failed", "owner", "The result did not pass the checks. Look at the reason."
+        "failed", "owner", "The result did not pass the checks. Look at the session on claude.ai."
     ),
     "stopping": State(
         "cancelled", "nobody", "Stopped. The cloud session may still work for a moment."
@@ -121,7 +121,7 @@ STATES = {
         "failed",
         "owner",
         "The session had tools that can start other sessions, so it was stopped. "
-        "Look at the reason and at your sessions on claude.ai, then order again.",
+        "Look at your sessions on claude.ai, then order again.",
     ),
     "out_of_time": State(
         "failed", "owner", "The order took too long and was stopped. Decide whether to go on."
