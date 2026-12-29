@@ -19,7 +19,7 @@ part 'cloud_wishes.g.dart';
 /// * [pausedAccountIds] - Accounts the owner paused.
 /// * [stopSessionIds] - Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
 /// * [messageAnswers] - Answers of the owner about messages in doubt; each stays until the service reports another state or message.
-/// * [skipped] - Parts of this report that were not stored because they are invalid. The pointer names the member of the request; everything else was stored.
+/// * [skipped] - Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
 @BuiltValue()
 abstract class CloudWishes implements Built<CloudWishes, CloudWishesBuilder> {
   /// Pause, default place and limits.
@@ -38,7 +38,7 @@ abstract class CloudWishes implements Built<CloudWishes, CloudWishesBuilder> {
   @BuiltValueField(wireName: r'message_answers')
   BuiltList<CloudMessageAnswer> get messageAnswers;
 
-  /// Parts of this report that were not stored because they are invalid. The pointer names the member of the request; everything else was stored.
+  /// Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
   @BuiltValueField(wireName: r'skipped')
   BuiltList<FieldError> get skipped;
 

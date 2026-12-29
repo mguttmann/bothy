@@ -14,7 +14,13 @@ import (
 // subjectService is the log subject without an ID.
 const subjectService = "service"
 
+// noID refuses the zero UUID, which names nothing.
+const noID = "not the zero UUID"
+
 func checkAccount(at string, a cloud.Account, now time.Time) error {
+	if a.ID.IsZero() {
+		return invalid(at+"/id", noID)
+	}
 	if strings.Contains(a.Label, "@") {
 		return invalid(at+"/label", "a name and no address")
 	}
@@ -44,8 +50,8 @@ func checkAccount(at string, a cloud.Account, now time.Time) error {
 }
 
 func checkSession(at string, c cloud.SessionReport) error {
-	if _, ok := domain.StateOf(c.State); !ok {
-		return invalid(at+"/state", "unknown state")
+	if c.ID.IsZero() {
+		return invalid(at+"/id", noID)
 	}
 	if c.Branch != "" {
 		if !domain.ValidBranch(c.Branch) {
@@ -65,6 +71,9 @@ func checkSession(at string, c cloud.SessionReport) error {
 }
 
 func checkLog(at string, e cloud.LogEntry) error {
+	if e.ID.IsZero() {
+		return invalid(at+"/id", noID)
+	}
 	if (e.Subject == subjectService) != e.SubjectID.IsZero() {
 		return invalid(at+"/subject_id", "present exactly when the subject is no service")
 	}

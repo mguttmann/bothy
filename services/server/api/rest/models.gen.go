@@ -1547,24 +1547,37 @@ func (e CloudRunState) Valid() bool {
 
 // Defines values for CloudSessionState.
 const (
+	CloudSessionStateAccountBlocked        CloudSessionState = "account_blocked"
+	CloudSessionStateClientMissing         CloudSessionState = "client_missing"
+	CloudSessionStateClockUnknown          CloudSessionState = "clock_unknown"
 	CloudSessionStateFinished              CloudSessionState = "finished"
 	CloudSessionStateFinishedWithoutMarker CloudSessionState = "finished_without_marker"
+	CloudSessionStateImportFailed          CloudSessionState = "import_failed"
+	CloudSessionStateImporting             CloudSessionState = "importing"
 	CloudSessionStateLaunchFailed          CloudSessionState = "launch_failed"
 	CloudSessionStateLaunching             CloudSessionState = "launching"
 	CloudSessionStateLimitReached          CloudSessionState = "limit_reached"
+	CloudSessionStateLimitTooLong          CloudSessionState = "limit_too_long"
 	CloudSessionStateLoginExpired          CloudSessionState = "login_expired"
 	CloudSessionStateMachineLost           CloudSessionState = "machine_lost"
 	CloudSessionStateMessageUnclear        CloudSessionState = "message_unclear"
+	CloudSessionStateNotPrepared           CloudSessionState = "not_prepared"
 	CloudSessionStateOutOfTime             CloudSessionState = "out_of_time"
+	CloudSessionStatePaidUsageOn           CloudSessionState = "paid_usage_on"
+	CloudSessionStatePlatformTools         CloudSessionState = "platform_tools"
+	CloudSessionStateRecordsBroken         CloudSessionState = "records_broken"
+	CloudSessionStateResultRefused         CloudSessionState = "result_refused"
 	CloudSessionStateSending               CloudSessionState = "sending"
 	CloudSessionStateSettling              CloudSessionState = "settling"
 	CloudSessionStateStarting              CloudSessionState = "starting"
 	CloudSessionStateStartsPaused          CloudSessionState = "starts_paused"
 	CloudSessionStateStopped               CloudSessionState = "stopped"
 	CloudSessionStateStopping              CloudSessionState = "stopping"
+	CloudSessionStateUnknown               CloudSessionState = "unknown"
 	CloudSessionStateUnknownDialog         CloudSessionState = "unknown_dialog"
 	CloudSessionStateUnreadable            CloudSessionState = "unreadable"
 	CloudSessionStateWaitingAccount        CloudSessionState = "waiting_account"
+	CloudSessionStateWaitingAgent          CloudSessionState = "waiting_agent"
 	CloudSessionStateWaitingPlace          CloudSessionState = "waiting_place"
 	CloudSessionStateWorking               CloudSessionState = "working"
 )
@@ -1572,9 +1585,19 @@ const (
 // Valid indicates whether the value is a known member of the CloudSessionState enum.
 func (e CloudSessionState) Valid() bool {
 	switch e {
+	case CloudSessionStateAccountBlocked:
+		return true
+	case CloudSessionStateClientMissing:
+		return true
+	case CloudSessionStateClockUnknown:
+		return true
 	case CloudSessionStateFinished:
 		return true
 	case CloudSessionStateFinishedWithoutMarker:
+		return true
+	case CloudSessionStateImportFailed:
+		return true
+	case CloudSessionStateImporting:
 		return true
 	case CloudSessionStateLaunchFailed:
 		return true
@@ -1582,13 +1605,25 @@ func (e CloudSessionState) Valid() bool {
 		return true
 	case CloudSessionStateLimitReached:
 		return true
+	case CloudSessionStateLimitTooLong:
+		return true
 	case CloudSessionStateLoginExpired:
 		return true
 	case CloudSessionStateMachineLost:
 		return true
 	case CloudSessionStateMessageUnclear:
 		return true
+	case CloudSessionStateNotPrepared:
+		return true
 	case CloudSessionStateOutOfTime:
+		return true
+	case CloudSessionStatePaidUsageOn:
+		return true
+	case CloudSessionStatePlatformTools:
+		return true
+	case CloudSessionStateRecordsBroken:
+		return true
+	case CloudSessionStateResultRefused:
 		return true
 	case CloudSessionStateSending:
 		return true
@@ -1602,11 +1637,15 @@ func (e CloudSessionState) Valid() bool {
 		return true
 	case CloudSessionStateStopping:
 		return true
+	case CloudSessionStateUnknown:
+		return true
 	case CloudSessionStateUnknownDialog:
 		return true
 	case CloudSessionStateUnreadable:
 		return true
 	case CloudSessionStateWaitingAccount:
+		return true
+	case CloudSessionStateWaitingAgent:
 		return true
 	case CloudSessionStateWaitingPlace:
 		return true
@@ -9946,7 +9985,7 @@ type CloudAccount struct {
 	// CloudEnabled The account may take cloud sessions.
 	CloudEnabled bool `json:"cloud_enabled"`
 
-	// Id ID that the local service chose, never an ID of the provider.
+	// Id ID that the local service chose: a UUID of any version, never an ID of the provider.
 	Id Uuid `json:"id"`
 
 	// Label Name the owner chose; never an email address, so `@` is refused.
@@ -9985,7 +10024,7 @@ type CloudAccountReport struct {
 	// CloudEnabled The account may take cloud sessions.
 	CloudEnabled bool `json:"cloud_enabled"`
 
-	// Id ID that the local service chose, never an ID of the provider.
+	// Id ID that the local service chose: a UUID of any version, never an ID of the provider.
 	Id Uuid `json:"id"`
 
 	// Label Name the owner chose; never an email address: with an `@` the account is skipped.
@@ -10021,7 +10060,7 @@ type CloudLogEntry struct {
 	// Code Machine-readable detail, for example `session_launched`; never free text.
 	Code string `json:"code"`
 
-	// Id ID that the service chose.
+	// Id ID that the service chose: a UUID of any version.
 	Id Uuid `json:"id"`
 
 	// OccurredAt When.
@@ -10193,7 +10232,7 @@ type CloudSession struct {
 	// CreatedAt First report.
 	CreatedAt Timestamp `json:"created_at"`
 
-	// Id ID that the cloud service chose.
+	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
 	Id Uuid `json:"id"`
 
 	// ReportedAt Last report.
@@ -10258,13 +10297,13 @@ type CloudSessionReport struct {
 	// ChangedAt When this entry last changed at the service; an older entry than the stored one is skipped.
 	ChangedAt Timestamp `json:"changed_at"`
 
-	// Id ID that the cloud service chose.
+	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
 	Id Uuid `json:"id"`
 
 	// SessionRef ID of the session at the provider; absent until it is known.
 	SessionRef *string `json:"session_ref,omitempty"`
 
-	// State A value of `CloudSessionState`; with another one the session is skipped.
+	// State A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
 	State string `json:"state"`
 
 	// ThreadId Thread the session works for.
@@ -10274,7 +10313,7 @@ type CloudSessionReport struct {
 	UnclearMessageId *string `json:"unclear_message_id,omitempty"`
 }
 
-// CloudSessionState State of a cloud session (docs/spec/28-cloud-agents.md 10).
+// CloudSessionState State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.
 type CloudSessionState string
 
 // CloudSettings The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service.
@@ -10375,7 +10414,7 @@ type CloudWishes struct {
 	// Settings Pause, default place and limits.
 	Settings CloudSettings `json:"settings"`
 
-	// Skipped Parts of this report that were not stored because they are invalid. The pointer names the member of the request; everything else was stored.
+	// Skipped Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
 	Skipped []FieldError `json:"skipped"`
 
 	// StopSessionIds Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.

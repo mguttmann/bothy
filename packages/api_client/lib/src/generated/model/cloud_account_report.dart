@@ -13,7 +13,7 @@ part 'cloud_account_report.g.dart';
 /// The state of one account in a report.
 ///
 /// Properties:
-/// * [id] - ID that the local service chose, never an ID of the provider.
+/// * [id] - ID that the local service chose: a UUID of any version, never an ID of the provider.
 /// * [label] - Name the owner chose; never an email address: with an `@` the account is skipped.
 /// * [cloudEnabled] - The account may take cloud sessions.
 /// * [localLogin] - Whether the local machines can use the login of this account, and whether they use it now.
@@ -23,7 +23,7 @@ part 'cloud_account_report.g.dart';
 @BuiltValue()
 abstract class CloudAccountReport
     implements Built<CloudAccountReport, CloudAccountReportBuilder> {
-  /// ID that the local service chose, never an ID of the provider.
+  /// ID that the local service chose: a UUID of any version, never an ID of the provider.
   @BuiltValueField(wireName: r'id')
   String get id;
 

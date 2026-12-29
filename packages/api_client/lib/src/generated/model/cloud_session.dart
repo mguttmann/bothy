@@ -14,7 +14,7 @@ part 'cloud_session.g.dart';
 /// A cloud session.
 ///
 /// Properties:
-/// * [id] - ID that the cloud service chose.
+/// * [id] - ID that the cloud service chose: a UUID of any version, the same one in every report.
 /// * [state] - State.
 /// * [runState] - State of the run that belongs to it.
 /// * [actor] - Who has to act.
@@ -32,14 +32,14 @@ part 'cloud_session.g.dart';
 @BuiltValue()
 abstract class CloudSession
     implements Built<CloudSession, CloudSessionBuilder> {
-  /// ID that the cloud service chose.
+  /// ID that the cloud service chose: a UUID of any version, the same one in every report.
   @BuiltValueField(wireName: r'id')
   String get id;
 
   /// State.
   @BuiltValueField(wireName: r'state')
   CloudSessionState get state;
-  // enum stateEnum {  waiting_place,  waiting_account,  starts_paused,  launching,  launch_failed,  unknown_dialog,  starting,  working,  sending,  message_unclear,  unreadable,  settling,  limit_reached,  login_expired,  machine_lost,  finished,  finished_without_marker,  stopping,  stopped,  out_of_time,  };
+  // enum stateEnum {  waiting_place,  waiting_account,  account_blocked,  clock_unknown,  starts_paused,  not_prepared,  launching,  launch_failed,  unknown_dialog,  starting,  working,  sending,  message_unclear,  unreadable,  settling,  importing,  waiting_agent,  client_missing,  limit_reached,  login_expired,  paid_usage_on,  machine_lost,  finished,  finished_without_marker,  import_failed,  limit_too_long,  records_broken,  result_refused,  stopping,  stopped,  platform_tools,  out_of_time,  unknown,  };
 
   /// State of the run that belongs to it.
   @BuiltValueField(wireName: r'run_state')

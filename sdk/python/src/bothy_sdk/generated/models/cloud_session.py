@@ -22,7 +22,8 @@ class CloudSession:
 
     Attributes:
         id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
-        state (CloudSessionState): State of a cloud session (docs/spec/28-cloud-agents.md 10).
+        state (CloudSessionState): State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service
+            reported a state that this server does not know.
         run_state (CloudRunState): State of the run that belongs to a state of a cloud session.
         actor (CloudActor): Who has to act in a state.
         state_since (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.

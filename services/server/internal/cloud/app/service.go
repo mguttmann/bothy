@@ -190,10 +190,11 @@ func (s *Service) pageSize(limit int) int {
 	return max(limit, 1)
 }
 
-// cursorKey is the content of a cursor.
+// cursorKey is the content of a cursor. The ID stands in its binary form: the services choose the
+// ones of sessions and log entries in any UUID version, and ids.Parse reads only version 7.
 type cursorKey struct {
 	At time.Time `json:"at"`
-	ID string    `json:"id"`
+	ID []byte    `json:"id"`
 }
 
 // position decodes the cursor of a list, bound to the principal and the filter.
@@ -205,16 +206,15 @@ func (s *Service) position(ctx context.Context, list, filter, cursor string) (Po
 	if err := s.d.Cursors.Decode(list, binding(ctx, filter), cursor, &k); err != nil {
 		return Position{}, err
 	}
-	id, err := ids.Parse(k.ID)
-	if err != nil {
+	if len(k.ID) != len(ids.ID{}) {
 		return Position{}, errs.New(errs.CodeCursorInvalid, "")
 	}
-	return Position{At: k.At, ID: id}, nil
+	return Position{At: k.At, ID: ids.ID(k.ID)}, nil
 }
 
 // next encodes the cursor after p.
 func (s *Service) next(ctx context.Context, list, filter string, p Position) (string, error) {
-	c, err := s.d.Cursors.Encode(list, binding(ctx, filter), cursorKey{At: p.At, ID: p.ID.String()})
+	c, err := s.d.Cursors.Encode(list, binding(ctx, filter), cursorKey{At: p.At, ID: p.ID[:]})
 	if err != nil {
 		return "", errs.Wrap(errs.CodeInternalError, err, "cloud: encoding a cursor")
 	}

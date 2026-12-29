@@ -13859,10 +13859,10 @@ export interface components {
          */
         CloudLocalLogin: "none" | "available" | "active";
         /**
-         * @description State of a cloud session (docs/spec/28-cloud-agents.md 10).
+         * @description State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.
          * @enum {string}
          */
-        CloudSessionState: "waiting_place" | "waiting_account" | "starts_paused" | "launching" | "launch_failed" | "unknown_dialog" | "starting" | "working" | "sending" | "message_unclear" | "unreadable" | "settling" | "limit_reached" | "login_expired" | "machine_lost" | "finished" | "finished_without_marker" | "stopping" | "stopped" | "out_of_time";
+        CloudSessionState: "waiting_place" | "waiting_account" | "account_blocked" | "clock_unknown" | "starts_paused" | "not_prepared" | "launching" | "launch_failed" | "unknown_dialog" | "starting" | "working" | "sending" | "message_unclear" | "unreadable" | "settling" | "importing" | "waiting_agent" | "client_missing" | "limit_reached" | "login_expired" | "paid_usage_on" | "machine_lost" | "finished" | "finished_without_marker" | "import_failed" | "limit_too_long" | "records_broken" | "result_refused" | "stopping" | "stopped" | "platform_tools" | "out_of_time" | "unknown";
         /**
          * @description State of the run that belongs to a state of a cloud session.
          * @enum {string}
@@ -13991,7 +13991,7 @@ export interface components {
         };
         /** @description An account of the owner. Never an email address, an organization, an ID of the provider or anything of a login. */
         CloudAccount: {
-            /** @description ID that the local service chose, never an ID of the provider. */
+            /** @description ID that the local service chose: a UUID of any version, never an ID of the provider. */
             id: components["schemas"]["Uuid"];
             /** @description Name the owner chose; never an email address, so `@` is refused. */
             label: string;
@@ -14034,7 +14034,7 @@ export interface components {
         };
         /** @description A cloud session. */
         CloudSession: {
-            /** @description ID that the cloud service chose. */
+            /** @description ID that the cloud service chose: a UUID of any version, the same one in every report. */
             id: components["schemas"]["Uuid"];
             /** @description State. */
             state: components["schemas"]["CloudSessionState"];
@@ -14077,7 +14077,7 @@ export interface components {
         };
         /** @description One entry of the log. */
         CloudLogEntry: {
-            /** @description ID that the service chose. */
+            /** @description ID that the service chose: a UUID of any version. */
             id: components["schemas"]["Uuid"];
             /** @description When. */
             occurred_at: components["schemas"]["Timestamp"];
@@ -14099,7 +14099,7 @@ export interface components {
         };
         /** @description The state of one account in a report. */
         CloudAccountReport: {
-            /** @description ID that the local service chose, never an ID of the provider. */
+            /** @description ID that the local service chose: a UUID of any version, never an ID of the provider. */
             id: components["schemas"]["Uuid"];
             /** @description Name the owner chose; never an email address: with an `@` the account is skipped. */
             label: string;
@@ -14116,9 +14116,9 @@ export interface components {
         };
         /** @description The whole current state of one cloud session in a report. */
         CloudSessionReport: {
-            /** @description ID that the cloud service chose. */
+            /** @description ID that the cloud service chose: a UUID of any version, the same one in every report. */
             id: components["schemas"]["Uuid"];
-            /** @description A value of `CloudSessionState`; with another one the session is skipped. */
+            /** @description A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`. */
             state: string;
             /** @description When this entry last changed at the service; an older entry than the stored one is skipped. */
             changed_at: components["schemas"]["Timestamp"];
@@ -14181,7 +14181,7 @@ export interface components {
             stop_session_ids: components["schemas"]["Uuid"][];
             /** @description Answers of the owner about messages in doubt; each stays until the service reports another state or message. */
             message_answers: components["schemas"]["CloudMessageAnswer"][];
-            /** @description Parts of this report that were not stored because they are invalid. The pointer names the member of the request; everything else was stored. */
+            /** @description Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored. */
             skipped: components["schemas"]["FieldError"][];
         };
         /** @description Computer sessions of the owner (`computer.session.read`). */

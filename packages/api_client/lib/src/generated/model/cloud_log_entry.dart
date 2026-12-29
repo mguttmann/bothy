@@ -13,7 +13,7 @@ part 'cloud_log_entry.g.dart';
 /// One entry of the log.
 ///
 /// Properties:
-/// * [id] - ID that the service chose.
+/// * [id] - ID that the service chose: a UUID of any version.
 /// * [occurredAt] - When.
 /// * [action] - What Bothy did.
 /// * [subject] - To what.
@@ -22,7 +22,7 @@ part 'cloud_log_entry.g.dart';
 @BuiltValue()
 abstract class CloudLogEntry
     implements Built<CloudLogEntry, CloudLogEntryBuilder> {
-  /// ID that the service chose.
+  /// ID that the service chose: a UUID of any version.
   @BuiltValueField(wireName: r'id')
   String get id;
 

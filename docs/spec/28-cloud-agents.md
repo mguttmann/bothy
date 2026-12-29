@@ -224,24 +224,40 @@ may be added without both.
 |---|---|---|---|
 | `waiting_place` | `queued` | `nobody` | Waits for a free place in the cloud. |
 | `waiting_account` | `queued` | `nobody` | Waits until an account has room again. |
+| `account_blocked` | `queued` | `owner` | The account cannot be used. Sign in again, or switch paid usage off. |
+| `clock_unknown` | `queued` | `owner` | The clock of the host is wrong. Set it right to continue. |
 | `starts_paused` | `queued` | `owner` | Starts are paused. Switch them on to continue. |
+| `not_prepared` | `failed` | `owner` | The order could not be prepared. Look at the reason, then order again. |
 | `launching` | `running` | `nobody` | The cloud session is being started. |
 | `launch_failed` | `failed` | `owner` | The cloud session did not start. Look on claude.ai whether one exists, then order again. |
-| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the log. |
+| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order. |
 | `starting` | `running` | `nobody` | The cloud session has the order and prepares its machine. |
 | `working` | `running` | `nobody` | The cloud session works. |
 | `sending` | `running` | `nobody` | Your message is on its way. |
 | `message_unclear` | `running` | `owner` | It is not certain that your message arrived. Say whether to send it again. |
 | `unreadable` | `running` | `nobody` | The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then. |
 | `settling` | `running` | `nobody` | The cloud session seems to be finished. Bothy checks once more. |
+| `importing` | `running` | `nobody` | The result is being fetched and checked. |
+| `waiting_agent` | `running` | `nobody` | Something that the session started in the background has not reported for a long time. |
+| `client_missing` | `running` | `owner` | The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards. |
 | `limit_reached` | `running` | `nobody` | The account is at its limit. Work goes on after the reset. |
 | `login_expired` | `running` | `owner` | The login of the account has expired. Sign in again. |
+| `paid_usage_on` | `running` | `owner` | Paid usage is on for the account. Switch it off to continue. |
 | `machine_lost` | `running` | `nobody` | The machine is gone. Bothy goes on in a new session. |
 | `finished` | `completed` | `nobody` | The cloud session is finished. |
 | `finished_without_marker` | `completed` | `nobody` | The cloud session stopped without a final report. This is what it left. |
+| `import_failed` | `failed` | `owner` | The result could not be fetched in time. The commit is named and not checked. |
+| `limit_too_long` | `failed` | `owner` | The account stayed at its limit for too long. Send a new message to go on. |
+| `records_broken` | `failed` | `owner` | What the host stored of this session cannot be read. Look at the session on claude.ai. |
+| `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the reason. |
 | `stopping` | `cancelled` | `nobody` | Stopped. The cloud session may still work for a moment. |
 | `stopped` | `cancelled` | `nobody` | Stopped. |
+| `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again. |
 | `out_of_time` | `failed` | `owner` | The order took too long and was stopped. Decide whether to go on. |
+
+The server has one more state, `unknown`, `running` and `nobody`: it stands for a state that a newer
+service reports and this server does not know (17.5). Its sentence: The cloud service reports a state
+that this version of Bothy does not know. It is not in the table, because no service reports it.
 
 ## 11. Risks
 
@@ -289,12 +305,13 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T14 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
 | CA-T15 | A runner that never asks for the place | its runs work as before |
 | CA-T16 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; a suspended app | `403`, nothing changed; `401` |
-| CA-T17 | Report: empty, repeated, late, at the same time, with something 17.5 skips, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad part is left out and named; `400`; one active login; still paused |
+| CA-T17 | Report: empty, repeated, late, at the same time, with something 17.5 skips, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad part is left out and named; `unknown` and named; `400`; one active login; still paused |
 | CA-T18 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T19 | Retention of history, sessions and log | only rows before the cutoff go |
 | CA-T20 | Check of a run: of the owner, ended, of another person, of a removed owner, unknown, in a deleted thread or channel; as anyone but the app | `200` for the first two; one and the same `404`; `403` |
 | CA-T21 | A follow-up and an interaction of another person and of the owner in a cloud run | `local` and `cloud`; the follow-up not passed on becomes a local run |
 | CA-T22 | Stop, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
+| CA-T23 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
 
 ## 14. Tickets
 
@@ -485,16 +502,21 @@ the parts it skipped.
    and log entries stay.
 3. **A bad part is skipped, not the report.** One wrong entry must not keep a pause or a stop from
    the service. So an invalid part is not stored and named in `skipped` with the pointer to its
-   member, and all other parts are stored in one transaction. Skipped are: an unknown state or
-   thread; a second `active` account; the removal of an account that the same report names; a label
-   with an `@` or a control character; a branch that git does not allow or with an `@`; a wrong
-   session or message ID; a text with the known form of a key or token; and a time before 2020 or,
+   member, and all other parts are stored in one transaction. Skipped are: an unknown thread; a
+   second `active` account; the zero UUID as an ID; the removal of an account that the same report
+   names; a label with an `@` or a control character; a branch that git does not allow or with an
+   `@`; a wrong session or message ID; a text with the known form of a key or token; and a time before 2020 or,
    for resets and expiry, more than ten years ahead. Only a body of a wrong form, for example with an
-   unknown member, is refused as a whole with `400`.
-4. **Repeating is safe.** A session entry older than the stored one (`changed_at`) and an older
-   reading (`read_at`) are skipped, and so is a log entry with a known ID. A time ahead of the
-   server's clock counts as the time of arrival. Reports at the same time are stored one after the
-   other.
+   unknown member, is refused as a whole with `400`. A session in a state that the server does not
+   know is stored all the same, as `unknown` (10) and without a message ID, and only its state is
+   named in `skipped`.
+4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
+   UUID of any version but the zero one, the same one for the same thing every time. How it derives
+   one from its own IDs is its matter. The server looks them up only among the entries of this
+   chapter, so one never stands for a thread, a run or anything else of the server. A session entry
+   older than the stored one (`changed_at`) and an older reading (`read_at`) are skipped, and so is a
+   log entry with a known ID. A time ahead of the server's clock counts as the time of arrival.
+   Reports at the same time are stored one after the other.
 5. **Order of updates.** The server is updated before the services: it refuses members it does not
    know (06 section 2). An older service that knows less than the server keeps working.
 

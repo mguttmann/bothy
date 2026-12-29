@@ -184,8 +184,13 @@ func (s *Service) moveLogin(ctx context.Context, a *cloud.Account) error {
 	return s.d.Repo.EndActiveLogin(ctx, a.ID, a.LocalLoginSince)
 }
 
-// reportSession stores the state of a session.
+// reportSession stores the state of a session. One the server does not know is stored as unknown,
+// and the refusal of this value alone comes back.
 func (s *Service) reportSession(ctx context.Context, at string, c cloud.SessionReport, now time.Time) error {
+	st, known := domain.StateOf(c.State)
+	if !known {
+		c.State, c.UnclearMessageID = domain.StateUnknown, ""
+	}
 	if err := checkSession(at, c); err != nil {
 		return err
 	}
@@ -199,8 +204,13 @@ func (s *Service) reportSession(ctx context.Context, at string, c cloud.SessionR
 		}
 	}
 	c.ChangedAt = notAfter(c.ChangedAt, now)
-	st, _ := domain.StateOf(c.State)
-	return s.d.Repo.PutSession(ctx, c, !st.Open(), now)
+	if err := s.d.Repo.PutSession(ctx, c, known && !st.Open(), now); err != nil {
+		return err
+	}
+	if !known {
+		return invalid(at+"/state", "a state this server does not know, stored as unknown")
+	}
+	return nil
 }
 
 func (s *Service) reportLog(ctx context.Context, at string, e cloud.LogEntry, now time.Time) error {

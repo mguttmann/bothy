@@ -28,8 +28,8 @@ class CloudWishes:
             a state in which the session ended.
         message_answers (list[CloudMessageAnswer]): Answers of the owner about messages in doubt; each stays until the
             service reports another state or message.
-        skipped (list[FieldError]): Parts of this report that were not stored because they are invalid. The pointer
-            names the member of the request; everything else was stored.
+        skipped (list[FieldError]): Parts of this report that were not stored because they are invalid, and states that
+            were stored as `unknown`. The pointer names the member of the request; everything else was stored.
     """
 
     settings: CloudSettings

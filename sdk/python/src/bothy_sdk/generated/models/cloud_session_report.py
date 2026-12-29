@@ -18,7 +18,7 @@ class CloudSessionReport:
 
     Attributes:
         id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
-        state (str): A value of `CloudSessionState`; with another one the session is skipped.
+        state (str): A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
         changed_at (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         thread_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         account_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.

@@ -108,11 +108,14 @@ CREATE TABLE cloud_sessions (
     updated_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (id),
     FOREIGN KEY (thread_id) REFERENCES threads (id) ON DELETE RESTRICT,
-    -- The states of 28 section 10.
-    CONSTRAINT cloud_sessions_state_check CHECK (state IN ('waiting_place', 'waiting_account', 'starts_paused',
-        'launching', 'launch_failed', 'unknown_dialog', 'starting', 'working', 'sending', 'message_unclear',
-        'unreadable', 'settling', 'limit_reached', 'login_expired', 'machine_lost', 'finished',
-        'finished_without_marker', 'stopping', 'stopped', 'out_of_time')),
+    -- The states of 28 section 10 and unknown.
+    CONSTRAINT cloud_sessions_state_check CHECK (state IN (
+        'waiting_place', 'waiting_account', 'account_blocked', 'clock_unknown', 'starts_paused',
+        'not_prepared', 'launching', 'launch_failed', 'unknown_dialog', 'starting', 'working', 'sending',
+        'message_unclear', 'unreadable', 'settling', 'importing', 'waiting_agent', 'client_missing',
+        'limit_reached', 'login_expired', 'paid_usage_on', 'machine_lost', 'finished',
+        'finished_without_marker', 'import_failed', 'limit_too_long', 'records_broken', 'result_refused',
+        'stopping', 'stopped', 'platform_tools', 'out_of_time', 'unknown')),
     CONSTRAINT cloud_sessions_branch_check CHECK (branch ~ '^[^[:cntrl:][:space:]~^:?*\\@[]{1,255}$'),
     CONSTRAINT cloud_sessions_session_ref_check CHECK (session_ref ~ '^session_[A-Za-z0-9_-]{1,128}$'),
     CONSTRAINT cloud_sessions_unclear_message_id_check CHECK (unclear_message_id IS NULL OR

@@ -37556,9 +37556,9 @@ components:
       type: string
       enum: [none, available, active]
     CloudSessionState:
-      description: 'State of a cloud session (docs/spec/28-cloud-agents.md 10).'
+      description: 'State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.'
       type: string
-      enum: [waiting_place, waiting_account, starts_paused, launching, launch_failed, unknown_dialog, starting, working, sending, message_unclear, unreadable, settling, limit_reached, login_expired, machine_lost, finished, finished_without_marker, stopping, stopped, out_of_time]
+      enum: [waiting_place, waiting_account, account_blocked, clock_unknown, starts_paused, not_prepared, launching, launch_failed, unknown_dialog, starting, working, sending, message_unclear, unreadable, settling, importing, waiting_agent, client_missing, limit_reached, login_expired, paid_usage_on, machine_lost, finished, finished_without_marker, import_failed, limit_too_long, records_broken, result_refused, stopping, stopped, platform_tools, out_of_time, unknown]
     CloudRunState:
       description: 'State of the run that belongs to a state of a cloud session.'
       type: string
@@ -37771,7 +37771,7 @@ components:
       required: [id, label, cloud_enabled, local_login, paused, reported_at]
       properties:
         id:
-          description: 'ID that the local service chose, never an ID of the provider.'
+          description: 'ID that the local service chose: a UUID of any version, never an ID of the provider.'
           $ref: '#/components/schemas/Uuid'
         label:
           description: 'Name the owner chose; never an email address, so `@` is refused.'
@@ -37850,7 +37850,7 @@ components:
       required: [id, state, run_state, actor, state_since, created_at, reported_at]
       properties:
         id:
-          description: 'ID that the cloud service chose.'
+          description: 'ID that the cloud service chose: a UUID of any version, the same one in every report.'
           $ref: '#/components/schemas/Uuid'
         state:
           description: 'State.'
@@ -37918,7 +37918,7 @@ components:
       required: [id, occurred_at, action, subject, code]
       properties:
         id:
-          description: 'ID that the service chose.'
+          description: 'ID that the service chose: a UUID of any version.'
           $ref: '#/components/schemas/Uuid'
         occurred_at:
           description: 'When.'
@@ -37957,7 +37957,7 @@ components:
       required: [id, label, cloud_enabled, local_login, local_login_since]
       properties:
         id:
-          description: 'ID that the local service chose, never an ID of the provider.'
+          description: 'ID that the local service chose: a UUID of any version, never an ID of the provider.'
           $ref: '#/components/schemas/Uuid'
         label:
           description: 'Name the owner chose; never an email address: with an `@` the account is skipped.'
@@ -37986,10 +37986,10 @@ components:
       required: [id, state, changed_at]
       properties:
         id:
-          description: 'ID that the cloud service chose.'
+          description: 'ID that the cloud service chose: a UUID of any version, the same one in every report.'
           $ref: '#/components/schemas/Uuid'
         state:
-          description: 'A value of `CloudSessionState`; with another one the session is skipped.'
+          description: 'A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.'
           type: string
           minLength: 1
           maxLength: 64
@@ -38112,7 +38112,7 @@ components:
           items:
             $ref: '#/components/schemas/CloudMessageAnswer'
         skipped:
-          description: 'Parts of this report that were not stored because they are invalid. The pointer names the member of the request; everything else was stored.'
+          description: 'Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.'
           type: array
           items:
             $ref: '#/components/schemas/FieldError'

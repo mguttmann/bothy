@@ -862,6 +862,80 @@ func TestReport_IdempotencyReplay(t *testing.T) {
 	}
 }
 
+// TestReport_ForeignIDs (CA-T23): the IDs of the services are UUIDs of any version, on every route and
+// in the cursors, and one that equals an ID of the server's own names nothing but its own entry.
+func TestReport_ForeignIDs(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	thread, _ := e.thread(e.owner, "Engineering/Werkzeuge", e.runner)
+	before := e.object(e.must(e.owner, http.MethodGet, "/threads/"+thread, nil, http.StatusOK))
+	foreign := []string{"c232ab00-9414-11ec-b3c8-9f6bdeced846", "9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f", "2ed6657d-e927-568b-95e1-2665a8aea6a2", thread}
+	now := time.Now()
+	var accounts, sessions, log []any
+	for i, id := range foreign {
+		accounts = append(accounts, with(account(id, fmt.Sprintf("Example %d", i), "none"), "usage",
+			map[string]any{"read_at": stamp(now), "five_hour": map[string]any{"used_percent": 7}}))
+		sessions = append(sessions, map[string]any{"id": id, "state": "working", "changed_at": stamp(now), "account_id": id})
+		log = append(log, map[string]any{"id": id, "occurred_at": stamp(now), "action": "started", "subject": "session", "subject_id": id, "code": "x"})
+	}
+	nobody := ids.ID{}.String()
+	got := e.object(e.report(service, map[string]any{"accounts": append(accounts, account(nobody, "Nobody", "none")),
+		"sessions": append(sessions, map[string]any{"id": nobody, "state": "working", "changed_at": stamp(now)}),
+		"log":      append(log, map[string]any{"id": nobody, "occurred_at": stamp(now), "action": "started", "subject": "service", "code": "x"})}))
+	if want := []string{"/accounts/4/id", "/sessions/4/id", "/log/4/id"}; !slices.Equal(pointers(got), want) {
+		t.Errorf("skipped %v, want %v", pointers(got), want)
+	}
+
+	want := slices.Sorted(slices.Values(foreign))
+	for _, list := range []string{"/cloud/sessions", "/cloud/log"} {
+		var seen []string
+		for cursor, more := "", true; more; {
+			page := e.object(e.must(e.owner, http.MethodGet, list+"?limit=1"+cursor, nil, http.StatusOK))
+			for _, item := range page["items"].([]any) {
+				seen = append(seen, item.(map[string]any)["id"].(string))
+			}
+			next, _ := page["next_cursor"].(string)
+			cursor, more = "&cursor="+url.QueryEscape(next), next != ""
+		}
+		if slices.Sort(seen); !slices.Equal(seen, want) {
+			t.Errorf("%s in pages: %v, want %v", list, seen, want)
+		}
+	}
+	for _, id := range foreign {
+		e.must(e.owner, http.MethodPut, "/cloud/accounts/"+id+"/pause", map[string]any{"paused": true}, http.StatusOK)
+		e.must(e.owner, http.MethodPost, "/cloud/sessions/"+id+"/stop", nil, http.StatusOK)
+		if usage := e.items("/cloud/accounts/" + id + "/usage?from=" + url.QueryEscape(stamp(now.Add(-2*time.Hour))) + "&to=" + url.QueryEscape(stamp(now.Add(time.Hour)))); len(usage) != 1 {
+			t.Errorf("usage of %s: %v", id, usage)
+		}
+		if id != thread {
+			if got := e.status(e.owner, http.MethodGet, "/threads/"+id, nil); got != http.StatusNotFound {
+				t.Errorf("a thread with the ID of a cloud session: %d, want 404", got)
+			}
+		}
+	}
+	got = e.object(e.report(service, map[string]any{}))
+	for _, key := range []string{"paused_account_ids", "stop_session_ids"} {
+		var named []string
+		for _, id := range got[key].([]any) {
+			named = append(named, id.(string))
+		}
+		if slices.Sort(named); !slices.Equal(named, want) {
+			t.Errorf("%s %v, want %v", key, named, want)
+		}
+	}
+	if got := e.report(service, map[string]any{"removed_account_ids": foreign}); got.Status != http.StatusOK {
+		t.Fatalf("removal: %d %s", got.Status, got.Body)
+	}
+	if n := len(e.items("/cloud/accounts")); n != 0 {
+		t.Errorf("%d accounts after the removal", n)
+	}
+	// The thread whose ID the service used for its own things is untouched by all of this.
+	if after := e.object(e.must(e.owner, http.MethodGet, "/threads/"+thread, nil, http.StatusOK)); !reflect.DeepEqual(after, before) {
+		t.Errorf("the thread\n was %v\n now %v", before, after)
+	}
+}
+
 // TestReport_StoresAndAnswersWishes (CA-T17) walks through the life of a report: an empty one reads the
 // wishes, a full one is what the owner sees, an older or repeated one changes nothing, a wrong one
 // is refused as a whole, and the owner's pause survives the next report.
@@ -937,7 +1011,9 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 
 	// A bad part is named and left out; the wishes and the rest of the report arrive.
 	second := account2(now)
-	bad := with(sess("working", now.Add(time.Minute)), "state", "dreaming")
+	// A state of a newer service is stored as unknown, and the ID may be derived (version 5).
+	derived := "2ed6657d-e927-568b-95e1-2665a8aea6a2"
+	bad := with(with(sess("dreaming", now), "id", derived), "unclear_message_id", strings.Repeat("0a", 16))
 	got = e.object(e.report(service, map[string]any{"accounts": []any{second, with(account2(now), "label", "alex@example.com")},
 		"sessions": []any{bad, with(sess("working", now), "thread_id", ids.New().String()), with(sess("working", now), "session_ref", "https://example.com/x")},
 		"log":      []any{map[string]any{"id": ids.New().String(), "occurred_at": stamp(now), "action": "changed", "subject": "session", "code": "x"}}}))
@@ -952,6 +1028,19 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 	}
 	if state := e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions/"+session, nil, http.StatusOK))["state"]; state != "login_expired" {
 		t.Errorf("a skipped entry changed the session to %v", state)
+	}
+	newer := e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions/"+derived, nil, http.StatusOK))
+	if newer["state"] != "unknown" || newer["run_state"] != "running" || newer["actor"] != "nobody" || newer["branch"] != "work/example" || newer["unclear_message_id"] != nil {
+		t.Errorf("a session in a state of a newer service: %v", newer)
+	}
+	e.must(e.owner, http.MethodPost, "/cloud/sessions/"+derived+"/stop", nil, http.StatusOK)
+	wishes := e.object(e.report(service, map[string]any{"sessions": []any{with(sess("dreaming", now), "id", derived)}}))
+	if !reflect.DeepEqual(wishes["stop_session_ids"], []any{derived}) {
+		t.Errorf("an unknown state took the wish to stop away: %v", wishes)
+	}
+	e.report(service, map[string]any{"sessions": []any{with(sess("platform_tools", now.Add(time.Second)), "id", derived)}})
+	if s := e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions/"+derived, nil, http.StatusOK)); s["state"] != "platform_tools" || s["actor"] != "owner" {
+		t.Errorf("a known state after the unknown one: %v", s)
 	}
 	if got := e.report(service, map[string]any{"later": true}); got.Status != http.StatusBadRequest {
 		t.Errorf("a member of a later contract: %d, want 400", got.Status)
@@ -971,8 +1060,8 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 	if n := len(e.items("/cloud/accounts")); n != 0 {
 		t.Errorf("%d accounts after the removal", n)
 	}
-	if n := len(e.items("/cloud/sessions")); n != 1 {
-		t.Errorf("the session went with its account: %d", n)
+	if n := len(e.items("/cloud/sessions")); n != 2 {
+		t.Errorf("%d sessions after the removal of the account, want 2", n)
 	}
 }
 

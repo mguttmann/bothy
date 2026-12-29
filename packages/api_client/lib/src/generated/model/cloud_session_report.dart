@@ -11,8 +11,8 @@ part 'cloud_session_report.g.dart';
 /// The whole current state of one cloud session in a report.
 ///
 /// Properties:
-/// * [id] - ID that the cloud service chose.
-/// * [state] - A value of `CloudSessionState`; with another one the session is skipped.
+/// * [id] - ID that the cloud service chose: a UUID of any version, the same one in every report.
+/// * [state] - A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
 /// * [changedAt] - When this entry last changed at the service; an older entry than the stored one is skipped.
 /// * [threadId] - Thread the session works for.
 /// * [accountId] - Account the session runs on.
@@ -22,11 +22,11 @@ part 'cloud_session_report.g.dart';
 @BuiltValue()
 abstract class CloudSessionReport
     implements Built<CloudSessionReport, CloudSessionReportBuilder> {
-  /// ID that the cloud service chose.
+  /// ID that the cloud service chose: a UUID of any version, the same one in every report.
   @BuiltValueField(wireName: r'id')
   String get id;
 
-  /// A value of `CloudSessionState`; with another one the session is skipped.
+  /// A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
   @BuiltValueField(wireName: r'state')
   String get state;
 
