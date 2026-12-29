@@ -235,6 +235,26 @@ void main() {
     await tap(tester, of(accountB, 'activate'));
     expect(offlineHere, findsNothing);
     expect(find.text(en.problemNotFound), findsOneWidget);
+
+    // Also when the app itself refuses, after the question of a removal.
+    cloud.failure = offline();
+    await tap(
+      tester,
+      find.descendant(
+        of: key('cloud.account.$accountB'),
+        matching: key('cloud.account.pause'),
+      ),
+    );
+    expect(offlineHere, findsOneWidget);
+    cloud.failure = null;
+    await tap(tester, of(accountB, 'remove'));
+    cloud.accountList = [
+      account(accountA, 'Account A', localLogin: CloudLocalLogin.available),
+      account(accountB, 'Account B', localLogin: CloudLocalLogin.active),
+    ];
+    await tap(tester, key('cloud.remove.confirm'));
+    expect(offlineHere, findsNothing);
+    expect(find.text(en.cloudTaskAccountActive), findsOneWidget);
   });
 
   testWidgets('a refused wish says why at its account', (tester) async {

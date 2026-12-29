@@ -187,6 +187,7 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
     final l = AppLocalizations.of(context);
     setState(() {
       _busy = true;
+      _starts++;
       _failure = null;
     });
     String? text;
@@ -434,7 +435,7 @@ class _AccountCard extends ConsumerStatefulWidget {
   /// Whether a wish is being sent.
   final bool busy;
 
-  /// Counts the wishes that were sent.
+  /// Counts the wishes that began.
   final int starts;
 
   @override

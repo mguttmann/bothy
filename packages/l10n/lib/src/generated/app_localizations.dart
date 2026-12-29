@@ -21485,7 +21485,7 @@ abstract class AppLocalizations {
   /// Reason of a refused task about an account, code account_excluded.
   ///
   /// In en, this message translates to:
-  /// **'This account is excluded from the cloud. Use another one.'**
+  /// **'This account or this name is excluded from the cloud. Use another account or another name.'**
   String get cloudTaskAccountExcluded;
 
   /// Reason of a refused task about an account, code account_known.
@@ -21545,7 +21545,7 @@ abstract class AppLocalizations {
   /// Alert of a service, code logins_locked.
   ///
   /// In en, this message translates to:
-  /// **'The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself.'**
+  /// **'The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself. If that does not help, sign in to the accounts again.'**
   String get cloudAlertLoginsLocked;
 
   /// Alert of a service, code usage_unreadable.

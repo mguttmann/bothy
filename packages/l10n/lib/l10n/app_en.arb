@@ -20157,7 +20157,7 @@
   "@cloudTaskActiveUnknown": {
     "description": "Reason of a refused task about an account, code active_unknown."
   },
-  "cloudTaskAccountExcluded": "This account is excluded from the cloud. Use another one.",
+  "cloudTaskAccountExcluded": "This account or this name is excluded from the cloud. Use another account or another name.",
   "@cloudTaskAccountExcluded": {
     "description": "Reason of a refused task about an account, code account_excluded."
   },
@@ -20209,7 +20209,7 @@
       }
     }
   },
-  "cloudAlertLoginsLocked": "The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself.",
+  "cloudAlertLoginsLocked": "The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself. If that does not help, sign in to the accounts again.",
   "@cloudAlertLoginsLocked": {
     "description": "Alert of a service, code logins_locked."
   },

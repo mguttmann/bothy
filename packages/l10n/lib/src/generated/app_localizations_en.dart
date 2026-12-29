@@ -13590,7 +13590,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudTaskAccountExcluded =>
-      'This account is excluded from the cloud. Use another one.';
+      'This account or this name is excluded from the cloud. Use another account or another name.';
 
   @override
   String get cloudTaskAccountKnown =>
@@ -13632,7 +13632,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudAlertLoginsLocked =>
-      'The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself.';
+      'The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself. If that does not help, sign in to the accounts again.';
 
   @override
   String cloudAlertUsageUnreadable(String account) {
