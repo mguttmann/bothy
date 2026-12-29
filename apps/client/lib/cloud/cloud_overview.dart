@@ -205,7 +205,7 @@ class _OverviewBody extends ConsumerWidget {
               ],
             ),
           ),
-        if (running.isEmpty && waiting.isEmpty)
+        if (data.open.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: DsSpace.s8),
             child: CloudNote(l.cloudNoneOpen),

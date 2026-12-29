@@ -265,6 +265,17 @@ void main() {
         expect(at(), '/cloud/accounts');
       });
 
+      testWidgets('the overview: an open session that needs you is open', (
+        tester,
+      ) async {
+        final cloud = MemoryCloud()
+          ..sessionList = [session(1, CloudSessionState.messageUnclear)];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(find.text(en.cloudNoneOpen), findsNothing);
+        await pump(tester, MemoryCloud(), '/cloud', phone: phone);
+        expect(find.text(en.cloudNoneOpen), findsOneWidget);
+      });
+
       testWidgets('accounts: a missing reading is never 0', (tester) async {
         final cloud = busyCloud()
           ..accountList = [
