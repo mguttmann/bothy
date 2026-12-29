@@ -201,6 +201,7 @@ class FakeCloud:
             "fetched": False,
             "account": None,
             "session_url": None,
+            "pull_request": None,
             "accepted_at": time.time(),
             "ended_at": None,
             "text": "",
