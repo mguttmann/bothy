@@ -488,8 +488,8 @@ The wish goes to the service with its time (`stop_requests`), and it means the w
 time: a service that never reported an end does not stop later work by an old wish. A repeated stop
 renews the time; it changes nothing for a session that ended. Until the end is reported the
 session shows its old state and `stop_requested_at`. Work that a later message starts in the same
-session is not stopped by an old wish, because the end took the wish away. An end that lies before the
-stop leaves it: a service can report the old end first and then the new work the owner means. Such a
+session is not stopped by an old wish, because a reported end takes the wish
+away. Only an end that lies before the stop leaves it: a service can report the old end first and then the new work the owner means. Such a
 wish that nothing needs any more is harmless, because the service compares its time with the start of
 the work.
 
@@ -604,8 +604,9 @@ actor of the server.
 Once the owner decided (17.2), the app says what happens next instead: "You asked to stop it. The
 cloud session ends in a moment.", "Your message is sent again in a moment." or "Your message is not
 sent again." Until the service reports the next state nobody has to act, so the session no longer
-counts as something that needs the owner. A stop that still stands on an ended session is not shown:
-the sentence of its state applies.
+counts as something that needs the owner. A stop that the server still names (17.2) is not shown on
+an ended session, nor when the session entered a state with the actor `owner` after the stop: that is
+later work, so the sentence of its state applies and the owner is needed.
 
 ### 18.2 Overview
 

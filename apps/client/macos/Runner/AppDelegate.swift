@@ -458,11 +458,17 @@ final class TrayPanel: NSObject, NSPopoverDelegate {
 
   private func create() -> NSPopover {
     // A new engine makes itself the one that is asked before the app ends. That stays the main
-    // one, which sends its metrics and closes the database first.
-    let delegate = NSApp.delegate as? FlutterAppDelegate
-    let handler = delegate?.value(forKey: "terminationHandler")
+    // one, which sends its last metrics then. The property is private to Flutter: when a version
+    // has it no more, only these metrics are lost (docs/quality/toolchain.md, Updates).
+    let name = "terminationHandler"
+    let known = { (object: NSObject) in
+      object.responds(to: NSSelectorFromString(name))
+        && object.responds(to: NSSelectorFromString("setTerminationHandler:"))
+    }
+    let delegate = (NSApp.delegate as? NSObject).flatMap { known($0) ? $0 : nil }
+    let handler = delegate?.value(forKey: name)
     let engine = FlutterEngine(name: "tray_panel", project: nil, allowHeadlessExecution: true)
-    delegate?.setValue(handler, forKey: "terminationHandler")
+    delegate?.setValue(handler, forKey: name)
     let channel = FlutterMethodChannel(
       name: "bothy/tray_panel", binaryMessenger: engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in

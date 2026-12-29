@@ -195,6 +195,17 @@ bool cloudSessionOpen(CloudSession session) =>
       _ => false,
     };
 
+/// Whether the owner's wish to stop [session] is still about what it does now.
+///
+/// The server may keep a wish on a session that ended (28 17.2), and work can begin again there. So
+/// a state that waits for the owner counts again when it came after the wish.
+bool cloudStopStands(CloudSession session) {
+  final wish = session.stopRequestedAt;
+  if (wish == null || !cloudSessionOpen(session)) return false;
+  final actor = cloudStates[session.state]?.actor ?? session.actor;
+  return actor != CloudActor.owner || !session.stateSince.isAfter(wish);
+}
+
 /// What the apps say about [session]: the entry of its state, or, once the owner decided, what
 /// happens next; until the service reports it, nobody has to act any more. For a state of a
 /// newer service or server it is a neutral sentence with the run state and the actor the server
@@ -204,10 +215,7 @@ bool cloudSessionOpen(CloudSession session) =>
 CloudStateInfo cloudStateOf(CloudSession session) {
   CloudStateInfo decided(String Function(AppLocalizations l) sentence) =>
       CloudStateInfo(session.runState, CloudActor.nobody, sentence);
-  // The wish may stand on an ended session, for work that begins again (28 17.2).
-  if (session.stopRequestedAt != null && cloudSessionOpen(session)) {
-    return decided((l) => l.cloudStopAsked);
-  }
+  if (cloudStopStands(session)) return decided((l) => l.cloudStopAsked);
   if (session.state == CloudSessionState.messageUnclear) {
     switch (session.sendAgain) {
       case true:

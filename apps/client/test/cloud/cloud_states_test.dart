@@ -6,6 +6,8 @@
 import 'dart:io';
 
 import 'package:api_client/api_client.dart' hide File;
+import 'package:client/cloud/cloud_session_actions.dart'
+    show cloudAsksToSendAgain;
 import 'package:client/cloud/cloud_states.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -119,5 +121,44 @@ void main() {
     expect(cloudStateOf(failed).actor, CloudActor.owner);
     final done = session(2, CloudSessionState.finished, stopAsked: true);
     expect(cloudStateOf(done).sentence(en), en.cloudStateFinished);
+  });
+
+  for (final state in [
+    CloudSessionState.messageUnclear,
+    CloudSessionState.loginExpired,
+    CloudSessionState.paidUsageOn,
+    CloudSessionState.clientMissing,
+  ]) {
+    test('an old stop does not hide that later work waits: $state', () {
+      final before = session(
+        1,
+        state,
+        since: 5,
+      ).rebuild((b) => b.stopRequestedAt = ago(100));
+      expect(
+        cloudStateOf(before).sentence(en),
+        cloudStates[state]!.sentence(en),
+      );
+      expect(cloudStateOf(before).actor, CloudActor.owner);
+      expect(
+        cloudAsksToSendAgain(before),
+        state == CloudSessionState.messageUnclear,
+      );
+      // At the same moment or later the stop is about this very state.
+      for (final at in [ago(5), ago(1)]) {
+        final after = before.rebuild((b) => b.stopRequestedAt = at);
+        expect(cloudStateOf(after).sentence(en), en.cloudStopAsked);
+        expect(cloudAsksToSendAgain(after), isFalse);
+      }
+    });
+  }
+
+  test('a stop stands while the work runs on without the owner', () {
+    final working = session(
+      1,
+      CloudSessionState.working,
+      since: 5,
+    ).rebuild((b) => b.stopRequestedAt = ago(100));
+    expect(cloudStateOf(working).sentence(en), en.cloudStopAsked);
   });
 }

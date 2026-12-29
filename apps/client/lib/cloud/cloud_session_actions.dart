@@ -13,7 +13,7 @@ import 'package:l10n/l10n.dart';
 
 import '../app/api_failure.dart';
 import 'cloud_api.dart';
-import 'cloud_states.dart' show cloudSessionOpen;
+import 'cloud_states.dart' show cloudSessionOpen, cloudStopStands;
 import 'cloud_widgets.dart' show CloudNote;
 
 /// Whether [session] waits for the answer about a message. Without the ID of the message the
@@ -22,7 +22,7 @@ bool cloudAsksToSendAgain(CloudSession session) =>
     session.state == CloudSessionState.messageUnclear &&
     session.unclearMessageId != null &&
     session.sendAgain == null &&
-    session.stopRequestedAt == null;
+    !cloudStopStands(session);
 
 /// The buttons that fit the state of [session], or nothing.
 class CloudSessionActions extends StatefulWidget {

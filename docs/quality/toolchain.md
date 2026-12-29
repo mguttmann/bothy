@@ -187,6 +187,10 @@ action `.github/actions/toolchain`, which installs the toolchains of the make jo
   `2026-12-31`. `tools/docs/tests/test_toolchain_doc.py` fails once a review date of this page
   has passed (#757).
 * An update is only done when this page names the new version; the test enforces this.
+* An update of Flutter: check that `FlutterAppDelegate` of the macOS engine still has the private
+  property `terminationHandler` that `TrayPanel` in `apps/client/macos/Runner/AppDelegate.swift`
+  sets back. Without it the app still runs and ends, but skips its last metrics once the panel in the
+  menu bar was open.
 * Release binaries: after the Renovate proposal, `make tools-lock TOOL=<name>
   VERSION=<version>`; the command takes over the sha256 values that GitHub reports for the
   release files. Check the diff, then `make bootstrap` and `make check`.
