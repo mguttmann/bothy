@@ -9,7 +9,13 @@
 # same rule in the launch tree no longer counts once a repository is added to the session.
 set -eu
 
-git --version
+# Older versions take no settings from the environment, which is how the token is passed.
+version="$(git --version | sed -E 's/^git version ([0-9]+)\.([0-9]+).*/\1 \2/')"
+read -r major minor <<< "$version"
+if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 31 ]; }; then
+  echo "The order needs git 2.31 or later, found: $(git --version)" >&2
+  exit 1
+fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || {
   echo "The order needs Python 3.11 or later." >&2
   exit 1

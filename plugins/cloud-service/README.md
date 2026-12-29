@@ -23,7 +23,8 @@ folder of its own, never in the everyday one.
 | `conversation` | all of it for one session |
 | `workrepo` | the work repository: launch folder, import of results, stop, clean-up (16) |
 | `launchtree`, `_session_order` | the files a session starts from, and the tool that runs there (16.3, 16.4) |
-| `resultcheck`, `gitrun` | what a returned commit may hold, and git without settings of the user (16.5) |
+| `handover` | which commit a session's own transcript names (16.5) |
+| `resultcheck`, `treecount`, `secretscan`, `gitrun` | what a returned commit may hold, how many paths it has, known forms of secrets, and git without settings of the user (16.5) |
 
 A conversation folder has one writer; the service that enforces this comes with CA-06.
 

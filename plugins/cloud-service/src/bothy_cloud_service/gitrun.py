@@ -7,16 +7,19 @@ session returns must not start a program here, and no setting of the user may ch
 
 from __future__ import annotations
 
+import builtins
 import os
 import pwd
 import shlex
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from bothy_cloud_service import process
 
-__all__ = ["Git", "GitError"]
+__all__ = ["Git", "GitError", "OutputError"]
+
+_GROUP_BYTES = 67108864
 
 _FIXED = (
     *("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"),
@@ -37,6 +40,10 @@ class GitError(Exception):
         self.errors = errors
 
 
+class OutputError(GitError):
+    """A git call wrote more than any call for an allowed commit does."""
+
+
 @dataclass(frozen=True)
 class Git:
     """Runs one git program.
@@ -46,12 +53,14 @@ class Git:
         ssh_key: private key for an ssh address, None when no address needs one.
         timeout: longest call in seconds.
         grace: wait for a killed git in seconds.
+        output_max: bytes that one call may write.
     """
 
     program: Path
     ssh_key: Path | None
     timeout: float
     grace: float
+    output_max: int = process.OUTPUT_MAX
 
     def environment(self) -> dict[str, str]:
         """The whole environment of a git process, without the settings of user and system."""
@@ -88,6 +97,7 @@ class Git:
             timeout=self.timeout,
             grace=self.grace,
             text=text,
+            limit=self.output_max,
         )
 
     def bytes(
@@ -103,6 +113,8 @@ class Git:
             GitError: it did not.
         """
         ended = self.ended(folder, arguments, text=text, extra=extra)
+        if ended.too_large:
+            raise OutputError(arguments[0], ended.errors)
         if ended.code != 0:
             raise GitError(arguments[0], ended.errors)
         return ended.output
@@ -116,3 +128,54 @@ class Git:
     ) -> str:
         """Return the output of a git call that must succeed, as text without the line end."""
         return self.bytes(folder, *arguments, text=text, extra=extra).decode().strip()
+
+    def names(self, folder: Path, names: Sequence[str]) -> list[str]:
+        """Return the object ID that each name stands for."""
+        return [name for name, _ in self._described(folder, names)]
+
+    def sizes(self, folder: Path, names: Iterable[str]) -> dict[str, int]:
+        """Return the size of each object without reading it."""
+        return dict(self._described(folder, list(names)))
+
+    def contents(
+        self, folder: Path, names: Iterable[str] | Mapping[str, int]
+    ) -> Iterator[tuple[str, builtins.bytes]]:
+        """Read each object, in groups so that the memory stays bounded.
+
+        `names` may be the answer of `sizes`, which is then not asked for again.
+        """
+        group: list[str] = []
+        held = 0
+        sizes = names if isinstance(names, Mapping) else self.sizes(folder, names)
+        for name, size in sizes.items():
+            if group and held + size > _GROUP_BYTES:
+                yield from self._group(folder, group)
+                group, held = [], 0
+            group.append(name)
+            held += size
+        if group:
+            yield from self._group(folder, group)
+
+    def _described(self, folder: Path, names: Sequence[str]) -> list[tuple[str, int]]:
+        if not names:
+            return []
+        text = "".join(f"{name}\n" for name in names)
+        form = "--batch-check=%(objectname) %(objectsize)"
+        found = []
+        for line in self.line(folder, "cat-file", form, text=text).splitlines():
+            name, _, size = line.rpartition(" ")
+            if not size.isdigit():
+                raise GitError("cat-file", line)
+            found.append((name, int(size)))
+        return found
+
+    def _group(self, folder: Path, names: Sequence[str]) -> Iterator[tuple[str, builtins.bytes]]:
+        text = "".join(f"{name}\n" for name in names)
+        data = self.bytes(folder, "cat-file", "--batch", text=text)
+        at = 0
+        while at < len(data):
+            end = data.index(b"\n", at)
+            name, _, size = data[at:end].decode().split(" ")
+            start = end + 1
+            yield name, data[start : start + int(size)]
+            at = start + int(size) + 1

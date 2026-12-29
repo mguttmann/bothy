@@ -133,3 +133,31 @@ def test_a_program_that_is_missing_is_no_exception(tmp_path: Path) -> None:
     assert ended.code == process.NOT_STARTED
     assert "missing" in ended.errors
     assert signal.getsignal(signal.SIGALRM) == signal.SIG_DFL  # nothing leaks into this process
+
+
+# CA-T02
+def test_no_child_survives_a_program_that_ended(tmp_path: Path) -> None:
+    child = (
+        "import pathlib, subprocess; n = subprocess.DEVNULL;"
+        "p = subprocess.Popen(['/bin/sleep', '60'], stdin=n, stdout=n, stderr=n);"
+        "pathlib.Path('child').write_text(str(p.pid))"
+    )
+    ended = process.run([sys.executable, "-I", "-c", child], {}, tmp_path, timeout=30)
+    assert ended.code == 0
+    assert gone(int((tmp_path / "child").read_text(encoding="utf-8")))
+
+
+# CA-T02
+def test_an_endless_output_ends_the_program(tmp_path: Path) -> None:
+    started = time.monotonic()
+    ended = process.run(["/usr/bin/yes"], {}, tmp_path, timeout=30, limit=100000)
+    assert (ended.too_large, ended.code, ended.output, ended.left) == (True, None, b"", None)
+    assert time.monotonic() - started < 20
+
+
+def test_a_long_input_and_output_pass_at_the_same_time(tmp_path: Path) -> None:
+    text = "0123456789\n" * 100000
+    ended = process.run(["/bin/cat"], {}, tmp_path, timeout=30, text=text)
+    assert ended.output.decode() == text
+    # A program that does not read its input is no error.
+    assert process.run(["/usr/bin/true"], {}, tmp_path, timeout=30, text=text).code == 0

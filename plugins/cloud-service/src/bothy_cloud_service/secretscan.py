@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Known forms of secrets in what goes to the cloud and what comes back (28-cloud-agents.md 16).
+
+A finding names place and kind, never the value: it is logged and shown.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+__all__ = ["Finding", "secrets_in"]
+
+# Each kind with the texts that every match holds. Looking for those first is many times faster.
+_KINDS = (
+    # With what follows the first line, so that another key is another secret.
+    (
+        "private key",
+        (b"PRIVATE KEY",),
+        rb"-----BEGIN (?:[A-Z]+ ){0,3}PRIVATE KEY(?: BLOCK)?-----[^-]{0,16384}",
+    ),
+    (
+        "GitHub token",
+        (b"ghp_", b"gho_", b"ghu_", b"ghs_", b"ghr_", b"github_pat_"),
+        rb"\b(?:gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{36,})",
+    ),
+    ("GitLab token", (b"glpat-",), rb"\bglpat-[0-9A-Za-z_-]{20,}"),
+    ("Anthropic credential", (b"sk-ant-",), rb"\bsk-ant-[a-z]{2,8}[0-9]{2}-[0-9A-Za-z_-]{20,}"),
+    ("AWS access key", (b"AKIA", b"ASIA"), rb"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    ("Google API key", (b"AIza",), rb"\bAIza[0-9A-Za-z_-]{35}"),
+    ("Slack token", (b"xox",), rb"\bxox[abeoprs]-[0-9A-Za-z-]{20,}"),
+    ("Stripe key", (b"k_live_",), rb"\b[rs]k_live_[0-9A-Za-z]{20,}"),
+    ("npm token", (b"npm_",), rb"\bnpm_[0-9A-Za-z]{36}\b"),
+    ("API token of Bothy", (b"bothy_",), rb"\bbothy_[a-z]{3}_[0-9A-Za-z]{43}_[0-9A-Za-z]{6}\b"),
+)
+
+
+@dataclass(frozen=True, order=True)
+class Finding:
+    """Where a secret stands and of which kind it is, without its value."""
+
+    path: str
+    kind: str
+
+
+def secrets_in(data: bytes) -> dict[bytes, str]:
+    """Return the secrets in `data`, each with the name of its kind."""
+    return {
+        found: kind
+        for kind, parts, rule in _KINDS
+        if any(part in data for part in parts)
+        for found in re.findall(rule, data)
+    }

@@ -86,7 +86,9 @@ a renewal makes the other copy worthless.
 No wait on a client is without a limit. Each client runs in its own process group. At its limit the
 group is killed and awaited for `cloud.kill_grace`; a process that is still there is left behind
 and named to the caller. The client also carries the limit itself as an alarm of the operating
-system, so it ends when the cloud service died in the meantime.
+system, so it ends when the cloud service died in the meantime. The output of a program that is read
+to its end has a limit too, and reaching it ends the program in the same way. After an orderly end
+the rest of the group is killed as well, so no child outlives the program that started it.
 
 ### 5.3 Launch
 
@@ -272,6 +274,10 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order or of a result (16.5) |
 | `cloud.result_max_bytes` | Cloud service | `536870912` | all new files of one result together (16.5) |
 | `cloud.result_max_commits` | Cloud service | `500` | commits of one result since its base (16.5) |
+| `cloud.result_max_entries` | Cloud service | `1000000` | files and folders of one commit, which is what a checkout creates (16.5) |
+| `cloud.result_max_changes` | Cloud service | `200000` | changed files and folders of all commits of one result together (16.5) |
+| `cloud.result_max_trees` | Cloud service | `100000` | different folders that are read for the count (16.5) |
+| `cloud.result_max_tree_bytes` | Cloud service | `33554432` | size of those folders in git together (16.5) |
 
 ## 13. Tests
 
@@ -289,13 +295,15 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
 | CA-T21 | Launch folder | one commit, no address, the deny rules and the three hooks; the same order gives the same commit |
-| CA-T22 | Import of a good result | the commit lies in the local bare repository, not checked out; paths that steer agents are named |
-| CA-T23 | Bad link, oversized file, secret, submodule, deceiving name, foreign commit | a named refusal; the commit is not in the local bare repository |
-| CA-T24 | Second claim, lost answer, unreachable work repository, rebuilt machine | one session works; every other one may use no tool |
-| CA-T25 | Stop branch | looked at once per interval; every tool refused, the work saved, liftable |
-| CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 16.5 only for a committed result |
+| CA-T22 | Import of a good result | the commit lies in the local bare repository, not checked out; paths that steer agents and secrets known from the base are named |
+| CA-T23 | Bad link, oversized file, secret in a file, a name or a commit text, submodule, deceiving name, foreign commit, wrong tree | a named refusal; the commit is not in the local bare repository |
+| CA-T24 | Second claim, lost answer, unreachable work repository, rebuilt machine | one session works; every other one may use no tool; saved work comes back only by the name of its commit |
+| CA-T25 | Stop branch | looked at once per interval; every tool refused, the work saved, liftable; "saved" is said only after it was |
+| CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 16.5 only for a committed result, and read only from the output of its own command |
 | CA-T27 | Clean-up | the branches of 16.6 and nothing of another order |
 | CA-T28 | Token | sent to the work repository only; not to hooks of the code; its absence is said |
+| CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it; a bounded number of git calls |
+| CA-T30 | Secret in the order text, the rules, a file of the order, the base | the first three are not published; the base is named with place and kind |
 
 ## 14. Tickets
 
@@ -329,11 +337,19 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-23 | A result counts only when the session's own transcript names its commit. | Every session can write below `work/`, but not into another one's transcript. |
 | R-CA-24 | A returned commit is checked as objects in a throw-away repository and never checked out. | What a session returns must not run on the host or stay there when it is refused. |
 | R-CA-25 | Changes to rules, hooks and workflows are named, not refused. | They can be the order itself; the owner decides. |
+| R-CA-26 | A rebuilt machine starts at the base; the host names the commit to go back to. | Every session can write below `work/`, so the newest saved work can be a foreign one. |
+| R-CA-27 | The paths of a result are counted without walking them before git walks them. | A few kilobytes can expand to any number of paths. |
 
 ## 16. Work repository
 
 The interface for the service is the module `workrepo` of `plugins/cloud-service`: prepare, publish,
-import a result, import unfinished work, set or lift a stop, clean up. Every step can be repeated.
+find in a transcript what a session handed over or saved, import it, list unverified work, set or
+lift a stop, clean up. Every step can be repeated.
+
+An order is published only when its text, the working rules, its files and their names hold no known
+form of a secret. The base commit is scanned too: what it holds is named with place and kind, never
+with the value, and does not stop the order. **The history before the base goes to the work
+repository as well and is not scanned.**
 
 ### 16.1 Branches and rights
 
@@ -350,9 +366,10 @@ each, because every session can read all of its work repository.
 | `work/<order>/wip/<commit>` | session | unfinished work |
 | `work/<order>/result/<commit>` | session | a result |
 
-Rules of the hosting service, which the kit relies on and does not set: every branch outside `work/`
-may be created, changed and deleted only by the key of the host; below `work/` a branch may be
-created but not overwritten; no tags. The token of the sessions can read and write the contents of
+Rules of the hosting service, which the kit relies on and does not set: the key of the host may
+create, change and delete everything; any other login may only create new branches below `work/`. It
+is refused for overwriting and deleting there and for everything outside, tags included. The operator
+checked these rules once on a real repository (2026-12-29). The token of the sessions can read and write the contents of
 this one repository and nothing else.
 
 ### 16.2 Cloud environment
@@ -361,7 +378,8 @@ The owner pastes two blocks once per environment, from `plugins/cloud-service/en
 
 - `setup.sh`, the setup script. It denies the provider's server `claude-code-remote`, which starts,
   changes and messages sessions, for the whole machine. The same rule in the launch folder stops
-  counting once a repository is added to the session.
+  counting once a repository is added to the session. It fails when git is older than 2.31, which
+  cannot take the token from the environment, or Python older than 3.11.
 - `variables.env`, the environment variables: the token, in place of the placeholder.
 
 The tool of 16.4 turns the token into an `Authorization` header (`http.<address>.extraHeader`) for
@@ -381,17 +399,26 @@ description and the tool of 16.4. The launch commit is not pushed: the client up
 |---|---|
 | Session start | claims the order, checks out the base in `repo/`, lays the files of the order in `input/` |
 | Before every tool | refuses the tool while the order is not claimed, is held by another session or is stopped, and always for the provider's server; looks at the stop branch at most every `cloud.stop_check_interval`; a failure of the hook refuses too |
-| End of a turn | pushes unfinished work, since the machine stops soon and its files can be lost |
+| End of a turn | pushes unfinished work and names its commit, since the machine stops soon and its files can be lost |
+
+The session calls the tool with `finish` (16.5), with `save`, which does the same as the end of a
+turn, and with `restore <commit>`. The first two print a line that the host finds in the transcript.
 
 1. **Claim.** The session creates `work/<order>/claim` with a commit that holds a random value. Only
    one session can. Any other one finds the branch taken and may use no tool. The commit also names
-   the cloud session, so the same session on a rebuilt machine goes on, from its newest pushed work.
-2. **Stop.** An unreadable stop branch changes nothing. On a stop the work is pushed first. A lifted
-   stop lets the session work again.
-3. The session is root on its machine and can change these files. The hooks hold a session that
+   the cloud session, so the same session on a rebuilt machine goes on.
+2. **Rebuilt machine.** It starts at the base and restores nothing by itself: every session can write
+   below `work/`, so saved work there can be a foreign one. The service looks up the last commit that
+   **this session's own transcript** names and sends the session a message to run
+   `restore <commit>`. Without such a name it asks the owner; the session only lists the saved
+   commits as not verified.
+3. **Stop.** An unreadable stop branch changes nothing. On a stop the work is pushed first; the
+   session is told that it is saved only after that succeeded, and a failed push is tried again at
+   the next look. A lifted stop lets the session work again.
+4. The session is root on its machine and can change these files. The hooks hold a session that
    follows its rules, not one that was taken over; the token, the rights of 16.1 and the import hold
    that one.
-4. On any other machine the hooks do nothing, because the client has the same folder open on the host.
+5. On any other machine the hooks do nothing, because the client has the same folder open on the host.
 
 ### 16.5 Result
 
@@ -399,8 +426,11 @@ description and the tool of 16.4. The launch commit is not pushed: the client up
 
 `[bothy-result order=<order> commit=<commit> tree=<tree>]`
 
-The service imports only a commit that it found in such a line of **that session's own transcript**.
-The import fetches it by its ID into a throw-away repository and refuses it with a name:
+The service imports only a commit that it found in such a line of **that session's own transcript**,
+and only in the output of a tool call that was this command and nothing else: a session can also read
+a file that holds such a line. Unfinished work is named by `[bothy-saved ...]` with the same fields,
+in the output of `save` or in the summary of the hooks at the end of a turn.
+The import fetches the commit by its ID into a throw-away repository and refuses it with a name:
 
 | Reason | When |
 |---|---|
@@ -408,20 +438,29 @@ The import fetches it by its ID into a throw-away repository and refuses it with
 | `foreign_commit` | on no branch of this order, or not built on its base |
 | `empty` | the base itself |
 | `malformed` | git's own check of the objects fails, for example a folder `.git` |
+| `wrong_tree` | the line names another tree |
 | `too_many_commits` | more than `cloud.result_max_commits` |
+| `too_many_paths` | over one of the four limits for paths and folders of section 12, or folders more than 100 deep |
 | `bad_name` | a file name that is not UTF-8, too long, or holds a backslash, a control or an invisible character |
 | `submodule` | a submodule is added or changed |
-| `bad_link` | a link that is absolute, leaves the tree, leads into `.git`, or has `..` behind a name |
-| `too_large` | a file over `cloud.file_max_bytes` or all new files over `cloud.result_max_bytes` |
-| `secret` | a known form of a secret in a file or a commit text that the base did not hold |
+| `bad_link` | a link that is absolute, leaves the tree, has `..` behind a name, holds a sign nobody can see, or leads into `.git` or a name that some file system takes for it |
+| `too_large` | a file over `cloud.file_max_bytes` or all new files over `cloud.result_max_bytes`, where a file counts at every path it has |
+| `secret` | a known form of a secret in a file, a file name or a commit text, unless the same file already held it in the base |
 
 All commits since the base are checked, not only the last one, since a branch carries all of them. A
-commit that passes is kept in the local bare repository and never checked out there. Changed paths
+secret that a changed file already held in the base at the same path is not refused but named, with
+place and kind. A file that is only deleted may have any name.
+
+A tree that names the same folder several times on every level is small and expands to any number of
+paths. So the paths are counted first, from each different folder once and without git walking them.
+The limit covers the accepted commit itself, so a later checkout of it is bounded too.
+
+A commit that passes is kept in the local bare repository and never checked out there. Changed paths
 that steer agents, hooks or automation are named for the owner. A branch that changes a workflow goes
 to a repository with automation only after the owner's explicit word.
 
-Work that a session saved without finishing passes the same checks, but any session could have
-written it: it is material for the owner, not a result.
+Work that a session saved without finishing passes the same checks and is material for the owner, not
+a result. Unless the session's own transcript names it, any session could have written it.
 
 ### 16.6 Clean-up
 

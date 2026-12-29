@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -10,6 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import entries
 import pytest
 
 from bothy_cloud_service import _session_order
@@ -43,6 +45,27 @@ def git(folder: Path, *arguments: str, text: str | None = None) -> str:
     ).stdout.strip()
 
 
+def nested(folder: Path, levels: int, width: int = 10) -> str:
+    """Write a tree that holds the same subtree `width` times per level; return its ID.
+
+    It is written by one git call that reads no tree back. Expanding it gives `width ** levels`
+    files, so only a small one may ever reach a git call that walks it.
+    """
+    child = git(folder, "hash-object", "-w", "--stdin", text="x")
+    kind, mode, texts = "blob", "100644", []
+    for _ in range(levels):
+        names = [f"{number:02d}" for number in range(width)]
+        texts.append("".join(f"{mode} {kind} {child}\t{name}\n" for name in names))
+        stored = b"".join(
+            f"{mode.lstrip('0')} {name}\0".encode() + bytes.fromhex(child) for name in names
+        )
+        head = f"tree {len(stored)}\0".encode()
+        child = hashlib.sha1(head + stored, usedforsecurity=False).hexdigest()
+        kind, mode = "tree", "040000"
+    assert git(folder, "mktree", "--missing", "--batch", text="\n".join(texts)).endswith(child)
+    return child
+
+
 class Machine:
     """One cloud machine: a clone of the launch folder and the session on it."""
 
@@ -52,19 +75,19 @@ class Machine:
         git(world.folder, "clone", "--quiet", str(world.prepared.folder), str(self.root))
         self.repo = self.root / "repo"
 
-    def run(self, command: str, given: dict[str, Any] | None = None) -> tuple[int, str]:
+    def run(self, *command: str, given: dict[str, Any] | None = None) -> tuple[int, str]:
         """Run one command of the session's tool; return its exit code and output."""
         patch, capture = self.world.patch, self.world.capture
         patch.setenv("CLAUDE_CODE_REMOTE", "true")
         patch.setenv("CLAUDE_CODE_REMOTE_SESSION_ID", self.session)
         patch.setattr("sys.stdin", io.StringIO(json.dumps(given or {})))
         capture.readouterr()
-        code = _session_order.main([command], self.root)
+        code = _session_order.main([*command], self.root)
         return code, capture.readouterr().out
 
     def denied(self, tool: str = "Bash") -> str | None:
         """Why the guard refuses `tool`, None when it lets it pass."""
-        code, out = self.run("guard", {"tool_name": tool})
+        code, out = self.run("guard", given={"tool_name": tool})
         assert code == 0
         if not out:
             return None
@@ -93,9 +116,17 @@ class Machine:
         """Finish the order; return what the host reads from the transcript."""
         code, out = self.run("finish")
         assert code == 0, out
-        found = find_result(out, self.world.prepared.order)
+        found = find_result(transcript("finish", out), self.world.prepared.order)
         assert found is not None
         return found
+
+
+def transcript(command: str, out: str) -> list[dict[str, Any]]:
+    """The entries of one call of the session's tool."""
+    return [
+        entries.calls("Bash", "t1", command=f"python3 .bothy/order.py {command}"),
+        entries.returns("t1", out),
+    ]
 
 
 class WorkWorld:
@@ -128,6 +159,7 @@ class WorkWorld:
             repository=folder / "bare.git",
             folder=folder / "orders",
             rules_file=rules,
+            git_timeout=30.0,
             **limits,
         )
         self.host = WorkRepository(self.settings)

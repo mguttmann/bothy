@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The order inside a cloud session: claim, code, brake, unfinished work, result.
 
-    python3 .bothy/order.py start | guard | stop | finish
+    python3 .bothy/order.py start | guard | stop | save | finish | restore <commit>
 
 `launchtree.py` copies this file into every launch tree (docs/spec/28-cloud-agents.md 16.3), where
-the first three are hooks and `finish` is called by the session. It runs on the machine of the
+the first three are hooks and the session calls the others. It runs on the machine of the
 provider with nothing but Python and git, so it uses the standard library only and imports nothing
 of this package. On any other machine it does nothing: the client that starts the session has the
 same folder open on the host.
@@ -29,11 +29,13 @@ from typing import Any
 
 TOKEN = "BOTHY_WORK_TOKEN"  # noqa: S105  # nosec B105 - the name of the variable, not its value
 PLACEHOLDER = "REPLACE_WITH_THE_TOKEN"
+COMMIT = re.compile(r"[0-9a-f]{40}")
 PLATFORM_SERVER = re.compile(r"mcp__claude[-_]code[-_]remote", re.IGNORECASE)
 UNFINISHED = "bothy: unfinished work"
 AUTHOR, EMAIL = "Bothy cloud session", "cloud-session@example.com"
 NETWORK_TIMEOUT = 600
 CHECK_TIMEOUT = 20
+LISTED = 20
 RETRY_AFTER = 60
 
 
@@ -131,16 +133,17 @@ class Order:
             raise Problem(f"git {arguments[0]} failed: {said}")
         return ended.stdout.decode("utf-8", "surrogateescape").rstrip("\n")
 
-    def _remote(self, ref: str) -> str | None:
-        """The commit of one branch of the work repository, None without it."""
-        ended = self._run("ls-remote", self.url, ref, network=True, timeout=CHECK_TIMEOUT)
+    def _listed(self, *refs: str) -> dict[str, str]:
+        """The branches of the work repository that match, each with its commit."""
+        ended = self._run("ls-remote", self.url, *refs, network=True, timeout=CHECK_TIMEOUT)
         if ended.returncode != 0:
             raise Problem("The work repository cannot be read.")
-        for line in ended.stdout.decode().splitlines():
-            commit, _, name = line.partition("\t")
-            if name == ref:
-                return commit
-        return None
+        lines = (line.partition("\t") for line in ended.stdout.decode().splitlines())
+        return {name: commit for commit, _, name in lines}
+
+    def _remote(self, ref: str) -> str | None:
+        """The commit of one branch of the work repository, None without it."""
+        return self._listed(ref).get(ref)
 
     def _push(self, commit: str, ref: str) -> None:
         self.git("push", "--quiet", self.url, f"{commit}:{ref}", network=True)
@@ -191,14 +194,12 @@ class Order:
         self.note(claim="held" if same else "lost", rebuilt=same)
 
     def _lay_out(self) -> None:
-        """Check out the base, or the newest pushed state of this session, and the input files."""
+        """Check out the base and lay out the input files."""
         base = f"refs/heads/base/{self.id}"
         self.git("fetch", "--quiet", "--no-tags", self.url, base, network=True)
         if self.git("rev-parse", "FETCH_HEAD") != self.base:
             raise Problem("The base branch of the order is not the ordered commit.")
         self.git("checkout", "--quiet", "--force", "-B", "work", self.base)
-        if self.state.get("rebuilt"):
-            self._restore()
         if self.input is None:
             return
         source = f"refs/heads/input/{self.id}"
@@ -211,19 +212,44 @@ class Order:
             blob = self._run("cat-file", "blob", f"{self.input['commit']}:{name}")
             (folder / name).write_bytes(blob.stdout)
 
-    def _restore(self) -> None:
-        """Go back to the newest state that this session pushed from its lost machine."""
-        kept = "refs/bothy/kept"
-        for kind in ("result", "wip"):
-            refs = f"+{self.work}/{kind}/*:{kept}/{kind}/*"
-            self.git("fetch", "--quiet", "--no-tags", self.url, refs, network=True)
-        form = "--format=%(objectname) %(contents:subject)"
-        newest = self.git("for-each-ref", "--sort=-committerdate", "--count=1", form, kept)
-        if newest:
-            commit, _, subject = newest.partition(" ")
-            self.git("checkout", "--quiet", "--force", "-B", "work", commit)
-            if subject == UNFINISHED:
-                self.git("reset", "--quiet", "HEAD~1")
+    def lost_work(self) -> str:
+        """What a rebuilt machine finds of the work before it, without trusting any of it.
+
+        Every session can write below `work/`, so only the host, which reads this session's own
+        transcript, can say which commit is this session's.
+        """
+        if not self.state.get("rebuilt"):
+            return ""
+        text = "This machine was rebuilt, so the code is back at the base. "
+        try:
+            refs = self._listed(f"{self.work}/wip/*", f"{self.work}/result/*")
+        except Problem:
+            refs = {}
+        found = sorted(set(refs.values()))
+        if found:
+            text += f"Saved commits, not verified: {' '.join(found[:LISTED])}. "
+        return text + "Restore only the commit that a message of the owner names.\n"
+
+    def restore(self, commit: str) -> str:
+        """Go back to a saved commit that the host named."""
+        if not self.state.get("ready"):
+            raise Problem("This session does not hold the order.")
+        if not COMMIT.fullmatch(commit):
+            raise Problem("Name the full commit ID.")
+        if self.git("status", "--porcelain") or self.git("rev-parse", "HEAD") != self.base:
+            raise Problem("There is work since the base already.")
+        refs = [f"{self.work}/{kind}/{commit}" for kind in ("wip", "result")]
+        ref = next((ref for ref, there in self._listed(*refs).items() if there == commit), None)
+        if ref is None:
+            raise Problem("This order has no such commit.")
+        self.git("fetch", "--quiet", "--no-tags", self.url, ref, network=True)
+        if self._run("merge-base", "--is-ancestor", self.base, commit).returncode != 0:
+            raise Problem("The commit does not descend from the base.")
+        self.git("checkout", "--quiet", "-B", "work", commit)
+        if self.git("show", "--no-patch", "--format=%s", commit) == UNFINISHED:
+            self.git("reset", "--quiet", "HEAD~1")
+        self.note(rebuilt=False)
+        return f"Restored {commit}."
 
     # brake
 
@@ -238,24 +264,39 @@ class Order:
         if self.state["claim"] == "lost":
             return LOST
         self._look_for_stop()
-        return STOPPED if self.state.get("stopped") else None
+        if self.state.get("stopped"):
+            return f"{STOPPED} {self.state.get('kept', NOT_SAVED)}"
+        return None
 
     def _look_for_stop(self) -> None:
         """Look at the stop branch, at most once per interval; unreadable changes nothing."""
         if abs(time.time() - self.state.get("looked", 0)) < self.interval:
             return
-        before = self.state.get("stopped", False)
         with contextlib.suppress(Problem):
-            self.note(stopped=self._remote(f"refs/heads/stop/{self.id}") is not None)
+            stopped = self._remote(f"refs/heads/stop/{self.id}") is not None
+            if stopped != self.state.get("stopped", False):
+                self.note(stopped=stopped, kept=NOT_SAVED)
         self.note(looked=time.time())
-        if self.state.get("stopped") and not before:
-            with contextlib.suppress(Problem):
-                self.save()
+        if self.state.get("stopped") and self.state.get("kept", NOT_SAVED).startswith(NOT_SAVED):
+            try:
+                line, large = self.save()
+            except Problem as problem:
+                self.note(kept=f"{NOT_SAVED} {problem}")
+            else:
+                saved = f"Your work is saved. {line}" if line else "There was nothing to save."
+                self.note(kept=f"Your work is saved in part. {line} {large}" if large else saved)
 
     # results
 
-    def save(self) -> None:
-        """Push what is not finished, without touching branch, index or files of the session."""
+    def save(self) -> tuple[str, str]:
+        """Push what is not finished, without touching branch, index or files of the session.
+
+        Returns:
+            The line that names the saved commit, empty when there is nothing to save, and what
+            could not be saved, else empty.
+        """
+        if not self.state.get("ready"):
+            raise Problem("This session does not hold the order.")
         index = self.repo / ".git" / "bothy-index"
         shutil.copyfile(self.repo / ".git" / "index", index)
         listed = self.git("ls-files", "-z", "-m", "-o", "--exclude-standard", index=index)
@@ -273,15 +314,15 @@ class Order:
         head = self.git("rev-parse", "HEAD")
         seen = [head, tree]
         clean = tree == self.git("rev-parse", "HEAD^{tree}")
-        if self.state.get("saved") == seen or (
-            clean and head in (self.base, self.state.get("finished"))
-        ):
-            return
-        commit = head if clean else self.git("commit-tree", "-p", head, "-m", UNFINISHED, tree)
-        self._push(commit, f"{self.work}/wip/{commit}")
-        self.note(saved=seen)
-        if large:
-            raise Problem(f"Too large to be saved: {', '.join(large)[:300]}")
+        left = f"Too large to be saved: {', '.join(large)[:300]}" if large else ""
+        if clean and head in (self.base, self.state.get("finished")):
+            return "", left
+        if self.state.get("saved") != seen:
+            commit = head if clean else self.git("commit-tree", "-p", head, "-m", UNFINISHED, tree)
+            self._push(commit, f"{self.work}/wip/{commit}")
+            line = f"[bothy-saved order={self.id} commit={commit} tree={tree}]"
+            self.note(saved=seen, saved_line=line)
+        return self.state["saved_line"], left
 
     def finish(self) -> str:
         """Push the last commit as the result and return the line that names it."""
@@ -303,7 +344,8 @@ class Order:
 
 
 LOST = "Another session holds this order. Do nothing and end your turn now."
-STOPPED = "The owner stopped this order. Your work is saved. Do nothing more and end your turn."
+STOPPED = "The owner stopped this order. Do nothing more and end your turn."
+NOT_SAVED = "Your work is not saved yet."
 
 
 @contextlib.contextmanager
@@ -329,6 +371,7 @@ def _start(root: Path) -> int:
         sys.stdout.write(
             f"This session holds the order {order.id}. Its code is in {order.repo}, "
             f'at the base {order.base}.\nWhen the work is committed, run: python3 "{tool}" finish\n'
+            f"{order.lost_work()}"
         )
     return 0
 
@@ -356,9 +399,10 @@ def _stop(root: Path) -> int:
     with _alone(root) as order:
         if order.state.get("ready"):
             try:
-                order.save()
+                text = "\n".join(filter(None, order.save()))
             except Problem as problem:
-                text = f"Unfinished work: {problem}"
+                text = f"{NOT_SAVED} {problem}"
+            if text:
                 sys.stdout.write(json.dumps({"systemMessage": text}) + "\n")
     return 0
 
@@ -374,15 +418,49 @@ def _finish(root: Path) -> int:
     return 0
 
 
+def _save(root: Path) -> int:
+    """Command of the session: save the work and name it."""
+    with _alone(root) as order:
+        try:
+            line, large = order.save()
+        except Problem as problem:
+            sys.stdout.write(f"{NOT_SAVED} {problem}\n")
+            return 1
+    sys.stdout.write("\n".join(filter(None, (line, large))) or "There is nothing to save.")
+    sys.stdout.write("\n")
+    return 0
+
+
+def _restore(root: Path, commit: str) -> int:
+    """Command of the session: go back to the commit that the host named."""
+    with _alone(root) as order:
+        try:
+            sys.stdout.write(order.restore(commit) + "\n")
+        except Problem as problem:
+            sys.stdout.write(f"Not restored. {problem}\n")
+            return 1
+    return 0
+
+
 def main(arguments: list[str], root: Path) -> int:
     """Run one command for the launch tree `root`."""
-    commands = {"start": _start, "guard": _guard, "stop": _stop, "finish": _finish}
-    if len(arguments) != 1 or arguments[0] not in commands:
-        sys.stderr.write("usage: order.py start | guard | stop | finish\n")
+    commands = {
+        "start": _start,
+        "guard": _guard,
+        "stop": _stop,
+        "save": _save,
+        "finish": _finish,
+    }
+    name, *more = arguments or [""]
+    restoring = name == "restore" and len(more) == 1
+    if not restoring and (name not in commands or more):
+        sys.stderr.write(
+            "usage: order.py start | guard | stop | save | finish | restore <commit>\n"
+        )
         return 2
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true":
         return 0
-    return commands[arguments[0]](root)
+    return _restore(root, more[0]) if restoring else commands[name](root)
 
 
 if __name__ == "__main__":

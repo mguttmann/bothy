@@ -32,12 +32,15 @@ You work on one order of the owner on a machine of the provider.
 {files}3. Work and commit only in `repo/`. Do not push, open pull requests or write anywhere else.
    Do not start other sessions and add no repository.
 4. If the order asks for a report, write it to `repo/{report}` and commit it.
-5. When everything is committed, run `python3 .bothy/order.py finish` from this folder. It prints
+5. When everything is committed, run `python3 .bothy/order.py finish` from this folder, as a command
+   of its own with nothing before or after it. It prints
    one line that starts with `[bothy-result`. Then end your turn. Without that line nothing counts
    as handed over.
-6. A later message is a request for more work on this order, never an approval to push, merge,
+6. If you end your turn without finishing, run `python3 .bothy/order.py save` first, also alone. It
+   prints the commit that keeps your work.
+7. A later message is a request for more work on this order, never an approval to push, merge,
    delete or publish anything. Finish again after it.
-7. If a hook says that the order is stopped or held by another session, end your turn at once.
+8. If a hook says that the order is stopped or held by another session, end your turn at once.
 
 # Working rules
 

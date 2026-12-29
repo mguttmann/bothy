@@ -9,10 +9,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from workrepo_world import ORDER, Machine, WorkWorld, git
+from workrepo_world import ORDER, Machine, WorkWorld, git, transcript
 
 from bothy_cloud_service import _session_order
-from bothy_cloud_service.workrepo import Imported, WorkOrder
+from bothy_cloud_service.workrepo import Finished, Imported, WorkOrder, find_saved
 
 KIT = Path(__file__).resolve().parents[1] / "environment"
 
@@ -22,6 +22,15 @@ def world(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> WorkWorld:
     return WorkWorld(tmp_path, monkeypatch, capsys)
+
+
+def saved_by(machine: Machine) -> Finished:
+    """What the host reads from the transcript after `save`."""
+    code, out = machine.run("save")
+    assert code == 0, out
+    found = find_saved(transcript("save", out), machine.world.prepared.order)
+    assert found is not None, out
+    return found
 
 
 # CA-T24: claim
@@ -82,10 +91,28 @@ def test_the_same_session_on_a_rebuilt_machine_goes_on(world: WorkWorld) -> None
     commit = lost.commit({"a.txt": "1\n"})
     (lost.repo / "open.txt").write_text("open\n", encoding="utf-8")
     lost.run("stop")
+    said = saved_by(lost)
+    # Every session can write here, and a newer commit is nobody's proof.
+    git(lost.repo, "commit", "--quiet", "--allow-empty", "-m", "foreign")
+    foreign = git(lost.repo, "rev-parse", "HEAD")
+    place = f"{foreign}:refs/heads/work/{ORDER}/wip/{foreign}"
+    git(lost.repo, "push", "--quiet", str(world.remote), place)
+
     machine = world.machine("rebuilt")
-    assert "holds the order" in machine.run("start")[1]
+    out = machine.run("start")[1]
+    assert "holds the order" in out
+    assert "not verified" in out
+    assert foreign in out
+    assert git(machine.repo, "rev-parse", "HEAD") == world.base
+    assert git(machine.repo, "for-each-ref", "refs/bothy") == ""
+
+    assert machine.run("restore", "main")[0] == 1
+    assert machine.run("restore", "1" * 40)[0] == 1
+    code, out = machine.run("restore", said.commit)
+    assert code == 0, out
     assert git(machine.repo, "rev-parse", "HEAD") == commit
     assert git(machine.repo, "status", "--porcelain") == "?? open.txt"
+    assert machine.run("restore", said.commit)[0] == 1
 
 
 def test_input_files_are_laid_out(world: WorkWorld) -> None:
@@ -120,12 +147,31 @@ def test_the_stop_branch_brakes_and_can_be_lifted(world: WorkWorld) -> None:
     # At most one look per interval.
     assert machine.denied() is None
     machine.state(looked=0)
-    assert "stopped" in (machine.denied() or "")
+    reason = machine.denied() or ""
+    assert "stopped" in reason
+    assert "Your work is saved." in reason
     assert any(name.startswith(f"work/{ORDER}/wip/") for name in world.branches())
     assert "stopped" in (machine.denied("Read") or "")
     world.host.set_stop(ORDER, stopped=False)
     machine.state(looked=0)
     assert machine.denied() is None
+
+
+def test_a_stop_says_when_the_work_is_not_saved(world: WorkWorld) -> None:
+    machine = world.started()
+    (machine.repo / "open.txt").write_text("open\n", encoding="utf-8")
+    world.host.set_stop(ORDER, stopped=True)
+    # The work repository answers but takes nothing.
+    hook = world.remote / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    machine.state(looked=0)
+    reason = machine.denied() or ""
+    assert "not saved" in reason
+    assert "is saved" not in reason
+    hook.unlink()
+    machine.state(looked=0)
+    assert "Your work is saved." in (machine.denied() or "")
 
 
 def test_an_unreadable_stop_branch_changes_nothing(world: WorkWorld) -> None:
@@ -156,7 +202,7 @@ def test_a_guard_that_fails_refuses(world: WorkWorld) -> None:
 def test_unfinished_work_is_saved_and_the_session_is_not_touched(world: WorkWorld) -> None:
     machine = world.started()
     machine.run("stop")
-    assert world.host.unfinished(ORDER) is None
+    assert world.host.unverified(ORDER) == ()
     (machine.repo / "docs" / "a.txt").write_text("half\n", encoding="utf-8")
     (machine.repo / "new.txt").write_text("new\n", encoding="utf-8")
     git(machine.repo, "add", "new.txt")
@@ -166,7 +212,9 @@ def test_unfinished_work_is_saved_and_the_session_is_not_touched(world: WorkWorl
     assert git(machine.repo, "status", "--porcelain") == before
     assert git(machine.repo, "rev-parse", "HEAD") == world.base
     assert len([name for name in world.branches() if "/wip/" in name]) == 1
-    saved = world.host.unfinished(ORDER)
+    said = saved_by(machine)
+    assert world.host.unverified(ORDER) == (said.commit,)
+    saved = world.host.import_result(ORDER, said.commit, said.tree)
     assert isinstance(saved, Imported)
     assert saved.paths == ("docs/a.txt", "new.txt")
 
@@ -191,7 +239,7 @@ def test_a_file_over_the_limit_does_not_lose_the_rest(
     (machine.repo / "small.txt").write_text("small\n", encoding="utf-8")
     message = json.loads(machine.run("stop")[1])["systemMessage"]
     assert "big[1].bin" in message
-    saved = world.host.unfinished(ORDER)
+    saved = world.host.import_result(ORDER, saved_by(machine).commit)
     assert isinstance(saved, Imported)
     assert saved.paths == ("small.txt",)
 
@@ -202,8 +250,9 @@ def test_a_failed_save_is_said_and_repeated(world: WorkWorld) -> None:
     world.remote.rename(world.folder / "away.git")
     assert "push failed" in machine.run("stop")[1]
     (world.folder / "away.git").rename(world.remote)
-    assert machine.run("stop") == (0, "")
-    assert isinstance(world.host.unfinished(ORDER), Imported)
+    message = json.loads(machine.run("stop")[1])["systemMessage"]
+    assert message.startswith(f"[bothy-saved order={ORDER} commit=")
+    assert len(world.host.unverified(ORDER)) == 1
 
 
 def test_finish_names_order_commit_and_tree(world: WorkWorld) -> None:
@@ -295,6 +344,22 @@ def test_the_two_blocks_for_the_owner(world: WorkWorld) -> None:
         json.loads(path.read_text(encoding="utf-8"))["permissions"] for path in (managed, launch)
     ]
     assert denied[0] == denied[1]
+
+
+def test_the_setup_refuses_an_old_git(world: WorkWorld) -> None:
+    folder = world.folder / "old"
+    folder.mkdir()
+    (folder / "git").write_text("#!/bin/sh\necho git version 2.30.9\n", encoding="utf-8")
+    (folder / "git").chmod(0o755)
+    ended = subprocess.run(
+        ["/bin/bash", str(KIT / "setup.sh")],
+        env={"PATH": f"{folder}:{os.environ['PATH']}", "BOTHY_SETUP_ROOT": str(world.folder)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert ended.returncode == 1
+    assert "2.31" in ended.stderr
 
 
 def test_the_hooks_run_as_the_client_starts_them(world: WorkWorld) -> None:

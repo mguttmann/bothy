@@ -5,19 +5,29 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
+import entries
 import pytest
-from workrepo_world import ORDER, Machine, WorkWorld, git
+from workrepo_world import ORDER, Machine, WorkWorld, git, nested
 
+from bothy_cloud_service.gitrun import Git
+from bothy_cloud_service.process import Ended
 from bothy_cloud_service.workrepo import (
+    Finding,
+    Finished,
     Imported,
     Refusal,
     Refused,
+    SecretFoundError,
     WorkOrder,
     WorkRepoError,
     WorkRepository,
     find_result,
+    find_saved,
 )
+
+FAKE = "ghp_" + "c3" * 18
 
 
 @pytest.fixture
@@ -175,6 +185,10 @@ def test_links_inside_the_tree_are_allowed(world: WorkWorld) -> None:
         ("docs/link", "../../outside"),
         ("link", "docs/../../outside"),
         ("link", ".git/config"),
+        ("link", ".g\u200cit/config"),
+        ("link", "docs/git~1/config"),
+        ("link", ".GIT./config"),
+        ("link", ".git::$INDEX_ALLOCATION/config"),
     ],
 )
 def test_bad_link(world: WorkWorld, path: str, target: str) -> None:
@@ -235,19 +249,128 @@ def test_secret_in_a_commit_text(world: WorkWorld) -> None:
     assert commit[:12] in refused(world, machine.finish().commit).detail
 
 
-def test_what_the_base_already_held_is_no_new_secret(world: WorkWorld) -> None:
-    fake = "ghp_" + "c3" * 18
-    (world.target / "fixture.txt").write_text(f"{fake}\n", encoding="utf-8")
+def with_base(world: WorkWorld, files: dict[str, str]) -> Machine:
+    """A machine that holds the order `order-0004`, whose base has `files`."""
+    for name, content in files.items():
+        (world.target / name).write_text(content, encoding="utf-8")
     git(world.target, "add", "--all")
     git(world.target, "commit", "--quiet", "-m", "fixture")
-    base = git(world.target, "rev-parse", "HEAD")
-    order = WorkOrder("order-0004", "Move it.", str(world.target))
-    world.prepared = world.host.prepare(order, base, {})
+    order = WorkOrder("order-0004", "Change it.", str(world.target))
+    world.prepared = world.host.prepare(order, git(world.target, "rev-parse", "HEAD"), {})
     world.host.publish(world.prepared)
+    return world.started()
+
+
+def test_a_secret_of_the_base_is_reported_and_new_anywhere_else(world: WorkWorld) -> None:
+    machine = with_base(world, {"fixture.txt": f"{FAKE}\n", "plain.txt": "p\n"})
+    known = (Finding("fixture.txt", "GitHub token"),)
+    assert world.prepared.secrets == known
+    assert FAKE not in repr(world.prepared)
+    commit = machine.commit({"fixture.txt": f"{FAKE}\nmore\n"})
+    result = world.host.import_result("order-0004", machine.finish().commit)
+    assert isinstance(result, Imported)
+    assert (result.commit, result.known_secrets) == (commit, known)
+    # The very same file under a second name is a new place.
+    machine.commit({"copy.txt": f"{FAKE}\nmore\n"})
+    refusal = world.host.import_result("order-0004", machine.finish().commit)
+    assert isinstance(refusal, Refused)
+    assert (refusal.reason, refusal.detail) == (Refusal.SECRET, "GitHub token in copy.txt")
+
+
+def test_another_private_key_in_the_same_file_is_new(world: WorkWorld) -> None:
+    head, foot = "-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----"
+    machine = with_base(world, {"test.pem": f"{head}\nAAAA\n{foot}\n"})
+    machine.commit({"test.pem": f"{head}\nBBBB\n{foot}\n"})
+    refusal = world.host.import_result("order-0004", machine.finish().commit)
+    assert isinstance(refusal, Refused)
+    assert (refusal.reason, refusal.detail) == (Refusal.SECRET, "private key in test.pem")
+
+
+def test_a_secret_in_a_path_is_refused_without_naming_it(world: WorkWorld) -> None:
     machine = world.started()
-    (machine.repo / "fixture.txt").rename(machine.repo / "moved.txt")
-    machine.commit({"moved.txt": f"{fake}\nmore\n"})
-    assert isinstance(world.host.import_result(order.id, machine.finish().commit), Imported)
+    machine.commit({f"docs/{FAKE}/a.txt": "a"})
+    result = refused(world, machine.finish().commit)
+    assert (result.reason, result.detail) == (Refusal.SECRET, "GitHub token in a file name")
+
+
+# CA-T30: an order with a secret is not published; its base is scanned above
+
+
+@pytest.mark.parametrize("place", ["text", "rules", "file", "name"])
+def test_a_secret_is_not_published(world: WorkWorld, place: str) -> None:
+    file = world.folder / "input.txt"
+    file.write_text(FAKE if place == "file" else "plain", encoding="utf-8")
+    if place == "rules":
+        world.settings.rules_file.write_text(f"Use {FAKE}.\n", encoding="utf-8")
+    order = WorkOrder("order-0005", FAKE if place == "text" else "Do it.", str(world.target))
+    with pytest.raises(SecretFoundError, match="GitHub token") as error:
+        world.host.prepare(order, world.base, {FAKE if place == "name" else "input.txt": file})
+    assert FAKE not in str(error.value)
+    assert not (world.settings.folder / "order-0005").exists()
+
+
+# CA-T29: a small repository that expands without end
+
+
+def bomb(world: WorkWorld, machine: Machine, levels: int) -> str:
+    """Push a commit whose top folder expands to ten to the power of `levels` files."""
+    tree = git(machine.repo, "mktree", text=f"040000 tree {nested(machine.repo, levels)}\tdeep\n")
+    commit = git(machine.repo, "commit-tree", "-p", world.base, "-m", "bomb", tree)
+    git(machine.repo, "push", "--quiet", str(world.remote), _result(commit))
+    return commit
+
+
+@pytest.mark.parametrize("limit", ["result_max_entries", "result_max_changes"])
+def test_a_tree_that_repeats_itself_is_refused_before_it_is_walked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    limit: str,
+) -> None:
+    world = WorkWorld(tmp_path, monkeypatch, capsys, **{limit: 5000})
+    commit = bomb(world, world.started(), 4)
+    real, called = Git.ended, []
+
+    def ended(self: Git, folder: Path, arguments: list[str], **more: Any) -> Ended:
+        called.append(arguments[0])
+        return real(self, folder, arguments, **more)
+
+    monkeypatch.setattr(Git, "ended", ended)
+    assert refused(world, commit).reason is Refusal.TOO_MANY_PATHS
+    assert not {"diff-tree", "ls-tree"} & set(called)
+
+
+def test_one_file_many_times_counts_for_every_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = WorkWorld(tmp_path, monkeypatch, capsys, result_max_bytes=1000)
+    machine = world.started()
+    machine.commit(dict.fromkeys("abcd", "x" * 300))
+    assert refused(world, machine.finish().commit).detail == "all new files: 1200 bytes"
+
+
+def test_a_wrong_tree(world: WorkWorld) -> None:
+    machine = world.started()
+    machine.commit({"a": "1"})
+    said = machine.finish()
+    assert isinstance(world.host.import_result(ORDER, said.commit, said.tree), Imported)
+    result = world.host.import_result(ORDER, said.commit, "1" * 40)
+    assert isinstance(result, Refused)
+    assert result.reason is Refusal.WRONG_TREE
+
+
+def test_a_badly_named_old_file_can_be_deleted(world: WorkWorld) -> None:
+    machine = with_base(world, {"a\u202eb.txt": "x"})
+    git(machine.repo, "rm", "--quiet", "a\u202eb.txt")
+    machine.commit({"a.txt": "x"})
+    assert isinstance(world.host.import_result("order-0004", machine.finish().commit), Imported)
+
+
+def test_a_folder_of_a_broken_import_is_removed(world: WorkWorld) -> None:
+    left = world.settings.folder / ".import-old"
+    (left / "objects").mkdir(parents=True)
+    WorkRepository(world.settings)
+    assert not left.exists()
 
 
 def test_submodule(world: WorkWorld) -> None:
@@ -347,11 +470,40 @@ def test_cleanup_leaves_other_orders_alone(world: WorkWorld) -> None:
     assert refs == f"refs/bothy/orders/{ORDER}-b/base"
 
 
-def test_the_result_line_of_another_order_does_not_count() -> None:
-    line = "[bothy-result order={} commit={} tree={}]"
-    mine = line.format(ORDER, "a" * 40, "b" * 40)
-    text = f"text\n{mine}\n{line.format('order-0002', 'c' * 40, 'd' * 40)}\nend"
-    found = find_result(text, ORDER)
-    assert found is not None
-    assert found.commit == "a" * 40
-    assert find_result(f"quoted: {mine}", ORDER) is None
+LINE = "[bothy-{} order={} commit={} tree={}]"
+
+
+@pytest.mark.parametrize(
+    ("command", "counts"),
+    [
+        ("python3 .bothy/order.py finish", True),
+        ('cd .. && python3 "/home/user/a repo/.bothy/order.py" finish', True),
+        ("cat docs/log.txt", False),
+        ("cat docs/log.txt # .bothy/order.py finish", False),
+        ("python3 .bothy/order.py finish; cat docs/log.txt", False),
+        ("python3 .bothy/order.py save", False),
+    ],
+)
+def test_only_the_output_of_finish_names_a_result(command: str, counts: bool) -> None:
+    line = LINE.format("result", ORDER, "a" * 40, "b" * 40)
+    call = [entries.calls("Bash", "t1", command=command), entries.returns("t1", f"{line}\n")]
+    found = Finished(ORDER, "a" * 40, "b" * 40)
+    assert find_result(call, ORDER) == (found if counts else None)
+    assert find_result(call, "order-0002") is None
+    assert find_result([entries.says(line), entries.user(line)], ORDER) is None
+    call[1]["message"]["content"][0]["is_error"] = True
+    assert find_result(call, ORDER) is None
+
+
+def test_saved_work_is_named_by_save_or_a_hook() -> None:
+    first = LINE.format("saved", ORDER, "a" * 40, "b" * 40)
+    second = LINE.format("saved", ORDER, "c" * 40, "d" * 40)
+    seen = [
+        entries.calls("Bash", "t1", command="python3 .bothy/order.py save"),
+        entries.returns("t1", first),
+        entries.calls("Bash", "t2", command="cat notes"),
+        entries.returns("t2", second),
+    ]
+    assert find_saved(seen, ORDER) == Finished(ORDER, "a" * 40, "b" * 40)
+    seen.append(entries.stop(hookInfos=[{"output": json.dumps({"systemMessage": second})}]))
+    assert find_saved(seen, ORDER) == Finished(ORDER, "c" * 40, "d" * 40)

@@ -14,7 +14,7 @@ from typing import Any
 
 from bothy_cloud_service.marker import marker_of
 
-__all__ = ["compacted_since", "last_seen", "last_text", "turn_end"]
+__all__ = ["compacted_since", "last_seen", "last_text", "tool_outputs", "turn_end"]
 
 Entry = dict[str, Any]
 
@@ -79,6 +79,27 @@ def last_text(entries: Sequence[Entry], start: int) -> str:
             if text.strip():
                 return text
     return ""
+
+
+def tool_outputs(entries: Sequence[Entry]) -> Iterator[tuple[int, str, str]]:
+    """Every shell command of the session itself that succeeded: index of its result, command, text.
+
+    Subagents are left out, and so is a result whose call is not in `entries`.
+    """
+    commands: dict[str, str] = {}
+    for index, entry in enumerate(entries):
+        if entry.get("isSidechain"):
+            continue
+        if entry.get("type") == "assistant":
+            for call in _blocks(entry, "tool_use"):
+                arguments = call.get("input")
+                if call.get("name") == "Bash" and isinstance(arguments, dict):
+                    commands[str(call.get("id"))] = str(arguments.get("command"))
+        elif entry.get("type") == "user":
+            for result in _blocks(entry, "tool_result"):
+                command = commands.pop(str(result.get("tool_use_id")), None)
+                if command is not None and not result.get("is_error"):
+                    yield index, command, _text(result.get("content"))
 
 
 def _content(entry: Entry) -> object:

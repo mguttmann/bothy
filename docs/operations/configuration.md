@@ -1150,6 +1150,10 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order or of a result (16.5) |  |
 | `cloud.result_max_bytes` |  | Cloud service |  | `536870912` | all new files of one result together (16.5) |  |
 | `cloud.result_max_commits` |  | Cloud service |  | `500` | commits of one result since its base (16.5) |  |
+| `cloud.result_max_entries` |  | Cloud service |  | `1000000` | files and folders of one commit, which is what a checkout creates (16.5) |  |
+| `cloud.result_max_changes` |  | Cloud service |  | `200000` | changed files and folders of all commits of one result together (16.5) |  |
+| `cloud.result_max_trees` |  | Cloud service |  | `100000` | different folders that are read for the count (16.5) |  |
+| `cloud.result_max_tree_bytes` |  | Cloud service |  | `33554432` | size of those folders in git together (16.5) |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets

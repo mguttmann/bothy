@@ -7,11 +7,13 @@ Interface for the service around it, all of it repeatable after a crash:
   start the client in, its one commit, and the branches to push. The same order gives the same
   answer again; the same ID with other content is a `WorkRepoError`.
 - `publish(prepared)` pushes those branches.
-- `find_result(text, order)` finds the line of the session's helper in a tool result of that
-  session's own transcript. Only a commit found there may be imported.
-- `import_result(order, commit)` returns an `Imported` (a checked commit in the local bare
+- `find_result(entries, order)` finds what the session handed over, `find_saved(entries, order)`
+  what it saved without finishing, both in the entries of that session's own transcript. Only a
+  commit found there may be imported, or be named to a session that has to restore it.
+- `import_result(order, commit, tree)` returns an `Imported` (a checked commit in the local bare
   repository, never checked out) or a `Refused` with a named reason.
-- `unfinished(order)` does the same for the newest work the session saved without finishing.
+- `unverified(order)` lists saved commits when no transcript names one. Every session can write
+  them, so they are for the owner's eyes only.
 - `set_stop(order, stopped=...)` sets or lifts the stop branch.
 - `cleanup(order, work=...)` deletes the branches and folders of an order.
 
@@ -31,31 +33,35 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from bothy_cloud_service.gitrun import Git, GitError
+from bothy_cloud_service.handover import Finished, find_result, find_saved
 from bothy_cloud_service.launchtree import launch_files
-from bothy_cloud_service.resultcheck import Limits, Refusal, RefusedError, check
+from bothy_cloud_service.process import OUTPUT_MAX
+from bothy_cloud_service.resultcheck import Limits, Refusal, RefusedError, check, scan_tip
+from bothy_cloud_service.secretscan import Finding, secrets_in
 from bothy_cloud_service.store import private_folder, write_private
+from bothy_cloud_service.treecount import TooManyError, TreeLimits
 
 __all__ = [
     "Branch",
+    "Finding",
     "Finished",
     "Imported",
     "Prepared",
     "Refusal",
     "Refused",
+    "SecretFoundError",
     "WorkOrder",
     "WorkRepoError",
     "WorkRepoSettings",
     "WorkRepository",
     "find_result",
+    "find_saved",
 ]
 
 _ORDER = re.compile(r"[0-9a-z][0-9a-z-]{6,62}[0-9a-z]")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
-_RESULT = re.compile(
-    r"^\[bothy-result order=([0-9a-z-]{8,64}) commit=([0-9a-f]{40}) tree=([0-9a-f]{40})\]\s*$",
-    re.MULTILINE,
-)
+_IMPORT = ".import-"
 # One fixed author and time: the same order then always gives the same commits.
 _AUTHOR = {
     f"GIT_{role}_{name}": value
@@ -70,6 +76,10 @@ _AUTHOR = {
 
 class WorkRepoError(Exception):
     """A step could not be done; nothing is decided by it."""
+
+
+class SecretFoundError(ValueError):
+    """An order holds a secret, so it is not prepared. The text names place and kind only."""
 
 
 @dataclass(frozen=True)
@@ -87,6 +97,10 @@ class WorkRepoSettings:
         file_max_bytes: `cloud.file_max_bytes`.
         result_max_bytes: `cloud.result_max_bytes`, all new files of one result.
         result_max_commits: `cloud.result_max_commits`.
+        result_max_entries: `cloud.result_max_entries`, files and folders of one commit.
+        result_max_changes: `cloud.result_max_changes`, changed paths of all commits together.
+        result_max_trees: `cloud.result_max_trees`, different folders that are read.
+        result_max_tree_bytes: `cloud.result_max_tree_bytes`, their size together.
         git_timeout: `cloud.git_timeout` in seconds, for one git call.
         stop_check_interval: `cloud.stop_check_interval` in seconds.
     """
@@ -101,6 +115,10 @@ class WorkRepoSettings:
     file_max_bytes: int = 99614720
     result_max_bytes: int = 536870912
     result_max_commits: int = 500
+    result_max_entries: int = 1000000
+    result_max_changes: int = 200000
+    result_max_trees: int = 100000
+    result_max_tree_bytes: int = 33554432
     git_timeout: float = 600.0
     stop_check_interval: float = 60.0
 
@@ -138,6 +156,8 @@ class Prepared:
         folder: where the client is started: a repository that holds only `launch_commit`.
         launch_commit: the one commit of that repository.
         branches: what must be in the work repository before the launch.
+        secrets: where the base commit itself holds something that looks like a secret; the
+            sessions will read it. The history before the base is pushed too and is not scanned.
     """
 
     order: str
@@ -145,15 +165,7 @@ class Prepared:
     folder: Path
     launch_commit: str
     branches: tuple[Branch, ...]
-
-
-@dataclass(frozen=True)
-class Finished:
-    """What the helper of a session said it handed over."""
-
-    order: str
-    commit: str
-    tree: str
+    secrets: tuple[Finding, ...]
 
 
 @dataclass(frozen=True)
@@ -168,6 +180,7 @@ class Imported:
         paths: what differs from the base.
         review: changed paths of any of its commits that steer agents, hooks or automation; the
             owner must see them.
+        known_secrets: secrets that changed files already held in the base at the same path.
     """
 
     order: str
@@ -176,6 +189,7 @@ class Imported:
     ref: str
     paths: tuple[str, ...]
     review: tuple[str, ...]
+    known_secrets: tuple[Finding, ...]
 
     @property
     def workflows(self) -> tuple[str, ...]:
@@ -197,20 +211,31 @@ class Refused:
     detail: str
 
 
-def find_result(text: str, order: str) -> Finished | None:
-    """Return the last result line of `order` in `text`, None without one."""
-    found = [Finished(*match.groups()) for match in _RESULT.finditer(text)]
-    return next((line for line in reversed(found) if line.order == order), None)
-
-
 class WorkRepository:
     """The work repository as the host sees it."""
 
     def __init__(self, settings: WorkRepoSettings) -> None:
-        """Create the local folders; nothing is sent."""
+        """Create the local folders; nothing is sent.
+
+        Only one instance may work in `settings.folder` at a time.
+        """
         self._settings = settings
-        self._git = Git(settings.git, settings.ssh_key, settings.git_timeout, 10.0)
+        most = max(OUTPUT_MAX, 2 * settings.file_max_bytes)
+        self._git = Git(settings.git, settings.ssh_key, settings.git_timeout, 10.0, most)
+        self._limits = Limits(
+            settings.file_max_bytes,
+            settings.result_max_bytes,
+            settings.result_max_commits,
+            TreeLimits(
+                settings.result_max_entries,
+                settings.result_max_changes,
+                settings.result_max_trees,
+                settings.result_max_tree_bytes,
+            ),
+        )
         self._folder = private_folder(settings.folder)
+        for left in self._folder.glob(f"{_IMPORT}*"):  # a crash cut off an import
+            shutil.rmtree(left)
         self._bare = settings.repository
         if not (self._bare / "HEAD").exists():
             private_folder(self._bare)
@@ -225,7 +250,8 @@ class WorkRepository:
             files: file name to local file, for the input of the session.
 
         Raises:
-            ValueError: an ID, a file name or the order text is not usable.
+            SecretFoundError: the order text, the rules or a file holds a secret.
+            ValueError: an ID, a file name, the order text or the size of the base is not usable.
             WorkRepoError: git failed, a file is too large, or the ID belongs to other content.
         """
         folder = self._place(order.id)
@@ -239,6 +265,8 @@ class WorkRepository:
         for name, path in files.items():
             if path.stat().st_size > self._settings.file_max_bytes:
                 raise WorkRepoError(f"{name} is larger than an order may hold")
+        rules = self._settings.rules_file.read_text(encoding="utf-8")
+        _refuse_secrets(order.text, rules, files)
         digest = _digest(order, base, files)
         record = folder / "prepared.json"
         if record.exists():
@@ -250,6 +278,12 @@ class WorkRepository:
         private_folder(folder)
         own = f"refs/bothy/orders/{order.id}"
         self._call(self._bare, "fetch", "--quiet", "--no-tags", order.source, f"+{base}:{own}/base")
+        try:
+            found = scan_tip(self._git, self._bare, base, self._limits)
+        except TooManyError as error:
+            raise ValueError(f"the size of the base is not usable: {error}") from error
+        except GitError as error:
+            raise WorkRepoError(str(error)) from error
         branches = [Branch(f"base/{order.id}", base)]
         if files:
             contents = {name: path.read_bytes() for name, path in files.items()}
@@ -267,7 +301,6 @@ class WorkRepository:
             "stop_check_interval": self._settings.stop_check_interval,
             "file_max_bytes": self._settings.file_max_bytes,
         }
-        rules = self._settings.rules_file.read_text(encoding="utf-8")
         tree = launch_files(described, order.text, rules)
         launch = self._commit(folder / "launch", tree, f"launch of {order.id}")
         write_private(
@@ -277,6 +310,7 @@ class WorkRepository:
                 "base": base,
                 "launch_commit": launch,
                 "branches": [asdict(branch) for branch in branches],
+                "secrets": [asdict(finding) for finding in found],
             },
         )
         return self._prepared(order.id)
@@ -290,11 +324,16 @@ class WorkRepository:
         wanted = [f"{branch.commit}:refs/heads/{branch.name}" for branch in prepared.branches]
         self._call(self._bare, "push", "--quiet", "--atomic", self._settings.host_url, *wanted)
 
-    def import_result(self, order: str, commit: str) -> Imported | Refused:
+    def import_result(self, order: str, commit: str, tree: str | None = None) -> Imported | Refused:
         """Fetch `commit` from the branches of `order`, check it, and keep it if it is allowed.
 
         It is fetched into a repository that is thrown away, so a refused commit never lies in
         the local bare repository.
+
+        Args:
+            order: ID of the order.
+            commit: what the transcript of its session names.
+            tree: the tree named beside it, compared when given.
 
         Raises:
             ValueError: the order was not prepared here.
@@ -304,29 +343,20 @@ class WorkRepository:
         if not _COMMIT.fullmatch(commit):
             return Refused(order, commit[:64], Refusal.BAD_ID, "it is not a full commit ID")
         work = f"refs/heads/work/{order}"
-        there = self._listed(f"{work}/")
-        branch = next(
-            (
-                name
-                for name in (f"{work}/result/{commit}", f"{work}/wip/{commit}")
-                if there.get(name) == commit
-            ),
-            None,
-        )
+        there = self._listed(f"{work}/result/{commit}", f"{work}/wip/{commit}")
+        branch = next((name for name, found in there.items() if found == commit), None)
         if branch is None:
             detail = "no branch of this order holds it"
             return Refused(order, commit, Refusal.FOREIGN_COMMIT, detail)
-        limits = Limits(
-            self._settings.file_max_bytes,
-            self._settings.result_max_bytes,
-            self._settings.result_max_commits,
-        )
         kept = f"refs/bothy/results/{order}/{commit}"
-        with tempfile.TemporaryDirectory(dir=self._folder, prefix=".import-") as name:
+        with tempfile.TemporaryDirectory(dir=self._folder, prefix=_IMPORT) as name:
             scratch = self._scratch(Path(name))
             try:
                 self._fetch_checked(scratch, f"{branch}:refs/heads/result", order, commit)
-                changes = check(self._git, scratch, prepared.base, commit, limits)
+                named = self._git.line(scratch, "rev-parse", f"{commit}^{{tree}}")
+                if tree not in (None, named):
+                    raise RefusedError(Refusal.WRONG_TREE, "the transcript names another tree")
+                changes = check(self._git, scratch, prepared.base, commit, self._limits)
             except RefusedError as refused:
                 return Refused(order, commit, refused.reason, refused.detail)
             except GitError as error:
@@ -334,31 +364,21 @@ class WorkRepository:
             self._call(
                 self._bare, "fetch", "--quiet", "--no-tags", str(scratch), f"+{commit}:{kept}"
             )
-        tree = self._call(self._bare, "rev-parse", f"{commit}^{{tree}}")
-        return Imported(order, commit, tree, kept, changes.paths, changes.review)
+        return Imported(
+            *(order, commit, named, kept),
+            *(changes.paths, changes.review, changes.known_secrets),
+        )
 
-    def unfinished(self, order: str) -> Imported | Refused | None:
-        """Import the newest work that the session of `order` saved without finishing.
-
-        Every session can write there, so this is material for the owner, never a result.
+    def unverified(self, order: str) -> tuple[str, ...]:
+        """List the commits that some session saved below `order`; nothing is fetched.
 
         Raises:
-            ValueError: the order was not prepared here.
-            WorkRepoError: the work repository cannot be read; nothing is decided.
+            WorkRepoError: the work repository cannot be read.
         """
-        self._prepared(order)
+        self._place(order)
         place = f"refs/heads/work/{order}/wip/"
-        if not self._listed(place):
-            return None
-        with tempfile.TemporaryDirectory(dir=self._folder, prefix=".import-") as name:
-            scratch = self._scratch(Path(name))
-            try:
-                self._fetch_checked(scratch, f"{place}*:refs/heads/*", order, "")
-            except RefusedError as refused:
-                return Refused(order, "", refused.reason, refused.detail)
-            form = "--format=%(objectname)"
-            newest = self._call(scratch, "for-each-ref", "--sort=-committerdate", "--count=1", form)
-        return self.import_result(order, newest)
+        found = self._listed(place).items()
+        return tuple(sorted(commit for name, commit in found if name == place + commit))
 
     def set_stop(self, order: str, *, stopped: bool) -> None:
         """Set or lift the stop branch, which the session looks at while it works.
@@ -414,7 +434,9 @@ class WorkRepository:
         except FileNotFoundError:
             raise ValueError(f"the order {order} is not prepared") from None
         branches = tuple(Branch(**branch) for branch in data["branches"])
-        return Prepared(order, data["base"], folder / "launch", data["launch_commit"], branches)
+        secrets = tuple(Finding(**finding) for finding in data["secrets"])
+        launch = data["launch_commit"]
+        return Prepared(order, data["base"], folder / "launch", launch, branches, secrets)
 
     def _call(self, folder: Path, *arguments: str, author: bool = False) -> str:
         try:
@@ -455,7 +477,7 @@ class WorkRepository:
         if "fsck error" in ended.errors:
             raise RefusedError(Refusal.MALFORMED, ended.errors.strip().splitlines()[0][:300])
         if ended.code != 0:
-            what = f"{commit or 'the unfinished work'} of {order} cannot be fetched"
+            what = f"{commit} of {order} cannot be fetched"
             raise WorkRepoError(f"{what}: {ended.errors.strip()[-300:]}")
 
     def _listed(self, *starts: str) -> dict[str, str]:
@@ -481,6 +503,21 @@ class WorkRepository:
         names = self._call(self._bare, "for-each-ref", "--format=%(refname)", *starts)
         for name in names.splitlines():
             self._call(self._bare, "update-ref", "-d", name)
+
+
+def _refuse_secrets(text: str, rules: str, files: Mapping[str, Path]) -> None:
+    """Refuse to publish a secret, before anything of the order is written."""
+    parts = {"the order text": text.encode(), "the working rules": rules.encode()}
+    for place, data in parts.items():
+        _refuse_secret(place, data)
+    for name, path in files.items():
+        _refuse_secret("a file name", name.encode())
+        _refuse_secret(f"the file {name}", path.read_bytes())
+
+
+def _refuse_secret(place: str, data: bytes) -> None:
+    for kind in secrets_in(data).values():
+        raise SecretFoundError(f"{kind} in {place}")
 
 
 def _digest(order: WorkOrder, base: str, files: Mapping[str, Path]) -> str:
