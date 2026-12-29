@@ -20,6 +20,9 @@ classifiers = [
 # Processes, terminals, JSON and signals come from the standard library.
 dependencies = []
 
+[project.scripts]
+bothy-cloud-service = "bothy_cloud_service.__main__:main"
+
 [dependency-groups]
 # Exact pins, the versions of sdk/python (one rule set for all Python of the repository).
 dev = [

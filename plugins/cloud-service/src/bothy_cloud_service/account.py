@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The account interface for one configured account, and the choice among several (17.5).
+
+A paid turn needs a fresh reading of the usage that says two things: paid usage is off, and the
+windows have room. Without such a reading there is no start and no message.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable, Collection, Mapping, Sequence
+
+from bothy_cloud_service.ports import AccountState, Grant, Hold, Wait
+from bothy_cloud_service.reader import ReadError
+from bothy_cloud_service.usage import Usage
+
+__all__ = ["OneAccount", "roomiest"]
+
+
+def roomiest(
+    states: Sequence[AccountState], running: Mapping[str, int], full: Collection[str]
+) -> str | None:
+    """The account for a new session: most free share of both windows, then fewest sessions.
+
+    Accounts that are paused, held, full or without usage are left out.
+
+    Examples:
+        >>> a = AccountState("a", used_percent={"five_hour": 80, "seven_day": 10})
+        >>> b = AccountState("b", used_percent={"five_hour": 20, "seven_day": 30})
+        >>> roomiest([a, b], {"b": 4}, ())
+        'b'
+    """
+    usable = [
+        (max(state.used_percent.values()), running.get(state.label, 0), number, state.label)
+        for number, state in enumerate(states)
+        if not state.paused
+        and state.hold is None
+        and state.used_percent
+        and state.label not in full
+    ]
+    return min(usable)[3] if usable else None
+
+
+class OneAccount:
+    """The provider for exactly one account."""
+
+    def __init__(
+        self,
+        grant: Grant,
+        read: Callable[[], Usage],
+        *,
+        max_age: float,
+        start_headroom: float,
+        steady: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Offer the account of `grant`.
+
+        Args:
+            grant: the account.
+            read: a fresh reading; raises ReadError.
+            max_age: `cloud.usage_max_age`.
+            start_headroom: `cloud.start_headroom`.
+            steady: monotonic time. The age of a reading never depends on the wall clock.
+        """
+        self._grant, self._read = grant, read
+        self._max_age, self._headroom = max_age, start_headroom
+        self._steady = steady
+        self._reading = threading.Lock()
+        self._last: tuple[float, Usage] | None = None
+
+    def state(self) -> list[AccountState]:
+        """The account with its last reading."""
+        usage = self._fresh()
+        if usage is None:
+            return [AccountState(self._grant.account, hold=Hold.USAGE_UNKNOWN)]
+        wait = _hold(usage, 0.0)
+        return [
+            AccountState(
+                self._grant.account,
+                hold=wait.hold if wait else None,
+                used_percent=usage.used_percent,
+                resets_at=usage.resets_at,
+            )
+        ]
+
+    def choose(self, order: str, running: Mapping[str, int], full: Collection[str]) -> Grant | Wait:
+        """The account, while it has a place and enough room for a new session."""
+        del order
+        if self._grant.account in full:
+            return Wait(Hold.NO_PLACE)
+        usage = self._usage()
+        if usage is None:
+            return Wait(Hold.USAGE_UNKNOWN)
+        wait = _hold(usage, self._headroom)
+        if wait is None and roomiest(self.state(), running, full) is None:
+            wait = Wait(Hold.USAGE_UNKNOWN)
+        return wait or self._grant
+
+    def may_send(self, grant: Grant) -> Wait | None:
+        """Whether a message may go out; another account than the configured one is unknown."""
+        if grant.account != self._grant.account:
+            return Wait(Hold.NO_ACCOUNT)
+        usage = self._usage()
+        return Wait(Hold.USAGE_UNKNOWN) if usage is None else _hold(usage, 0.0)
+
+    def release(self, order: str) -> None:
+        """Nothing is kept per order."""
+
+    def _fresh(self) -> Usage | None:
+        last = self._last
+        if last is None or not 0 <= self._steady() - last[0] <= self._max_age:
+            return None
+        return last[1]
+
+    def _usage(self) -> Usage | None:
+        """The last good reading while it is fresh and names no hold, else a new one.
+
+        One caller reads; the others do not wait for it, so a slow reading holds up nobody.
+        """
+        usage = self._fresh()
+        if usage is not None and _hold(usage, self._headroom) is None:
+            return usage
+        if not self._reading.acquire(blocking=False):
+            return usage
+        try:
+            self._last = None
+            began = self._steady()
+            usage = self._read()
+            self._last = (began, usage)
+        except ReadError:
+            return None
+        finally:
+            self._reading.release()
+        return usage
+
+
+def _hold(usage: Usage, headroom: float) -> Wait | None:
+    if usage.paid:
+        return Wait(Hold.PAID_USAGE_ON)
+    if usage.free_percent > headroom:
+        return None
+    full = [window for window, used in usage.used_percent.items() if 100.0 - used <= headroom]
+    resets = [usage.resets_at.get(window) for window in full]
+    known = [moment for moment in resets if moment is not None]
+    return Wait(Hold.LIMIT, max(known) if len(known) == len(full) else None)

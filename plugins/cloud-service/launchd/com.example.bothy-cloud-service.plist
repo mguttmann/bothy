@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Cloud service (docs/spec/28-cloud-agents.md 17.7): a LaunchAgent of the owner. Copy it to
+     ~/Library/LaunchAgents under your own label and replace the label and the example paths. It
+     starts again after a crash, but not after an orderly end; an end waits for the client that is
+     under way, so ExitTimeOut is longer than the longest one. The log is in the state folder. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.example.bothy-cloud-service</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/absolute/path/to/bothy-cloud-service/venv/bin/bothy-cloud-service</string>
+		<string>run</string>
+		<string>--config</string>
+		<string>/absolute/path/to/bothy-cloud-service/config.toml</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>ExitTimeOut</key>
+	<integer>240</integer>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StandardOutPath</key>
+	<string>/dev/null</string>
+	<key>StandardErrorPath</key>
+	<string>/dev/null</string>
+</dict>
+</plist>

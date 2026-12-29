@@ -1,0 +1,396 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What a caller can ask of the service (docs/spec/28-cloud-agents.md 17.2 and 17.3).
+
+The desk checks and stores; it never talks to a cloud session. The loop does the rest.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import inspect
+import json
+import os
+import re
+import shutil
+import stat
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
+from bothy_cloud_service import process
+from bothy_cloud_service.config import ServiceConfig
+from bothy_cloud_service.hostclock import HostClock
+from bothy_cloud_service.orders import DAY, NEW_WORK, FollowUp, Order, Orders, Phase
+from bothy_cloud_service.ports import Refused, RunCheck
+from bothy_cloud_service.states import STATES
+
+__all__ = ["Desk", "RequestRefusedError"]
+
+_KEY = re.compile(r"[\x21-\x7e]{1,128}")
+_FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
+_BASE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._/-]{0,199}")
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+_LISTED = 200
+
+
+class RequestRefusedError(Exception):
+    """A request that is not carried out; `code` is its name."""
+
+    def __init__(self, code: str, message: str) -> None:
+        """Name the reason and say it in one sentence."""
+        super().__init__(message)
+        self.code = code
+
+
+class Desk:
+    """The six operations of the socket."""
+
+    def __init__(
+        self,
+        config: ServiceConfig,
+        orders: Orders,
+        runs: RunCheck,
+        clock: HostClock,
+        wake: Callable[[str], None],
+    ) -> None:
+        """Serve requests on `orders`; `wake` tells the loop that an order changed."""
+        self._config, self._orders, self._runs = config, orders, runs
+        self._clock, self._wake = clock, wake
+
+    def handle(self, request: Mapping[str, Any]) -> dict[str, Any]:
+        """Carry out one request `{"op": ..., ...}`.
+
+        Raises:
+            RequestRefusedError: it is not carried out, and nothing changed.
+        """
+        operations: dict[str, Callable[..., dict[str, Any]]] = {
+            "start_agent": self.start_agent,
+            "status": self.status,
+            "list": self.listed,
+            "send": self.send,
+            "result": self.result,
+            "cancel": self.cancel,
+        }
+        members = dict(request)
+        operation = operations.get(str(members.pop("op", None)))
+        if operation is None:
+            raise RequestRefusedError("unknown_operation", "This operation does not exist.")
+        try:
+            inspect.signature(operation).bind(**members)
+        except TypeError:
+            # Also how a caller learns that account, model, effort and environment are not theirs.
+            raise _bad_request() from None
+        if "_parent" in members:  # the service itself names the order that orders (CA-16)
+            raise _bad_request()
+        return operation(**members)
+
+    # ---- operations ---------------------------------------------------------------------------
+
+    def start_agent(  # noqa: PLR0913 - the members of the request
+        self,
+        *,
+        run: str,
+        key: str,
+        text: str,
+        repository: str,
+        base: str,
+        want: str,
+        title: str,
+        files: list[str] | None = None,
+        _parent: str | None = None,
+    ) -> dict[str, Any]:
+        """Take an order. The same key of the same run gives the same order again."""
+        asked = (text, repository, base, want, title, files or [])
+        if not all(isinstance(value, str) for value in (run, *asked[:-1])):
+            raise _bad_request()
+        if not isinstance(asked[-1], list) or not all(isinstance(name, str) for name in asked[-1]):
+            raise _bad_request()
+        self._check_key(key)
+        digest = hashlib.sha256(json.dumps(asked).encode()).hexdigest()
+        for known in self._orders.all():
+            if (known.run, known.key) == (run, key):
+                return self._again(known, digest)
+        self._check_text(text)
+        self._check_order(repository, base, want, title)
+        depth = self._depth(_parent)
+        if not self._clock.trusted():
+            raise RequestRefusedError("clock_unknown", STATES["clock_unknown"].sentence)
+        self._check_limits(self._orders.all(), run)
+        thread = self._confirm(run)
+        commit = _commit_of(self._config.repositories[repository], base)
+        folder = self._orders.new_folder()
+        try:
+            names = self._copy(asked[-1], folder / "files")
+            now = self._clock.now()
+            order = Order(
+                id=folder.name,
+                run=run,
+                thread=thread,
+                key=key,
+                digest=digest,
+                title=title,
+                text=text,
+                want=want,
+                repository=repository,
+                base=commit,
+                files=names,
+                depth=depth,
+                accepted_at=now,
+                changed_at=now,
+            )
+            twin: list[Order] = []
+
+            def check(orders: list[Order]) -> str | None:
+                twin.extend(other for other in orders if (other.run, other.key) == (run, key))
+                if twin:
+                    return "twin"
+                self._check_limits(orders, run)
+                return None
+
+            problem = self._orders.add(order, check)
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        if problem is not None:
+            shutil.rmtree(folder, ignore_errors=True)
+            return self._again(twin[0], digest)
+        self._wake(order.id)
+        return self._view(order)
+
+    def status(self, *, order: str) -> dict[str, Any]:
+        """Say where an order stands."""
+        found = self._get(order)
+        return self._view(found) | {"text": self._text(found)[-2000:]}
+
+    def listed(self, *, run: str | None = None) -> dict[str, Any]:
+        """Name the orders, newest first, all or those of one run."""
+        orders = [order for order in self._orders.all() if run in (None, order.run)]
+        return {"orders": [self._view(order) for order in orders[: -_LISTED - 1 : -1]]}
+
+    def send(  # noqa: PLR0913 - the members of the request
+        self,
+        *,
+        order: str,
+        run: str,
+        key: str = "",
+        text: str = "",
+        message: str = "",
+        answer: str = "",
+    ) -> dict[str, Any]:
+        """Store a message for the session, or the owner's word on a message in doubt.
+
+        With `text` the message goes to the same session on the same account, also long after
+        its end. With `message` and `answer` (`repeat` or `drop`) the message that status names in
+        `detail` is sent again or left.
+        """
+        if not all(isinstance(value, str) for value in (run, text, message, answer)):
+            raise _bad_request()
+        found = self._get(order)
+        if message or answer:
+            if answer not in ("repeat", "drop") or text or key:
+                raise _bad_request()
+            self._confirm(run)
+            if found.state != "message_unclear" or found.detail != message:
+                raise RequestRefusedError("not_in_doubt", "This message is not in doubt.")
+            changed = self._orders.change(
+                order, lambda now: {"answers": {**now.answers, message: answer}}
+            )
+            self._wake(order)
+            return self._view(changed)
+        self._check_key(key)
+        self._check_text(text)
+        if self._sent(found, key, text):
+            return self._view(found)
+        self._confirm(run)
+
+        def add(now: Order) -> dict[str, Any]:
+            if self._sent(now, key, text):
+                return {}
+            if now.phase is Phase.DONE and now.session is None:
+                raise RequestRefusedError("no_session", "This order has no cloud session.")
+            if now.phase is not Phase.DONE and now.stop:
+                raise RequestRefusedError("stopping", "This order is being stopped.")
+            more = {"messages": (*now.messages, FollowUp(text, key))}
+            if now.phase is not Phase.DONE:
+                return more
+            return {**NEW_WORK, **more, "phase": Phase.WAITING, "state": "waiting_place"}
+
+        changed = self._orders.change(order, add)
+        self._wake(order)
+        return self._view(changed)
+
+    def result(self, *, order: str) -> dict[str, Any]:
+        """Hand over what an ended order left."""
+        found = self._get(order)
+        if found.phase is not Phase.DONE:
+            raise RequestRefusedError("not_finished", STATES[found.state].sentence)
+        if not found.fetched:
+            found = self._orders.change(
+                order, lambda now: {"fetched": True} if now.phase is Phase.DONE else {}
+            )
+        report = self._orders.folder(order) / "report.md"
+        return self._view(found) | {
+            "text": self._text(found),
+            "commit": found.commit if found.ref else None,
+            "ref": found.ref or None,
+            "review": list(found.review),
+            "report": str(report) if found.report else None,
+        }
+
+    def cancel(self, *, order: str) -> dict[str, Any]:
+        """Store the wish to stop; an order that has ended stays as it is."""
+        self._get(order)
+
+        def stop(now: Order) -> dict[str, Any]:
+            if now.phase is Phase.DONE or now.stop:
+                return {}
+            return {"stop": "owner", "state": "stopping", "detail": "", "until": 0.0}
+
+        changed = self._orders.change(order, stop)
+        self._wake(order)
+        return self._view(changed)
+
+    # ---- checks -------------------------------------------------------------------------------
+
+    def _get(self, order: object) -> Order:
+        found = self._orders.get(order) if isinstance(order, str) else None
+        if found is None:
+            raise RequestRefusedError("unknown_order", "There is no such order.")
+        return found
+
+    def _confirm(self, run: str) -> str:
+        """The thread of the run, once the server said that the owner triggered it."""
+        try:
+            word = self._runs.confirm(run)
+        except Exception:
+            raise RequestRefusedError(
+                "run_not_confirmed_now", "The Bothy server cannot confirm the run at the moment."
+            ) from None
+        if isinstance(word, Refused):
+            raise RequestRefusedError(word.code, "The run is not confirmed as the owner's.")
+        if word.run != run:
+            raise RequestRefusedError("run_mismatch", "The answer is about another run.")
+        return word.thread
+
+    def _check_limits(self, orders: list[Order], run: str) -> None:
+        limits, since = self._config.limits, self._clock.now() - DAY
+        if sum(order.run == run for order in orders) >= limits.orders_per_run:
+            raise RequestRefusedError("run_limit", "This run has no orders left.")
+        if sum(order.accepted_at > since for order in orders) >= limits.orders_per_day:
+            raise RequestRefusedError("day_limit", "There are no orders left in these 24 hours.")
+
+    def _depth(self, parent: str | None) -> int:
+        depth = 1 if parent is None else self._get(parent).depth + 1
+        if depth > self._config.limits.order_max_depth:
+            raise RequestRefusedError("depth_limit", "An ordered session cannot order.")
+        return depth
+
+    def _check_key(self, key: object) -> None:
+        if not isinstance(key, str) or not _KEY.fullmatch(key):
+            raise RequestRefusedError("bad_key", "A key has 1 to 128 visible ASCII characters.")
+
+    def _check_text(self, text: str) -> None:
+        most = self._config.limits.order_text_max_bytes
+        try:
+            size = len(text.encode())
+        except UnicodeEncodeError:
+            size = 0
+        if not text.strip() or "\0" in text or not 0 < size <= most:
+            raise RequestRefusedError("bad_text", f"A text has 1 to {most} bytes and no NUL.")
+
+    def _check_order(self, repository: str, base: str, want: str, title: str) -> None:
+        if repository not in self._config.repositories:
+            raise RequestRefusedError("unknown_repository", "This repository is not configured.")
+        if not _BASE.fullmatch(base):
+            raise RequestRefusedError("bad_base", "The base is no branch and no commit.")
+        if want not in ("report", "branch"):
+            raise RequestRefusedError("bad_want", "An order wants a report or a branch.")
+        if not title.strip() or len(title) > 120 or title[0] == "-" or not title.isprintable():
+            raise RequestRefusedError("bad_title", "A title is one line of 1 to 120 characters.")
+
+    def _again(self, known: Order, digest: str) -> dict[str, Any]:
+        if known.digest != digest:
+            raise RequestRefusedError("key_conflict", "This key was used for another order.")
+        return self._view(known)
+
+    @staticmethod
+    def _sent(order: Order, key: str, text: str) -> bool:
+        known = next((message for message in order.messages if message.key == key), None)
+        if known is not None and known.text != text:
+            raise RequestRefusedError("key_conflict", "This key was used for another message.")
+        return known is not None
+
+    def _copy(self, paths: list[str], folder: Path) -> tuple[str, ...]:
+        """Copy the files of an order, because the originals may change before the launch."""
+        names = [Path(path).name for path in paths]
+        if len({name.casefold() for name in names}) != len(names):
+            raise RequestRefusedError("bad_file", "Two files have the same name.")
+        folder.mkdir(mode=0o700)
+        for path, name in zip(paths, names, strict=True):
+            if not _FILE.fullmatch(name) or not Path(path).is_absolute():
+                raise RequestRefusedError("bad_file", "A file name or path is not usable.")
+            self._copy_one(path, folder / name)
+        return tuple(names)
+
+    def _copy_one(self, path: str, to: Path) -> None:
+        most = self._config.limits.file_max_bytes
+        try:
+            # Without waiting: a pipe with nobody at its other end would block the open.
+            source = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+        except (OSError, ValueError):
+            raise RequestRefusedError("bad_file", "A file cannot be read.") from None
+        with source, os.fdopen(os.open(to, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as target:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise RequestRefusedError("bad_file", "A path is not a regular file.")
+            size = 0
+            while data := source.read(1 << 20):
+                size += len(data)
+                if size > most:
+                    raise RequestRefusedError("file_limit", f"A file has at most {most} bytes.")
+                target.write(data)
+
+    # ---- answers ------------------------------------------------------------------------------
+
+    def _text(self, order: Order) -> str:
+        path = self._orders.folder(order.id) / "text.json"
+        return str(json.loads(path.read_bytes())) if path.exists() else ""
+
+    @staticmethod
+    def _view(order: Order) -> dict[str, Any]:
+        state = STATES[order.state]
+        session = order.session
+        return {
+            "order": order.id,
+            "run": order.run,
+            "thread": order.thread,
+            "title": order.title,
+            "state": order.state,
+            "run_state": state.run_state,
+            "actor": state.actor,
+            "sentence": state.sentence,
+            "detail": order.detail,
+            "until": order.until or None,
+            "ended": order.phase is Phase.DONE,
+            "fetched": order.fetched,
+            "account": order.account or None,
+            "session_url": f"https://claude.ai/code/{session}" if session else None,
+            "accepted_at": order.accepted_at,
+            "ended_at": order.ended_at or None,
+        }
+
+
+def _bad_request() -> RequestRefusedError:
+    text = "A member is missing, is not known or has the wrong type."
+    return RequestRefusedError("bad_request", text)
+
+
+def _commit_of(source: Path, base: str) -> str:
+    """The commit that `base` names in the local repository `source`, now and for good."""
+    argv = ["/usr/bin/git", "-c", "core.fsmonitor=false", "rev-parse", "--verify", "--quiet"]
+    environment = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_CONFIG_GLOBAL": "/dev/null"}
+    folder = source if source.is_dir() else Path("/")
+    ended = process.run([*argv, f"{base}^{{commit}}"], environment, folder, timeout=20.0)
+    commit = ended.output.decode("ascii", "replace").strip()
+    if ended.code != 0 or not _COMMIT.fullmatch(commit):
+        raise RequestRefusedError("unknown_base", "The repository does not have this base.")
+    return commit

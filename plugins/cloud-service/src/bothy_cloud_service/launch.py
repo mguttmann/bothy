@@ -52,6 +52,13 @@ _TRUST = "yes,itrustthisfolder"
 # How the client closes that dialog.
 _TRUST_END = "entertoconfirm\u00b7esctocancel"
 _CHOSEN = f"\u276f{_TRUST}"
+# How the cloud may say that the account has no room for one more session. The wording is not
+# recorded yet (CA-07); a text that is not matched ends as a failed launch.
+_NO_PLACE = re.compile(
+    r"toomany(?:active|concurrent|cloud|running|open|parallel)*sessions"
+    r"|(?:concurrent|active|cloud|parallel|running)sessions?limit|sessionlimit"
+    r"|maximumnumberof(?:active|concurrent|cloud|running|open|parallel)*sessions"
+)
 _ARROW_DOWN, _ENTER = b"\x1b[B", b"\r"
 _ROWS, _COLUMNS = 50, 200
 _SCREEN_BYTES = 262144
@@ -86,6 +93,8 @@ class LaunchProblem(StrEnum):
     CLIENT_ENDED = "client_ended"
     UNKNOWN_DIALOG = "unknown_dialog"
     NOT_STARTED = "not_started"
+    NO_PLACE = "no_place"
+    """The cloud refused one more session; wait and launch again."""
 
 
 @dataclass(frozen=True)
@@ -109,7 +118,7 @@ class LaunchResult:
     @property
     def may_exist(self) -> bool:
         """Whether a session may exist: a client that had the order may have created one."""
-        return self.problem is not LaunchProblem.NOT_STARTED
+        return self.problem not in (LaunchProblem.NOT_STARTED, LaunchProblem.NO_PLACE)
 
 
 def launch_arguments(order: LaunchOrder) -> list[str]:
@@ -168,6 +177,8 @@ def launch(settings: ClientSettings, order: LaunchOrder, folder: Path) -> Launch
         problem = None
     elif client.returncode == process.NOT_STARTED:
         problem = LaunchProblem.NOT_STARTED
+    elif _refused_for_places(screen.text(), order):
+        problem = LaunchProblem.NO_PLACE
     elif client.returncode == -signal.SIGALRM:
         problem = LaunchProblem.TIMEOUT
     return LaunchResult(session, url, problem, screen.text()[-20000:], left)
@@ -257,6 +268,14 @@ def _drive(screen: _Screen) -> LaunchProblem | None:
         elif any(mark in dialog for mark in _DIALOG):
             return LaunchProblem.UNKNOWN_DIALOG
     return LaunchProblem.TIMEOUT
+
+
+def _refused_for_places(text: str, order: LaunchOrder) -> bool:
+    """Whether the client says that there is no room; what the order itself says does not count."""
+    drawn = "".join(text.split()).casefold()
+    for own in (order.text, order.title):
+        drawn = drawn.replace("".join(own.split()).casefold(), "")
+    return _NO_PLACE.search(drawn) is not None
 
 
 def _chosen(dialog: str) -> bool:

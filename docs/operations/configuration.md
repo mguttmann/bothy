@@ -1145,6 +1145,37 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
+| `cloud.places_per_account` |  | Cloud service |  | `5` | sessions at once on one account that names no number of its own (17.4); raised by measurement |  |
+| `cloud.orders_per_run` |  | Cloud service |  | `40` | all orders of one run |  |
+| `cloud.orders_per_day` |  | Cloud service |  | `120` | all orders of any 24 hours |  |
+| `cloud.order_max_depth` |  | Cloud service |  | `1` | 1: an ordered session cannot order |  |
+| `cloud.order_wrap_up_after` |  | Cloud service |  | `7200s` | then the session is told to commit and finish |  |
+| `cloud.order_stop_after` |  | Cloud service |  | `14400s` | then the order is stopped with a notice |  |
+| `cloud.order_text_max_bytes` |  | Cloud service |  | `32768` | longest text of an order and of a follow-up |  |
+| `cloud.report_max_bytes` |  | Cloud service |  | `1048576` | largest report |  |
+| `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order |  |
+| `cloud.launch_attempts` |  | Cloud service |  | `2` | launches of one order; a refusal for lack of room does not count |  |
+| `cloud.start_headroom` |  | Cloud service |  | `10` | percent that must be free in both windows for a new session |  |
+| `cloud.usage_max_age` |  | Cloud service |  | `600s` | oldest reading of the usage that allows a paid turn |  |
+| `cloud.usage_timeout` |  | Cloud service |  | `60s` | longest reading of the usage |  |
+| `cloud.read_interval` |  | Cloud service |  | `60s` | pause between two reads of a working session |  |
+| `cloud.retry_min` |  | Cloud service |  | `15s` | first pause after a failure; it doubles each time |  |
+| `cloud.retry_max` |  | Cloud service |  | `900s` | longest pause after a failure |  |
+| `cloud.stop_quiet` |  | Cloud service |  | `1800s` | a stopped session without a new entry for so long gives its place back |  |
+| `cloud.order_retention` |  | Cloud service |  | `2592000s` | then an ended order is deleted with its messages and its transcript copy |  |
+| `cloud.workers` |  | Cloud service |  | `8` | steps, and so clients, at the same time; not the number of sessions |  |
+| `cloud.client` |  | Cloud service |  | no default, required | absolute path of the client |  |
+| `cloud.state_dir` |  | Cloud service |  | no default, required | private folder of the service with its socket |  |
+| `cloud.model` |  | Cloud service |  | no default, required | model of every session |  |
+| `cloud.effort` |  | Cloud service |  | `medium` | effort of every session |  |
+| `cloud.permission_mode` |  | Cloud service |  | `auto` | permission mode of every session |  |
+| `cloud.starts_paused` |  | Cloud service |  | `false` | no new session is started |  |
+| `cloud.account_label` |  | Cloud service |  | empty | label of the account of the shipped provider |  |
+| `cloud.account_login` |  | Cloud service |  | empty | its login folder |  |
+| `cloud.environment` |  | Cloud service |  | empty | ID of its cloud environment |  |
+| `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (17.5) |  |
+| `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (17.3); without it every order is refused |  |
+| `cloud.work_repository` |  | Cloud service |  | empty | `module:function` of the work repository; without it no order can be prepared |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets

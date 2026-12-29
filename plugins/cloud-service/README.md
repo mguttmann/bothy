@@ -1,7 +1,8 @@
 # Cloud service
 
-Status: built (CA-03, CA-04), planned (CA-05, CA-06). No program to start yet: this is the layer
-the cloud service will stand on. Contract:
+Status: built (CA-03, CA-04, CA-06), planned (CA-05, CA-07, CA-08). The program starts, but it
+refuses every order until a check of the owner's run is configured (CA-08), and it can prepare none
+without the work repository (CA-05). Contract:
 [28-cloud-agents.md](../../docs/spec/28-cloud-agents.md); reasons:
 [ADR 0080](../../docs/adr/0080-cloud-sessions-through-a-local-cloud-service.md).
 
@@ -21,8 +22,33 @@ folder of its own, never in the everyday one.
 | `marker`, `outbox` | the marker and the messages on disk (6) |
 | `store`, `transcript` | the transcript copy and what its entries say (7) |
 | `conversation` | all of it for one session |
+| `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (17.7) |
+| `server`, `desk` | the Unix socket and what is accepted (17.2, 17.3) |
+| `orders`, `engine` | the orders on disk and the loop that carries them through (17.1, 17.4) |
+| `account`, `usage` | the provider for one account and the reading of its usage (17.5) |
+| `ports` | the interfaces: check of a run, accounts, work repository |
+| `states`, `hostclock`, `journal` | sentences for the owner, trust in the clock, the log |
 
-A conversation folder has one writer; the service that enforces this comes with CA-06.
+## Start
+
+```toml
+# ~/.config/bothy-cloud-service/config.toml, mode 0600
+[cloud]
+client = "/path/to/claude"
+state_dir = "/path/to/state"
+model = "model-name"
+account_label = "main"
+account_login = "/path/to/login-folder"
+environment = "environment-id"
+
+[repositories]
+example = "/path/to/example-repository"
+```
+
+`uv run --locked bothy-cloud-service check-config --config <file>` checks the file,
+`... run --config <file>` starts the service. The state folder needs a short path: a Unix socket
+allows about 100 characters. The template for launchd is
+[launchd/com.example.bothy-cloud-service.plist](launchd/com.example.bothy-cloud-service.plist).
 
 ## Tests
 

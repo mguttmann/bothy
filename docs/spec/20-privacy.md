@@ -425,7 +425,7 @@ How it is built (M7-07, docs/decisions.d/M7-07.md D-M7-07-1 to D-M7-07-10):
 | Agent runtimes | no deletion reaches them (4.2); whoever runs the runtime is responsible for storage and periods in the runtime; list them as separate recipients in the record |
 | LLM providers | periods of the provider; example Anthropic API: inputs and outputs deleted "within 30 days", for policy violations up to 2 years (https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data, retrieved 2026-10-10 [verified]) |
 | Runner host (computer use) | screenshots and typed text in the transcript of the Claude Code session until the run ends; then the runner deletes the session's transcript and tool result files ([27-computer-use.md](27-computer-use.md) 10.5) |
-| Host of the cloud service | messages to cloud sessions and copies of their transcripts, in files of the user alone ([28-cloud-agents.md](28-cloud-agents.md) 7.1); no deletion of the server reaches them, and the service deletes nothing yet (its periods come with CA-06) |
+| Host of the cloud service | orders with their files, messages to cloud sessions, copies of their transcripts and results, in files of the user alone ([28-cloud-agents.md](28-cloud-agents.md) 7.1, 17.1); no deletion of the server reaches them; the service deletes an order with all of it `cloud.order_retention` after its end. What lies in the account at the provider is not deleted by it |
 | Push services | no contents (ADR 0031) |
 | Telemetry backends | no contents; period in the backend |
 

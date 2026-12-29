@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The provider for one account: no paid turn without a good usage that says paid usage is off."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+from conftest import World
+
+from bothy_cloud_service.account import OneAccount, roomiest
+from bothy_cloud_service.ports import AccountState, Grant, Hold, Wait
+from bothy_cloud_service.reader import ReadError
+from bothy_cloud_service.usage import Usage, read_usage
+
+GRANT = Grant("main", Path("/srv/login"), "env_example1")
+
+
+class Readings:
+    def __init__(self, *readings: Usage | None) -> None:
+        self.left = list(readings)
+        self.count = 0
+        self.now = 0.0
+
+    def __call__(self) -> Usage:
+        self.count += 1
+        reading = self.left.pop(0) if len(self.left) > 1 else self.left[0]
+        if reading is None:
+            raise ReadError("invented")
+        return reading
+
+    def account(self) -> OneAccount:
+        return OneAccount(GRANT, self, max_age=600, start_headroom=10, steady=lambda: self.now)
+
+
+def usage(five_hour: float, seven_day: float = 0, *, paid: bool = False) -> Usage:
+    resets = {"five_hour": 1000.0, "seven_day": 9000.0}
+    return Usage(paid, {"five_hour": five_hour, "seven_day": seven_day}, resets)
+
+
+@pytest.mark.parametrize(
+    ("reading", "start", "message"),
+    [
+        (usage(50), GRANT, None),
+        (usage(92), Wait(Hold.LIMIT, 1000.0), None),
+        (usage(100), Wait(Hold.LIMIT, 1000.0), Wait(Hold.LIMIT, 1000.0)),
+        (usage(100, 100), Wait(Hold.LIMIT, 9000.0), Wait(Hold.LIMIT, 9000.0)),
+        (usage(1, paid=True), Wait(Hold.PAID_USAGE_ON), Wait(Hold.PAID_USAGE_ON)),
+        (None, Wait(Hold.USAGE_UNKNOWN), Wait(Hold.USAGE_UNKNOWN)),
+    ],
+)
+def test_what_a_reading_allows(reading: Usage | None, start: Any, message: Any) -> None:
+    assert Readings(reading).account().choose("o", {}, ()) == start
+    assert Readings(reading).account().may_send(GRANT) == message
+
+
+def test_a_reading_is_used_for_its_time_and_never_longer() -> None:
+    readings = Readings(usage(5), None)
+    account = readings.account()
+    assert account.may_send(GRANT) is None
+    readings.now = 600.0
+    assert account.may_send(GRANT) is None
+    assert readings.count == 1
+    readings.now = 601.0
+    assert account.state()[0].hold is Hold.USAGE_UNKNOWN
+    assert account.may_send(GRANT) == Wait(Hold.USAGE_UNKNOWN)
+    assert account.may_send(GRANT) == Wait(Hold.USAGE_UNKNOWN)  # the old one never comes back
+
+
+def test_a_limit_is_looked_at_again_at_once() -> None:
+    account = Readings(usage(100), usage(0)).account()
+    assert account.may_send(GRANT) == Wait(Hold.LIMIT, 1000.0)
+    assert account.may_send(GRANT) is None
+
+
+def test_full_and_foreign_accounts() -> None:
+    account = Readings(usage(5)).account()
+    assert account.choose("o", {"main": 5}, {"main"}) == Wait(Hold.NO_PLACE)
+    assert account.may_send(Grant("gone", Path("/srv/other"), "env_x")) == Wait(Hold.NO_ACCOUNT)
+
+
+def test_a_slow_reading_holds_up_nobody() -> None:
+    reading, go_on = threading.Event(), threading.Event()
+
+    def slow() -> Usage:
+        reading.set()
+        go_on.wait(10)
+        return usage(5)
+
+    account = OneAccount(GRANT, slow, max_age=600, start_headroom=10)
+    first = threading.Thread(target=account.may_send, args=(GRANT,))
+    first.start()
+    assert reading.wait(10)
+    assert account.may_send(GRANT) == Wait(Hold.USAGE_UNKNOWN)
+    go_on.set()
+    first.join(10)
+    assert account.may_send(GRANT) is None
+
+
+def test_roomiest() -> None:
+    def state(label: str, five_hour: float, seven_day: float, **more: Any) -> AccountState:
+        used = {"five_hour": five_hour, "seven_day": seven_day}
+        return AccountState(label, used_percent=used, **more)
+
+    states = [
+        state("week", 0, 90),
+        state("a", 30, 20),
+        state("b", 10, 30),
+        state("paused", 0, 0, paused=True),
+        state("held", 0, 0, hold=Hold.PAID_USAGE_ON),
+        AccountState("unread"),
+    ]
+    assert roomiest(states, {}, ()) == "a"
+    assert roomiest(states, {"a": 2, "b": 1}, ()) == "b"
+    assert roomiest(states, {}, {"a", "b"}) == "week"
+    assert roomiest(states[3:], {}, ()) is None
+
+
+def test_usage_is_read_with_a_control_request_only(world: World) -> None:
+    got = read_usage(world.settings, 30.0)
+    assert got.paid is False
+    assert got.used_percent == {"five_hour": 12.5, "seven_day": 40.0}
+    assert list(got.resets_at) == ["five_hour"]
+    assert got.free_percent == 60.0
+    assert not world.calls("send")
+
+
+GOOD = {"utilization": 1, "resets_at": None}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {},
+        {"rate_limits": None},
+        {"rate_limits": {"five_hour": GOOD, "seven_day": GOOD}},
+        {"rate_limits": {"five_hour": GOOD, "seven_day": GOOD, "extra_usage": {"is_enabled": 0}}},
+        {"rate_limits": {"five_hour": GOOD, "extra_usage": {"is_enabled": False}}},
+        {
+            "rate_limits": {
+                "five_hour": {"utilization": None},
+                "seven_day": GOOD,
+                "extra_usage": {"is_enabled": False},
+            }
+        },
+    ],
+)
+def test_a_usage_of_another_form_is_no_usage(world: World, answer: dict[str, Any]) -> None:
+    world.plan(read={"usage": answer})
+    with pytest.raises(ReadError):
+        read_usage(world.settings, 30.0)

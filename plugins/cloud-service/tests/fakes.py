@@ -1,0 +1,387 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A whole service in one thread: fake cloud, accounts, work repository, run check and time.
+
+Everything is constructed (entries.py). `Killer` ends the "process" at a chosen point: it raises
+through all of the code, and the test then makes a new service from what is on the disk.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import threading
+from collections.abc import Callable, Collection, Mapping, Sequence
+from concurrent.futures import Future
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import entries as e
+import pytest
+
+from bothy_cloud_service import conversation, engine, orders, outbox
+from bothy_cloud_service.account import roomiest
+from bothy_cloud_service.config import Limits, ServiceConfig
+from bothy_cloud_service.desk import Desk
+from bothy_cloud_service.engine import Engine
+from bothy_cloud_service.hostclock import HostClock
+from bothy_cloud_service.launch import LaunchProblem, LaunchResult
+from bothy_cloud_service.marker import marker_of
+from bothy_cloud_service.orders import Order, Orders
+from bothy_cloud_service.ports import AccountState, Grant, Hold, OwnerRun, Refused, Wait, WorkOrder
+from bothy_cloud_service.reader import ReadError
+
+RUN = "run-1"
+COMMIT = "c" * 40
+START = 1798550000.0
+
+
+class KilledError(BaseException):
+    """The process is gone."""
+
+
+class Killer:
+    """Counts the points at which a process can die and dies at the chosen one."""
+
+    def __init__(self) -> None:
+        self.passed: list[str] = []
+        self.at: int | None = None
+        self.on = ""
+
+    def point(self, name: str) -> None:
+        self.passed.append(name)
+        if self.at is not None and len(self.passed) == self.at:
+            self.at = None
+            raise KilledError(name)
+        if self.on == name:
+            self.on = ""
+            raise KilledError(name)
+
+    def around(self, name: str, call: Callable[..., Any]) -> Callable[..., Any]:
+        def wrapped(*args: Any, **more: Any) -> Any:
+            self.point(f"before {name}")
+            got = call(*args, **more)
+            self.point(f"after {name}")
+            return got
+
+        return wrapped
+
+
+@dataclass
+class Session:
+    login: str
+    entries: list[dict[str, Any]] = field(default_factory=list)
+
+    def texts(self) -> list[str]:
+        found = [x["message"]["content"] for x in self.entries if x["type"] == "user"]
+        return [text for text in found if isinstance(text, str)]
+
+
+class Cloud:
+    """Sessions that do their work in the moment a message arrives."""
+
+    def __init__(self) -> None:
+        self.sessions: dict[str, Session] = {}
+        self.launches: list[str] = []
+        self.launch_plan: list[LaunchProblem] = []
+        self.sends: list[tuple[str, str]] = []
+        self.send_plan: list[str] = []
+        self.reads: list[str] = []
+        self.unreadable: set[str] = set()
+        self.room: dict[str, int] = {}
+        self.reply: Callable[[str, str], list[dict[str, Any]]] = finishes
+        self.arguments: list[Any] = []
+
+    def launch(self, settings: Any, order: Any, folder: Path) -> LaunchResult:
+        assert folder.is_dir()
+        self.launches.append(order.text)
+        self.arguments.append(order)
+        login = str(settings.config_dir)
+        problem = self.launch_plan.pop(0) if self.launch_plan else None
+        here = [session for session in self.sessions.values() if session.login == login]
+        if login in self.room and len(here) >= self.room[login]:
+            problem = LaunchProblem.NO_PLACE
+        if problem is not None:
+            return LaunchResult(None, None, problem, "a screen")
+        name = f"session_{len(self.sessions):016d}"
+        self.sessions[name] = Session(login)
+        self.take(name, order.text)
+        return LaunchResult(name, None, None, "")
+
+    def take(self, session: str, text: str) -> None:
+        if "Do the order " in text:
+            _orders[session] = text.split("Do the order ")[1][:16]
+        self.sessions[session].entries += [e.user(text), *self.reply(session, text)]
+
+    def send(self, settings: Any, session: str, text: str) -> str | None:
+        assert self.sessions[session].login == str(settings.config_dir)
+        self.sends.append((session, text))
+        plan = self.send_plan.pop(0) if self.send_plan else "take"
+        if plan != "lost":
+            self.take(session, text)
+        return None if plan == "take" else "invented"
+
+    def read(self, settings: Any, session: str, page: Callable[[list[Any]], None]) -> None:
+        self.reads.append(session)
+        if session in self.unreadable:
+            raise ReadError("invented")
+        page(list(self.sessions[session].entries))
+
+
+def line(order: str, commit: str = COMMIT) -> str:
+    return f"[bothy-result order={order} commit={commit} tree={'d' * 40}]"
+
+
+_orders: dict[str, str] = {}
+
+
+def finishes(session: str, text: str) -> list[dict[str, Any]]:
+    """Do the work at once and print the result line."""
+    call = f"call-{len(text)}-{id(text)}"
+    return [
+        e.calls("Bash", call),
+        e.returns(call, line(_orders[session])),
+        e.says("All done."),
+        e.stop(),
+    ]
+
+
+def ends(session: str, text: str) -> list[dict[str, Any]]:
+    """End the turn without a result line."""
+    del session, text
+    return [e.says("I stop here."), e.stop()]
+
+
+def works(session: str, text: str) -> list[dict[str, Any]]:
+    """Never end the turn."""
+    del session, text
+    return [e.says("Still at it.")]
+
+
+class Pool:
+    """Several accounts whose list the test changes while the service runs."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.accounts: dict[str, AccountState] = {}
+        self.waits: dict[str, Wait] = {}
+        self.released: list[str] = []
+        self.choosing = threading.Lock()
+        self.add("main")
+
+    def add(self, label: str, five_hour: float = 0, seven_day: float = 0, **more: Any) -> None:
+        used = {"five_hour": five_hour, "seven_day": seven_day}
+        self.accounts[label] = AccountState(label, used_percent=used, **more)
+
+    def grant(self, label: str) -> Grant:
+        return Grant(label, self.folder / f"login-{label}", f"env_{label}")
+
+    def state(self) -> Sequence[AccountState]:
+        return list(self.accounts.values())
+
+    def choose(self, order: str, running: Mapping[str, int], full: Collection[str]) -> Grant | Wait:
+        del order
+        assert self.choosing.acquire(blocking=False), "two choices at once"
+        try:
+            for label, wait in self.waits.items():
+                if label in self.accounts:
+                    self.accounts[label] = replace(self.accounts[label], hold=wait.hold)
+            best = roomiest(self.state(), running, full)
+            if best is not None:
+                return self.grant(best)
+            held = [wait for label, wait in self.waits.items() if label in self.accounts]
+            return held[0] if held else Wait(Hold.NO_PLACE)
+        finally:
+            self.choosing.release()
+
+    def may_send(self, grant: Grant) -> Wait | None:
+        return self.waits.get(grant.account)
+
+    def release(self, order: str) -> None:
+        self.released.append(order)
+
+
+class Work:
+    """The work repository: the calls of `ports.WorkRepository`."""
+
+    def __init__(self, folder: Path) -> None:
+        self.repository = folder / "results.git"
+        self.folder = folder
+        self.prepared: list[tuple[WorkOrder, str, dict[str, bytes]]] = []
+        self.published: list[str] = []
+        self.imported: list[str] = []
+        self.cleaned: list[tuple[str, bool]] = []
+        self.stopped: dict[str, bool] = {}
+        self.refusal = ""
+        self.report: bytes | None = b"# Report\n"
+        self.failures: list[str] = []
+
+    def _fail(self, call: str) -> None:
+        if call in self.failures:
+            self.failures.remove(call)
+            raise OSError("secret-in-an-error")
+
+    def prepare(self, order: WorkOrder, base: str, files: Mapping[str, Path]) -> Any:
+        self._fail("prepare")
+        self.prepared.append((order, base, {name: p.read_bytes() for name, p in files.items()}))
+        folder = self.folder / f"launch-{order.id}"
+        folder.mkdir(exist_ok=True)
+        return SimpleNamespace(folder=folder, order=order.id)
+
+    def publish(self, prepared: Any) -> None:
+        self._fail("publish")
+        self.published.append(prepared.order)
+
+    def import_result(self, order: str, commit: str) -> Any:
+        self._fail("import_result")
+        self.imported.append(commit)
+        if self.refusal:
+            return SimpleNamespace(reason=self.refusal)
+        return SimpleNamespace(ref=f"refs/x/{order}/{commit}", review=("CLAUDE.md",), commit=commit)
+
+    def read_file(self, commit: str, path: str, max_bytes: int) -> bytes | None:
+        del commit, path
+        if self.report is not None and len(self.report) > max_bytes:
+            raise ValueError("too large")
+        return self.report
+
+    def set_stop(self, order: str, *, stopped: bool) -> None:
+        self._fail("set_stop")
+        self.stopped[order] = stopped
+
+    def cleanup(self, order: str, *, work: bool = False) -> None:
+        self._fail("cleanup")
+        self.cleaned.append((order, work))
+
+
+class Runs:
+    """The word of the server on runs."""
+
+    def __init__(self) -> None:
+        self.owner = {RUN, "run-2"}
+        self.down = False
+
+    def confirm(self, run: str) -> OwnerRun | Refused:
+        if self.down:
+            raise OSError("down")
+        return OwnerRun(run, "thread-1") if run in self.owner else Refused("not_owner_run")
+
+
+class Inline:
+    """An executor that does the work at once, in this thread."""
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def submit(self, call: Callable[..., Any], *args: Any) -> Future[Any]:
+        self.count += 1
+        call(*args)
+        return Future()
+
+
+class Service:
+    """Desk and loop over one state folder; `restart` is a new process."""
+
+    def __init__(self, folder: Path, patch: pytest.MonkeyPatch) -> None:
+        self.folder = folder
+        self.now = START
+        self.skew = 0.0  # what somebody added to the wall clock
+        self.killer = Killer()
+        self.cloud = Cloud()
+        self.accounts = Pool(folder)
+        self.work = Work(folder)
+        self.runs = Runs()
+        self.keys = 0
+        source = folder / "source"
+        source.mkdir()
+        git = ["/usr/bin/git", "-C", str(source), "-c", "user.name=Alex"]
+        git += ["-c", "user.email=alex@example.com"]
+        for arguments in (
+            ["init", "-q", "-b", "main"],
+            ["commit", "-q", "--allow-empty", "-m", "x"],
+        ):
+            subprocess.run([*git, *arguments], check=True, env={"PATH": "/usr/bin:/bin"})
+        self.config = ServiceConfig(
+            client=folder / "client",
+            state_dir=folder / "state",
+            model="model-large",
+            repositories={"example": source},
+        )
+        kill = self.killer.around
+        for module in (conversation, engine, orders, outbox):
+            patch.setattr(module, "write_private", kill("write", module.write_private))
+        patch.setattr(conversation, "launch", kill("launch", self.cloud.launch))
+        patch.setattr(conversation, "send", kill("send", self.cloud.send))
+        patch.setattr(conversation, "read_transcript", kill("read", self.cloud.read))
+        for name in ("prepare", "publish", "import_result", "set_stop", "cleanup"):
+            patch.setattr(self.work, name, kill(name, getattr(self.work, name)))
+        self.restart()
+
+    def limits(self, **more: Any) -> None:
+        self.config = replace(self.config, limits=replace(self.config.limits, **more))
+        self.restart()
+
+    def restart(self) -> None:
+        clock = HostClock(lambda: self.now + self.skew, lambda: self.now)
+        self.orders = Orders(self.config.state_dir / "orders", clock.now)
+        self.engine = Engine(self.config, self.orders, self.accounts, self.work, clock)
+        self.desk = Desk(self.config, self.orders, self.runs, clock, self.engine.wake)
+        self.inline = Inline()
+
+    def start(self, **more: Any) -> str:
+        self.keys += 1
+        self.now += 0.01  # no two orders at the same moment
+        request = {
+            "run": RUN,
+            "key": f"key-{self.keys}",
+            "text": "Audit the example.",
+            "repository": "example",
+            "base": "main",
+            "want": "branch",
+            "title": "Audit",
+        }
+        return str(self.desk.handle({"op": "start_agent"} | request | more)["order"])
+
+    def send(self, order: str, text: str, key: str = "", run: str = RUN) -> dict[str, Any]:
+        self.keys += 1
+        key = key or f"key-{self.keys}"
+        return self.desk.handle(
+            {"op": "send", "order": order, "run": run, "key": key, "text": text}
+        )
+
+    def order(self, name: str) -> Order:
+        found = self.orders.get(name)
+        assert found is not None
+        return found
+
+    def state(self, name: str) -> str:
+        return self.order(name).state
+
+    def once(self) -> None:
+        """Do what is due now, else move the time on to the next step."""
+        done = self.inline.count
+        pause = self.engine.dispatch(self.inline, self.inline)  # type: ignore[arg-type]
+        if self.inline.count == done:
+            self.now += max(pause, 0.5)
+
+    def until(self, reached: Callable[[], bool], most: int = 2000) -> None:
+        for _ in range(most):
+            if reached():
+                return
+            self.once()
+        raise AssertionError([(x.phase, x.state, x.detail) for x in self.orders.all()])
+
+    def finish(self, *names: str) -> None:
+        """Go on until these orders have ended and are tidied up."""
+        self.until(lambda: all(self.order(name).cleaned for name in names))
+
+    def session_of(self, name: str) -> Session:
+        return self.cloud.sessions[str(self.order(name).session)]
+
+
+def markers(session: Session) -> list[str | None]:
+    return [marker_of(text) for text in session.texts()]
+
+
+__all__ = [name for name in dir() if not name.startswith("_")]
+DEFAULTS = Limits()

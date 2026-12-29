@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Cloud service: cloud sessions of the owner (docs/spec/28-cloud-agents.md, ADR 0080).
 
-Built so far is the layer below the service: `launch` starts a session, `Conversation` keeps its
-messages and its transcript and tells whether its turn is over. The program around it (orders,
-limits, socket) comes with CA-06.
+`service` is the program: `desk` takes orders from the socket, `engine` carries them through.
+`launch` starts a session, `Conversation` keeps its messages and its transcript and tells whether
+its turn is over.
 """
 
 from __future__ import annotations

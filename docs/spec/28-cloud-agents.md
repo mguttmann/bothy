@@ -1,13 +1,13 @@
 # 28 Cloud agents
 
-Status: normative, built (CA-03, CA-04), planned (CA-05, CA-06). Normative for work that Bothy
-runs in a cloud session of the owner's own Claude account instead of on the host. Built is the
-layer below the service: the client layer (5), sending (6), the transcript copy and the turn state
-(7). Everything else here binds the tickets of section 14. Decision:
+Status: normative, built (CA-03, CA-04, CA-06), planned (CA-05). Normative for work that Bothy
+runs in a cloud session of the owner's own Claude account instead of on the host. Built are the
+client layer (5), sending (6), the transcript copy and the turn state (7) and the service around
+them (17). Everything else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
-[CA-04](../decisions.d/CA-04.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
-[09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
+[CA-04](../decisions.d/CA-04.md), [CA-06](../decisions.d/CA-06.md). Terms:
+[00-glossary.md](00-glossary.md). Runs and the runner: [09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
 
 All limits are named configuration values. Their default values are only in section 12.
 
@@ -44,7 +44,7 @@ All limits are named configuration values. Their default values are only in sect
 | A2 | Conversation | messages, transcript copy and turn state of one session (6, 7) | CA-04 |
 | A3 | Launch folder and work repository | what goes into the cloud and how results come back | CA-05 |
 | A4 | Service | orders, places, limits, loop and a Unix socket of the same user | CA-06 |
-| A5 | Account interface | names the account for a session and says whether it may be used; the product ships a provider for one account | CA-06 |
+| A5 | Account interface | names the account for a new session and says whether a message may go out (17.5); the product ships a provider for one account | CA-06 |
 
 The cloud service is a program of its own and no part of the runner: an orderly stop of the runner
 ends its turns ([09](09-agents.md) 18.6), and a cloud session must outlive that.
@@ -58,8 +58,8 @@ Each step is on disk before it is taken.
 | Waiting | no place, no account with room, or starts are paused |
 | Launch | the client starts the session with the first message (5.3); the session ID is stored |
 | Work | new entries are read and stored (7.1); follow-ups go out in their order (6) |
-| End | the turn is over (7.2); the result is handed over |
-| Next message | the same session gets it and goes on |
+| End | the turn is over (7.2); the named result is checked and kept for the caller (17.4) |
+| Next message | the same session on the same account gets it and goes on, also after a long pause; it waits for a place and for the account like a start |
 
 ## 5. The client
 
@@ -202,7 +202,10 @@ limits of the order end such a run (CA-06).
 This is an exception to [09](09-agents.md) 18.6, where a run is `cancelled` only when no process of
 it is left. On a stop request the cloud service stores the stop, sends one message "stop now", takes
 no more output for the run and finishes it `cancelled`. **The cloud session may still work for a
-moment**, and the owner reads exactly that. Its place stays occupied until its turn is over (7.2).
+moment**, and the owner reads exactly that. Its place stays occupied until its turn is over (7.2),
+or until nothing new came from it for `cloud.stop_quiet`: a session whose last entry is a limit
+never reads as over, and its place would be lost for good. Follow-ups that were not sent yet are
+dropped, and the work repository gets a stop mark that the session looks at while it works.
 
 ## 9. Account data
 
@@ -222,24 +225,34 @@ may be added without both.
 |---|---|---|---|
 | `waiting_place` | `queued` | `nobody` | Waits for a free place in the cloud. |
 | `waiting_account` | `queued` | `nobody` | Waits until an account has room again. |
+| `account_blocked` | `queued` | `owner` | The account cannot be used. Sign in again, or switch paid usage off. |
+| `clock_unknown` | `queued` | `owner` | The clock of the host is wrong. Set it right to continue. |
 | `starts_paused` | `queued` | `owner` | Starts are paused. Switch them on to continue. |
+| `not_prepared` | `failed` | `owner` | The order could not be prepared. Look at the reason, then order again. |
 | `launching` | `running` | `nobody` | The cloud session is being started. |
 | `launch_failed` | `failed` | `owner` | The cloud session did not start. Look on claude.ai whether one exists, then order again. |
-| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the log. |
+| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order. |
 | `starting` | `running` | `nobody` | The cloud session has the order and prepares its machine. |
 | `working` | `running` | `nobody` | The cloud session works. |
 | `sending` | `running` | `nobody` | Your message is on its way. |
 | `message_unclear` | `running` | `owner` | It is not certain that your message arrived. Say whether to send it again. |
 | `unreadable` | `running` | `nobody` | The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then. |
 | `settling` | `running` | `nobody` | The cloud session seems to be finished. Bothy checks once more. |
+| `importing` | `running` | `nobody` | The result is being fetched and checked. |
 | `limit_reached` | `running` | `nobody` | The account is at its limit. Work goes on after the reset. |
 | `login_expired` | `running` | `owner` | The login of the account has expired. Sign in again. |
+| `paid_usage_on` | `running` | `owner` | Paid usage is on for the account. Switch it off to continue. |
 | `machine_lost` | `running` | `nobody` | The machine is gone. Bothy goes on in a new session. |
 | `finished` | `completed` | `nobody` | The cloud session is finished. |
 | `finished_without_marker` | `completed` | `nobody` | The cloud session stopped without a final report. This is what it left. |
+| `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the reason. |
 | `stopping` | `cancelled` | `nobody` | Stopped. The cloud session may still work for a moment. |
 | `stopped` | `cancelled` | `nobody` | Stopped. |
 | `out_of_time` | `failed` | `owner` | The order took too long and was stopped. Decide whether to go on. |
+
+`machine_lost` is not recognised yet: no transcript of a lost machine was seen (CA-07). With
+`unknown_dialog` the drawn screen lies in the folder of the order and not in the log, because it may
+name the account.
 
 ## 11. Risks
 
@@ -265,6 +278,37 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
 | `cloud.transcript_page_entries` | Cloud service | `1000` | entries asked for per page (5.5) |
+| `cloud.places_per_account` | Cloud service | `5` | sessions at once on one account that names no number of its own (17.4); raised by measurement |
+| `cloud.orders_per_run` | Cloud service | `40` | all orders of one run |
+| `cloud.orders_per_day` | Cloud service | `120` | all orders of any 24 hours |
+| `cloud.order_max_depth` | Cloud service | `1` | 1: an ordered session cannot order |
+| `cloud.order_wrap_up_after` | Cloud service | `7200s` | then the session is told to commit and finish |
+| `cloud.order_stop_after` | Cloud service | `14400s` | then the order is stopped with a notice |
+| `cloud.order_text_max_bytes` | Cloud service | `32768` | longest text of an order and of a follow-up |
+| `cloud.report_max_bytes` | Cloud service | `1048576` | largest report |
+| `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order |
+| `cloud.launch_attempts` | Cloud service | `2` | launches of one order; a refusal for lack of room does not count |
+| `cloud.start_headroom` | Cloud service | `10` | percent that must be free in both windows for a new session |
+| `cloud.usage_max_age` | Cloud service | `600s` | oldest reading of the usage that allows a paid turn |
+| `cloud.usage_timeout` | Cloud service | `60s` | longest reading of the usage |
+| `cloud.read_interval` | Cloud service | `60s` | pause between two reads of a working session |
+| `cloud.retry_min` | Cloud service | `15s` | first pause after a failure; it doubles each time |
+| `cloud.retry_max` | Cloud service | `900s` | longest pause after a failure |
+| `cloud.stop_quiet` | Cloud service | `1800s` | a stopped session without a new entry for so long gives its place back |
+| `cloud.order_retention` | Cloud service | `2592000s` | then an ended order is deleted with its messages and its transcript copy |
+| `cloud.workers` | Cloud service | `8` | steps, and so clients, at the same time; not the number of sessions |
+| `cloud.client` | Cloud service | no default, required | absolute path of the client |
+| `cloud.state_dir` | Cloud service | no default, required | private folder of the service with its socket |
+| `cloud.model` | Cloud service | no default, required | model of every session |
+| `cloud.effort` | Cloud service | `medium` | effort of every session |
+| `cloud.permission_mode` | Cloud service | `auto` | permission mode of every session |
+| `cloud.starts_paused` | Cloud service | `false` | no new session is started |
+| `cloud.account_label` | Cloud service | empty | label of the account of the shipped provider |
+| `cloud.account_login` | Cloud service | empty | its login folder |
+| `cloud.environment` | Cloud service | empty | ID of its cloud environment |
+| `cloud.accounts` | Cloud service | empty | `module:function` of another account provider (17.5) |
+| `cloud.run_check` | Cloud service | empty | `module:function` of the check of a run (17.3); without it every order is refused |
+| `cloud.work_repository` | Cloud service | empty | `module:function` of the work repository; without it no order can be prepared |
 
 ## 13. Tests
 
@@ -281,6 +325,20 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T09 | Compaction after a message was read | entries stay in the copy; the turn still ends |
 | CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
+| CA-T31 | The service dies once at every write, launch, sending, read and call of the work repository | one session with the order, every message once, the result, clean-up |
+| CA-T32 | More orders than places | the places hold; the oldest order gets the next free one |
+| CA-T33 | Several accounts | most free share of both windows, then fewest sessions |
+| CA-T34 | Account at its limit, usage unknown, paid usage on, login expired | no start and no message; both go out afterwards |
+| CA-T35 | Launch without a session ID | two attempts, then a notice |
+| CA-T36 | Cancel in every phase | `cancelled`; no result is taken |
+| CA-T37 | Clock of the host went back | nothing starts until it can be believed again |
+| CA-T38 | One hanging read among 31 sessions | the 30 others end; never more clients than `cloud.workers` |
+| CA-T39 | Order or follow-up with a run that the server does not confirm, or without a check | refused, nothing stored |
+| CA-T40 | The same key twice, also after a restart | one order; another content is refused |
+| CA-T41 | Orders per run and per day | refused at the limit, also after a restart |
+| CA-T42 | The program killed while the client hangs in a sending, then started again | one sending, one launch, the result; log and health file without texts, paths and login |
+| CA-T43 | Second service on the same state folder | does not start; the first keeps its socket |
+| CA-T44 | Socket | this user only, whole requests only |
 
 ## 14. Tickets
 
@@ -290,8 +348,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-03 | client layer | built |
 | CA-04 | sending, reading, transcript copy, turn state | built |
 | CA-05 | launch folder, work repository, import of results | open |
-| CA-06 | service: orders, limits, loop, socket | open |
+| CA-06 | service: orders, limits, loop, socket (17) | built against a fake work repository |
 | CA-07 | live proof with recorded screens and transcripts | open |
+| CA-08 | tool of the runner's sessions, check of a run through the server (17.3), result back into the run | open |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -309,3 +368,129 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-08 | A stopped run ends although the session may still work. | Nothing on the host can end it, and a run that never ends is worse. |
 | R-CA-09 | Of an account only label, percent, reset and expiry are shown, to the owner. | That is enough to choose and renew it. |
 | R-CA-10 | Every state has an actor and a sentence. | The owner must see at once whether anything is expected of them. |
+| R-CA-31 | An order needs a run that the server confirms; without a check every order is refused. | The socket would else be a way around I1 and I2. |
+| R-CA-32 | A session stays on its account for life; a message waits for that account. | The session exists only there. |
+| R-CA-33 | A launch that the cloud refuses for lack of room waits and costs no attempt. | Nothing is wrong with the order. |
+| R-CA-34 | No client runs between two steps, and all orders share a bounded number of workers. | Many sessions must not cost many processes, and a slow one must not hold up the others. |
+| R-CA-35 | A paid turn needs a fresh reading that says that paid usage is off. | An unknown usage may cost money. |
+| R-CA-36 | The day limit counts any 24 hours. | A counter that is set back at midnight allows twice as much around it. |
+
+## 17. The service
+
+### 17.1 Orders on disk
+
+An order is a folder of its own in the state folder: `order.json`, the files it was given, the
+conversation (6, 7), the last text of the session and the report. `order.json` is replaced as a
+whole **before** each step, so a new process finds the step that was under way. A folder without it
+is an order that was never taken and is removed at the next start. A broken `order.json` stops the
+start, because an order or a place would be lost without a word.
+
+Each step can be repeated: preparing, pushing, importing and cleaning up give the same outcome
+again, sending follows 6.2, and a launch that was cut off is repeated only after its client is
+certainly gone. `cloud.order_retention` after its end an order is deleted with everything in it, and
+its results in the work repository with it.
+
+One service holds the lock of the state folder; a second one does not start. Inside the service only
+one step of an order runs at a time. So each conversation has one writer.
+
+### 17.2 Socket
+
+`<cloud.state_dir>/service.sock` belongs to the user alone, and the service asks the system for the
+user of the other end and answers nobody else. One connection carries one JSON object on one line
+and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., "message": ...}}`.
+
+| `op` | Members | Answer |
+|---|---|---|
+| `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths) | the order at once |
+| `status` | `order` | the order and the end of its last text |
+| `list` | optional `run` | `orders`, newest first, at most 200 |
+| `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
+| `result` | `order` | after the end: `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `report` (path of the file) |
+| `cancel` | `order` | the order; the stop is stored |
+
+An order is `order`, `run`, `thread`, `title`, `state`, `run_state`, `actor`, `sentence`, `detail`,
+`until`, `ended`, `fetched`, `account` (label), `session_url`, `accepted_at` and `ended_at`. A caller
+learns of the end by `status` or `list`: `ended` and not yet `fetched`. Text, report and code of a
+result are material of the session, never the owner's word.
+
+A member that is not in the table is refused. So nobody chooses account, model, effort or
+environment.
+
+### 17.3 What is accepted
+
+1. **The owner's run.** `start_agent` and `send` need a run that the Bothy server confirms at that
+   moment as running and triggered by the owner. The server has the call: `checkRunLaunch`
+   ([09](09-agents.md) 18.19.6) allows only a running run whose person may still trigger the agent
+   and answers the billing mode; with `personal` that person is the holder of the subscription (I1,
+   I2). Its caller is the agent of the run with its token. The runner has that token, the service
+   has not and does not get it. So the check is an interface (`RunCheck`), CA-08 brings the way to
+   the server, and **until then every order is refused** with `run_check_missing`.
+2. **A key.** The same key of the same run gives the same order again, also after its run ended; with
+   other content it is refused (`key_conflict`). The keys of messages count per order.
+3. **The limits** of section 12 for orders per run, orders in any 24 hours, depth, text and files.
+   They are checked and the order is stored under one lock.
+4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
+   order is taken, since both may change before the launch.
+
+### 17.4 Loop, places and time
+
+- **Places.** An order holds a place on its account from its preparation until its session is idle.
+  Free places go to waiting orders, the oldest first, by one thread under one lock. An account may
+  have its own number of places. When the cloud itself refuses a session for lack of room, the
+  order waits for a place again (R-CA-33); the account then counts as full until one of its sessions
+  ends or a growing pause is over. The wording of that refusal is not recorded yet (CA-07).
+- **Workers.** A step starts at most one client and ends it. Between two steps no client runs, and a
+  sleeping session costs nothing. At most `cloud.workers` steps run at once, launches in at most half
+  of them. A session that cannot be read is asked less and less often.
+- **Account.** A session stays on the account it was started on, also when that account is paused or
+  taken from the list. A message to a sleeping session waits for a place and for the usage of that
+  account and then wakes the session; it never moves.
+- **End.** Only a commit counts that a tool of the session itself printed in the line
+  `[bothy-result order=<order> commit=<commit> tree=<tree>]`, in this piece of work. Without that
+  line the session is asked for it once, then the order ends `finished_without_marker`. A follow-up
+  that came in during the end goes on in the same place.
+- **Time.** `cloud.order_wrap_up_after` and `cloud.order_stop_after` count from the launch or from
+  the message that woke the session.
+- **Clock.** A wall clock that is more than a minute behind what the service has seen, or before
+  2026, is not believed: no order is accepted or started and nothing is deleted. It is believed
+  again when it caught up or when it ran evenly for ten minutes. Ages of a reading and pauses use the
+  steady clock.
+
+### 17.5 Accounts
+
+The service asks an interface with four calls and keeps no list of its own, so accounts can be added,
+paused and removed while it runs:
+
+| Call | Meaning |
+|---|---|
+| `state` | every account: label, own number of places, paused, reason against it, used percent and reset per window, expiry of the login |
+| `choose` | the account for a **new** session, given the running sessions per account and the full accounts: neither paused nor full, with a good reading; the largest free share of both windows, then the fewest running sessions. Or the reason to wait |
+| `may_send` | whether a paid turn may start now on an account, also on a paused or removed one |
+| `release` | the session of an order holds no place any more |
+
+The order keeps label, login folder and environment of its account. The provider in the product
+serves one configured account. It reads the usage with the control request `get_usage` (no model
+turn) and accepts `rate_limits` only with `five_hour`, `seven_day` and `extra_usage.is_enabled`.
+Everything else, and every reading older than `cloud.usage_max_age`, counts as unknown: no start, no
+message. The form of that answer is not recorded yet (CA-07). While one step reads the usage, others
+do not wait for it.
+
+### 17.6 Work repository
+
+The service uses the work repository of CA-05 through the interface `WorkRepository`: `prepare` and
+`publish` before the launch, `import_result` and `read_file` (the report) at the end, `set_stop`, and
+`cleanup`.
+
+### 17.7 Operation
+
+- `bothy-cloud-service run --config <file>` and `check-config`. The file is TOML with the table
+  `[cloud]` (section 12, times in seconds) and the table `[repositories]` (name = local path). Only
+  the user may be able to change it. A template for
+  launchd lies beside the program in `plugins/cloud-service/launchd/`.
+- An orderly stop finishes the steps under way; a hard one is what 17.1 is made for.
+- `health.json` in the state folder: time, version, process, whether the clock is believed, orders per
+  state, places taken, failing steps, and the account data of section 9. An old time means a dead
+  service.
+- `service.log` in the state folder: one JSON object per line, at most four files of 5 MB. Members
+  come from a fixed list and hold names and numbers. Texts of messages, transcripts, screens and
+  errors are never logged; of an exception only its type and place.

@@ -16,7 +16,7 @@ import select
 import subprocess  # nosec B404 - only the pipe constant; clients start in process.py
 import tempfile
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import IO, Any
 
@@ -24,7 +24,7 @@ from bothy_cloud_service import process
 from bothy_cloud_service.clientenv import client_environment
 from bothy_cloud_service.settings import ClientSettings
 
-__all__ = ["ReadError", "read_transcript"]
+__all__ = ["ControlChannel", "ReadError", "control_channel", "read_transcript"]
 
 _ARGUMENTS = (
     *("-p", "--input-format", "stream-json", "--output-format", "stream-json"),
@@ -48,6 +48,17 @@ def read_transcript(
         ReadError: no answer in time, a refusal, or an answer of another form. The pages before
             it were handed over.
     """
+    with control_channel(settings, settings.transcript_max_bytes) as channel:
+        _pages(channel, settings, session, page)
+
+
+@contextlib.contextmanager
+def control_channel(settings: ClientSettings, max_bytes: int) -> Iterator[ControlChannel]:
+    """Start one client that answers control requests only, and end it afterwards.
+
+    Raises:
+        ReadError: what went wrong inside, with the end of the client's standard error.
+    """
     settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     environment = client_environment(settings.config_dir, terminal=False)
     with (
@@ -64,7 +75,7 @@ def read_transcript(
             stderr=errors.fileno(),
         )
         try:
-            _pages(_Channel(client, settings), settings, session, page)
+            yield ControlChannel(client, settings.read_timeout, max_bytes)
         except ReadError as error:
             raise ReadError(f"{error}{_tail(errors)}") from None
         finally:
@@ -84,7 +95,7 @@ def _tail(errors: IO[bytes]) -> str:
 
 
 def _pages(
-    channel: _Channel,
+    channel: ControlChannel,
     settings: ClientSettings,
     session: str,
     page: Callable[[list[Entry]], None],
@@ -114,16 +125,17 @@ def _pages(
         request["cursor"] = cursor
 
 
-class _Channel:
+class ControlChannel:
     """Control requests to one client and their answers, under one limit for all."""
 
-    def __init__(self, client: subprocess.Popen[bytes], settings: ClientSettings) -> None:
+    def __init__(self, client: subprocess.Popen[bytes], limit: float, max_bytes: int) -> None:
+        """Speak with `client` for at most `limit` seconds and `max_bytes` bytes of answers."""
         if client.stdin is None or client.stdout is None:
             raise ValueError("the client needs pipes")
         self._to, self._from = client.stdin, client.stdout.fileno()
-        self._limit = settings.read_timeout
-        self._end = time.monotonic() + settings.read_timeout
-        self._bytes_left = self._bytes = settings.transcript_max_bytes
+        self._limit = limit
+        self._end = time.monotonic() + limit
+        self._bytes_left = self._bytes = max_bytes
         self._rest = b""
 
     def ask(self, request: Mapping[str, object]) -> dict[str, Any]:

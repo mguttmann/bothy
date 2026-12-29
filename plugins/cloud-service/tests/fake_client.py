@@ -25,6 +25,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 HANG_SECONDS = 60
+USAGE = {
+    "five_hour": {"utilization": 12.5, "resets_at": "2026-12-29T18:00:00Z"},
+    "seven_day": {"utilization": 40, "resets_at": None},
+    "extra_usage": {"is_enabled": False},
+}
 
 
 def main() -> int:
@@ -102,6 +107,10 @@ def _read(world: Path, plan: dict[str, object]) -> int:
         _say({"type": "system", "subtype": "init"})
         _say({"type": "control_response", "response": {"subtype": "success", "request_id": "?"}})
         answer: dict[str, object] = {"subtype": "success", "request_id": message["request_id"]}
+        if message["request"]["subtype"] == "get_usage":
+            usage = plan.get("usage", {"rate_limits": USAGE})
+            _say({"type": "control_response", "response": answer | {"response": usage}})
+            continue
         start = int(str(message["request"].get("cursor", "c0"))[1:])
         page: dict[str, object] = {"status": "ok", "entries": entries[start : start + size]}
         if start + size < len(entries):

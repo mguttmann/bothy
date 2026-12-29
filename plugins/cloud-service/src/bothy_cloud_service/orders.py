@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The orders on disk: one folder per order (docs/spec/28-cloud-agents.md 17.1).
+
+`order.json` is replaced as a whole and is written before each step, so a new process finds the
+step that was under way. An order exists from the moment its file is there.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import re
+import secrets
+import shutil
+import threading
+from collections import Counter
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from bothy_cloud_service.store import StoreError, private_folder, write_private
+
+__all__ = ["DAY", "NEW_WORK", "FollowUp", "Order", "Orders", "Phase"]
+
+DAY = 86400.0
+_ID = re.compile(r"[0-9a-f]{16}")
+
+
+class Phase(StrEnum):
+    """The step an order is at. A place is taken from `PREPARING` to `IMPORTING`."""
+
+    WAITING = "waiting"
+    PREPARING = "preparing"
+    LAUNCHING = "launching"
+    OPEN = "open"
+    IMPORTING = "importing"
+    DONE = "done"
+
+
+@dataclass(frozen=True)
+class FollowUp:
+    """A message behind the first one; `key` is empty for one of the service."""
+
+    text: str
+    key: str = ""
+
+
+@dataclass(frozen=True)
+class Order:
+    """One order with everything the service must know after a restart.
+
+    Attributes:
+        id: 16 random hex digits.
+        run: the run that ordered it, confirmed by the server.
+        thread: the thread of that run.
+        key: the idempotency key of the caller, unique per run.
+        digest: what was ordered under that key.
+        title: its title.
+        text: its text.
+        want: `report` or `branch`.
+        repository: name of the target repository.
+        base: commit the work starts from.
+        files: names of its files, in the folder `files`.
+        depth: 1 for an order of a run, one more for an order of an order.
+        accepted_at: Unix time.
+        changed_at: Unix time of the last change.
+        phase: the step.
+        state: the state of section 10.
+        detail: the name of a reason, or empty; the message ID with `message_unclear`.
+        until: Unix time at which a wait may be over, 0 when unknown.
+        account: label of the account, for the whole life of the session.
+        login: its login folder.
+        environment: its cloud environment.
+        folder: launch folder, empty before the branches are pushed.
+        attempts: launches so far, without those that the cloud had no place for.
+        launched_at: Unix time of a launch that has not come back, else 0.
+        session: ID of the cloud session.
+        messages: follow-ups in their order; the ones that the conversation has not are new.
+        answers: the owner's word on messages in doubt: message ID and `repeat` or `drop`.
+        started_at: Unix time at which this piece of work began.
+        seen_before: entries of the transcript from before this piece of work.
+        wrapped_up: whether the session was told to commit and finish.
+        asked: whether the session was asked for the result line.
+        stop: `owner` or `time` once the order shall stop.
+        stop_sent: whether the stop message is among `messages`.
+        stop_marked: whether the work repository has the stop mark.
+        quiet_since: Unix time of the stop, or of the last new entry after it.
+        commit: the commit that the session handed over.
+        ref: the reference of the checked commit.
+        review: changed paths that the owner must see.
+        report: whether the folder holds `report.md`.
+        ended_at: Unix time.
+        cleaned: whether nothing of the ended work is left to be tidied up.
+        fetched: whether the caller has read the result.
+    """
+
+    id: str
+    run: str
+    thread: str
+    key: str
+    digest: str
+    title: str
+    text: str
+    want: str
+    repository: str
+    base: str
+    files: tuple[str, ...]
+    depth: int
+    accepted_at: float
+    changed_at: float
+    phase: Phase = Phase.WAITING
+    state: str = "waiting_place"
+    detail: str = ""
+    until: float = 0.0
+    account: str = ""
+    login: str = ""
+    environment: str = ""
+    folder: str = ""
+    attempts: int = 0
+    launched_at: float = 0.0
+    session: str | None = None
+    messages: tuple[FollowUp, ...] = ()
+    answers: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    started_at: float = 0.0
+    seen_before: int = 0
+    wrapped_up: bool = False
+    asked: bool = False
+    stop: str = ""
+    stop_sent: bool = False
+    stop_marked: bool = False
+    quiet_since: float = 0.0
+    commit: str = ""
+    ref: str = ""
+    review: tuple[str, ...] = ()
+    report: bool = False
+    ended_at: float = 0.0
+    cleaned: bool = False
+    fetched: bool = False
+
+    @property
+    def holds_place(self) -> bool:
+        """Whether its session counts against the places of its account."""
+        return self.phase not in (Phase.WAITING, Phase.DONE)
+
+
+NEW_WORK: Mapping[str, Any] = {
+    "detail": "",
+    "until": 0.0,
+    "started_at": 0.0,
+    "wrapped_up": False,
+    "asked": False,
+    "stop": "",
+    "stop_sent": False,
+    "quiet_since": 0.0,
+    "commit": "",
+    "ref": "",
+    "review": (),
+    "report": False,
+    "ended_at": 0.0,
+    "cleaned": False,
+    "fetched": False,
+}
+"""What a further message to the same session begins anew."""
+
+
+def _loaded(data: dict[str, Any]) -> Order:
+    messages = tuple(FollowUp(**message) for message in data["messages"])
+    more = {"phase": Phase(data["phase"]), "messages": messages}
+    lists = {name: tuple(data[name]) for name in ("files", "review")}
+    return Order(**(data | more | lists))
+
+
+class Orders:
+    """All orders of the service. Every change goes through `add` or `change`."""
+
+    def __init__(self, folder: Path, now: Callable[[], float]) -> None:
+        """Load the orders of `folder`; a folder without its order file is an order never taken.
+
+        Raises:
+            StoreError: a file is broken. Going on without it would lose an order or a place.
+        """
+        self._root = private_folder(folder)
+        self._now = now
+        self._lock = threading.RLock()
+        self._orders: dict[str, Order] = {}
+        for path in sorted(folder.iterdir()):
+            if not _ID.fullmatch(path.name):
+                continue
+            file = path / "order.json"
+            if not file.exists():
+                shutil.rmtree(path)
+                continue
+            try:
+                self._orders[path.name] = _loaded(json.loads(file.read_bytes()))
+            except (ValueError, TypeError, KeyError) as error:
+                raise StoreError(f"the order {path.name} is broken") from error
+
+    def new_folder(self) -> Path:
+        """A folder with a fresh ID for an order that is not taken yet."""
+        folder = self._root / secrets.token_hex(8)
+        folder.mkdir(mode=0o700)
+        return folder
+
+    def folder(self, order: str) -> Path:
+        """The folder of an order."""
+        return self._root / order
+
+    def get(self, order: str) -> Order | None:
+        """The order as it stands now."""
+        with self._lock:
+            return self._orders.get(order)
+
+    def all(self) -> list[Order]:
+        """All orders, oldest first."""
+        with self._lock:
+            return sorted(self._orders.values(), key=lambda order: (order.accepted_at, order.id))
+
+    def running(self) -> Counter[str]:
+        """Orders that hold a place, per account."""
+        return Counter(order.account for order in self.all() if order.holds_place)
+
+    def add(self, order: Order, check: Callable[[list[Order]], str | None]) -> str | None:
+        """Store a new order unless `check` names a reason against it; nobody can come between."""
+        with self._lock:
+            problem = check(list(self._orders.values()))
+            if problem is None:
+                write_private(self.folder(order.id) / "order.json", dataclasses.asdict(order))
+                self._orders[order.id] = order
+            return problem
+
+    def change(self, order: str, change: Callable[[Order], Mapping[str, Any]]) -> Order:
+        """Store the members that `change` returns for the order as it stands now."""
+        with self._lock:
+            old = self._orders[order]
+            new = dataclasses.replace(old, **change(old))
+            if new != old:
+                new = dataclasses.replace(new, changed_at=self._now())
+                write_private(self.folder(order) / "order.json", dataclasses.asdict(new))
+                self._orders[order] = new
+            return new
+
+    def remove(self, order: str) -> None:
+        """Delete an order with its messages, its files and its transcript copy."""
+        with self._lock:
+            del self._orders[order]
+            folder = self.folder(order)
+            (folder / "order.json").unlink()  # without it, a crash leaves a folder to be deleted
+            shutil.rmtree(folder)

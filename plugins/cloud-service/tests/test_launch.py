@@ -155,3 +155,25 @@ def test_a_title_alone_names_no_session(world: World, tmp_path: Path) -> None:
     text = "Created cloud session: like session_00WrongWrongWrongWrong00\r\n"
     world.plan(launch={"steps": [{"draw": text}], "end": "exit"})
     assert launch(world.settings, ORDER, tmp_path).session is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Error: Too many concurrent sessions. Try again later.",
+        "You reached the maximum number of\x1b[1Ccloud\x1b[1Csessions",
+        "You've hit your session limit",
+    ],
+)
+def test_no_room_in_the_cloud_is_a_reason_to_wait(world: World, tmp_path: Path, text: str) -> None:
+    """The wording is constructed; the real one is recorded with CA-07."""
+    world.plan(launch={"steps": [{"draw": text}], "end": "exit"})
+    result = launch(world.settings, ORDER, tmp_path)
+    assert result.problem is LaunchProblem.NO_PLACE
+    assert not result.may_exist
+
+
+def test_an_order_about_too_many_sessions_is_not_a_refusal(world: World, tmp_path: Path) -> None:
+    order = dataclasses.replace(ORDER, title="Fix: too many sessions")
+    world.plan(launch={"steps": [{"draw": "Fix: too many sessions\nError: broken"}], "end": "exit"})
+    assert launch(world.settings, order, tmp_path).problem is LaunchProblem.CLIENT_ENDED
