@@ -787,6 +787,8 @@ Source: [15-client-architecture.md](../spec/15-client-architecture.md), section 
 | `client.cloud_poll_interval` |  | App |  | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 18) |  |
 | `client.cloud_poll_backoff_max` |  | App |  | `5m` | longest pause between two reads of the area Cloud while they fail; the pause doubles from `client.cloud_poll_interval` |  |
 | `client.cloud_login_warning` |  | App |  | `7d` | the login of an account and the access key of a service count as "needs you" or are marked from this long before they expire |  |
+| `client.cloud_usage_near` |  | App |  | `80` | from this used percent on a usage window of an account counts as close to its limit in the menu bar and the notification area |  |
+| `client.cloud_reading_old` |  | App |  | `10m` | a usage reading older than this is marked as old in the menu bar and the notification area |  |
 | `client.perf.cold_start_p95` |  | App |  | `2500ms` | target for cold start |  |
 | `client.perf.thread_open_p95` |  | App |  | `300ms` | target for opening a thread from the cache |  |
 | `client.perf.send_local_echo_p95` |  | App |  | `50ms` | target for the local display on sending |  |

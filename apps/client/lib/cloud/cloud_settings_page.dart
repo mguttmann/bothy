@@ -6,14 +6,18 @@ library;
 
 import 'dart:async';
 
-import 'package:api_client/api_client.dart';
+import 'package:api_client/api_client.dart' hide ConsumerState;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
 import '../app/api_failure.dart';
+import '../app/app_platform.dart';
+import '../app/providers/ports.dart';
 import 'cloud_api.dart';
+import 'cloud_bar.dart' show cloudBarSettingProvider;
 import 'cloud_place_dialog.dart' show cloudPlaceLabel;
 import 'cloud_polled.dart';
 import 'cloud_widgets.dart';
@@ -80,6 +84,42 @@ class CloudSettingsView extends StatelessWidget {
     load: port.settings,
     builder: (context, settings, refresh) =>
         _SettingsForm(port: port, settings: settings, refresh: refresh),
+  );
+}
+
+/// The switch of the accounts in the menu bar or the notification area on this device
+/// (28 18.9); nothing on a phone.
+class _BarSwitch extends StatelessWidget {
+  const _BarSwitch();
+
+  @override
+  Widget build(BuildContext context) => Consumer(
+    builder: (context, ref, _) {
+      final l = AppLocalizations.of(context);
+      final platform = ref.watch(appPortsProvider).platform;
+      final macos = platform == AppPlatform.macos;
+      if (!macos && platform != AppPlatform.windows) {
+        return const SizedBox.shrink();
+      }
+      final on = ref.watch(cloudBarSettingProvider);
+      return SwitchListTile(
+        key: const ValueKey('cloud.settings.bar'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(macos ? l.cloudSetMenuBar : l.cloudSetNotificationArea),
+        subtitle: Text(
+          on.hasError
+              ? l.cloudSetBarFailed
+              : macos
+              ? l.cloudSetMenuBarHint
+              : l.cloudSetNotificationAreaHint,
+        ),
+        value: on.value ?? false,
+        onChanged: on.isLoading
+            ? null
+            : (v) =>
+                  unawaited(ref.read(cloudBarSettingProvider.notifier).set(v)),
+      );
+    },
   );
 }
 
@@ -281,6 +321,7 @@ class _SettingsFormState extends State<_SettingsForm> {
               ? null
               : (v) => unawaited(_pause(v)),
         ),
+        const _BarSwitch(),
         CloudHeading(l.cloudSetDefault),
         CloudNote(l.cloudSetDefaultHint),
         RadioGroup<CloudPlaceValue>(

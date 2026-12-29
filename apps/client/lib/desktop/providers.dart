@@ -39,7 +39,7 @@ WindowBehavior windowBehavior(Ref ref) {
 
 /// The tray of the desktop app, or null where the app has none: on Windows the icon with Open
 /// and Quit stays (15 10.3); on macOS the icon shows only while a computer session of the owner
-/// is live (D-CU-07-4, which narrows D-M4-30-5).
+/// is live (D-CU-07-4) or the accounts are in the menu bar (D-CA-25-2); both narrow D-M4-30-5.
 @Riverpod(keepAlive: true)
 DesktopTray? desktopTray(Ref ref) {
   final ports = ref.watch(appPortsProvider);
@@ -62,6 +62,10 @@ AppLocalizations _trayTexts(String? userLocale) => lookupAppLocalizations(
     systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
   ),
 );
+
+/// The texts for what the app shows outside its window: the menu and the accounts of the tray.
+AppLocalizations desktopTexts(Ref ref) =>
+    _trayTexts(ref.read(profileControllerProvider).value?.locale);
 
 /// Starts the window behavior and the tray: on Windows the tray icon with Open and Quit, on
 /// macOS the texts of the icon that shows during computer use; the app widget watches it once.
@@ -103,9 +107,7 @@ ComputerTray? computerTray(Ref ref) {
   return ComputerTray(
     tray: tray,
     ref: ref,
-    label: (desktops) =>
-        _trayTexts(ref.read(profileControllerProvider).value?.locale)
-            .trayComputerStop(desktops),
+    label: (desktops) => desktopTexts(ref).trayComputerStop(desktops),
   );
 }
 

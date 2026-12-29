@@ -8,14 +8,17 @@ import 'package:api_client/api_client.dart';
 import 'package:client/app/providers/ports.dart';
 import 'package:client/app/router.dart';
 import 'package:client/cloud/cloud_api.dart';
+import 'package:client/cloud/cloud_bar_view.dart';
 import 'package:client/cloud/cloud_page.dart';
 import 'package:client/cloud/cloud_states.dart';
 import 'package:client/cloud/providers.dart';
 import 'package:client/settings/settings_providers.dart';
+import 'package:design_system/design_system.dart' show dsDefaultAccent;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:l10n/l10n.dart';
 
 import '../support/fakes.dart';
 import '../support/structure.dart' show uuid;
@@ -424,3 +427,69 @@ MemoryCloud busyCloud() => MemoryCloud()
             ..sevenDayPercent = (160 - i) ~/ 2,
         ),
   ];
+
+/// The view of the menu bar with three accounts; with [failure] nothing was read yet.
+CloudBarView cloudBarScene({
+  bool dark = false,
+  String language = 'en',
+  String? failure,
+}) {
+  final l = lookupAppLocalizations(Locale(language));
+  CloudUsageHour hour(int ago, int percent) => CloudUsageHour(
+    (b) => b
+      ..hour = cloudNow.subtract(Duration(hours: ago))
+      ..sevenDayPercent = percent,
+  );
+  final sessions = [session(1, CloudSessionState.working, thread: chatA)];
+  return cloudBarView(
+    l: l,
+    format: L10nFormat(Locale(language)),
+    timeZone: 'UTC',
+    now: cloudNow,
+    look: (
+      dark: dark,
+      reducedMotion: true,
+      accent: dsDefaultAccent,
+      locale: language,
+    ),
+    data: failure != null
+        ? null
+        : (
+            settings: wishes(),
+            accounts: [
+              account(
+                accountA,
+                'Account A',
+                five: 53,
+                seven: 30,
+                localLogin: CloudLocalLogin.active,
+                loginExpiresAt: cloudNow.add(const Duration(days: 40)),
+              ),
+              account(
+                accountB,
+                'Account B',
+                five: 100,
+                seven: 91,
+                localLogin: CloudLocalLogin.available,
+                loginExpiresAt: cloudNow.add(const Duration(days: 5)),
+              ),
+              account(uuid(0xa3), 'Account C', cloudEnabled: false),
+            ],
+            open: sessions,
+            all: sessions,
+          ),
+    usage: {
+      accountA: [
+        for (var i = 0; i < 168; i++) hour(i, (30 - i ~/ 4).clamp(0, 100)),
+      ],
+      accountB: [
+        for (var i = 0; i < 168; i++)
+          if (i < 60 || i > 75) hour(i, 91 - i ~/ 2),
+      ],
+    },
+    nearPercent: 80,
+    readingOld: const Duration(minutes: 10),
+    loginWarning: const Duration(days: 7),
+    failure: failure,
+  );
+}

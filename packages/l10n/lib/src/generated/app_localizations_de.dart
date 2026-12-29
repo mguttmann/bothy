@@ -13347,4 +13347,85 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudLogService => 'Dienst';
+
+  @override
+  String get cloudBarNoData => 'Noch keine Daten vom Server.';
+
+  @override
+  String get cloudBarNoActive => 'Auf deinen Rechnern ist kein Konto aktiv.';
+
+  @override
+  String get cloudBarActive => 'Aktiv';
+
+  @override
+  String get cloudBarNext => 'Als Nächstes';
+
+  @override
+  String get cloudBarPause => 'Anhalten';
+
+  @override
+  String get cloudBarResume => 'Fortsetzen';
+
+  @override
+  String get cloudBarOpenCloud => 'Cloud öffnen';
+
+  @override
+  String cloudBarReset(String when, String left) {
+    return 'neu in $left ($when)';
+  }
+
+  @override
+  String cloudBarDaysHours(int days, int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days Tagen',
+      one: '1 Tag',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: ' $hours h',
+      zero: '',
+    );
+    return '$_temp0$_temp1';
+  }
+
+  @override
+  String cloudBarTrend(String change, int hours) {
+    return '$change in $hours h';
+  }
+
+  @override
+  String cloudBarTrendFlat(int hours) {
+    return 'unverändert in $hours h';
+  }
+
+  @override
+  String cloudBarTimes(int count, String text) {
+    return '$count Mal: $text';
+  }
+
+  @override
+  String cloudBarOld(String read) {
+    return '$read. Die Zahl ist alt.';
+  }
+
+  @override
+  String get cloudSetMenuBar => 'Konten in der Menüleiste';
+
+  @override
+  String get cloudSetMenuBarHint =>
+      'Das aktive Konto und seine Nutzung bleiben sichtbar. Die App läuft weiter, wenn du ihr Fenster schließt. Soll sie mit dem Mac starten, schalte unter Benachrichtigungen Bei Anmeldung starten ein.';
+
+  @override
+  String get cloudSetNotificationArea => 'Konten im Infobereich';
+
+  @override
+  String get cloudSetNotificationAreaHint =>
+      'Das Symbol neben der Uhr zeigt die 5-Stunden-Nutzung des aktiven Kontos. Ein Klick zeigt alle Konten.';
+
+  @override
+  String get cloudSetBarFailed =>
+      'Das hat nicht geklappt. Versuch es noch einmal.';
 }

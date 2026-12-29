@@ -155,6 +155,44 @@ List<CloudUsagePoints> cloudUsageRuns(CloudUsagePoints points) {
   return runs;
 }
 
+/// The 7-day share of an account as a small line without axes: [points] are the position from 0
+/// to 1 and the percent; the line at the top is 100 percent. Hours without a reading leave a gap.
+class CloudSparkline extends StatelessWidget {
+  /// Creates the line.
+  const CloudSparkline({super.key, required this.points});
+
+  /// The points in the order of time.
+  final List<(double, int)> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.dsColors;
+    final start = DateTime.utc(2000);
+    return CustomPaint(
+      painter: _UsagePainter(
+        lines: [
+          (
+            color: vizSeriesColor(colors, 1),
+            points: [
+              for (final (x, percent) in points)
+                (
+                  at: start.add(Duration(minutes: (x * 7 * 24 * 60).round())),
+                  percent: percent,
+                ),
+            ],
+          ),
+        ],
+        from: start,
+        to: start.add(const Duration(days: 7)),
+        grid: colors.vizGrid,
+        axis: colors.vizAxis,
+        rows: 1,
+      ),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
 class _UsagePainter extends CustomPainter {
   const _UsagePainter({
     required this.lines,
@@ -162,6 +200,7 @@ class _UsagePainter extends CustomPainter {
     required this.to,
     required this.grid,
     required this.axis,
+    this.rows = 4,
   });
 
   final List<({Color color, CloudUsagePoints points})> lines;
@@ -170,13 +209,16 @@ class _UsagePainter extends CustomPainter {
   final Color grid;
   final Color axis;
 
+  /// Into how many parts the grid divides the height.
+  final int rows;
+
   @override
   void paint(Canvas canvas, Size size) {
     final thin = Paint()
       ..color = grid
       ..strokeWidth = DsBorderWidth.hairline;
-    for (var i = 0; i < 4; i++) {
-      final y = size.height * i / 4;
+    for (var i = 0; i < rows; i++) {
+      final y = size.height * i / rows;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), thin);
     }
     canvas.drawLine(
@@ -221,5 +263,6 @@ class _UsagePainter extends CustomPainter {
       old.from != from ||
       old.to != to ||
       old.grid != grid ||
-      old.axis != axis;
+      old.axis != axis ||
+      old.rows != rows;
 }

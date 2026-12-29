@@ -7,6 +7,7 @@
 
 import 'package:client/desktop/start_at_login.dart';
 import 'package:client/desktop/tray.dart';
+import 'package:client/desktop/tray_panel.dart';
 import 'package:client/desktop/window_behavior.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -183,6 +184,51 @@ void main() {
       },
     );
 
+    test('the accounts in the item: text, icon, and a click opens the panel '
+        '(CA-25)', () async {
+      final calls = record(channel);
+      final tray = ChannelTray(menuOnClick: true);
+      final actions = <TrayAction>[];
+      final sub = tray.actions.listen(actions.add);
+      await tray.show(
+        tooltip: 'ExampleChat',
+        openLabel: 'Open',
+        quitLabel: 'Quit',
+      );
+      await tray.setStatus(
+        TrayStatus(
+          title: 'Account A 53% 8%',
+          tooltip: 'Account A',
+          icon: Uint8List.fromList([1, 2]),
+          cloudLabel: 'Open Cloud',
+        ),
+      );
+      expect(calls.last.arguments, {
+        'tooltip': 'Account A',
+        'title': 'Account A 53% 8%',
+        'icon': [1, 2],
+        'items': [
+          {'key': 'open', 'label': 'Open'},
+          {'key': 'open_cloud', 'label': 'Open Cloud'},
+          {'separator': true},
+          {'key': 'quit', 'label': 'Quit'},
+        ],
+      });
+      calls.clear();
+      await fromRunner(channel, 'iconClick');
+      await fromRunner(channel, 'itemClick', 'open_cloud');
+      await pumpEventQueue();
+      expect(actions, [TrayAction.panel, TrayAction.openCloud]);
+      expect(calls, isEmpty);
+      await tray.setStatus(null);
+      expect(
+        (calls.last.arguments as Map).keys,
+        unorderedEquals(['tooltip', 'items']),
+      );
+      await sub.cancel();
+      await tray.dispose();
+    });
+
     test('the no-op tray does nothing', () async {
       const t = NoTray();
       await t.show(
@@ -192,6 +238,29 @@ void main() {
       );
       expect(await t.actions.isEmpty, isTrue);
       await t.dispose();
+    });
+  });
+
+  group('ChannelTrayPanel', () {
+    const channel = 'bothy/tray_panel';
+
+    test('passes the content on and reports what was pressed', () async {
+      final calls = record(channel);
+      final panel = ChannelTrayPanel();
+      final actions = <String>[];
+      final sub = panel.actions.listen(actions.add);
+      await panel.open('one');
+      await panel.update('two');
+      await panel.close();
+      await panel.destroy();
+      expect(methods(calls), ['open', 'update', 'close', 'destroy']);
+      expect(calls.first.arguments, 'one');
+      expect(calls[1].arguments, 'two');
+      await fromRunner(channel, 'action', 'pressed');
+      await fromRunner(channel, 'closed');
+      await pumpEventQueue();
+      expect(actions, ['pressed']);
+      await sub.cancel();
     });
   });
 

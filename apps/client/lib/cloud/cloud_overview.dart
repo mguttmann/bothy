@@ -17,18 +17,12 @@ import 'package:l10n/l10n.dart';
 import '../app/providers/ports.dart';
 import '../app/router.dart';
 import 'cloud_api.dart';
+import 'cloud_data.dart';
 import 'cloud_facts.dart';
 import 'cloud_polled.dart';
 import 'cloud_settings_page.dart' show cloudPauseStarts;
 import 'cloud_states.dart';
 import 'cloud_widgets.dart';
-
-typedef _Data = ({
-  CloudSettings settings,
-  List<CloudAccountInfo> accounts,
-  List<CloudSession> open,
-  List<CloudSession> all,
-});
 
 /// The overview over [port].
 class CloudOverview extends ConsumerWidget {
@@ -38,37 +32,9 @@ class CloudOverview extends ConsumerWidget {
   /// The server.
   final CloudPort port;
 
-  Future<_Data> _load() async {
-    final settings = port.settings();
-    final accounts = port.accounts();
-    final open = _open();
-    final needy = port.sessions(actor: CloudActor.owner);
-    final newest = port.sessions();
-    // Together, so the first failure is the one the page names and none stays unhandled.
-    await Future.wait<void>([settings, accounts, open, needy, newest]);
-    return (
-      settings: await settings,
-      accounts: await accounts,
-      open: await open,
-      all: [...await open, ...(await needy).items, ...(await newest).items],
-    );
-  }
-
-  /// All pages: the open sessions are bounded by the limits of the service.
-  Future<List<CloudSession>> _open() async {
-    final out = <CloudSession>[];
-    String? cursor;
-    do {
-      final page = await port.sessions(cursor: cursor, open: true);
-      out.addAll(page.items);
-      cursor = page.next;
-    } while (cursor != null);
-    return out;
-  }
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) => CloudPolled<_Data>(
-    load: _load,
+  Widget build(BuildContext context, WidgetRef ref) => CloudPolled<CloudData>(
+    load: () => loadCloudData(port),
     builder: (context, data, refresh) =>
         _OverviewBody(port: port, data: data, refresh: refresh),
   );
@@ -82,7 +48,7 @@ class _OverviewBody extends ConsumerWidget {
   });
 
   final CloudPort port;
-  final _Data data;
+  final CloudData data;
   final Future<void> Function() refresh;
 
   @override

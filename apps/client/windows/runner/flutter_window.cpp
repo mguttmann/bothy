@@ -100,6 +100,7 @@ bool FlutterWindow::OnCreate() {
       });
   desktop_ = std::make_unique<DesktopShell>(flutter_controller_->engine()->messenger(),
                                             GetHandle());
+  tray_panel_ = std::make_unique<TrayPanel>(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -118,6 +119,7 @@ void FlutterWindow::OnDestroy() {
   deep_links_ = nullptr;
   clipboard_ = nullptr;
   webauthn_ = nullptr;
+  tray_panel_ = nullptr;
   desktop_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

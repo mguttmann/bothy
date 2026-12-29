@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:client/desktop/tray.dart';
+import 'package:client/desktop/tray_panel.dart';
 import 'package:client/desktop/window_behavior.dart';
 import 'package:client/notifications/notification_presenter.dart';
 import 'package:client/notifications/toast_content.dart';
@@ -65,6 +66,12 @@ class FakeTray implements TrayPort {
   @override
   Future<void> setComputerEntry(String? label) async => computer.add(label);
 
+  /// The status with the accounts after each change, null when removed.
+  final List<TrayStatus?> statuses = [];
+
+  @override
+  Future<void> setStatus(TrayStatus? status) async => statuses.add(status);
+
   @override
   Future<void> hide() async => shown.add('hide');
 
@@ -73,6 +80,39 @@ class FakeTray implements TrayPort {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// A panel that records its calls and lets the test press its buttons.
+class FakeTrayPanel implements TrayPanelPort {
+  final StreamController<String> _actions =
+      StreamController<String>.broadcast();
+  final List<String> calls = [];
+
+  /// The content after each `open` and `update`.
+  final List<String> views = [];
+
+  void press(String action) => _actions.add(action);
+
+  @override
+  Future<void> open(String view) async {
+    calls.add('open');
+    views.add(view);
+  }
+
+  @override
+  Future<void> update(String view) async {
+    calls.add('update');
+    views.add(view);
+  }
+
+  @override
+  Future<void> close() async => calls.add('close');
+
+  @override
+  Future<void> destroy() async => calls.add('destroy');
+
+  @override
+  Stream<String> get actions => _actions.stream;
 }
 
 /// A presenter that records what it was asked to show.

@@ -12,6 +12,15 @@ import ServiceManagement
 @main
 class AppDelegate: FlutterAppDelegate {
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    // With the accounts in the menu bar the app stays without a window (D-CA-25-2).
+    return !DesktopShell.shared.staysWithoutWindow
+  }
+
+  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
+    -> Bool
+  {
+    // A click on the Dock icon brings the hidden window back.
+    if DesktopShell.shared.staysWithoutWindow { DesktopShell.shared.showWindow() }
     return true
   }
 
@@ -192,8 +201,15 @@ final class DesktopShell: NSObject, NSWindowDelegate {
   private var trayChannel: FlutterMethodChannel?
   private var observers: [NSObjectProtocol] = []
   private var preventClose = false
+  private var activity: NSObjectProtocol?
   private var statusItem: NSStatusItem?
   private var menu = NSMenu()
+
+  /// Whether a close hides the window and the app stays (docs/decisions.d/CA-25.md D-CA-25-2).
+  var staysWithoutWindow: Bool { preventClose }
+
+  /// The button of the menu bar item, the place of the panel (`TrayPanel`).
+  var statusButton: NSStatusBarButton? { statusItem?.button }
 
   /// Connects both channels to the engine of [window], the main window.
   func attach(messenger: FlutterBinaryMessenger, window: NSWindow) {
@@ -230,16 +246,20 @@ final class DesktopShell: NSObject, NSWindowDelegate {
     switch call.method {
     case "start":
       preventClose = (call.arguments as? [String: Any])?["preventClose"] as? Bool ?? false
+      // Without a visible window the system would slow the timers down (App Nap), and the
+      // percentages in the menu bar would stand still.
+      if let running = activity { ProcessInfo.processInfo.endActivity(running) }
+      activity =
+        preventClose
+        ? ProcessInfo.processInfo.beginActivity(
+          options: .userInitiatedAllowingIdleSystemSleep, reason: "Accounts in the menu bar") : nil
       result(nil)
     case "hide":
       window?.orderOut(nil)
       windowEvent("hide")
       result(nil)
     case "show":
-      if window?.isMiniaturized == true { window?.deminiaturize(nil) }
-      NSApp.activate(ignoringOtherApps: true)
-      window?.makeKeyAndOrderFront(nil)
-      windowEvent("show")
+      showWindow()
       result(nil)
     case "destroy":
       result(nil)
@@ -247,6 +267,14 @@ final class DesktopShell: NSObject, NSWindowDelegate {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  /// Shows the window and brings it to the front.
+  func showWindow() {
+    if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+    NSApp.activate(ignoringOtherApps: true)
+    window?.makeKeyAndOrderFront(nil)
+    windowEvent("show")
   }
 
   private func handleTray(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
@@ -272,15 +300,26 @@ final class DesktopShell: NSObject, NSWindowDelegate {
       }
       self.menu = menu
       let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-      if statusItem == nil, let button = item.button {
-        let image = NSApp.applicationIconImage.copy() as? NSImage
+      if let button = item.button {
+        if statusItem == nil {
+          button.target = self
+          button.action = #selector(iconClicked(_:))
+          button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+        // The icon and the text next to it that Dart made (CA-25), else the icon of the app.
+        let title = args["title"] as? String
+        let drawn = (args["icon"] as? FlutterStandardTypedData).flatMap { NSImage(data: $0.data) }
+        let image = drawn ?? NSApp.applicationIconImage.copy() as? NSImage
         image?.size = NSSize(width: 18, height: 18)
         button.image = image
-        button.target = self
-        button.action = #selector(iconClicked(_:))
-        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        button.font = NSFont.monospacedDigitSystemFont(
+          ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+        button.title = title ?? ""
+        button.imagePosition = title == nil ? .imageOnly : .imageLeading
+        button.toolTip = tooltip
+        button.setAccessibilityLabel(tooltip)
+        item.length = title == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
       }
-      item.button?.toolTip = tooltip
       statusItem = item
       result(nil)
     case "popUpMenu":
@@ -316,6 +355,111 @@ final class DesktopShell: NSObject, NSWindowDelegate {
     guard preventClose else { return true }
     windowEvent("close")
     return false
+  }
+}
+
+/// The panel under the menu bar item (docs/decisions.d/CA-25.md D-CA-25-3): a popover with a
+/// second Flutter engine that runs `trayPanelMain`.
+///
+/// It only passes strings on over the channel `bothy/tray_panel` of both engines. The main app
+/// calls `open` and `update` with the view, `close` and `destroy`, and gets `action` with what
+/// the person pressed and `closed`. The panel asks once for the view with `ready`, gets every
+/// later one as `view`, and calls `action`, `height` and `close`.
+final class TrayPanel: NSObject, NSPopoverDelegate {
+  /// The one panel of the app.
+  static let shared = TrayPanel()
+
+  private static let width = 460.0
+  private var mainChannel: FlutterMethodChannel?
+  private var panelChannel: FlutterMethodChannel?
+  private var engine: FlutterEngine?
+  private var popover: NSPopover?
+  private var view: String?
+  private var closedAt = Date.distantPast
+
+  /// Connects the channel to the engine of the main window.
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "bothy/tray_panel", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "open":
+        self?.view = call.arguments as? String
+        self?.open()
+      case "update":
+        self?.view = call.arguments as? String
+        self?.panelChannel?.invokeMethod("view", arguments: call.arguments)
+      case "close":
+        self?.popover?.performClose(nil)
+      case "destroy":
+        self?.destroy()
+      default:
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(nil)
+    }
+    mainChannel = channel
+  }
+
+  private func open() {
+    // The click on the item that closed the panel does not open it again.
+    guard Date().timeIntervalSince(closedAt) > 0.3,
+      let button = DesktopShell.shared.statusButton
+    else { return }
+    let popover = self.popover ?? create()
+    panelChannel?.invokeMethod("view", arguments: view)
+    popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    popover.contentViewController?.view.window?.makeKey()
+  }
+
+  private func create() -> NSPopover {
+    let engine = FlutterEngine(name: "tray_panel", project: nil, allowHeadlessExecution: true)
+    let channel = FlutterMethodChannel(
+      name: "bothy/tray_panel", binaryMessenger: engine.binaryMessenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "ready":
+        result(self?.view)
+        return
+      case "action":
+        self?.mainChannel?.invokeMethod("action", arguments: call.arguments)
+      case "height":
+        if let height = call.arguments as? Double {
+          self?.popover?.contentSize = NSSize(width: TrayPanel.width, height: height)
+        }
+      case "close":
+        self?.popover?.performClose(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(nil)
+    }
+    engine.run(withEntrypoint: "trayPanelMain")
+    let popover = NSPopover()
+    popover.behavior = .transient
+    popover.delegate = self
+    popover.contentViewController = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    popover.contentSize = NSSize(width: TrayPanel.width, height: 320)
+    self.engine = engine
+    self.panelChannel = channel
+    self.popover = popover
+    return popover
+  }
+
+  private func destroy() {
+    popover?.close()
+    popover = nil
+    panelChannel?.setMethodCallHandler(nil)
+    panelChannel = nil
+    engine?.shutDownEngine()
+    engine = nil
+    view = nil
+  }
+
+  func popoverDidClose(_ notification: Notification) {
+    closedAt = Date()
+    mainChannel?.invokeMethod("closed", arguments: nil)
   }
 }
 

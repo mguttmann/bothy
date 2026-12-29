@@ -1,0 +1,458 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// The panel under the item in the menu bar or the notification area: all accounts at one
+/// glance (docs/spec/28-cloud-agents.md 18.9). It runs in an engine of its own and has only the
+/// view the main app sends (docs/decisions.d/CA-25.md D-CA-25-3).
+library;
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:design_system/design_system.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/services.dart';
+import 'package:l10n/l10n.dart';
+
+import '../desktop/tray_panel.dart';
+import 'cloud_bar.dart';
+import 'cloud_bar_view.dart';
+import 'cloud_usage_chart.dart' show CloudSparkline;
+import 'cloud_widgets.dart' show CloudCard, CloudNote;
+
+/// The app of the panel: the look and the language of the main app around [CloudBarPanel].
+class CloudBarPanelApp extends StatefulWidget {
+  /// Creates the app over [host].
+  const CloudBarPanelApp({super.key, required this.host});
+
+  /// The channel to the main app.
+  final TrayPanelHost host;
+
+  @override
+  State<CloudBarPanelApp> createState() => _CloudBarPanelAppState();
+}
+
+class _CloudBarPanelAppState extends State<CloudBarPanelApp> {
+  /// With more accounts the panel scrolls, so it stays below the item on a small screen.
+  static const double _maxHeight = 720;
+
+  CloudBarView? _view;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.host.listen((text) {
+        if (mounted) setState(() => _view = CloudBarView.decode(text));
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = _view;
+    if (view == null) return const SizedBox.shrink();
+    final ds = DsContext(
+      theme: view.look.dark ? DsThemeMode.dark : DsThemeMode.light,
+      density: DsDensityMode.comfortable,
+      motion: view.look.reducedMotion
+          ? DsMotionMode.reduced
+          : DsMotionMode.full,
+      accent: view.look.accent,
+    );
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      locale: Locale(view.look.locale),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: buildDsTheme(ds),
+      home: DsThemeScope(
+        dsContext: ds,
+        child: DsFocusRing(
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  unawaited(widget.host.close()),
+            },
+            child: Focus(
+              autofocus: true,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: _Measured(
+                    onHeight: (h) =>
+                        unawaited(widget.host.height(math.min(h, _maxHeight))),
+                    child: CloudBarPanel(
+                      view: view,
+                      onAction: (a) => unawaited(widget.host.act(a.encode())),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The content of the panel.
+class CloudBarPanel extends StatelessWidget {
+  /// Creates the content of [view].
+  const CloudBarPanel({super.key, required this.view, required this.onAction});
+
+  /// What to show.
+  final CloudBarView view;
+
+  /// Sends what the person pressed.
+  final void Function(CloudBarAction action) onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = context.dsColors;
+    final failure = view.failure;
+    return Padding(
+      padding: const EdgeInsets.all(DsSpace.s12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (failure != null)
+            Padding(
+              key: const ValueKey('cloudBar.failure'),
+              padding: const EdgeInsets.only(bottom: DsSpace.s8),
+              child: DsBanner(
+                tone: DsTone.warning,
+                text: failure,
+                liveRegion: true,
+              ),
+            ),
+          if (view.alerts.isNotEmpty) _Alerts(view.alerts),
+          if (view.startsPaused)
+            Padding(
+              key: const ValueKey('cloudBar.startsPaused'),
+              padding: const EdgeInsets.only(bottom: DsSpace.s8),
+              child: CloudNote(l.cloudPausedBanner, color: colors.warningFg),
+            ),
+          if (view.loading)
+            const Padding(
+              padding: EdgeInsets.all(DsSpace.s24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (view.rows.isEmpty && failure == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: DsSpace.s8),
+              child: CloudNote(l.cloudNoAccounts),
+            ),
+          if (view.rows.isNotEmpty && !view.rows.first.active)
+            Padding(
+              padding: const EdgeInsets.only(bottom: DsSpace.s8),
+              child: CloudNote(l.cloudBarNoActive),
+            ),
+          for (final row in view.rows)
+            _Account(
+              key: ValueKey('cloudBar.account.${row.id}'),
+              row: row,
+              onAction: onAction,
+            ),
+          Wrap(
+            spacing: DsSpace.s8,
+            runSpacing: DsSpace.s8,
+            children: [
+              DsButton(
+                key: const ValueKey('cloudBar.open'),
+                label: l.cloudBarOpenCloud,
+                style: DsButtonStyle.primary,
+                onPressed: () => onAction(const CloudBarOpenCloud()),
+              ),
+              if (!view.loading && view.rows.isNotEmpty)
+                DsButton(
+                  key: const ValueKey('cloudBar.starts'),
+                  label: view.startsPaused
+                      ? l.cloudResumeStarts
+                      : l.cloudSetPause,
+                  onPressed: () =>
+                      onAction(CloudBarPauseStarts(paused: !view.startsPaused)),
+                ),
+              DsButton(
+                key: const ValueKey('cloudBar.refresh'),
+                label: l.cloudRefresh,
+                onPressed: () => onAction(const CloudBarRefresh()),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What needs the owner, in plain words.
+class _Alerts extends StatelessWidget {
+  const _Alerts(this.alerts);
+
+  final List<String> alerts;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.dsColors;
+    return Container(
+      key: const ValueKey('cloudBar.alerts'),
+      margin: const EdgeInsets.only(bottom: DsSpace.s8),
+      padding: const EdgeInsets.all(DsSpace.s12),
+      decoration: BoxDecoration(
+        color: colors.attentionSubtle,
+        borderRadius: BorderRadius.circular(DsRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, text) in alerts.indexed)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : DsSpace.s4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DsIcon(
+                    DsIcons.runWaiting,
+                    size: DsIconSizeRole.sm,
+                    color: colors.attentionFg,
+                    decorative: true,
+                  ),
+                  const SizedBox(width: DsSpace.s8),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: dsTextStyle(DsType.bodySm)
+                          .copyWith(color: colors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One account: name, both windows, trend, state and the time of the reading.
+class _Account extends StatelessWidget {
+  const _Account({super.key, required this.row, required this.onAction});
+
+  final CloudBarRow row;
+  final void Function(CloudBarAction action) onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = context.dsColors;
+    final accent = context.dsAccent;
+    final read = row.read;
+    final trend = row.trend;
+    return CloudCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: DsSpace.s8,
+                  runSpacing: DsSpace.s4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      dsIsolate(row.name),
+                      style: dsTextStyle(DsType.bodyStrong)
+                          .copyWith(color: colors.textPrimary),
+                    ),
+                    if (row.active)
+                      DsBadge(
+                        text: l.cloudBarActive,
+                        background: accent.accentSubtle,
+                        foreground: accent.accentFg,
+                      ),
+                    if (row.next)
+                      DsBadge(
+                        text: l.cloudBarNext,
+                        background: colors.surfaceSunken,
+                        foreground: colors.textPrimary,
+                      ),
+                  ],
+                ),
+              ),
+              if (row.canPause)
+                DsButton(
+                  key: const ValueKey('cloudBar.account.pause'),
+                  label: row.paused ? l.cloudBarResume : l.cloudBarPause,
+                  onPressed: () => onAction(
+                    CloudBarPauseAccount(row.id, paused: !row.paused),
+                  ),
+                ),
+            ],
+          ),
+          if (read != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _Window(name: l.cloudWindowFive, window: row.five),
+                ),
+                const SizedBox(width: DsSpace.s16),
+                Expanded(
+                  child: _Window(name: l.cloudWindowSeven, window: row.seven),
+                ),
+              ],
+            ),
+          if (row.points.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: DsSpace.s8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: SizedBox(
+                        height: DsSpace.s24,
+                        child: CloudSparkline(points: row.points),
+                      ),
+                    ),
+                  ),
+                  if (trend != null) ...[
+                    const SizedBox(width: DsSpace.s12),
+                    CloudNote(trend),
+                  ],
+                ],
+              ),
+            ),
+          for (final s in row.states)
+            Padding(
+              padding: const EdgeInsets.only(top: DsSpace.s4),
+              child: CloudNote(s.text, color: s.warn ? colors.warningFg : null),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: DsSpace.s4),
+            child: CloudNote(
+              read == null
+                  ? l.cloudNoReading
+                  : row.readOld
+                  ? l.cloudBarOld(read)
+                  : read,
+              color: row.readOld ? colors.warningFg : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One window: its share as text and bar, and when it starts anew.
+class _Window extends StatelessWidget {
+  const _Window({required this.name, required this.window});
+
+  final String name;
+  final CloudBarWindow window;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = context.dsColors;
+    final percent = window.percent;
+    final reset = window.reset;
+    final (color, sign) = switch (window.level) {
+      CloudBarLevel.limit => (colors.dangerFg, DsIcons.stateError),
+      CloudBarLevel.near => (colors.warningFg, DsIcons.stateWarning),
+      _ => (context.dsAccent.accentBg, null),
+    };
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(top: DsSpace.s8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (sign != null) ...[
+                  DsIcon(
+                    sign,
+                    size: DsIconSizeRole.sm,
+                    color: color,
+                    decorative: true,
+                  ),
+                  const SizedBox(width: DsSpace.s4),
+                ],
+                Expanded(
+                  child: Text(
+                    l.cloudWindowOf(name, window.text ?? l.cloudNoReading),
+                    style: dsTextStyle(DsType.label).copyWith(
+                      color: percent == null
+                          ? colors.textSecondary
+                          : colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (percent != null)
+              Padding(
+                padding: const EdgeInsets.only(top: DsSpace.s4),
+                child: ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(DsRadius.pill),
+                    child: LinearProgressIndicator(
+                      value: percent.clamp(0, 100) / 100,
+                      minHeight: DsSpace.s6,
+                      color: color,
+                      backgroundColor: colors.surfaceSunken,
+                    ),
+                  ),
+                ),
+              ),
+            if (reset != null)
+              Padding(
+                padding: const EdgeInsets.only(top: DsSpace.s4),
+                child: Text(
+                  reset,
+                  style: dsTextStyle(DsType.caption)
+                      .copyWith(color: colors.textSecondary),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Reports the height of [child] after a layout that changed it.
+class _Measured extends SingleChildRenderObjectWidget {
+  const _Measured({required this.onHeight, required super.child});
+
+  final void Function(double height) onHeight;
+
+  @override
+  _MeasuredBox createRenderObject(BuildContext context) =>
+      _MeasuredBox(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _MeasuredBox box) =>
+      box.onHeight = onHeight;
+}
+
+class _MeasuredBox extends RenderProxyBox {
+  _MeasuredBox(this.onHeight);
+
+  void Function(double height) onHeight;
+  double? _last;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _last) return;
+    _last = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(height));
+  }
+}

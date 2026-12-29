@@ -6,6 +6,7 @@
 // below repo.max_file_kb.
 
 import 'package:alchemist/alchemist.dart';
+import 'package:client/cloud/cloud_bar_panel.dart';
 import 'package:client/phone/phone_navigation.dart';
 import 'package:design_system/design_system.dart';
 import 'package:design_system/testing.dart';
@@ -37,6 +38,34 @@ Widget phoneScene(String path) => phoneFrame(
 );
 
 void main() {
+  // The panel under the item in the menu bar (28 18.9, CA-25).
+  for (final theme in DsThemeMode.values) {
+    goldenTest(
+      'cloud_bar in ${theme.name}, text scale 1 and 2, de and en',
+      fileName: 'cloud_bar_${theme.name}',
+      pumpBeforeTest: dsPumpIcons,
+      builder: () => dsGoldenMatrix(
+        name: 'cloud_bar',
+        themes: [theme],
+        densities: const [DsDensityMode.comfortable],
+        textScales: const [1.0, 2.0],
+        locales: const [Locale('de'), Locale('en')],
+        builder: () => SizedBox(
+          width: 460,
+          child: Material(
+            child: Builder(
+              builder: (context) => CloudBarPanel(
+                view: cloudBarScene(
+                  language: Localizations.localeOf(context).languageCode,
+                ),
+                onAction: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   for (final MapEntry(key: name, value: path) in pages.entries) {
     for (final phone in [false, true]) {
       for (final theme in DsThemeMode.values) {

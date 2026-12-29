@@ -1064,6 +1064,11 @@ MSIX, otherwise `cancel` and `getActiveNotifications` do not work
 login is a setting (default off). An app that has quit gets no notifications; the
 settings say so.
 
+An owner can turn on the accounts of the cloud agents in the same icon, and on macOS in the menu bar;
+closing the window then hides it on macOS as well ([28](28-cloud-agents.md) 18.9,
+docs/decisions.d/CA-25.md). The panel under the icon is a second Flutter engine with the entry point
+`trayPanelMain`, connected over the channel `bothy/tray_panel`.
+
 **Without package identity (until the MSIX of M7).** The Windows app is unpackaged until M7. Local
 toasts work with an app user model ID (the bundle identifier of the build branding) and an
 activation GUID derived from it; a click reaches the running app through the activation callback
@@ -1589,6 +1594,8 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.cloud_poll_interval` | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 18) |
 | `client.cloud_poll_backoff_max` | `5m` | longest pause between two reads of the area Cloud while they fail; the pause doubles from `client.cloud_poll_interval` |
 | `client.cloud_login_warning` | `7d` | the login of an account and the access key of a service count as "needs you" or are marked from this long before they expire |
+| `client.cloud_usage_near` | `80` | from this used percent on a usage window of an account counts as close to its limit in the menu bar and the notification area |
+| `client.cloud_reading_old` | `10m` | a usage reading older than this is marked as old in the menu bar and the notification area |
 | `client.perf.cold_start_p95` | `2500ms` | target for cold start |
 | `client.perf.thread_open_p95` | `300ms` | target for opening a thread from the cache |
 | `client.perf.send_local_echo_p95` | `50ms` | target for the local display on sending |

@@ -14,6 +14,7 @@ import 'package:client/app/discovery.dart';
 import 'package:client/app/update/update_path.dart';
 import 'package:client/desktop/start_at_login.dart';
 import 'package:client/desktop/tray.dart';
+import 'package:client/desktop/tray_panel.dart';
 import 'package:client/desktop/window_behavior.dart';
 import 'package:client/files/file_ports.dart';
 import 'package:client/lock/app_lock_port.dart';
@@ -290,6 +291,7 @@ AppPorts testPorts({
   NotificationPresenter notifications = const NoNotificationPresenter(),
   DesktopWindow window = const NoDesktopWindow(),
   TrayPort tray = const NoTray(),
+  TrayPanelPort trayPanel = const NoTrayPanel(),
   Future<StartAtLogin> Function()? startAtLogin,
   PushPlatform? push,
   AppLockPort appLock = const NoAppLockPort(),
@@ -314,6 +316,7 @@ AppPorts testPorts({
   notifications: notifications,
   window: window,
   tray: tray,
+  trayPanel: trayPanel,
   startAtLogin: startAtLogin ?? () async => const NoStartAtLogin(),
   deviceName: 'Alex laptop',
   secureBackend: secureBackend ?? MemorySecureBackend(),

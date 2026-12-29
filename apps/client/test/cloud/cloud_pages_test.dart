@@ -498,4 +498,17 @@ void main() {
     expect(find.text('7 Tage: 81\u00a0%'), findsOneWidget);
     expect(find.text('5 Stunden: keine Messung'), findsOneWidget);
   });
+
+  for (final (platform, phone) in [('macOS', false), ('phone', true)]) {
+    testWidgets('$platform: the switch of the accounts in the menu bar', (
+      tester,
+    ) async {
+      await pump(tester, busyCloud(), '/cloud/settings', phone: phone);
+      expect(
+        find.text(en.cloudSetMenuBar),
+        phone ? findsNothing : findsOneWidget,
+      );
+      expect(find.text(en.cloudSetNotificationArea), findsNothing);
+    });
+  }
 }

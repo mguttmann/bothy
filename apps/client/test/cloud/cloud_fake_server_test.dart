@@ -20,6 +20,7 @@ import 'package:api_client/api_client.dart'
 import 'package:client/app/api_failure.dart';
 import 'package:client/app/router.dart';
 import 'package:client/cloud/cloud_api.dart';
+import 'package:client/cloud/cloud_bar.dart';
 import 'package:client/cloud/cloud_page.dart';
 import 'package:client/cloud/cloud_settings_page.dart';
 import 'package:client/cloud/providers.dart';
@@ -65,6 +66,27 @@ void main() {
   test('an owner gets the area', () async {
     await login(WorldSeed.alexLogin);
     expect(await c.read(cloudAvailableProvider.future), isTrue);
+  });
+
+  test('the display in the menu bar is off until the owner turns it on, and '
+      'the device keeps the choice (CA-25)', () async {
+    fake.server.world.cloud.addAccount(
+      label: 'Account A',
+      fiveHour: 42,
+      localLogin: 'active',
+    );
+    await login(WorldSeed.alexLogin);
+    await c.read(cloudAvailableProvider.future);
+    c.listen(cloudBarProvider, (_, _) {});
+    expect(await c.read(cloudBarSettingProvider.future), isFalse);
+    expect(c.read(cloudBarProvider), isNull);
+    await c.read(cloudBarSettingProvider.notifier).set(true);
+    await eventually(
+      'the item',
+      () => c.read(cloudBarProvider)?.view?.title == 'Account A 42% ?',
+    );
+    c.invalidate(cloudBarSettingProvider);
+    expect(await c.read(cloudBarSettingProvider.future), isTrue);
   });
 
   test('a person who is no owner sends no request', () async {

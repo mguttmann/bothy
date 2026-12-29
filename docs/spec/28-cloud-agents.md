@@ -1,6 +1,6 @@
 # 28 Cloud agents
 
-Status: normative, built (CA-03, CA-04, CA-17 to CA-20), planned (CA-05, CA-06). Normative for work that Bothy
+Status: normative, built (CA-03, CA-04, CA-17 to CA-20, CA-25), planned (CA-05, CA-06). Normative for work that Bothy
 runs in a cloud session of the owner's own Claude account instead of on the host. Built is the
 layer below the service: the client layer (5), sending (6), the transcript copy and the turn state
 (7), the server side: the switch cloud or local (16) and what the owner sees and wishes (17), and
@@ -10,7 +10,7 @@ Everything else here binds the tickets of section 14. Decision:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
 [CA-04](../decisions.d/CA-04.md), [CA-17](../decisions.d/CA-17.md),
 [CA-18](../decisions.d/CA-18.md), [CA-19](../decisions.d/CA-19.md),
-[CA-20](../decisions.d/CA-20.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
+[CA-20](../decisions.d/CA-20.md), [CA-25](../decisions.d/CA-25.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
 [09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
 
 All limits are named configuration values. Their default values are only in section 12.
@@ -301,6 +301,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T24 | App: no reading, a reading from before the reset | "no reading", never 0 |
 | CA-T25 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
 | CA-T26 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
+| CA-T27 | App, menu bar: near a limit, used up, old, no reading, something needs the owner | the first of D-CA-25-4 decides icon and color; "?" and never 0 |
+| CA-T28 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
+| CA-T29 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
 
 ## 14. Tickets
 
@@ -316,6 +319,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
 | CA-19 | area Cloud in the apps: overview, sessions, the switch (18.1 to 18.3, 18.5) | built |
 | CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (18.3 to 18.7) | built |
+| CA-25 | the accounts in the menu bar and the notification area (18.9) | built; switching, next account, sign-in and alerts of the account service wait for the server |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -580,3 +584,29 @@ A page reads when it becomes visible and then every `client.cloud_poll_interval`
 while another page covers it or the app is hidden. While reads fail the pause doubles up to
 `client.cloud_poll_backoff_max`, and the last data stays with a note. Nothing is stored on the
 device.
+
+### 18.9 Menu bar and notification area
+
+A switch in the settings of the area, per device and off at first, keeps the accounts in sight on
+macOS and Windows, also with the window closed (docs/decisions.d/CA-25.md). A phone does not have
+it.
+
+**The item.** macOS shows an icon with the name and both used percentages of the account that is
+active on the owner's computers. Windows shows the 5-hour percentage inside the icon and the rest on
+hovering. The icon has a color and a sign for the first of these that applies: something needs the
+owner (18.2), no reading, a reading older than `client.cloud_reading_old`, a window used up, a
+window from `client.cloud_usage_near` percent on, fine. A window without a current reading shows
+"?". The menu of the item has "Open", "Open Cloud" and "Quit", and the entry of computer use while
+one is live.
+
+**The panel.** A click on the item opens it. It says what needs the owner, in the sentences of the
+overview, and lists every account, the active one first, then by 5-hour share: both windows with bar,
+remaining time and time of the reset; the 7-day share as a line over seven days with its change
+against a day before; what holds it back (paused, local only, login); the time of the reading. It
+pauses and resumes an account and the starts, reads again, and opens the area Cloud in the window.
+It holds no session and no data of its own.
+
+**The app meanwhile.** On macOS closing the window hides it while the display is on, as on Windows;
+Quit ends the app. The Dock icon and "Open" bring the window back, and so does the end of the
+display. The data are read as in 18.8, but also with the window hidden. After a login of the system
+the app starts by itself only with "Start at login" ([15](15-client-architecture.md) 10.3).

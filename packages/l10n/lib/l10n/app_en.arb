@@ -19738,5 +19738,129 @@
   "cloudLogService": "service",
   "@cloudLogService": {
     "description": "Subject of a log entry."
+  },
+  "cloudBarNoData": "No data from the server yet.",
+  "@cloudBarNoData": {
+    "description": "Hint of the icon in the menu bar before the first answer of the server."
+  },
+  "cloudBarNoActive": "No account is active on your computers.",
+  "@cloudBarNoActive": {
+    "description": "Panel and hint of the icon in the menu bar without an active account."
+  },
+  "cloudBarActive": "Active",
+  "@cloudBarActive": {
+    "description": "Badge of the account that is active on the computers of the owner, in the panel of the menu bar."
+  },
+  "cloudBarNext": "Next",
+  "@cloudBarNext": {
+    "description": "Badge of the account that the account service takes next."
+  },
+  "cloudBarPause": "Pause",
+  "@cloudBarPause": {
+    "description": "Button of an account in the panel of the menu bar: no new cloud session on it."
+  },
+  "cloudBarResume": "Resume",
+  "@cloudBarResume": {
+    "description": "Button of a paused account in the panel of the menu bar."
+  },
+  "cloudBarOpenCloud": "Open Cloud",
+  "@cloudBarOpenCloud": {
+    "description": "Button of the panel and entry of the menu of the icon in the menu bar: shows the area Cloud."
+  },
+  "cloudBarReset": "new in {left} ({when})",
+  "@cloudBarReset": {
+    "description": "When a usage window starts anew, with the remaining time.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 16:00"
+      },
+      "left": {
+        "type": "String",
+        "example": "2 h 14 min"
+      }
+    }
+  },
+  "cloudBarDaysHours": "{days, plural, =1{1 day} other{{days} days}}{hours, plural, =0{} other{ {hours} h}}",
+  "@cloudBarDaysHours": {
+    "description": "Remaining time from one day on, after the word in.",
+    "placeholders": {
+      "days": {
+        "type": "int",
+        "example": "3"
+      },
+      "hours": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "cloudBarTrend": "{change} in {hours} h",
+  "@cloudBarTrend": {
+    "description": "How the used share of the 7 days moved.",
+    "placeholders": {
+      "change": {
+        "type": "String",
+        "example": "+6%"
+      },
+      "hours": {
+        "type": "int",
+        "example": "24"
+      }
+    }
+  },
+  "cloudBarTrendFlat": "unchanged in {hours} h",
+  "@cloudBarTrendFlat": {
+    "description": "The used share of the 7 days did not move.",
+    "placeholders": {
+      "hours": {
+        "type": "int",
+        "example": "24"
+      }
+    }
+  },
+  "cloudBarTimes": "{count} times: {text}",
+  "@cloudBarTimes": {
+    "description": "The same sentence for several cloud sessions.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "text": {
+        "type": "String",
+        "example": "The cloud session did not start."
+      }
+    }
+  },
+  "cloudBarOld": "{read}. The number is old.",
+  "@cloudBarOld": {
+    "description": "Time of a usage reading that is long ago.",
+    "placeholders": {
+      "read": {
+        "type": "String",
+        "example": "Read: Today, 14:05"
+      }
+    }
+  },
+  "cloudSetMenuBar": "Accounts in the menu bar",
+  "@cloudSetMenuBar": {
+    "description": "Switch of the settings of the area Cloud on macOS."
+  },
+  "cloudSetMenuBarHint": "The active account and its usage stay visible. The app keeps running when you close its window. To start it with your Mac, turn on Start at login under Notifications.",
+  "@cloudSetMenuBarHint": {
+    "description": "Hint of the switch Accounts in the menu bar."
+  },
+  "cloudSetNotificationArea": "Accounts in the notification area",
+  "@cloudSetNotificationArea": {
+    "description": "Switch of the settings of the area Cloud on Windows."
+  },
+  "cloudSetNotificationAreaHint": "The icon next to the clock shows the 5-hour usage of the active account. A click shows all accounts.",
+  "@cloudSetNotificationAreaHint": {
+    "description": "Hint of the switch Accounts in the notification area."
+  },
+  "cloudSetBarFailed": "That did not work. Try again.",
+  "@cloudSetBarFailed": {
+    "description": "The switch for the menu bar could not be stored."
   }
 }

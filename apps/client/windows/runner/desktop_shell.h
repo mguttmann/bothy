@@ -7,6 +7,7 @@
 #include <flutter/method_channel.h>
 #include <windows.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,8 +22,8 @@
 //   calls `event` with `close`, `focus`, `blur`, `minimize`, `restore`, `show` or `hide`
 //   (desktop_events.h).
 // - `bothy/tray`: `show` with `tooltip` and `items` (a list of maps with `key` and `label`, or
-//   `separator`) puts the icon of the runner (IDI_APP_ICON) into the notification area or
-//   changes it, `popUpMenu` opens the menu at the cursor, `destroy` removes the icon; the runner
+//   `separator`) puts the icon of the runner (IDI_APP_ICON), or the PNG `icon` that Dart drew
+//   (docs/decisions.d/CA-25.md), into the notification area or changes it, `popUpMenu` opens the menu at the cursor, `destroy` removes the icon; the runner
 //   calls `iconClick`, `iconRightClick` and `itemClick` with the key of the chosen entry.
 class DesktopShell {
  public:
@@ -49,6 +50,8 @@ class DesktopShell {
   void WindowEvent(const char* name);
   void TrayEvent(const char* name, const std::string* key = nullptr);
   bool ShowIcon(const std::wstring& tooltip);
+  // Takes the drawn icon |png|, or the icon of the runner with nullptr.
+  void SetIcon(const std::vector<uint8_t>* png);
   void RemoveIcon();
   void PopUpMenu();
 
@@ -60,6 +63,7 @@ class DesktopShell {
   bool icon_added_ = false;
   std::vector<MenuEntry> menu_;
   std::wstring tooltip_;
+  HICON drawn_ = nullptr;
   // The message Explorer broadcasts when it starts again; the icon is added once more then.
   UINT taskbar_created_ = 0;
 };

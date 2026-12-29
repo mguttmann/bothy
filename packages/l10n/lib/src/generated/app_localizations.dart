@@ -21013,6 +21013,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'service'**
   String get cloudLogService;
+
+  /// Hint of the icon in the menu bar before the first answer of the server.
+  ///
+  /// In en, this message translates to:
+  /// **'No data from the server yet.'**
+  String get cloudBarNoData;
+
+  /// Panel and hint of the icon in the menu bar without an active account.
+  ///
+  /// In en, this message translates to:
+  /// **'No account is active on your computers.'**
+  String get cloudBarNoActive;
+
+  /// Badge of the account that is active on the computers of the owner, in the panel of the menu bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get cloudBarActive;
+
+  /// Badge of the account that the account service takes next.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get cloudBarNext;
+
+  /// Button of an account in the panel of the menu bar: no new cloud session on it.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get cloudBarPause;
+
+  /// Button of a paused account in the panel of the menu bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get cloudBarResume;
+
+  /// Button of the panel and entry of the menu of the icon in the menu bar: shows the area Cloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Cloud'**
+  String get cloudBarOpenCloud;
+
+  /// When a usage window starts anew, with the remaining time.
+  ///
+  /// In en, this message translates to:
+  /// **'new in {left} ({when})'**
+  String cloudBarReset(String when, String left);
+
+  /// Remaining time from one day on, after the word in.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{1 day} other{{days} days}}{hours, plural, =0{} other{ {hours} h}}'**
+  String cloudBarDaysHours(int days, int hours);
+
+  /// How the used share of the 7 days moved.
+  ///
+  /// In en, this message translates to:
+  /// **'{change} in {hours} h'**
+  String cloudBarTrend(String change, int hours);
+
+  /// The used share of the 7 days did not move.
+  ///
+  /// In en, this message translates to:
+  /// **'unchanged in {hours} h'**
+  String cloudBarTrendFlat(int hours);
+
+  /// The same sentence for several cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} times: {text}'**
+  String cloudBarTimes(int count, String text);
+
+  /// Time of a usage reading that is long ago.
+  ///
+  /// In en, this message translates to:
+  /// **'{read}. The number is old.'**
+  String cloudBarOld(String read);
+
+  /// Switch of the settings of the area Cloud on macOS.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts in the menu bar'**
+  String get cloudSetMenuBar;
+
+  /// Hint of the switch Accounts in the menu bar.
+  ///
+  /// In en, this message translates to:
+  /// **'The active account and its usage stay visible. The app keeps running when you close its window. To start it with your Mac, turn on Start at login under Notifications.'**
+  String get cloudSetMenuBarHint;
+
+  /// Switch of the settings of the area Cloud on Windows.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts in the notification area'**
+  String get cloudSetNotificationArea;
+
+  /// Hint of the switch Accounts in the notification area.
+  ///
+  /// In en, this message translates to:
+  /// **'The icon next to the clock shows the 5-hour usage of the active account. A click shows all accounts.'**
+  String get cloudSetNotificationAreaHint;
+
+  /// The switch for the menu bar could not be stored.
+  ///
+  /// In en, this message translates to:
+  /// **'That did not work. Try again.'**
+  String get cloudSetBarFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -1525,7 +1525,15 @@ has the menu Open and Quit; a click on the icon opens the window. Quit closes th
 instance (sync engine and local database) and then ends the app, so the device has no gateway
 connection any more and the server creates no notification for it (13 4.6 item 3). A second start
 of the app shows the running window instead of starting a second instance. On macOS the window
-keeps the system's behaviour; there is no tray icon (docs/DECISIONS.md D-M4-30-5).
+keeps the system's behaviour; there is no tray icon (docs/DECISIONS.md D-M4-30-5), except while
+computer use is live and with the accounts in the menu bar.
+
+With "Accounts in the menu bar" (settings of the area Cloud, 28 18.9, docs/decisions.d/CA-25.md) the
+macOS app has a permanent item and hides its window on close too. `lib/cloud/cloud_bar.dart` reads
+the data and drives the item; `cloud_bar_view.dart` turns them into finished texts, and
+`cloud_bar_panel.dart` is the panel. The panel runs in a second engine (`trayPanelMain` in
+`lib/main.dart`), hosted by `TrayPanel` in `macos/Runner/AppDelegate.swift` and by
+`windows/runner/tray_panel.cpp`, and gets only strings over the channel `bothy/tray_panel`.
 
 Local notifications come only from the gateway event `notification.created` (R-PN-01), on
 Windows and on macOS while the app is connected (13 5.3): title "<Channel> · <Thread title>",

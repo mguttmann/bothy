@@ -13273,4 +13273,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudLogService => 'service';
+
+  @override
+  String get cloudBarNoData => 'No data from the server yet.';
+
+  @override
+  String get cloudBarNoActive => 'No account is active on your computers.';
+
+  @override
+  String get cloudBarActive => 'Active';
+
+  @override
+  String get cloudBarNext => 'Next';
+
+  @override
+  String get cloudBarPause => 'Pause';
+
+  @override
+  String get cloudBarResume => 'Resume';
+
+  @override
+  String get cloudBarOpenCloud => 'Open Cloud';
+
+  @override
+  String cloudBarReset(String when, String left) {
+    return 'new in $left ($when)';
+  }
+
+  @override
+  String cloudBarDaysHours(int days, int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: ' $hours h',
+      zero: '',
+    );
+    return '$_temp0$_temp1';
+  }
+
+  @override
+  String cloudBarTrend(String change, int hours) {
+    return '$change in $hours h';
+  }
+
+  @override
+  String cloudBarTrendFlat(int hours) {
+    return 'unchanged in $hours h';
+  }
+
+  @override
+  String cloudBarTimes(int count, String text) {
+    return '$count times: $text';
+  }
+
+  @override
+  String cloudBarOld(String read) {
+    return '$read. The number is old.';
+  }
+
+  @override
+  String get cloudSetMenuBar => 'Accounts in the menu bar';
+
+  @override
+  String get cloudSetMenuBarHint =>
+      'The active account and its usage stay visible. The app keeps running when you close its window. To start it with your Mac, turn on Start at login under Notifications.';
+
+  @override
+  String get cloudSetNotificationArea => 'Accounts in the notification area';
+
+  @override
+  String get cloudSetNotificationAreaHint =>
+      'The icon next to the clock shows the 5-hour usage of the active account. A click shows all accounts.';
+
+  @override
+  String get cloudSetBarFailed => 'That did not work. Try again.';
 }

@@ -74,6 +74,25 @@ void main() {
     await b.dispose();
   });
 
+  test('macOS with the accounts in the menu bar: a close hides, and a hidden '
+      'window comes back when that ends (D-CA-25-2)', () async {
+    final b = behavior(hideOnClose: false);
+    await b.setHideOnClose(true);
+    expect(window.calls, isEmpty, reason: 'the start tells the window');
+    await b.start();
+    expect(window.calls, ['start preventClose=true']);
+    window.send(DesktopWindowEvent.close);
+    await pumpEventQueue();
+    expect(window.calls.last, 'hide');
+    await b.setHideOnClose(false);
+    expect(window.calls.sublist(2), ['start preventClose=false', 'show']);
+    await pumpEventQueue();
+    await b.setHideOnClose(true);
+    await b.setHideOnClose(false);
+    expect(window.calls.last, 'start preventClose=false');
+    await b.dispose();
+  });
+
   test('Open shows the hidden window and makes it active again', () async {
     final b = behavior(hideOnClose: true);
     await b.start();
