@@ -71,7 +71,7 @@ def raw_tree(folder: Path, *parts: tuple[bytes, bytes, str]) -> str:
     """Write a tree with exactly these modes, names and objects, as no git would."""
     data = b"".join(mode + b" " + name + b"\0" + bytes.fromhex(of) for mode, name, of in parts)
     made = subprocess.run(
-        ["git", "hash-object", "-t", "tree", "-w", "--stdin", "--literally"],  # noqa: S607
+        ["git", "hash-object", "-t", "tree", "-w", "--stdin", "--literally"],  # noqa: S607 - git
         cwd=folder,
         input=data,
         capture_output=True,
