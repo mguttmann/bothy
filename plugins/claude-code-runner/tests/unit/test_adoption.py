@@ -9,9 +9,13 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
+from bothy_sdk.auth import Secret
+from bothy_sdk.inbox import EntryState, InboxEntry
 
 from claude_code_runner.adoption import (
     MAX_PROCESS_ID,
@@ -24,12 +28,34 @@ from claude_code_runner.adoption import (
     read_identity,
     read_turn_record,
 )
+from claude_code_runner.app import _newest_token
 from claude_code_runner.handover import handover_records
 
 REF = "0192d3a0-0000-4000-8000-0000000000dd"
 RUN = "0192f4a0-7b1c-7d07-84b0-000000000001"
 THREAD = "0192f4a0-7b1c-7d07-84b0-000000000002"
 CHANNEL = "0192f4a0-7b1c-7d07-84b0-00000000000c"
+
+
+@pytest.mark.anyio
+async def test_an_adopted_run_takes_no_token_of_a_command() -> None:
+    # A command of a second person came last: its token names that person, not the run's.
+    def entry(kind: str, token: str, iat: int) -> InboxEntry:
+        return InboxEntry(
+            uuid4(), None, kind, UUID(RUN), {}, Secret(token), iat, None, EntryState.CLOSED, 1
+        )
+
+    entries = [
+        entry("agent.invocation", "start", 1),
+        entry("agent.followup", "followup", 2),
+        entry("command.invoked", "command", 3),
+    ]
+
+    async def for_run(run_id: UUID) -> list[InboxEntry]:
+        return entries
+
+    adapter: Any = SimpleNamespace(inbox=SimpleNamespace(for_run=for_run))
+    assert await _newest_token(adapter, UUID(RUN)) == Secret("followup")
 
 
 def test_adoption_decision() -> None:

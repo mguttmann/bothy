@@ -61,6 +61,17 @@ type RotationPolicy struct {
 	// Window is the longest validity of a signature after the key stopped signing (Window); a
 	// retiring key is retired once it has passed.
 	Window time.Duration
+	// InUseSince is the start of the oldest work that still presents what the purpose signed after
+	// its expiry: an active run presents its invocation token until it ends (07 SR9). A retiring
+	// key that may have signed for that work is not retired. Zero when no such work is open.
+	InUseSince time.Time
+}
+
+// inUse reports whether k may have signed a token of the open work: the work started before k
+// stopped signing. The window is the margin for a process that read k as active just before the
+// promotion and for clocks that differ by auth.clock_leeway.
+func (p RotationPolicy) inUse(k SigningKey) bool {
+	return !p.InUseSince.IsZero() && !p.InUseSince.After(k.NotAfter.Add(p.Window))
 }
 
 // Transition is one change of state of one key.
@@ -96,7 +107,8 @@ func Window(validity, leeway time.Duration) time.Duration { return validity + le
 // DueTransitions returns the scheduled transitions of the keys of one purpose at time t
 // (brief M1-32 section 4), each condition inclusive of its due time:
 //
-//   - retire: a retiring key whose not_after + Window <= t becomes retired;
+//   - retire: a retiring key whose not_after + Window <= t becomes retired, unless open work may
+//     still present a token it signed (InUseSince);
 //   - promote: a next key whose created_at + Lead <= t becomes active, and the active key before
 //     it becomes retiring with not_after = t;
 //   - announce: with an Interval, no next key and an active key (after the promotion) whose
@@ -107,7 +119,7 @@ func Window(validity, leeway time.Duration) time.Duration { return validity + le
 func DueTransitions(keys []SigningKey, p RotationPolicy, t time.Time) Plan {
 	var plan Plan
 	for _, k := range sorted(keys) {
-		if k.State == KeyRetiring && !k.NotAfter.IsZero() && !k.NotAfter.Add(p.Window).After(t) {
+		if k.State == KeyRetiring && !k.NotAfter.IsZero() && !k.NotAfter.Add(p.Window).After(t) && !p.inUse(k) {
 			plan.Transitions = append(plan.Transitions, Transition{KID: k.KID, From: KeyRetiring, To: KeyRetired})
 		}
 	}

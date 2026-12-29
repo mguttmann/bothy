@@ -742,14 +742,18 @@ export class Adapter {
   private forget(runId: string): void {
     this.runs.delete(runId);
     this.runTokens.delete(runId);
+    this.client.onRunTokenRefused(runId, undefined);
   }
 
-  /** The newest token of a run for its outbox entries: this process's, else the inbox's. */
+  /**
+   * The newest token of a run for its outbox entries: this process's, else the inbox's. The
+   * token of a command is none of the run's (`ApiClient.bindCommand`).
+   */
   private async tokenForRun(runId: string): Promise<Secret | undefined> {
     const token = this.runTokens.get(runId);
     if (token !== undefined) return token;
     const entries = (await this.inbox.forRun(runId)).filter(
-      (e) => e.token !== undefined,
+      (e) => e.token !== undefined && e.type !== COMMAND,
     );
     entries.sort((a, b) => (a.tokenIat ?? 0) - (b.tokenIat ?? 0));
     return entries.at(-1)?.token;
@@ -1466,8 +1470,8 @@ export class Adapter {
     inv: Invocation,
   ): Promise<void> {
     const handle = state.handle;
-    try {
-      await this.client.bindRun(state.runId, token, async () => {
+    await this.client.bindRun(state.runId, token, async () => {
+      try {
         const outcome = await this.interruptible(state, () =>
           work(inv, handle),
         );
@@ -1484,24 +1488,22 @@ export class Adapter {
         }
         if (!handle.finished && !handle.waiting)
           await handle.finish("completed");
-      });
-    } catch (error) {
-      // The end was asked for and the server did not store it: that is no failure of the
-      // handler, and the end asked for stays the run's end.
-      if (handle.finishPending) throw error;
-      const failure = error instanceof RuntimeFailure;
-      if (!failure)
-        this.logger.error(`handler failed for run ${state.runId}`, {
-          error: errorName(error),
-        });
-      await this.client.bindRun(state.runId, token, () =>
-        ignoreProblem(() =>
+      } catch (error) {
+        // The end was asked for and the server did not store it: that is no failure of the
+        // handler, and the end asked for stays the run's end.
+        if (handle.finishPending) throw error;
+        const failure = error instanceof RuntimeFailure;
+        if (!failure)
+          this.logger.error(`handler failed for run ${state.runId}`, {
+            error: errorName(error),
+          });
+        await ignoreProblem(() =>
           handle.finish("failed", {
             reason: failure ? "runtime_error" : "adapter_error",
           }),
-        ),
-      );
-    }
+        );
+      }
+    });
   }
 
   /**
@@ -1760,7 +1762,7 @@ export class Adapter {
         : undefined;
     try {
       if (handle !== undefined)
-        await this.client.bindRun(handle.runId, token, () =>
+        await this.client.bindCommand(handle.runId, token, () =>
           this.interruptible(undefined, () =>
             this.handler.onCommand(inv, handle),
           ),

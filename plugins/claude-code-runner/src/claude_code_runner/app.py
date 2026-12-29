@@ -1868,8 +1868,15 @@ def _transcriber(
 
 
 async def _newest_token(adapter: Adapter, run_id: UUID) -> Secret | None:
-    """The newest invocation token of a run from the durable inbox (the previous process's)."""
-    entries = [e for e in await adapter.inbox.for_run(run_id) if e.token is not None]
+    """The newest invocation token of a run from the durable inbox (the previous process's).
+
+    The token of a command is none of the run's: it names the person of the command (07 SR9).
+    """
+    entries = [
+        e
+        for e in await adapter.inbox.for_run(run_id)
+        if e.token is not None and e.type != "command.invoked"
+    ]
     entries.sort(key=lambda e: e.token_iat or 0)
     return entries[-1].token if entries else None
 

@@ -77,7 +77,6 @@ from bothy_sdk.errors import (
 )
 from bothy_sdk.generated.api.agent_runtime import (
     check_run_launch,
-    finish_run,
     report_agent_session,
     submit_transcript,
 )
@@ -95,8 +94,6 @@ from bothy_sdk.generated.models import (
     Message,
     RunContext,
     RunContextAttachment,
-    RunFinish,
-    RunFinishState,
     RunMetrics,
     RunWakeCheckResult,
     TranscriptSubmit,
@@ -839,7 +836,7 @@ class RunTurn:
                     return
             self._crash("attempt_ended")
             if self.server_ended:
-                self._ended_by_server()
+                await self._ended_by_server()
                 return
             end = classify_turn_end(outcome.evidence)
             if (
@@ -946,7 +943,8 @@ class RunTurn:
             self.process = None
         elif self.adopted_group is not None and _group_runs(self.adopted_group):
             await self._stop(self.adopted_group)
-        if not self.server_ended:  # a run the server ended is not finished (D-M2-35-6)
+        # A run the server ended is not finished (D-M2-35-6); one whose token it refuses is active.
+        if not self.server_ended or self.handle.token_refused:
             with contextlib.suppress(ProblemError, httpx.TransportError):
                 await self.handle.finish(
                     "failed", reason="adapter_error", summary=unexpected_error_summary(exc)
@@ -1145,9 +1143,16 @@ class RunTurn:
         self._count_stopped_tasks()
         await self._terminate(process, self.ids)
         self.process = None
-        if self.server_ended or self.handle.patch.ended or self.handle.finished:
+        await self._finish_stopped()
+
+    async def _finish_stopped(self) -> None:
+        """Finish a run whose task was cancelled, unless it ended already (D-M2-35-6)."""
+        if self.handle.finished:
             return
-        await self._finish_cancelled()
+        if self.handle.token_refused:
+            await self._ended_by_server()  # active there
+        elif not (self.server_ended or self.handle.patch.ended):
+            await self._finish_cancelled()
 
     async def _cancelled_launch(self) -> None:
         """A cancellation during a background launch or a login retry wait: ``cancelled``.
@@ -1163,9 +1168,7 @@ class RunTurn:
         self.bg_launching = self.login_waiting = False
         if self.stop_reason is None:
             self.stop_reason = ADAPTER_STOPPED
-        if self.server_ended or self.handle.patch.ended or self.handle.finished:
-            return
-        await self._finish_cancelled()
+        await self._finish_stopped()
 
     def _stop_requested(self) -> bool:
         """Whether a stop came (it can arrive at every ``await`` of the run)."""
@@ -2150,7 +2153,17 @@ class RunTurn:
         """
         self.stopped_tasks = max(self.stopped_tasks, len(self.background.running))
 
-    def _ended_by_server(self) -> None:
+    async def _ended_by_server(self) -> None:
+        if self.handle.token_refused:
+            # The server refuses the run's token for good, but the run is active there (09 4.5). A
+            # cancel accepted meanwhile, also during the stop of the process, stays one.
+            if self.handle.finished:
+                return
+            if self.stop_reason in (None, ADAPTER_STOPPED):
+                await self._fail("invalid_invocation_token", (), "stopped")
+            else:
+                await self._finish_cancelled()
+            return
         # The server ended the run (409 conflict of an ended run, or 401): no finish (6 e). The
         # SDK finishes a run whose handler returns unless it is marked finished.
         self.handle.finished = True
@@ -2968,6 +2981,7 @@ class RunTurn:
         usage file, then the call (design note 12 f 2): a runner that adopts a record with a
         decided end repeats exactly this, with the same costs (`UsageStore.pending_for`).
         """
+        state, reason = self.handle.effective_end(state, reason)
         self.ledger.finishing = {"state": state, "reason": reason, "summary": summary}
         self._persist()
         if self._account_shown is not None:
@@ -2993,14 +3007,30 @@ class RunTurn:
             # invalid_state_transition: the server ended the run already; never retried.
             _log("finish_refused", code=err.code, **self.ids)
         except (ServerError, RateLimitedError, httpx.TransportError):
-            await self._finish_again(state, kwargs)
+            state, reason = self._take_decided_end(state, reason, summary)
+            await self._finish_again()
         except ProblemError as err:
             self.end_unsent = False
             _log("finish_refused", code=err.code, **self.ids)
-        _log("run_finished", state=state, reason=kwargs.get("reason", ""), **self.ids)
+        state, reason = self._take_decided_end(state, reason, summary)
+        _log("run_finished", state=state, reason=reason or "", **self.ids)
 
-    async def _finish_again(self, state: str, kwargs: Mapping[str, Any]) -> None:
-        """Send the decided end again until the server stores or refuses it (issue 1230).
+    def _take_decided_end(
+        self, state: str, reason: str | None, summary: str | None
+    ) -> tuple[str, str | None]:
+        """Put the end the handle decided on into the turn record, when it is another one.
+
+        A refusal of the run's token by the last patch comes to light inside `RunHandle.finish`.
+        """
+        decided = self.handle.decided_end or (state, reason)
+        if decided != (state, reason):
+            state, reason = decided
+            self.ledger.finishing = {"state": state, "reason": reason, "summary": summary}
+            self._persist()
+        return state, reason
+
+    async def _finish_again(self) -> None:
+        """Send the end the handle decided on until the server stores or refuses it (issue 1230).
 
         After ``sdk.retry_max_attempts - 1`` further calls the end is ``finish_not_stored``:
         the turn record with the decided end stays (`_end`), and the calls go on every
@@ -3009,15 +3039,6 @@ class RunTurn:
         ends first leaves the record to the next start, which repeats the end with the same
         costs (design note 12 f 2).
         """
-        body = RunFinish(state=RunFinishState(state))
-        if kwargs.get("reason") is not None:
-            body.reason = kwargs["reason"]
-        if kwargs.get("summary") is not None:
-            body.summary = kwargs["summary"]
-        if kwargs.get("metrics") is not None:
-            body.metrics = kwargs["metrics"]
-        if kwargs.get("costs"):
-            body.costs = list(kwargs["costs"])
         settings = self.cfg.sdk
         client = self.handle.client
         retries = max(1, settings.retry_max_attempts - 1)
@@ -3031,7 +3052,7 @@ class RunTurn:
             )
             attempt += 1
             try:
-                await client.call(finish_run.asyncio_detailed, run_id=self.handle.run_id, body=body)
+                await self.handle.retry_finish()
             except (ServerError, RateLimitedError, httpx.TransportError):
                 continue
             except ProblemError as err:
@@ -3527,10 +3548,12 @@ class RunTurn:
                 continue
             except ProblemError as err:
                 reason = err.reason or err.code
+                if self.handle.token_refused:
+                    reason = "invalid_invocation_token"
                 _warn("launch_check_refused", reason=reason, **self.ids)
                 if reason in ("run_not_running", "run_inactive"):
                     self.server_ended = True
-                    self._ended_by_server()
+                    await self._ended_by_server()
                     return False
                 await self._fail(reason, (), "not_started")
                 return False
@@ -4105,7 +4128,7 @@ class RunTurn:
             await self._finish_cancelled()
             return None, True
         if self.server_ended:
-            self._ended_by_server()
+            await self._ended_by_server()
             return None, True
         if certain:
             return await self._fall_back(code)
@@ -4482,7 +4505,7 @@ class RunTurn:
             return False
         if self.handle.patch.ended or self.server_ended:
             self.server_ended = True
-            self._ended_by_server()
+            await self._ended_by_server()
             return False
         return True
 
@@ -4567,7 +4590,9 @@ class RunTurn:
             outcome = await self._follow(
                 session, attempt, self.ledger.offset, 0, adopted=True, reader=reader
             )
-            if outcome is not None and not outcome.handled and not self.server_ended:
+            if self.server_ended:
+                await self._ended_by_server()
+            elif outcome is not None and not outcome.handled:
                 await self._end_adopted_background(outcome)
             done = True
         except Exception as exc:
@@ -4726,6 +4751,7 @@ class RunTurn:
                 await self._stop(group)
             await self._checkpoint(reader.offset)
             if self.server_ended:
+                await self._ended_by_server()
                 done = True
                 return
             end = classify_turn_end(

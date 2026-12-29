@@ -166,6 +166,25 @@ async def test_run_ended_by_server_stops_turn_without_finish(world: World, answe
     assert [c.get("signal") for c in world.calls("turn_end")] == ["SIGINT"]
 
 
+async def test_token_refused_for_good_stops_the_turn_and_fails_the_run(world: World) -> None:
+    # The key of the run's token left the key set: 403 invalid on every request of the run, which
+    # is still active on the server. The runner ends it, so the next message gets a new run.
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="plain", turn_gate=str(gate))
+    refused = Fault.problem("invocation_token_invalid", "invalid")
+    world.fake.inject("patchRun", refused, times=1000)
+    world.fake.inject("finishRun", refused)
+    runner = await world.start()
+    run = await world.fake.trigger("Fix the form", channel_id=world.forum_a)
+    await world.until(lambda: len(world.calls("gate_wait")) == 1)
+    pid = world.turns()[0]["pid"]
+    await world.until(lambda: gone(pid))
+    await world.until(lambda: not runner.handler._runs)
+    assert await world.ended(run.run_id) == "failed"
+    assert {f["reason"] for f in finishes(world, run.run_id)} == {"invalid_invocation_token"}
+    assert [c.get("signal") for c in world.calls("turn_end")] == ["SIGINT"]
+
+
 async def test_stop_during_restart_precheck_starts_nothing(world: World) -> None:
     turn_gate, auth_gate = world.gate("turn_gate"), world.gate("auth_gate")
     first = {"turn_gate": str(turn_gate), "api_error": "context_full", "api_error_after": 1}
@@ -223,3 +242,22 @@ async def test_stop_reaches_a_process_after_a_stop_after_an_error(
 def signal_of(world: World, pid: int) -> str | None:
     """The signal that ended the turn process ``pid``; ``None`` while it runs or without one."""
     return next((c.get("signal") for c in world.calls("turn_end") if c["pid"] == pid), None)
+
+
+async def test_a_cancel_during_the_stop_after_a_refused_token_stays_cancelled(
+    world: World,
+) -> None:
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="plain", turn_gate=str(gate), ignore_sigint=True)
+    refused = Fault.problem("invocation_token_invalid", "invalid")
+    world.fake.inject("patchRun", refused, times=1000)
+    runner = await world.start()
+    run = await world.fake.trigger("Fix the form", channel_id=world.forum_a)
+    await world.until(lambda: len(world.calls("gate_wait")) == 1)
+    turn = runner.handler._runs[run.run_id].turn
+    assert turn is not None
+    await world.until(lambda: turn.server_ended)  # the stop has begun; the CLI ignores SIGINT
+    assert not finishes(world, run.run_id)
+    await world.fake.cancel(run.run_id)
+    assert await world.ended(run.run_id) == "cancelled"
+    assert finishes(world, run.run_id)[-1]["reason"] == "user_cancelled"

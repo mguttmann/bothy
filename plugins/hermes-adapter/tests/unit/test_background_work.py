@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from adapter_kit import FakeRuntime, Rig, rig
+from bothy_sdk.testing._fake_tokens import Issuer
 
 from bothy_hermes_adapter.runtime import (
     BackgroundKind,
@@ -192,6 +193,48 @@ async def test_stop_cancels_the_background_work(tmp_path: Path) -> None:
     assert rt.cancelled_background == [triggered.thread_id]
     assert rt.interrupted == [triggered.thread_id]
     assert not [t for t in rt.background[triggered.thread_id] if t.open]
+
+
+@pytest.mark.parametrize("held", [True, False], ids=["held", "turn"])
+async def test_run_whose_token_the_server_refuses_for_good_ends_and_the_next_one_works(
+    tmp_path: Path, held: bool
+) -> None:
+    # The signing key of the run's token left the key set while the run went on: every request
+    # of the run gets 403 invocation_token_invalid with reason invalid from then on (07 SR9).
+    allowed: list[bool] = []
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        if len(rt.turns) == 1:
+            rt.background[turn.thread_id] = [TEAM]
+            if held:
+                await rt.events.on_answer(turn.thread_id, "Started.", str(turn.message_id))
+                return TurnOutcome.COMPLETED
+            await rt.stop_event(turn.thread_id).wait()
+            return TurnOutcome.CANCELLED
+        allowed.append(rt.events.tool_allowed(turn.thread_id))
+        await rt.events.on_answer(turn.thread_id, "Here again.", str(turn.message_id))
+        return TurnOutcome.COMPLETED
+
+    rt = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=rt, **FAST) as r:
+        first = await r.fake.trigger()
+        await r.until(lambda: rt.background.get(first.thread_id), "the work of the turn")
+        if held:
+            await r.until(lambda: _steps(r, first.run_id, "subagent"), "the held run")
+        r.fake.world.issuer = Issuer(r.fake.world.issuer.instance_id)
+        if not held:
+            r.handler.on_status(first.thread_id, "Reading the files")
+        await r.until(lambda: r.finished(first.run_id), "the end of the run")
+        assert r.handler.tool_allowed(first.thread_id) is False
+        second = await r.fake.trigger("Hello?", thread_id=first.thread_id)
+        assert second.run_id != first.run_id
+        await r.until(lambda: r.finished(second.run_id), "the end of the next run")
+    view = r.fake.run_state(first.run_id)
+    assert (view.state, view.state_reason) == ("failed", "invalid_invocation_token")
+    assert rt.interrupted == [first.thread_id]
+    assert rt.cancelled_background == [first.thread_id]
+    assert r.fake.run_state(second.run_id).state == "completed"
+    assert allowed == [True]
 
 
 async def test_failed_turn_cancels_the_background_work(tmp_path: Path) -> None:

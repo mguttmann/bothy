@@ -44,8 +44,11 @@ mode equals reported mode).
 - Good, because an adapter token alone cannot start a run.
 - Good, because the claim `billing_mode` enforces the comparison of configured mode against
   reported mode at the location of the runtime.
-- Good, because an emergency key rotation delays at most one delivery: the next
-  delivery carries a token from the new key.
+- Good, because an emergency key rotation delays at most one delivery of a run that has not
+  started: the next delivery carries a token from the new key.
+- Bad, because an emergency key rotation ends every run that already works: it presents the token
+  it started with until its end (07 SR9), so it ends `failed` with `invalid_invocation_token`
+  (09 section 4.5).
 - Bad, because every adapter must verify JOSE correctly (algorithm allow-list, `typ`,
   time window). The SDK provides the check ready-made (ADR 0026).
 - Bad, because the clocks of server and adapter must roughly agree (tolerance as a
@@ -61,8 +64,9 @@ mode equals reported mode).
 - Scenarios AG-31 and AG-32: A consumed start token resumes a waiting run neither through
   `run.token.renew` nor through `resumeRun`; a lost response of `run.token.renew`
   does not leave the run hanging, and it starts exactly once (D-W-44).
-- Scenario AG-22: scheduled rotation without failed runs, emergency with at most one
-  delayed delivery.
+- Scenario AG-22: scheduled rotation without failed runs, also for a run that outlives it;
+  emergency with at most one delayed delivery of a run not yet started, while a working run ends
+  `failed`.
 - Scenario AG-09: a duplicate delivery leads to exactly one successful `run.start`.
 - A schema test keeps the claims in line with docs/spec/05-actions.md section 5.
 - M2-06: the schema test `TestInvocationClaims_MatchSpec` (`internal/runs/domain`) holds the claim

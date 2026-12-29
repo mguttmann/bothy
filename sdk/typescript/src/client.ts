@@ -134,6 +134,57 @@ export interface ApiClientExtras {
    */
   setRunToken(runId: string, token: Secret | string): void;
   /**
+   * Runs `fn` with the requests of a command in a run's thread bound to the command's own token.
+   *
+   * The token names the person of the command, who need not be the person of the run, so it
+   * never becomes the run's token ({@link ApiClientExtras.bindRun}): the run's other contexts
+   * keep theirs, and {@link ApiClientExtras.rebind} inside `fn` still returns to the run's.
+   *
+   * @param runId - The run the command names.
+   * @param token - The token of `command.invoked`.
+   * @param fn - The work of the command.
+   * @returns The result of `fn`.
+   */
+  bindCommand<T>(
+    runId: string,
+    token: Secret | string,
+    fn: () => Promise<T>,
+  ): Promise<T>;
+  /**
+   * Runs `fn` bound to a run that is bound elsewhere, with its newest token; without such a
+   * binding the requests of `fn` stay as they were.
+   *
+   * @param runId - The run.
+   * @param fn - The work.
+   * @returns The result of `fn`.
+   */
+  rebind<T>(runId: string, fn: () => Promise<T>): Promise<T>;
+  /**
+   * Tells whether the server refused the run's current token for good (`403
+   * invocation_token_invalid` with `invalid`, 07 SR9).
+   *
+   * @param runId - The run.
+   * @returns `false` also when only a token that was replaced since was refused; `undefined` for
+   *   a run without an active binding.
+   */
+  runTokenRefused(runId: string): boolean | undefined;
+  /**
+   * Tells whether the server refused the token of the current context for good (07 SR9).
+   *
+   * @returns `false` also when only a token that was replaced since was refused: a request sent
+   *   again in this context then carries another one; `undefined` without a binding.
+   */
+  boundTokenRefused(): boolean | undefined;
+  /**
+   * Calls `callback` whenever the server refuses the run's current token for good, whatever
+   * request of the run it hits; a refused token of a command says nothing about the run.
+   *
+   * @param runId - The run.
+   * @param callback - Called before the refused request returns; `undefined` removes the
+   *   callback of the run, another one replaces it.
+   */
+  onRunTokenRefused(runId: string, callback: (() => void) | undefined): void;
+  /**
    * Runs `fn` without any run binding (the agent's own writes inside a run).
    *
    * @param fn - The work.
@@ -169,6 +220,8 @@ interface Binding {
   readonly runId: string;
   token: Secret;
   refs: number;
+  /** The last token the server refused for good (`invalid`). */
+  refused?: Secret | undefined;
 }
 
 /**
@@ -197,16 +250,26 @@ function fallbackTemplate(url: string): string {
 }
 
 async function problemCode(response: Response): Promise<string | undefined> {
+  return (await problemOf(response)).code;
+}
+
+/** The `code` and `reason` of a problem answer; the body stays readable. */
+async function problemOf(
+  response: Response,
+): Promise<{ readonly code?: string; readonly reason?: string }> {
   try {
     const body: unknown = await response.clone().json();
-    if (typeof body === "object" && body !== null && "code" in body) {
-      const { code } = body as { code: unknown };
-      return typeof code === "string" ? code : undefined;
+    if (typeof body === "object" && body !== null) {
+      const { code, reason } = body as { code?: unknown; reason?: unknown };
+      return {
+        ...(typeof code === "string" ? { code } : {}),
+        ...(typeof reason === "string" ? { reason } : {}),
+      };
     }
   } catch {
     // Not JSON: no code; the status decides.
   }
-  return undefined;
+  return {};
 }
 
 /**
@@ -340,9 +403,34 @@ function untilAborted(
   });
 }
 
+/**
+ * Notes on its binding that the server refuses the current token for good (07 SR9). A late
+ * refusal of a token that was replaced since says nothing about the current one.
+ *
+ * @returns `true` when it noted that.
+ */
+async function noteRefusal(
+  binding: Binding,
+  request: Request,
+  response: Response,
+): Promise<boolean> {
+  const sent = request.headers.get(INVOCATION_TOKEN_HEADER);
+  const { code, reason } = await problemOf(response);
+  if (
+    sent === null ||
+    code !== "invocation_token_invalid" ||
+    reason !== "invalid" ||
+    !binding.token.equals(asSecret(sent))
+  )
+    return false;
+  binding.refused = binding.token;
+  return true;
+}
+
 /** The wrapped `fetch` of one client with its state (nonce, bindings, warned operations). */
 class Transport {
   readonly bindings = new Map<string, Binding>();
+  readonly onRefused = new Map<string, () => void>();
   readonly storage = new AsyncLocalStorage<Binding | undefined>();
   readonly templates = new WeakMap<Request, string>();
   readonly warned = new Set<string>();
@@ -454,6 +542,13 @@ class Transport {
         await response.body?.cancel();
         continue;
       }
+      if (
+        binding !== undefined &&
+        response.status === 403 &&
+        (await noteRefusal(binding, attemptRequest, response)) &&
+        this.bindings.get(binding.runId) === binding
+      )
+        this.onRefused.get(binding.runId)?.();
       if (last || response.status < 409) return response;
       if (!isRetryableStatus(response.status, await problemCode(response)))
         return response;
@@ -636,6 +731,32 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     setRunToken(runId: string, runToken: Secret | string): void {
       const binding = transport.bindings.get(runId);
       if (binding !== undefined) binding.token = asSecret(runToken);
+    },
+    bindCommand<T>(
+      runId: string,
+      token: Secret | string,
+      fn: () => Promise<T>,
+    ): Promise<T> {
+      const own: Binding = { runId, token: asSecret(token), refs: 1 };
+      return transport.storage.run(own, fn);
+    },
+    rebind<T>(runId: string, fn: () => Promise<T>): Promise<T> {
+      const binding = transport.bindings.get(runId);
+      return binding === undefined ? fn() : transport.storage.run(binding, fn);
+    },
+    runTokenRefused(runId: string): boolean | undefined {
+      const binding = transport.bindings.get(runId);
+      if (binding === undefined) return undefined;
+      return binding.refused?.equals(binding.token) ?? false;
+    },
+    boundTokenRefused(): boolean | undefined {
+      const binding = transport.storage.getStore();
+      if (binding === undefined) return undefined;
+      return binding.refused?.equals(binding.token) ?? false;
+    },
+    onRunTokenRefused(runId: string, callback: (() => void) | undefined): void {
+      if (callback === undefined) transport.onRefused.delete(runId);
+      else transport.onRefused.set(runId, callback);
     },
     unbound<T>(fn: () => Promise<T>): Promise<T> {
       return transport.storage.run(undefined, fn);

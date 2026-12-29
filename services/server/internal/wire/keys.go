@@ -20,6 +20,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
+	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 )
 
 // CheckSigningKeys is the readiness check that fails while a managed purpose has no active
@@ -80,7 +81,7 @@ func NewSigningKeys(cfg SigningKeyConfig, pool *pg.Pool, sp *secrets.Provider, u
 	}
 	repo := postgres.NewRepository(pool)
 	keys, err := app.NewKeys(cfg.Keys, app.KeysDeps{
-		Repo: repo, Store: ks, UoW: uow, Authorizer: az, Audit: rec, Clock: clk, Log: orDiscard(log),
+		Repo: repo, Store: ks, UoW: uow, Authorizer: az, Audit: rec, Use: runspg.NewBindings(pool), Clock: clk, Log: orDiscard(log),
 	})
 	if err != nil {
 		return nil, err

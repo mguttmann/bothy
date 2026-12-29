@@ -365,6 +365,15 @@ async def test_launch_check_refusal_launches_nothing(
     assert len(world.requests("checkRunLaunch")) == 1
 
 
+async def test_launch_check_with_a_token_refused_for_good_names_the_reason(world: World) -> None:
+    run_id = await _crashed_before_go(world)
+    world.fake.inject("checkRunLaunch", Fault.problem("invocation_token_invalid", "invalid"))
+    await world.start(world.config(turn_handover=True))
+    assert await world.ended(run_id) == "failed"
+    assert world.turns() == []  # nothing launched
+    assert world.fake.run_state(run_id).state_reason == "invalid_invocation_token"
+
+
 async def test_launch_check_of_a_run_already_stale_finishes_nothing(
     world: World, logs: LogLines
 ) -> None:

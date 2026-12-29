@@ -27,12 +27,14 @@ import type { components } from "../src/generated/openapi.js";
 import { uuidv7 } from "../src/ids.js";
 import type { Logger } from "../src/logger.js";
 import { silentLogger } from "../src/logger.js";
+import { Outbox, OutboxState } from "../src/outbox/index.js";
 import {
   isRunEnded,
   METRIC_FIELDS,
   PATCH_PATHS,
   PatchPathError,
   RunHandle,
+  type RunOutbox,
   RunPatcher,
 } from "../src/runs/index.js";
 import { FakeClock } from "../src/testing/clock.js";
@@ -46,6 +48,7 @@ type Json = Record<string, unknown>;
 const SPEC = fileURLToPath(
   new URL("../../../docs/spec/09-agents.md", import.meta.url),
 );
+const RUN = "0192f4a0-7b1c-7000-8000-0000000000f1";
 const CORR = "0192f4a0-7b1c-7000-8a00-000000000009";
 const UUID7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -120,6 +123,18 @@ function scriptedClient(
       });
       return answer(request, body, sent.length);
     },
+  });
+}
+
+/** The answer to a request whose run token the server refuses for good. */
+function refused(): Response {
+  return json(403, {
+    type: "about:blank",
+    title: "Invocation token invalid",
+    status: 403,
+    code: "invocation_token_invalid",
+    reason: "invalid",
+    correlation_id: CORR,
   });
 }
 
@@ -978,6 +993,236 @@ describe("RunHandle", () => {
     await api.bindRun(runId, token, () => handle.finish("completed"));
     expect(handle.finished).toBe(true);
     expect(handle.cancelled.aborted).toBe(true);
+  });
+
+  it("ends the run without its token when the server refuses the token for good", async () => {
+    const api = fakeClient(fake, sent);
+    const { runId, threadId, run } = await startRun(api, fake);
+    const handle = new RunHandle(api, runId, threadId);
+    handle.started(run, "jti-1");
+    sent.length = 0;
+    await api.bindRun(runId, "a.b.c", async () => {
+      handle.patch.setModel("m");
+      await handle.patch.flush();
+      expect(handle.patch.ended).toBe(true);
+      expect(handle.tokenRefused).toBe(true);
+      expect(handle.cancelled.aborted).toBe(true);
+      await handle.finish("failed", { reason: "invalid_invocation_token" });
+    });
+    expect(sent.map((s) => s.headers.has("Invocation-Token"))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    const view = await fake.runState(runId);
+    expect([view.state, view.stateReason]).toEqual([
+      "failed",
+      "invalid_invocation_token",
+    ]);
+  });
+
+  it("sends a patch refused with a replaced token again with the current one", async () => {
+    // An answer resumed the run with a new token while a patch with the old one was on its way.
+    const tokens: (string | null)[] = [];
+    const api = scriptedClient((request) => {
+      tokens.push(request.headers.get("Invocation-Token"));
+      if (tokens.at(-1) === "old.b.c") {
+        api.setRunToken(RUN, "new.b.c");
+        return refused();
+      }
+      return json(200, { version: 8 });
+    }, sent);
+    const handle = new RunHandle(api, RUN, RUN);
+    handle.started({ version: 1 } as S["Run"], "jti-1");
+    await api.bindRun(RUN, "old.b.c", async () => {
+      handle.patch.setModel("m");
+      await handle.patch.flush();
+    });
+    expect(handle.tokenRefused).toBe(false);
+    expect(handle.cancelled.aborted).toBe(false);
+    expect(tokens).toEqual(["old.b.c", "new.b.c"]);
+    expect(sent[1]?.body).toEqual(sent[0]?.body);
+  });
+
+  it("sends an answer refused with a replaced token again with the current one", async () => {
+    let current = "old.b.c";
+    const tokens: (string | null)[] = [];
+    const api = scriptedClient((request) => {
+      tokens.push(request.headers.get("Invocation-Token"));
+      if (tokens.at(-1) === "old.b.c") {
+        current = "new.b.c";
+        api.setRunToken(RUN, current);
+        return refused();
+      }
+      return json(200, { id: RUN });
+    }, sent);
+    const outbox = new Outbox(api, {
+      tokenFor: () => Promise.resolve(current),
+      logger: silentLogger,
+    });
+    const entry = await api.bindRun(RUN, current, () =>
+      outbox.sendMessage(RUN, "The answer", { runId: RUN }),
+    );
+    expect(entry.state).toBe(OutboxState.SENT);
+    expect(tokens).toEqual(["old.b.c", "new.b.c"]);
+  });
+
+  it("keeps the refusal of the current token when a replaced one is refused late", async () => {
+    let letGo: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => (letGo = resolve));
+    const api = createApiClient({
+      baseUrl: "https://example.com/api/v1",
+      token: "runs-test-token",
+      logger: silentLogger,
+      fetch: async (request: Request) => {
+        if (request.headers.get("Invocation-Token") === "old.b.c") await late;
+        return refused();
+      },
+    });
+    const handle = new RunHandle(api, RUN, RUN);
+    await api.bindRun(RUN, "old.b.c", async () => {
+      const first = expect(handle.loadContext()).rejects.toThrow();
+      await new Promise((resolve) => setImmediate(resolve));
+      api.setRunToken(RUN, "new.b.c");
+      await expect(handle.loadContext()).rejects.toThrow();
+      expect(api.runTokenRefused(RUN)).toBe(true);
+      letGo();
+      await first;
+      expect(api.runTokenRefused(RUN)).toBe(true);
+    });
+  });
+
+  it("sends an answer refused with the token of a command once", async () => {
+    // An outbox of its own (no `tokenFor`) sends with the binding of its caller.
+    const api = scriptedClient(
+      (_request, _body, n) => (n < 20 ? refused() : json(200, { id: RUN })),
+      sent,
+    );
+    const outbox = new Outbox(api, { logger: silentLogger });
+    const entry = await api.bindRun(RUN, "run.b.c", () =>
+      api.bindCommand(RUN, "sam.b.c", () =>
+        outbox.sendMessage(RUN, "Hi", { runId: RUN }),
+      ),
+    );
+    expect(entry.state).toBe(OutboxState.FAILED);
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(["completed", "cancelled"] as const)(
+    "lets a refusal of the last patch decide the end asked for as %s, also when sent again",
+    async (asked) => {
+      let ends = 0;
+      const api = scriptedClient((request) => {
+        if (request.headers.has("Invocation-Token")) return refused();
+        return ++ends === 1
+          ? json(503, problem(503, "unavailable"))
+          : json(200, {});
+      }, sent);
+      const handle = new RunHandle(api, RUN, RUN);
+      handle.started({ version: 1 } as S["Run"], "jti-1");
+      await api.bindRun(RUN, "a.b.c", async () => {
+        handle.patch.setModel("m");
+        await expect(handle.finish(asked)).rejects.toThrow();
+        expect(handle.finishPending).toBe(true);
+        await handle.retryFinish();
+      });
+      const want =
+        asked === "cancelled"
+          ? { state: "cancelled" }
+          : { state: "failed", reason: "invalid_invocation_token" };
+      const bodies = sent.filter((s) => s.method === "POST").map((s) => s.body);
+      expect(bodies).toEqual(bodies.map(() => want));
+      expect(ends).toBe(2);
+    },
+  );
+
+  it.each(["answer", "read"])(
+    "wakes the handler of the run after a refusal of its token (%s)",
+    async (kind) => {
+      const api = scriptedClient(() => refused(), sent);
+      const outbox = new Outbox(api, { logger: silentLogger });
+      const handle = new RunHandle(api, RUN, RUN, {
+        outbox: outbox as unknown as RunOutbox,
+      });
+      handle.started({ version: 1 } as S["Run"], "jti-1");
+      await api.bindRun(RUN, "a.b.c", async () => {
+        // The token of a command says nothing about the run.
+        await api.bindCommand(RUN, "sam.b.c", () =>
+          expect(handle.loadContext()).rejects.toThrow(),
+        );
+        expect(handle.cancelled.aborted).toBe(false);
+        if (kind === "answer") await handle.send("The answer");
+        else await expect(handle.loadContext()).rejects.toThrow();
+      });
+      expect(handle.cancelled.aborted).toBe(true);
+      expect(handle.tokenRefused).toBe(true);
+    },
+  );
+
+  it("sends a patch of a command with the token of the run", async () => {
+    const tokens: (string | null)[] = [];
+    const api = scriptedClient((request) => {
+      tokens.push(request.headers.get("Invocation-Token"));
+      return tokens.at(-1) === "run.b.c"
+        ? json(200, { version: 2 })
+        : refused();
+    }, sent);
+    const handle = new RunHandle(api, RUN, RUN);
+    handle.started({ version: 1 } as S["Run"], "jti-1");
+    await api.bindRun(RUN, "run.b.c", async () => {
+      await api.bindCommand(RUN, "sam.b.c", async () => {
+        handle.patch.setModel("m");
+        await handle.patch.flush();
+        await expect(handle.loadContext()).rejects.toThrow();
+      });
+      handle.patch.setModel("n");
+      await handle.patch.flush();
+    });
+    expect(tokens).toEqual(["run.b.c", "sam.b.c", "run.b.c"]);
+    expect(handle.tokenRefused).toBe(false);
+  });
+
+  it.each([
+    ["completed", undefined],
+    ["failed", "runtime_error"],
+  ] as const)(
+    "ends a run whose answer was refused for good failed, not %s %s",
+    async (state, reason) => {
+      const api = scriptedClient(
+        (request) =>
+          request.headers.has("Invocation-Token") ? refused() : json(200, {}),
+        sent,
+      );
+      const outbox = new Outbox(api, { logger: silentLogger });
+      const handle = new RunHandle(api, RUN, RUN, {
+        outbox: outbox as unknown as RunOutbox,
+      });
+      handle.started({ version: 1 } as S["Run"], "jti-1");
+      await api.bindRun(RUN, "a.b.c", async () => {
+        await handle.send("The answer");
+        expect(handle.tokenRefused).toBe(true);
+        await handle.finish(state, { reason });
+      });
+      expect(sent.at(-1)?.body).toEqual({
+        state: "failed",
+        reason: "invalid_invocation_token",
+      });
+    },
+  );
+
+  it("keeps a waiting run whose token the server refuses", async () => {
+    // The answer resumes the run with a new token (09 5.1).
+    const api = fakeClient(fake, sent);
+    const { runId, threadId, run, token } = await startRun(api, fake);
+    const handle = new RunHandle(api, runId, threadId);
+    handle.started(run, "jti-1");
+    await api.bindRun(runId, token, () => handle.awaitInput("Waiting"));
+    await api.bindRun(runId, "a.b.c", async () => {
+      handle.patch.setModel("m");
+      await expect(handle.patch.flush()).rejects.toThrow();
+    });
+    expect(handle.patch.ended).toBe(false);
+    expect(handle.cancelled.aborted).toBe(false);
   });
 
   it("stops the patcher and marks the handle cancelled on run_inactive", async () => {

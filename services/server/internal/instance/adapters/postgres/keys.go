@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -69,6 +70,9 @@ func (r *Repository) PublishedKeys(ctx context.Context) ([]app.KeyRow, error) {
 
 // KeyByKID returns one key in any state (app.KeyRepository).
 func (r *Repository) KeyByKID(ctx context.Context, kid string) (app.KeyRow, bool, error) {
+	if strings.ContainsRune(kid, 0) {
+		return app.KeyRow{}, false, nil // PostgreSQL stores no NUL character and refuses the query
+	}
 	return oneKey(r.queries(ctx).SigningKeyByKID(ctx, kid))
 }
 

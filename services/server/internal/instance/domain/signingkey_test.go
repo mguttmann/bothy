@@ -30,6 +30,11 @@ func TestSigningKeyTransitions_Due(t *testing.T) {
 	t.Parallel()
 	scheduled := domain.RotationPolicy{Interval: interval, Lead: lead, Window: window}
 	onRequest := domain.RotationPolicy{Lead: lead, Window: window}
+	inUse := func(since time.Time) domain.RotationPolicy {
+		p := scheduled
+		p.InUseSince = since
+		return p
+	}
 	active := key("a", domain.KeyActive, t0)
 	for _, c := range []struct {
 		name   string
@@ -66,6 +71,11 @@ func TestSigningKeyTransitions_Due(t *testing.T) {
 			policy: scheduled, at: t0.Add(window - time.Nanosecond)},
 		{name: "retire exactly at the end of the window", keys: []domain.SigningKey{active, key("r", domain.KeyRetiring, t0.Add(-interval), t0)},
 			policy: scheduled, at: t0.Add(window),
+			want: domain.Plan{Transitions: []domain.Transition{{KID: "r", From: domain.KeyRetiring, To: domain.KeyRetired}}}},
+		{name: "an active run that may hold a token of the key keeps it", keys: []domain.SigningKey{active, key("r", domain.KeyRetiring, t0.Add(-interval), t0)},
+			policy: inUse(t0.Add(window)), at: t0.Add(interval - time.Nanosecond)},
+		{name: "runs queued after the window do not keep the key", keys: []domain.SigningKey{active, key("r", domain.KeyRetiring, t0.Add(-interval), t0)},
+			policy: inUse(t0.Add(window + time.Nanosecond)), at: t0.Add(time.Hour),
 			want: domain.Plan{Transitions: []domain.Transition{{KID: "r", From: domain.KeyRetiring, To: domain.KeyRetired}}}},
 		{name: "zero window retires at once", keys: []domain.SigningKey{active, key("r", domain.KeyRetiring, t0.Add(-interval), t0)},
 			policy: domain.RotationPolicy{Lead: lead}, at: t0,

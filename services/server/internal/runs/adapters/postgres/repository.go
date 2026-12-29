@@ -116,6 +116,17 @@ func (r *Bindings) RunBinding(ctx context.Context, id ids.ID) (token.RunBinding,
 		ThreadID: pg.IDOf(row.ThreadID), State: row.State}, true, nil
 }
 
+// InvocationKeyInUseSince implements KeyUse of the module instance: the time the oldest active run
+// (queued, running or waiting_input) was queued; inUse is false without an active run. Every token
+// such a run may still present was signed at or after that time.
+func (r *Bindings) InvocationKeyInUseSince(ctx context.Context) (since time.Time, inUse bool, err error) {
+	at, err := sqlcgen.New(r.pool).OldestActiveRunSince(ctx)
+	if err != nil {
+		return time.Time{}, false, mapError(err, "reading the oldest active run")
+	}
+	return at.Time, at.Valid, nil
+}
+
 // ActiveRunOfThread implements app.Repository.
 func (r *Runs) ActiveRunOfThread(ctx context.Context, threadID ids.ID) (app.RunRow, bool, error) {
 	row, err := r.read(ctx).ActiveRunOfThread(ctx, pg.UUID(threadID))

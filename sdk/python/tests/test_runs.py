@@ -21,6 +21,7 @@ from bothy_sdk.auth import Credentials, Secret
 from bothy_sdk.client import Client
 from bothy_sdk.errors import GatewayOpError
 from bothy_sdk.generated.models import JsonPatchOperation, JsonPatchOperationOp, Run
+from bothy_sdk.outbox import MemoryOutboxStore, Outbox, OutboxState
 from bothy_sdk.runs import PATCH_PATHS, RunHandle, RunPatcher
 from bothy_sdk.settings import SdkSettings
 from bothy_sdk.testing.doubles import FakeClock
@@ -250,6 +251,135 @@ async def test_run_not_active_or_inactive_stops_patcher(problem: dict[str, Any])
 
 
 @pytest.mark.anyio
+async def test_token_refused_for_good_stops_the_run_and_its_end_goes_out_without_it() -> None:
+    refused = _problem(403, "invocation_token_invalid", reason="invalid")
+    tokens: list[bool] = []
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        tokens.append("Invocation-Token" in request.headers)
+        if tokens[-1]:
+            return httpx.Response(403, json=refused)
+        return httpx.Response(200, json=_run(2, state="failed"))
+
+    rec = Recorder(answer)
+    client = _client(rec)
+    handle = RunHandle(client, RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    with client.bind_run(RUN_ID, Secret("a.b.c")):
+        handle.patch.set_model("m")
+        await handle.patch.flush()
+        assert handle.patch.ended
+        assert handle.cancelled.is_set()
+        assert handle.token_refused
+        await handle.finish("failed", reason="invalid_invocation_token")
+    assert handle.finished
+    assert tokens == [True, True, False]
+    assert rec.requests[-1][2] == {"state": "failed", "reason": "invalid_invocation_token"}
+
+
+@pytest.mark.anyio
+async def test_token_refused_while_waiting_ends_nothing() -> None:
+    # The answer resumes the run with a new token (09 5.1).
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if request.method == "PATCH":
+            return httpx.Response(
+                403, json=_problem(403, "invocation_token_invalid", reason="invalid")
+            )
+        return httpx.Response(200, json=_run(2, state="waiting_input"))
+
+    handle = RunHandle(_client(Recorder(answer)), RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    await handle.await_input("Waiting for an answer")
+    handle.patch.set_model("m")
+    with pytest.raises(errors.InvocationTokenInvalid):
+        await handle.patch.flush()
+    assert not handle.patch.ended
+    assert not handle.cancelled.is_set()
+
+
+@pytest.mark.anyio
+async def test_a_patch_refused_with_a_replaced_token_goes_out_again_with_the_current_one() -> None:
+    # An answer resumed the run with a new token while a patch with the old one was on its way.
+    tokens: list[str] = []
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        tokens.append(request.headers["Invocation-Token"])
+        if tokens[-1] == "old.b.c":
+            handle.started(Run.from_dict(_run(7)), "jti-2")
+            client.set_run_token(RUN_ID, Secret("new.b.c"))
+            return httpx.Response(
+                403, json=_problem(403, "invocation_token_invalid", reason="invalid")
+            )
+        return httpx.Response(200, json={"version": 8})
+
+    rec = Recorder(answer)
+    client = _client(rec)
+    handle = RunHandle(client, RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    with client.bind_run(RUN_ID, Secret("old.b.c")):
+        handle.patch.set_model("m")
+        await handle.patch.flush()
+    assert not handle.token_refused
+    assert not handle.cancelled.is_set()
+    assert tokens == ["old.b.c", "new.b.c"]
+    assert [r[2]["base_version"] for r in rec.requests] == [1, 7]
+    assert rec.requests[0][2]["ops"] == rec.requests[1][2]["ops"]
+
+
+@pytest.mark.anyio
+async def test_an_answer_refused_with_a_replaced_token_goes_out_again_with_the_current_one() -> (
+    None
+):
+    tokens = {RUN_ID: Secret("old.b.c")}
+    sent: list[str] = []
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        sent.append(request.headers["Invocation-Token"])
+        if sent[-1] == "old.b.c":
+            tokens[RUN_ID] = Secret("new.b.c")
+            client.set_run_token(RUN_ID, tokens[RUN_ID])
+            return httpx.Response(
+                403, json=_problem(403, "invocation_token_invalid", reason="invalid")
+            )
+        return httpx.Response(204)
+
+    async def token_for(run_id: UUID) -> Secret:
+        return tokens[run_id]
+
+    client = _client(Recorder(answer))
+    outbox = Outbox(client, MemoryOutboxStore(), token_for=token_for)
+    with client.bind_run(RUN_ID, Secret("old.b.c")):
+        entry = await outbox.send_message(UUID(RUN_JSON["thread_id"]), "The answer", run_id=RUN_ID)
+    assert entry.state is not OutboxState.FAILED
+    assert sent == ["old.b.c", "new.b.c"]
+
+
+@pytest.mark.parametrize("end", [("completed", None), ("failed", "runtime_error")])
+@pytest.mark.anyio
+async def test_a_run_whose_answer_was_refused_for_good_never_ends_otherwise(
+    end: tuple[str, str | None],
+) -> None:
+    # The refusal hits the closing answer, before any patch: the answer is lost (09 4.5).
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if "Invocation-Token" in request.headers:
+            return httpx.Response(
+                403, json=_problem(403, "invocation_token_invalid", reason="invalid")
+            )
+        return httpx.Response(200, json=_run(2, state="failed"))
+
+    rec = Recorder(answer)
+    client = _client(rec)
+    outbox = Outbox(client, MemoryOutboxStore())
+    handle = RunHandle(client, RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=outbox)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    with client.bind_run(RUN_ID, Secret("a.b.c")):
+        assert (await handle.send("The answer")).state is OutboxState.FAILED
+        assert handle.token_refused
+        await handle.finish(end[0], reason=end[1])
+    assert rec.requests[-1][2] == {"state": "failed", "reason": "invalid_invocation_token"}
+
+
+@pytest.mark.anyio
 async def test_finish_after_run_inactive_not_raised() -> None:
     problem = _problem(403, "invocation_token_invalid", reason="run_inactive")
     rec = Recorder(lambda request, n: httpx.Response(403, json=problem))
@@ -400,3 +530,128 @@ async def test_change_during_a_timed_patch_goes_out_later() -> None:
     await clock.advance(0.6)
     assert len(rec.requests) == 2
     assert {"op": "replace", "path": "/status_line", "value": "late"} in rec.requests[1][2]["ops"]
+
+
+def _refused() -> httpx.Response:
+    return httpx.Response(403, json=_problem(403, "invocation_token_invalid", reason="invalid"))
+
+
+@pytest.mark.anyio
+async def test_a_late_refusal_of_a_replaced_token_keeps_the_refusal_of_the_current_one() -> None:
+    sent, late = asyncio.Event(), asyncio.Event()
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        if request.headers["Invocation-Token"] == "old.b.c":
+            sent.set()
+            await late.wait()
+        return _refused()
+
+    client = Client(
+        "https://example.com/api/v1",
+        Credentials(Secret("runs-test-token")),
+        transport=httpx.MockTransport(answer),
+    )
+    handle = RunHandle(client, RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+
+    async def read() -> None:
+        with pytest.raises(errors.InvocationTokenInvalid):
+            await handle.load_context()
+
+    with client.bind_run(RUN_ID, Secret("old.b.c")):
+        first = asyncio.create_task(read())
+        await sent.wait()
+        client.set_run_token(RUN_ID, Secret("new.b.c"))
+        await read()
+        assert client.run_token_refused(RUN_ID) is True
+        late.set()
+        await first
+        assert client.run_token_refused(RUN_ID) is True
+
+
+@pytest.mark.anyio
+async def test_an_answer_refused_with_the_token_of_a_command_goes_out_once() -> None:
+    # An outbox of its own (no ``token_for``) sends with the binding of its caller.
+    rec = Recorder(lambda request, n: _refused() if n < 20 else httpx.Response(204))
+    client = _client(rec)
+    outbox = Outbox(client, MemoryOutboxStore())
+    with (
+        client.bind_run(RUN_ID, Secret("run.b.c")),
+        client.bind_command(RUN_ID, Secret("sam.b.c")),
+    ):
+        entry = await outbox.send_message(UUID(RUN_JSON["thread_id"]), "Hi", run_id=RUN_ID)
+    assert entry.state is OutboxState.FAILED
+    assert len(rec.requests) == 1
+
+
+@pytest.mark.parametrize("asked", ["completed", "cancelled"])
+@pytest.mark.anyio
+async def test_a_refusal_of_the_last_patch_decides_the_end_also_when_it_is_sent_again(
+    asked: str,
+) -> None:
+    ends: list[int] = []
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if "Invocation-Token" in request.headers:
+            return _refused()
+        ends.append(n)
+        if len(ends) == 1:
+            return httpx.Response(503, json=_problem(503, "unavailable"))
+        return httpx.Response(200, json=_run(2, state="failed"))
+
+    rec = Recorder(answer)
+    client = _client(rec, retry_max_attempts=1)
+    handle = RunHandle(client, RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    with client.bind_run(RUN_ID, Secret("a.b.c")):
+        handle.patch.set_model("m")
+        with pytest.raises(errors.ProblemError):
+            await handle.finish(asked)
+        assert handle.finish_pending
+        await handle.retry_finish()
+    want = (
+        {"state": "cancelled"}
+        if asked == "cancelled"
+        else {"state": "failed", "reason": "invalid_invocation_token"}
+    )
+    bodies = [body for method, _, body in rec.requests if method == "POST"]
+    assert bodies
+    assert all(body == want for body in bodies)
+    assert handle.finished
+
+
+@pytest.mark.anyio
+async def test_a_last_patch_without_an_answer_never_costs_the_end() -> None:
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if request.method == "PATCH":
+            raise httpx.ConnectError("gone", request=request)
+        return httpx.Response(200, json=_run(2, state="completed"))
+
+    rec = Recorder(answer)
+    handle = RunHandle(_client(rec), RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    handle.patch.set_model("m")
+    await handle.finish("completed")
+    assert rec.requests[-1][2] == {"state": "completed"}
+
+
+@pytest.mark.parametrize("request_kind", ["answer", "read"])
+@pytest.mark.anyio
+async def test_every_refusal_of_the_token_of_the_run_wakes_its_handler(request_kind: str) -> None:
+    client = _client(Recorder(lambda request, n: _refused()))
+    outbox = Outbox(client, MemoryOutboxStore())
+    handle = RunHandle(client, RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=outbox)
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    with client.bind_run(RUN_ID, Secret("a.b.c")):
+        with (
+            client.bind_command(RUN_ID, Secret("sam.b.c")),
+            pytest.raises(errors.InvocationTokenInvalid),
+        ):
+            await handle.load_context()  # the token of a command says nothing about the run
+        assert not handle.cancelled.is_set()
+        if request_kind == "answer":
+            await handle.send("The answer")
+        else:
+            with pytest.raises(errors.InvocationTokenInvalid):
+                await handle.load_context()
+    assert handle.cancelled.is_set()
+    assert handle.token_refused

@@ -159,7 +159,9 @@ passed: `auth.access_token_ttl` + `auth.clock_leeway` (`access_token`),
 `agent.invocation_token_ttl` + `auth.clock_leeway` (`invocation`), `webhook.delivery_timeout` +
 `auth.clock_leeway` (`webhook_out`, every attempt signs anew), `terminal.session_token_ttl` +
 `auth.clock_leeway` (`terminal`), zero for `audit_checkpoint` (old checkpoints verify through
-`Verify` in any state).
+`Verify` in any state). A retiring `invocation` key also waits for the runs that present a token of
+it: it stays while an active run is left that was queued before the end of the window (port
+`KeyUse`, 09 section 4.5).
 
 **Transitions** (pure functions in `domain`, applied in `app`):
 
@@ -167,7 +169,7 @@ passed: `auth.access_token_ttl` + `auth.clock_leeway` (`access_token`),
 |---|---|---|
 | announce | `invocation` and `access_token` only: no `next`, `active.created_at + interval <= t` (`signing_key.invocation_rotation_interval`, `signing_key.access_token_rotation_interval`) | new `next` |
 | promote | `next.created_at + agent.jwks_max_age <= t` | old `active` to `retiring` with `not_after = t`, `next` to `active` |
-| retire | `retiring` with `not_after + window <= t` | `retired`, file deleted after the commit |
+| retire | `retiring` with `not_after + window <= t`; `invocation` only when no active run was queued before `not_after + window` | `retired`, file deleted after the commit |
 | `Rotate` with `mode = scheduled` | owner request | returns the pending `next` or announces one; the job promotes it |
 | `Rotate` with `mode = emergency` | owner request | every `next`, `active` and `retiring` key `retired` at once, a fresh key `active` |
 | `EnsureActive` | start of every role, later `bothy setup bootstrap-owner` (M1-37) | an `active` key for every purpose without one; keys whose private file is missing are retired first (`LostTransitions`); a key store with none of the unretired keys is refused unless `signing_key.accept_lost_keys` is set |
@@ -186,24 +188,26 @@ form of the thumbprint (`app.KIDCode`, 64 lower-case characters), because SEC-AU
 lower case.
 
 **Reading.** `Signer` reads the `active` row fresh on every call (one indexed row), loads the
-private key and checks that it belongs to the public key of the row. `VerificationKey` answers
-from a per-process cache of the `next`, `active` and `retiring` keys, refreshed after
-`signing_key.cache_ttl`; an unknown `kid` reloads at most once per `signing_key.cache_ttl`, and
-every transition of the own process drops the cache, so an emergency rotation withdraws the old
-key at once in the same process and within `signing_key.cache_ttl` in others. `PublicKey`
-returns a key in any state. `Verify(ctx, purpose, compactJWS)` (M1-50) parses a compact JWS with
-`kernel/jose` (algorithms of `server_signing_keys` only, never `none`), reads the key its header
-`kid` names fresh from the database in any state including `retired`, requires the purpose and the
-algorithm of the row and returns payload and `kid`; every failure about the JWS wraps
-`instance.ErrJWSInvalid`, a database error does not. The audit checkpoints verify through it. `JWKS` authorizes `instance.discovery.read` and publishes the `next`,
-`active` and `retiring` keys of `access_token` and `invocation`, ordered by purpose, state
-(`active`, `next`, `retiring`) and `kid`; `webhook_out` keys go out through `getWebhookKeys`,
-`audit_checkpoint` keys never. `Signers(ctx, purpose)` (M2-26) returns the signing set of the
-outgoing webhooks: the `active` key first, then every `retiring` key whose `not_after` lies ahead,
-never `next` or `retired`. `PublicKeys(ctx, purpose)` authorizes `instance.discovery.read` like
-`JWKS` and returns the `next`, `active` and `retiring` keys of the purpose; `getWebhookKeys`
-publishes those of `webhook_out` as `FormatWebhookPublicKey` writes them (`whpk_` and the standard
-base64 of the DER SubjectPublicKeyInfo), with the `Cache-Control` of `getJwks`.
+private key and checks that it belongs to the public key of the row. `VerificationKey` answers from
+a per-process cache of the `next`, `active` and `retiring` keys, refreshed after
+`signing_key.cache_ttl`; an unknown `kid` reloads at most once per `signing_key.cache_ttl` (one of
+an `invocation` token is then read fresh, because `invalid` ends a run), and every transition of the
+own process drops the cache, so an emergency rotation withdraws the old key at once in the same
+process and within `signing_key.cache_ttl` in others. `PublicKey` returns a key in any state.
+`Verify(ctx, purpose, compactJWS)` (M1-50) parses a compact JWS with `kernel/jose` (algorithms of
+`server_signing_keys` only, never `none`), reads the key its header `kid` names fresh from the
+database in any state including `retired`, requires the purpose and the algorithm of the row and
+returns payload and `kid`; every failure about the JWS wraps `instance.ErrJWSInvalid`, a database
+error does not. The audit checkpoints verify through it. `JWKS` authorizes `instance.discovery.read`
+and publishes the `next`, `active` and `retiring` keys of `access_token` and `invocation`, ordered
+by purpose, state (`active`, `next`, `retiring`) and `kid`; `webhook_out` keys go out through
+`getWebhookKeys`, `audit_checkpoint` keys never. `Signers(ctx, purpose)` (M2-26) returns the signing
+set of the outgoing webhooks: the `active` key first, then every `retiring` key whose `not_after`
+lies ahead, never `next` or `retired`. `PublicKeys(ctx, purpose)` authorizes
+`instance.discovery.read` like `JWKS` and returns the `next`, `active` and `retiring` keys of the
+purpose; `getWebhookKeys` publishes those of `webhook_out` as `FormatWebhookPublicKey` writes them
+(`whpk_` and the standard base64 of the DER SubjectPublicKeyInfo), with the `Cache-Control` of
+`getJwks`.
 
 **HTTP.** `getJwks` answers `application/jwk-set+json` with `Cache-Control: public,
 max-age=<agent.jwks_max_age in whole seconds>`; the CORS stage adds

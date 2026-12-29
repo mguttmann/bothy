@@ -568,30 +568,39 @@ func TestVerificationKey_UnknownKidReloadsOncePerTTL(t *testing.T) {
 	if err := a.EnsureActive(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.Signer(ctx, instance.PurposeInvocation)
+	s, err := a.Signer(ctx, instance.PurposeAccessToken)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.VerificationKey(ctx, instance.PurposeInvocation, s.KeyID()); err != nil {
+	if _, err := b.VerificationKey(ctx, instance.PurposeAccessToken, s.KeyID()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.VerificationKey(ctx, instance.PurposeAccessToken, s.KeyID()); errs.KindOf(err) != errs.KindNotFound {
+	if _, err := b.VerificationKey(ctx, instance.PurposeInvocation, s.KeyID()); errs.KindOf(err) != errs.KindNotFound {
 		t.Errorf("a key of another purpose verifies: %v", err)
 	}
 	// An unknown kid reloads once; a new key of another process is found at once.
-	if _, err := b.VerificationKey(ctx, instance.PurposeInvocation, "unknown"); errs.KindOf(err) != errs.KindNotFound {
+	if _, err := b.VerificationKey(ctx, instance.PurposeAccessToken, "unknown"); errs.KindOf(err) != errs.KindNotFound {
 		t.Fatalf("unknown kid: %v", err)
 	}
 	em, err := a.Rotate(ctx, actor.Actor{ID: ids.New(), Kind: actor.KindUser}, instance.RotateCommand{
+		Purpose: instance.PurposeAccessToken, Mode: instance.ModeEmergency, Reason: "Test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.VerificationKey(ctx, instance.PurposeAccessToken, em.NewKID); errs.KindOf(err) != errs.KindNotFound {
+		t.Errorf("within signing_key.cache_ttl of the last miss a new kid reloaded again: %v", err)
+	}
+	// invalid ends a run (09 4.5), so a key of purpose invocation is known at once all the same.
+	inv, err := a.Rotate(ctx, actor.Actor{ID: ids.New(), Kind: actor.KindUser}, instance.RotateCommand{
 		Purpose: instance.PurposeInvocation, Mode: instance.ModeEmergency, Reason: "Test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.VerificationKey(ctx, instance.PurposeInvocation, em.NewKID); errs.KindOf(err) != errs.KindNotFound {
-		t.Errorf("within signing_key.cache_ttl of the last miss a new kid reloaded again: %v", err)
+	if _, err := b.VerificationKey(ctx, instance.PurposeInvocation, inv.NewKID); err != nil {
+		t.Errorf("a new invocation key within signing_key.cache_ttl of the last miss: %v", err)
 	}
 	e.clk.Advance(keyCfg.CacheTTL)
-	if _, err := b.VerificationKey(ctx, instance.PurposeInvocation, em.NewKID); err != nil {
+	if _, err := b.VerificationKey(ctx, instance.PurposeAccessToken, em.NewKID); err != nil {
 		t.Errorf("after signing_key.cache_ttl the new kid is unknown: %v", err)
 	}
 }

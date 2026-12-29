@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import signal
 import subprocess
 import sys
@@ -81,3 +82,14 @@ def test_read_capture_leaves_a_record_still_being_written(tmp_path: Path) -> Non
     assert helper.read_capture(capture) == [{"kind": "version"}]
     capture.write_text('{"kind": "version"}\n{"kind": "turn_start"}\n')
     assert [c["kind"] for c in helper.read_capture(capture)] == ["version", "turn_start"]
+
+
+def test_a_process_that_starts_during_an_update_reads_a_whole_scenario(tmp_path: Path) -> None:
+    # The runner probes ``--version`` at every heartbeat. A probe that met the truncated file of
+    # an update in place ended with an error, and the next run was refused as runtime_error.
+    wrapper = helper.install(tmp_path / "bin", {"fixture": "happy"}, tmp_path / "capture.jsonl")
+    scenario = wrapper.parent / "claude.scenario.json"
+    with scenario.open() as reading:
+        helper.update(wrapper, {"fixture": "resume"})
+        assert json.loads(reading.read()) == {"fixture": "happy"}
+    assert json.loads(scenario.read_text()) == {"fixture": "resume"}

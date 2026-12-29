@@ -19,8 +19,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/jose"
 	"github.com/OWNER/bothy/services/server/internal/platform/httpserver/httpservertest"
+	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // wantInvalid fails the test unless err is 403 invocation_token_invalid with reason invalid.
@@ -144,6 +146,7 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 	clk := x.w.Clock
 	k := x.cfg.Keys
 	tick := x.cfg.CheckInterval
+	x.endRun() // tokens alone; TestAG22_RotationKeepsTheKeyOfAnActiveRun covers an active run
 	if k.CacheTTL >= k.JWKSMaxAge || x.tok.TTL+x.tok.ClockLeeway >= k.JWKSMaxAge || k.JWKSMaxAge >= k.InvocationRotation || tick >= x.tok.TTL {
 		t.Fatalf("the test values break the order of the brief: %+v %+v %v", k, x.tok, tick)
 	}
@@ -268,6 +271,70 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 	}
 }
 
+// TestAG22_RotationKeepsTheKeyOfAnActiveRun is AG-22 for a run that outlives a scheduled rotation: the
+// run presents the token it started with on every request (07 SR9), far past the token's expiry, so
+// the key that signed it verifies in both processes until the run ended; then it retires.
+func TestAG22_RotationKeepsTheKeyOfAnActiveRun(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"queued", "running", "waiting_input"} {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			x := newWorld(t)
+			ctx := context.Background()
+			x.w.SQL(`UPDATE runs SET state = $2 WHERE id = $1`, x.run.String(), state)
+			got := x.issue(x.a)
+			tok, kid := got.Token.Reveal(), kidOf(t, got)
+			resolve := func(p *proc) token.ActingForStatus {
+				t.Helper()
+				uc, err := runsapp.NewActingFor(p.tokens, runspg.NewBindings(x.w.Pool))
+				if err != nil {
+					t.Fatal(err)
+				}
+				res, err := uc.ResolveActingFor(ctx, x.lotse, tok)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res.Status
+			}
+			stateOf := func() string {
+				for _, r := range x.invocationKeys() {
+					if r.kid == kid {
+						return r.state
+					}
+				}
+				return "gone"
+			}
+			rotate := func(d time.Duration) {
+				t.Helper()
+				for end := x.w.Clock.Now().Add(d); x.w.Clock.Now().Before(end); {
+					x.w.Clock.Set(x.w.Clock.Now().Add(x.cfg.CheckInterval))
+					if _, err := x.a.keys.RunRotation(ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			// Two scheduled rotations and every window after them.
+			rotate(2*(x.cfg.Keys.InvocationRotation+x.cfg.Keys.JWKSMaxAge) + 5*time.Minute)
+			if x.activeKID() == kid || stateOf() != "retiring" {
+				t.Fatalf("after two rotations the key of the run is %s", stateOf())
+			}
+			for name, p := range map[string]*proc{"A": x.a, "B": x.b} {
+				if got := resolve(p); got != token.ActingForBound {
+					t.Errorf("process %s resolves the token of the active run as %s", name, got)
+				}
+			}
+			x.endRun()
+			if got := resolve(x.a); got != token.ActingForRunInactive {
+				t.Errorf("the token of the ended run resolves as %s", got)
+			}
+			rotate(x.cfg.CheckInterval)
+			if stateOf() != "retired" {
+				t.Errorf("the key of the ended run is %s", stateOf())
+			}
+		})
+	}
+}
+
 // dueNext reports whether the job at now creates a next key: no next exists and the active key is
 // at least interval old.
 func dueNext(rows []keyRow, now time.Time, interval time.Duration) bool {
@@ -357,6 +424,38 @@ func TestAG22_EmergencyRotationTokenLevel(t *testing.T) {
 	if _, err := stale.Check(ctx, tok, x.expect()); err != nil || stale.ForcedReloads() > 1 {
 		t.Fatalf("adapter with the cache from before the rotation: %v, forced %d", err, stale.ForcedReloads())
 	}
+}
+
+// TestAG22_NewKeyAfterAnEmergencyRotationIsKnownAtOnce: invalid is final for a run (07 SR9), so a
+// process whose key cache already spent its reload on an unknown kid (once per
+// signing_key.cache_ttl) still accepts the token of a key another process made meanwhile.
+func TestAG22_NewKeyAfterAnEmergencyRotationIsKnownAtOnce(t *testing.T) {
+	t.Parallel()
+	x := newWorld(t)
+	ctx := context.Background()
+	old := x.issue(x.a).Token.Reveal()
+	if _, err := x.b.tokens.Verify(ctx, old, x.verify()); err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(old, ".")
+	head := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"EdDSA","typ":"` + token.InvocationTyp + `","kid":"foreign"}`))
+	_, err := x.b.tokens.Verify(ctx, head+"."+parts[1]+"."+parts[2], x.verify())
+	wantInvalid(t, "a foreign kid in B", err)
+	// PostgreSQL stores no NUL character: such a kid names no key, it is no failure of the database.
+	head = base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"EdDSA","typ":"` + token.InvocationTyp + `","kid":"a\u0000b"}`))
+	_, err = x.b.tokens.Verify(ctx, head+"."+parts[1]+"."+parts[2], x.verify())
+	wantInvalid(t, "a kid with a NUL character in B", err)
+	x.w.Person("owner-rotating", true)
+	if _, err := x.a.keys.Rotate(ctx, x.w.Actor("owner-rotating"), instance.RotateCommand{Purpose: instance.PurposeInvocation,
+		Mode: instance.ModeEmergency, Reason: "Key compromised"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.b.tokens.Verify(ctx, x.issue(x.a).Token.Reveal(), x.verify()); err != nil {
+		t.Errorf("the token of the new key in B: %v", err)
+	}
+	x.w.Clock.Advance(x.cfg.Keys.CacheTTL)
+	_, err = x.b.tokens.Verify(ctx, old, x.verify())
+	wantInvalid(t, "the old key in B after signing_key.cache_ttl", err)
 }
 
 func TestInvocationToken_LogCanary(t *testing.T) {

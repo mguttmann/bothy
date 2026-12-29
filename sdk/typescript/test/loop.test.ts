@@ -1132,6 +1132,149 @@ describe("runs in progress", () => {
   );
 
   it(
+    "ends a run failed whose token the server refuses for good while it works",
+    async () => {
+      const refused = new Gate();
+      const stopped = new Gate();
+      class Working extends RecordingHandler {
+        override async execute(inv: Invocation, run: RunHandle): Promise<void> {
+          run.onCancel(() => stopped.open());
+          await super.execute(inv, run);
+          await refused.opened;
+          run.patch.setModel("m");
+          await run.patch.flush();
+          await stopped.opened;
+        }
+      }
+      const handler = new Working();
+      const adapter = makeAdapter(handler, "token-refused");
+      await running(adapter, async () => {
+        const { runId } = await fake.trigger();
+        await until(fake, () => handler.count("execute") === 1);
+        // As after an emergency rotation: the server no longer knows the key of the token.
+        adapter.client.setRunToken(runId, "a.b.c");
+        refused.open();
+        await until(fake, async () => (await stateOf(runId)) === "failed");
+        expect((await fake.runState(runId)).stateReason).toBe(
+          "invalid_invocation_token",
+        );
+        await until(fake, () => closed(adapter, runId));
+      });
+    },
+    TEST_TIMEOUT,
+  );
+
+  it.each([false, true])(
+    "wakes a handler that waits for the end of the run after a refused answer (cancelled by a person: %s)",
+    async (cancel) => {
+      class Waiting extends RecordingHandler {
+        override async execute(inv: Invocation, run: RunHandle): Promise<void> {
+          await super.execute(inv, run);
+          const ended = new Promise<void>((resolve) => run.onCancel(resolve));
+          if (!cancel) {
+            adapter.client.setRunToken(run.runId, "a.b.c");
+            internals(adapter).runTokens.set(run.runId, new Secret("a.b.c"));
+            await run.send("The answer");
+          }
+          await ended;
+        }
+      }
+      const handler = new Waiting();
+      const adapter = makeAdapter(handler, `refused-answer-${String(cancel)}`);
+      await running(adapter, async () => {
+        const { runId } = await fake.trigger();
+        await until(fake, () => handler.count("execute") === 1);
+        if (cancel) await fake.cancel(runId);
+        const want = cancel ? "cancelled" : "failed";
+        await until(fake, async () => (await stateOf(runId)) === want);
+        expect((await fake.runState(runId)).stateReason).toBe(
+          cancel ? "user_cancelled" : "invalid_invocation_token",
+        );
+      });
+    },
+    TEST_TIMEOUT,
+  );
+
+  it.each([new RuntimeFailure("gone"), new Error("gone")])(
+    "keeps the reason of the refusal when the handler then throws %s",
+    async (error) => {
+      class Failing extends RecordingHandler {
+        override async execute(inv: Invocation, run: RunHandle): Promise<void> {
+          await super.execute(inv, run);
+          adapter.client.setRunToken(run.runId, "a.b.c");
+          run.patch.setModel("m");
+          await run.patch.flush();
+          throw error;
+        }
+      }
+      const adapter = makeAdapter(
+        new Failing(),
+        `refused-${error.constructor.name.toLowerCase()}`,
+      );
+      await running(adapter, async () => {
+        const { runId } = await fake.trigger();
+        await until(fake, async () => (await stateOf(runId)) === "failed");
+        expect((await fake.runState(runId)).stateReason).toBe(
+          "invalid_invocation_token",
+        );
+      });
+    },
+    TEST_TIMEOUT,
+  );
+
+  it.each([false, true])(
+    "never replaces the token of a run by that of a command (command fails: %s)",
+    async (fails) => {
+      const gate = new Gate();
+      class Commanded extends RecordingHandler {
+        override async onCommand(
+          inv: Invocation,
+          run: RunHandle | undefined,
+        ): Promise<void> {
+          await super.onCommand(inv, run);
+          await run?.loadContext();
+          if (fails) throw new Error("the command failed");
+        }
+      }
+      const handler = new Commanded({ blockExecute: gate });
+      const recording = new RecordingFetch();
+      const adapter = makeAdapter(
+        handler,
+        `command-token-${String(fails)}`,
+        {},
+        { fetch: recording.fetch },
+      );
+      await running(adapter, async () => {
+        const { runId } = await fake.trigger();
+        await until(fake, () => handler.count("execute") === 1);
+        await fake.passTime(2);
+        await Promise.all([
+          fake.invokeCommand("one", { runId }),
+          fake.invokeCommand("two", { runId }),
+        ]);
+        await until(fake, () => recording.count("GET", "/context") === 2);
+        gate.open();
+        await until(fake, async () => (await stateOf(runId)) === "completed");
+        const bound = (suffix: string): (string | undefined)[] =>
+          recording.seen
+            .filter((s) => s.path.endsWith(suffix))
+            .map((s) => s.bound);
+        const entries = (await adapter.inbox.forRun(runId)).map(
+          (e) => [e.type, fingerprint(e.token?.reveal() ?? "")] as const,
+        );
+        const run = entries.find(([type]) => type === "agent.invocation")?.[1];
+        const commands = entries
+          .filter(([type]) => type === "command.invoked")
+          .map(([, token]) => token);
+        expect(new Set(bound("/context"))).toEqual(new Set(commands));
+        expect(commands).not.toContain(run);
+        expect(bound("/finish")).toEqual([run]);
+      });
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
     "calls the cancel callbacks on run.cancel_requested and ends the run cancelled",
     async () => {
       const gate = new Gate();

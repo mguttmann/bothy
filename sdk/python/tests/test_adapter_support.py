@@ -20,17 +20,24 @@ from uuid import UUID
 import httpx
 import pytest
 
-from bothy_sdk.adapter import CLOSE_DEADLINE, Adapter, AdapterConfig, Invocation
+from bothy_sdk.adapter import (
+    CLOSE_DEADLINE,
+    Adapter,
+    AdapterConfig,
+    Invocation,
+    RuntimeFailure,
+)
 from bothy_sdk.auth import DpopAuth
 from bothy_sdk.client import Client
-from bothy_sdk.errors import ValidationFailed
+from bothy_sdk.errors import InvocationTokenInvalid, ValidationFailed
 from bothy_sdk.generated.models import CostReport, RunContext
 from bothy_sdk.ids import uuid7
 from bothy_sdk.outbox import Outbox, OutboxState
 from bothy_sdk.runs import RunHandle
 from bothy_sdk.sources import SourceReady
+from bothy_sdk.testing._fake_tokens import Issuer
 from bothy_sdk.testing._patience import eventually, within_patience
-from bothy_sdk.testing.doubles import RecordingHandler, RecordingSource
+from bothy_sdk.testing.doubles import RecordingHandler, RecordingSource, fingerprint
 from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage, FakeServer
 from bothy_sdk.testing.faults import Fault, FaultKind
 
@@ -111,6 +118,100 @@ async def test_close_does_not_wait_forever_for_a_task_that_ignores_its_cancel(
     assert not task.done()  # closed without it
     release.set()
     await within_patience(task)
+
+
+# ---- the token of a command (07 SR9) ------------------------------------------------------
+
+
+class _Commanded(RecordingHandler):
+    """A run that works until ``release``; each command sends one request of its own."""
+
+    def __init__(self, *, fails: bool = False) -> None:
+        super().__init__()
+        self.release = asyncio.Event()
+        self.handled = 0
+        self.fails = fails
+
+    async def execute(self, inv: Invocation, run: RunHandle) -> None:
+        await super().execute(inv, run)
+        await self.release.wait()
+        await run.send("Done.")
+
+    async def on_command(self, inv: Invocation, run: RunHandle | None) -> None:
+        assert run is not None
+        with contextlib.suppress(InvocationTokenInvalid):
+            await run.load_context()
+        run.patch.set_status_line(f"Command {self.handled}")
+        self.handled += 1
+        if self.fails:
+            raise RuntimeError("the command failed")
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_a_command_during_a_run_never_replaces_the_token_of_the_run(
+    fake: FakeServer, fails: bool
+) -> None:
+    # Sam runs two commands at once in Alex's run: their tokens name Sam, so the server refuses
+    # them for the run, and the run goes on with its own.
+    handler = _Commanded(fails=fails)
+    adapter = _adapter(fake, handler, "command-token")
+    async with _running(fake, adapter):
+        triggered = await fake.trigger()
+        await _until(fake, lambda: handler.count("execute") == 1)
+        run_token = adapter.client._bindings[triggered.run_id].token
+        world = fake.world
+        alex, world.alex = world.alex, world.sam
+        for name in ("one", "two"):
+            await fake.invoke_command(name, run_id=triggered.run_id)
+        world.alex = alex
+        await _until(fake, lambda: len(_sent(fake, "getRunContext")) == 2)
+        assert fingerprint(run_token) not in _sent(fake, "getRunContext")
+        assert adapter.client._bindings[triggered.run_id].token == run_token
+        handler.release.set()
+        await _until(fake, lambda: fake.run_state(triggered.run_id).state == "completed")
+    for operation in ("patchRun", "createMessage", "finishRun"):
+        assert set(_sent(fake, operation)) <= {fingerprint(run_token)}, operation
+
+
+async def test_a_command_of_another_person_is_no_token_of_the_run_for_the_outbox(
+    fake: FakeServer,
+) -> None:
+    handler = _Commanded()
+    adapter = _adapter(fake, handler, "command-inbox")
+    async with _running(fake, adapter):
+        triggered = await fake.trigger()
+        await _until(fake, lambda: handler.count("execute") == 1)
+        run_token = adapter._run_tokens.pop(triggered.run_id)  # as in the next process
+        await fake.pass_time(2)
+        await fake.invoke_command("one", run_id=triggered.run_id)
+        await _until(fake, lambda: len(_sent(fake, "getRunContext")) == 1)
+        assert await adapter._token_for_run(triggered.run_id) == run_token
+        handler.release.set()
+
+
+def _sent(fake: FakeServer, operation: str) -> list[str | None]:
+    """The fingerprints of the run tokens the requests of ``operation`` carried."""
+    return [q.headers.get("invocation-token") for q in fake.requests if q.operation_id == operation]
+
+
+async def test_a_handler_that_fails_after_the_refusal_ends_the_run_with_its_reason(
+    fake: FakeServer,
+) -> None:
+    class Failing(RecordingHandler):
+        async def execute(self, inv: Invocation, run: RunHandle) -> None:
+            await super().execute(inv, run)
+            fake.world.issuer = Issuer(fake.world.issuer.instance_id)
+            run.patch.set_model("m")
+            await run.patch.flush()
+            raise error
+
+    for error in (RuntimeFailure("gone"), RuntimeError("gone")):
+        handler = Failing()
+        adapter = _adapter(fake, handler, f"refused-{type(error).__name__}".lower())
+        async with _running(fake, adapter):
+            triggered = await fake.trigger()
+            await _until(fake, lambda t=triggered: fake.run_state(t.run_id).state == "failed")
+        assert fake.run_state(triggered.run_id).state_reason == "invalid_invocation_token"
 
 
 # ---- allow list (Design note 5 of M2-33) -------------------------------------------------
@@ -483,3 +584,61 @@ async def test_trigger_with_an_expired_token(fake: FakeServer) -> None:
     assert handler.count("execute") == 0
     assert [r for r in fake.requests if r.operation_id == "startRun"] == []
     assert fake.run_state(triggered.run_id).starts == 0
+
+
+@pytest.mark.parametrize("cancelled_by", ["runtime", "person"])
+async def test_an_end_not_stored_after_a_cancellation_goes_out_again(
+    fake: FakeServer, cancelled_by: str
+) -> None:
+    class Stopped(RecordingHandler):
+        async def execute(self, inv: Invocation, run: RunHandle) -> None:
+            await super().execute(inv, run)
+            if cancelled_by == "person":
+                await asyncio.Event().wait()
+            fake.world.issuer = Issuer(fake.world.issuer.instance_id)
+            run.patch.set_model("m")
+            await run.patch.flush()
+            assert run.cancelled.is_set()
+            raise asyncio.CancelledError  # the runtime stopped its own work
+
+    # Every attempt of the client fails, and the first one sent again as well.
+    attempts = fake.sdk_settings.retry_max_attempts + 1
+    fake.inject("finishRun", Fault.proxy_error(503), times=attempts)
+    handler = Stopped()
+    adapter = _adapter(fake, handler, f"end-after-{cancelled_by}")
+    async with _running(fake, adapter):
+        run_id = (await fake.trigger()).run_id
+        await _until(fake, lambda: handler.count("execute") == 1)
+        if cancelled_by == "person":
+            await fake.cancel(run_id)
+        want = "cancelled" if cancelled_by == "person" else "failed"
+        await _until(fake, lambda: fake.run_state(run_id).state == want)
+        await _until(fake, lambda: run_id not in adapter._runs)
+    reason = "user_cancelled" if cancelled_by == "person" else "invalid_invocation_token"
+    assert fake.run_state(run_id).state_reason == reason
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_a_refused_answer_wakes_a_handler_that_waits_for_the_end_of_the_run(
+    fake: FakeServer, cancel: bool
+) -> None:
+    class Waiting(RecordingHandler):
+        async def execute(self, inv: Invocation, run: RunHandle) -> None:
+            await super().execute(inv, run)
+            if not cancel:
+                fake.world.issuer = Issuer(fake.world.issuer.instance_id)
+                await run.send("The answer")
+            await run.cancelled.wait()
+
+    handler = Waiting()
+    adapter = _adapter(fake, handler, f"refused-answer-{cancel}".lower())
+    async with _running(fake, adapter):
+        run_id = (await fake.trigger()).run_id
+        await _until(fake, lambda: handler.count("execute") == 1)
+        if cancel:
+            await fake.cancel(run_id)
+        await _until(fake, lambda: run_id not in adapter._runs)
+    view = fake.run_state(run_id)
+    assert (view.state, view.state_reason) == (
+        ("cancelled", "user_cancelled") if cancel else ("failed", "invalid_invocation_token")
+    )

@@ -54,6 +54,14 @@ type KeyRepository interface {
 	TransitionKey(ctx context.Context, kid string, from, to instance.KeyState, notAfter time.Time) (bool, error)
 }
 
+// KeyUse is the outgoing port to the work that presents invocation tokens after their expiry: the
+// active runs (07 SR9). The module runs answers it; internal/wire connects the two.
+type KeyUse interface {
+	// InvocationKeyInUseSince returns when the oldest active run was queued; inUse is false when no
+	// run is active.
+	InvocationKeyInUseSince(ctx context.Context) (since time.Time, inUse bool, err error)
+}
+
 // PrivateKey is a loaded private signing key. Implementations keep the key material out of every
 // output path (the redacting secret type of platform/secrets) and never expose it.
 type PrivateKey interface {

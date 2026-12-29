@@ -7,6 +7,7 @@ channel; forums from ``add_forum``; Alex invokes the commands).
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ from uuid import UUID
 import pytest
 from adapter_kit import FakeRuntime, Rig, rig, settings_for
 from bothy_sdk.ids import uuid7
+from bothy_sdk.testing._fake_tokens import Issuer
 from bothy_sdk.testing.fakeserver import FakeServer
 from bothy_sdk.testing.faults import Fault
 
@@ -25,6 +27,7 @@ from bothy_hermes_adapter.context_format import CUT_NOTE
 from bothy_hermes_adapter.hermes_commands import declared_commands
 from bothy_hermes_adapter.installer import InstallError, InstallRequest, plan_install
 from bothy_hermes_adapter.reports import ReportError, report_title, standalone_send
+from bothy_hermes_adapter.runtime import TurnOutcome
 
 pytestmark = pytest.mark.anyio
 
@@ -139,15 +142,11 @@ async def test_control_command_posts_hermes_reply_without_a_run(tmp_path: Path) 
 
 
 async def test_control_command_during_a_run_stays_outside_the_run(tmp_path: Path) -> None:
-    import asyncio
-
     release = asyncio.Event()
 
     async def held(turn: Any, rt: FakeRuntime) -> Any:
         await release.wait()
         await rt.events.on_answer(turn.thread_id, "Done.", str(turn.message_id))
-        from bothy_hermes_adapter.runtime import TurnOutcome
-
         return TurnOutcome.COMPLETED
 
     rt = FakeRuntime(script=held)
@@ -164,6 +163,58 @@ async def test_control_command_during_a_run_stays_outside_the_run(tmp_path: Path
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
     assert rt.commands[0].text == "/context"
     assert r.fake.run_state(triggered.run_id).state == "completed"
+
+
+async def test_control_command_of_another_person_leaves_the_run_its_token(tmp_path: Path) -> None:
+    # The command's token names Sam, who did not start the run: the server refuses it for the run.
+    release = asyncio.Event()
+
+    async def held(turn: Any, rt: FakeRuntime) -> TurnOutcome:
+        await release.wait()
+        await rt.events.on_answer(turn.thread_id, "Done.", str(turn.message_id))
+        return TurnOutcome.COMPLETED
+
+    rt = FakeRuntime(script=held)
+    async with rig(tmp_path, runtime=rt, commands=declared_commands({})) as r:
+        await r.until(lambda: len(r.fake.commands) == 2, "the control commands")
+        triggered = await r.fake.trigger("Plan the trip.")
+        await r.until(lambda: rt.turns, "the turn")
+        world = r.fake.world
+        alex, world.alex = world.alex, world.sam
+        await r.fake.invoke_command("context", run_id=triggered.run_id)
+        world.alex = alex
+        await r.until(lambda: _bodies(r, "createMessage"), "the reply")
+        patches = len(r.requests("patchRun"))
+        r.handler.on_status(triggered.thread_id, "Reading the files")
+        await r.until(lambda: len(r.requests("patchRun")) > patches, "the next patch of the run")
+        release.set()
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+    assert r.fake.run_state(triggered.run_id).state == "completed"
+    assert rt.interrupted == []
+    assert _bodies(r, "createMessage")[-1]["content_md"] == "Done."
+
+
+@pytest.mark.parametrize("outcome", [TurnOutcome.COMPLETED, TurnOutcome.FAILED])
+async def test_run_whose_closing_answer_the_server_refuses_for_good_fails(
+    tmp_path: Path, outcome: TurnOutcome
+) -> None:
+    # The key of the run's token left the key set and the answer is the first request after it.
+    release = asyncio.Event()
+
+    async def held(turn: Any, rt: FakeRuntime) -> TurnOutcome:
+        await release.wait()
+        await rt.events.on_answer(turn.thread_id, "Done.", str(turn.message_id))
+        return outcome
+
+    rt = FakeRuntime(script=held)
+    async with rig(tmp_path, runtime=rt) as r:
+        triggered = await r.fake.trigger("Plan the trip.")
+        await r.until(lambda: rt.turns, "the turn")
+        r.fake.world.issuer = Issuer(r.fake.world.issuer.instance_id)
+        release.set()
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+    view = r.fake.run_state(triggered.run_id)
+    assert (view.state, view.state_reason) == ("failed", "invalid_invocation_token")
 
 
 @pytest.mark.parametrize(

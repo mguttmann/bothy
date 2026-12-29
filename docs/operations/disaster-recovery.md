@@ -90,8 +90,11 @@ a throwaway host before you rely on it.
    keys of the purpose become `retired` immediately, a new one becomes `active`. If the key store
    (`secrets.signing_key_dir`) itself was affected, rotate all purposes.
 2. Revoke all sessions (`session.revoke` for all) for `access_token`; for `invocation` the
-   rotation is enough, because invocation tokens are only valid for `agent.invocation_token_ttl`;
-   for `webhook_out` inform the receivers.
+   rotation is enough, because the server accepts no token of a retired key. Another server
+   process may still accept the old key until its cache expires: only after
+   `signing_key.cache_ttl` is the old key unusable everywhere. The rotation also ends every
+   run that works at that time: `failed` with `invalid_invocation_token`; a new message starts the
+   work again. For `webhook_out` inform the receivers.
 3. Search the audit log for use of the old key.
 
 ### Case E: token pepper compromised

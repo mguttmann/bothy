@@ -8,7 +8,8 @@ D-M2-29-9). Its transport is REST ``patchRun``, because the answer carries the n
 ``409 base_version_conflict`` carries the current document as the new base; the gateway op
 ``run.update`` is offered through `RunPatcher.use_gateway`. A ``409 conflict`` with ``reason``
 ``run_not_active`` or a ``403 invocation_token_invalid`` with ``reason`` ``run_inactive`` stops the
-patcher and ends the work on the run.
+patcher and ends the work on the run; so does ``reason`` ``invalid``, after which the run is still
+active on the server and ends ``failed`` with ``invalid_invocation_token`` (09 4.5).
 
 Examples:
     >>> any(p.pattern == "/status_line" for p in PATCH_PATHS)
@@ -192,6 +193,11 @@ def is_run_ended(error: ProblemError) -> bool:
     return isinstance(error, InvocationTokenInvalid) and error.reason == "run_inactive"
 
 
+def _token_refused(error: ProblemError) -> bool:
+    """``403`` with ``invalid``: the token never works again, the run is not ended (07 SR9)."""
+    return isinstance(error, InvocationTokenInvalid) and error.reason == "invalid"
+
+
 def _transient(error: ProblemError) -> bool:
     """A refusal worth sending the same changes again: 5xx, 429 or an exhausted rebase."""
     return isinstance(error, ServerError | RateLimitedError | BaseVersionConflict)
@@ -210,7 +216,14 @@ class RunPatcher:
         base_version: The version of the ``Run`` that ``startRun`` or ``resumeRun`` answered.
         settings: ``agent.run_update_min_interval`` and ``sdk.retry_max_attempts``.
         clock: The time source of the throttle.
-        on_ended: Called once when the server says the run has ended.
+        on_ended: Called once when the server says the run has ended or refuses its token for
+            good.
+
+    Attributes:
+        ended: Nothing is sent any more.
+        token_refused: It ended because the server refuses the run's token for good.
+        waiting: The run waits for input: a refused token ends nothing, because the answer
+            brings a new one (09 5.1).
     """
 
     def __init__(  # noqa: PLR0913 - every input of the patcher is explicit
@@ -239,6 +252,8 @@ class RunPatcher:
         self._gateway: Any = None
         self._gateway_refs = 0
         self.ended = False
+        self.token_refused = False
+        self.waiting = False
         self.patches_sent = 0
 
     # ---- setters -------------------------------------------------------------------------
@@ -510,10 +525,13 @@ class RunPatcher:
             sent = dict(self._pending)
             self._pending.clear()
             try:
-                await self._send(ops)
+                await self._send_current(ops)
             except ProblemError as exc:
                 if is_run_ended(exc):
                     self._end()
+                    return
+                if _token_refused(exc) and not self.waiting:
+                    self.refuse_token()
                     return
                 if _transient(exc):
                     self._restore(sent)
@@ -547,6 +565,25 @@ class RunPatcher:
                 raise ValueError(f"patch path not allowed: {item.op.value} {item.path}")
         async with self._lock:
             return await self._send(list(ops))
+
+    async def _send_current(self, ops: list[JsonPatchOperation]) -> None:
+        """Send; once more for each token that was replaced while the patch was on its way.
+
+        A refusal says something about the run only when it hit the token the run holds now: an
+        answer may have resumed the run with a new one meanwhile (09 5.1).
+        """
+        while True:
+            try:
+                await self._send(ops)
+            except InvocationTokenInvalid as exc:
+                if (
+                    not _token_refused(exc)
+                    or self.waiting
+                    or self.client.run_token_refused(self.run_id) is not False
+                ):
+                    raise
+            else:
+                return
 
     async def _send(self, ops: list[JsonPatchOperation]) -> int:
         # Bound to the run itself, not to the context of whoever started the throttle timer.
@@ -607,12 +644,20 @@ class RunPatcher:
         elif error.code == "conflict" or (error.detail or "").endswith("run_not_active"):
             self._end()
 
+    def refuse_token(self) -> None:
+        """End the patcher because the server refuses the run's current token for good."""
+        self.token_refused = True
+        self._end()
+
     def _end(self) -> None:
         if self.ended:
             return
         self.ended = True
         self._pending.clear()
-        _LOG.info("run %s ended on the server; patcher stopped", self.run_id)
+        if self.token_refused:
+            _LOG.warning("run %s: the server refuses its token; patcher stopped", self.run_id)
+        else:
+            _LOG.info("run %s ended on the server; patcher stopped", self.run_id)
         if self._on_ended is not None:
             self._on_ended()
 
@@ -708,6 +753,13 @@ class RunHandle:
             )
         else:
             self._patch.base_version = run.version
+            self._patch.waiting = False
+        self.client.on_run_token_refused(self.run_id, self._wake_refused)
+
+    def _wake_refused(self) -> None:
+        # Not while the run waits (the answer brings a new token), nor for the call of its end.
+        if self._patch is not None and not self.waiting and not self.finished:
+            self._patch.refuse_token()
 
     def bound(self) -> contextlib.AbstractContextManager[bool]:
         """Bind the current context to this run's newest token (`Client.rebind`).
@@ -719,6 +771,41 @@ class RunHandle:
             A context manager yielding whether the run has a binding.
         """
         return self.client.rebind(self.run_id)
+
+    @property
+    def token_refused(self) -> bool:
+        """Whether the server refuses the run's token for good while the run is active there.
+
+        True after the refusal of any request with the run's current token, also of an answer;
+        that sets `cancelled` as well, so the runtime stops. The run ends ``failed`` with
+        ``invalid_invocation_token`` (09 4.5), so the next message gets a run of its own. A run
+        that waits for input gets a new token with the answer.
+        """
+        if self._patch is not None and self._patch.token_refused:
+            return True
+        return not self.waiting and self.client.run_token_refused(self.run_id) is True
+
+    def effective_end(self, state: str, reason: str | None) -> tuple[str, str | None]:
+        """The end the run gets when ``state`` and ``reason`` are asked for (09 4.5).
+
+        After a refusal of the run's token (`token_refused`) its requests are lost, whatever the
+        work came to: ``failed`` with ``invalid_invocation_token``. Only ``cancelled`` stays.
+
+        Args:
+            state: The state asked for.
+            reason: The reason asked for.
+
+        Returns:
+            The state and the reason of the end.
+        """
+        if state != "cancelled" and self.token_refused:
+            return "failed", "invalid_invocation_token"
+        return state, reason
+
+    @property
+    def decided_end(self) -> tuple[str, str | None] | None:
+        """The state and the reason `finish` decided on; ``None`` before."""
+        return None if self._end is None else self._end[:2]
 
     @property
     def started_patcher(self) -> RunPatcher | None:
@@ -781,6 +868,8 @@ class RunHandle:
             body=RunAwaitInput(status_line=status_line),
         )
         self.waiting = True
+        if self._patch is not None:
+            self._patch.waiting = True
         if self._on_waiting is not None:
             await self._on_waiting()
 
@@ -795,11 +884,16 @@ class RunHandle:
         """End the run (``finishRun``) after sending pending patches.
 
         A flush that finds the run ended is dropped, and a ``finishRun`` answered with
-        ``run_inactive`` or ``run_not_active`` is logged as already ended, not raised.
+        ``run_inactive`` or ``run_not_active`` is logged as already ended, not raised. One
+        answered with ``invalid`` goes out once more without the run's token: the run is the
+        agent's own, and its end needs no person's rights (09 4.5).
 
         When the server did not store the end (no answer, ``5xx``, ``401`` or ``429``), the
         call raises and the handle stays unfinished with `finish_pending` set. The first end
         asked for is the run's end: a later call sends that end again, whatever it asks for.
+
+        The end is decided once the pending patches are out (`effective_end`), so a refusal of the
+        run's token by the last of them counts too.
 
         Args:
             state: ``completed``, ``failed`` or ``cancelled``.
@@ -815,15 +909,15 @@ class RunHandle:
         if self.finished:
             return
         self.finished = True
-        again = self._end is not None
         if self._end is None:
+            if self._patch is not None:
+                # Losing the last live-box update is acceptable, losing the end is not.
+                with contextlib.suppress(ProblemError, httpx.TransportError):
+                    await self._patch.flush()
+                await self._patch.aclose()
+            state, reason = self.effective_end(state, reason)
             self._end = (state, reason, summary, metrics, tuple(costs))
         state, reason, summary, metrics, costs = self._end
-        # The patcher was flushed and stopped by the first call.
-        if not again and self._patch is not None:
-            with contextlib.suppress(ProblemError):
-                await self._patch.flush()
-            await self._patch.aclose()
         try:
             await self._send_finish(state, reason, summary, metrics, costs)
         except Exception as exc:
@@ -851,19 +945,28 @@ class RunHandle:
             body.costs = list(costs)
         try:
             try:
-                await self.client.call(finish_run.asyncio_detailed, run_id=self.run_id, body=body)
-            except ValidationFailed as exc:
-                if not costs or not _costs_not_enabled(exc):
+                await self._call_finish(body)
+            except InvocationTokenInvalid as exc:
+                if not _token_refused(exc):
                     raise
-                # A server before cost booking refuses `costs` (docs/DECISIONS.md D-M2-33-7):
-                # the run still ends, without its costs.
-                _LOG.info("run %s: costs not enabled on the server; finished without", self.run_id)
-                body.costs = UNSET
-                await self.client.call(finish_run.asyncio_detailed, run_id=self.run_id, body=body)
+                with self.client.unbound():
+                    await self._call_finish(body)
         except ProblemError as exc:
             if not is_run_ended(exc):
                 raise
             _LOG.info("run %s already ended on the server", self.run_id)
+
+    async def _call_finish(self, body: RunFinish) -> None:
+        try:
+            await self.client.call(finish_run.asyncio_detailed, run_id=self.run_id, body=body)
+        except ValidationFailed as exc:
+            if not body.costs or not _costs_not_enabled(exc):
+                raise
+            # A server before cost booking refuses `costs` (docs/DECISIONS.md D-M2-33-7):
+            # the run still ends, without its costs.
+            _LOG.info("run %s: costs not enabled on the server; finished without", self.run_id)
+            body.costs = UNSET
+            await self.client.call(finish_run.asyncio_detailed, run_id=self.run_id, body=body)
 
 
 def _costs_not_enabled(error: ValidationFailed) -> bool:

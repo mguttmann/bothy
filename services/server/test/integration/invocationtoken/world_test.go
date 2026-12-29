@@ -32,6 +32,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg/pgtest"
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
+	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
@@ -119,9 +120,9 @@ func newWorld(t *testing.T) *world {
 	x.thread = m.MainThread(x.channel)
 	x.message = ids.MustParse(m.Send("alex", x.thread, "The export fails since this morning", http.StatusCreated)["id"].(string))
 	x.run = ids.New()
-	m.SQL(`INSERT INTO runs (id, thread_id, agent_id, trigger_kind, triggering_message_id, triggered_by, billing_mode_expected, invocation_jti)
-		VALUES ($1, $2, $3, 'message', $4, $5, 'organization', $6)`, x.run.String(), x.thread.String(), x.lotse.String(), x.message.String(),
-		x.alex.String(), ids.New().String())
+	m.SQL(`INSERT INTO runs (id, thread_id, agent_id, trigger_kind, triggering_message_id, triggered_by, billing_mode_expected, invocation_jti, queued_at)
+		VALUES ($1, $2, $3, 'message', $4, $5, 'organization', $6, $7)`, x.run.String(), x.thread.String(), x.lotse.String(), x.message.String(),
+		x.alex.String(), ids.New().String(), m.Clock.Now())
 	// The key store directory, mode 0700, in the temporary directory of the test.
 	x.dir = filepath.Join(t.TempDir(), "signing-keys")
 	if err := os.Mkdir(x.dir, 0o700); err != nil {
@@ -180,7 +181,7 @@ func (x *world) process() *proc {
 	}
 	keys, err := instanceapp.NewKeys(x.cfg.Keys, instanceapp.KeysDeps{
 		Repo: instancepg.NewRepository(x.w.Pool), Store: ks, UoW: a.UoW(), Authorizer: x.w.Authorizer, Audit: a.Recorder(),
-		Clock: x.w.Clock, Log: log,
+		Use: runspg.NewBindings(x.w.Pool), Clock: x.w.Clock, Log: log,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -190,6 +191,12 @@ func (x *world) process() *proc {
 		t.Fatal(err)
 	}
 	return &proc{keys: keys, tokens: r.Invocations}
+}
+
+// endRun ends the run of the world, so no active run presents a token any more.
+func (x *world) endRun() {
+	x.t.Helper()
+	x.w.SQL(`UPDATE runs SET state = 'completed', finished_at = $2 WHERE id = $1`, x.run.String(), x.w.Clock.Now())
 }
 
 // grant is the grant of a delivery of the run to Lotse.
