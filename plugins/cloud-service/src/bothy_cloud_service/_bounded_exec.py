@@ -44,6 +44,8 @@ def _become(end: float, mode: str, names: str, program: str) -> NoReturn:
     # Python ignores SIGPIPE, and an ignored signal stays ignored after an exec.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    # With a terminal this is how the client ends at once when the service dies.
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
     signal.alarm(left)
     environment = {name: os.environ[name] for name in names.split(",") if name}
     os.execve(program, sys.argv[5:], environment)  # noqa: S606  # nosec B606 - argument list, no shell

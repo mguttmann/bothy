@@ -610,6 +610,8 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T112 | Several orders from the same base, from another one, after a scan that failed | one scan per commit and one at a time; a secret of the other base is found; a failure is not kept |
 | CA-T113 | An order that is ready while others are prepared | its launch gets a place at once |
 | CA-T114 | One account without orders | the usage is read again after half of `cloud.usage_max_age`; a failed reading keeps the last one for its time |
+| CA-T115 | Version, alerts, next account and pull request to a server that knows them, to an older one, and to one that is updated or set back meanwhile | sent once per change; the older server gets a report it takes, with everything else in it |
+| CA-T116 | Task with link, code, wrong code, lost code, code for a former link, restart; a provider that fails or does no tasks | the code goes once from the server to the provider and into no file, log or report; the report itself always gets through |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
@@ -651,6 +653,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-10 | hook on local agents (19.4) | built, not tried with a real client |
 | CA-17 | the switch cloud or local (16) | built |
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
+| CA-25 | account tasks, alerts, version and pull request in the report of the service (20.5, 20.8) | built against fakes and the real server; no real sign-in |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -1254,9 +1257,10 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
 | `cancel` | `order` | the order; the stop is stored |
+| `pull_request` | `order`, `url` | the order; the address of the pull or merge request that the caller made of a checked result, for the owner (20.8) |
 
 An order is `order`, `run`, `thread`, `title`, `state`, `run_state`, `actor`, `sentence`, `detail`,
-`until`, `since` (background work that has not reported), `ended`, `fetched`, `account` (label),
+`until`, `since` (background work that has not reported), `pull_request`, `ended`, `fetched`, `account` (label),
 `session_url`, `accepted_at`, `ended_at`, and `dropped` and `in_doubt` (keys of messages, 8). A caller
 learns of the end by `status` or `list`: `ended` and not yet `fetched`. Text, report and code of a
 result are material of the session, never the owner's word.
@@ -1398,6 +1402,29 @@ do not wait for it, and a reading that failed or holds the account is not repeat
 Without orders it reads again after half of `cloud.usage_max_age`, so the owner always sees a usage.
 An interface that keeps its own accounts looks after that itself.
 
+**Tasks and alerts.** The interface can offer four more calls (`AccountKeeper`). The service then does
+the account tasks of the owner with it (17.8) and reports its alerts; without them the tasks are left
+to another service or to their end.
+
+| Call | Meaning |
+|---|---|
+| `alerts` | everything the owner should know now: a stable code, since when, and the account |
+| `follow` | the open tasks, after every report. New ones begin, and one that is not named any more is given up, except when its code was taken already |
+| `news` | where each task stands: `link` with the link and its end, `done`, or `refused` with a code |
+| `answer` | the code of the owner for the link that `news` shows |
+
+The interface must keep to this:
+
+1. A login that works stays in use until the new one is proven to be the expected account. A failed,
+   ended or interrupted sign-in changes nothing.
+2. Link and code stay in memory. They are in no file, no log, no error and no argument of a program.
+3. A wrong code, a lost code and a restart of the service each lead to a new link.
+4. What it does not do it refuses with a code of 20.9, and a kind that it does not know it leaves
+   alone.
+5. It never removes the account that is active on the local machines or has an open task to become so.
+   It looks right before the change, not when the task arrives, and when it cannot say which account is
+   active, it removes none. The server does not check this, and an app sees it only with a delay.
+
 ### 20.6 Work repository
 
 The service uses section 18 through the interface `WorkRepository`: `prepare` and `publish` before
@@ -1463,6 +1490,20 @@ server asks for, and no change shortens them.
 | Sessions | one per order: a UUID made from its ID, state, time of the change, thread, account, the branch of a checked result, session ID, and with `message_unclear` the ID of the message |
 | Log | `service_started`, `order_taken`, `session_launched`, `session_resumed`, `stop_<reason>`, `run_limit_reached` (at the first order of the run), `ended_<state>` |
 
+**Newer parts.** The version and the interval of the service, the alerts, the news of account tasks,
+`next` of an account and the pull request of a session came to the server together with the account
+tasks. The service sends them only after an answer that has the member `account_tasks`: a server of
+before them refuses a report with a member it does not know as a whole. When a server refuses
+them all the same without naming a part, they are left out for an hour. Version and alerts are sent
+when they changed. The pull request is known only when the caller named it (20.2); it does not move
+the time of the change, which would ask the owner about the end once more.
+
+**Account tasks.** After every report the interface of the accounts gets the open tasks (20.5). While
+there is one, the service reports every 5 seconds. A code is taken with `takeCloudAccountTaskAnswer`
+only when the link that the server has is the one that the interface shows, and it goes straight to
+the interface. When that request fails, the report still counts: another node of the server
+may have the code, or it is lost and the task needs a new link.
+
 **Nothing lost, nothing twice.** `order.json` holds which change the server knows and which log
 entries it has not, so a report that failed goes again, also after a restart. IDs and times stay the
 same, so a repetition changes nothing at the server. Only `service_started` is kept in memory.
@@ -1497,3 +1538,38 @@ Once the service saw a stop, no state it reports lies before that stop, because 
 wish only with an end that is not older; the times in `order.json` stay those of the host. The time
 of a change is never before the one of the change before it, also when the clock of the host was set
 back; the server would else take the end for a late report and skip it.
+
+### 20.9 Codes of account tasks and alerts
+
+This is the whole list. The service sends no other one: a refusal with another code goes out as
+`failed`, and another alert is left out. The log of the service has the exact cause of a `failed`.
+
+**Refused tasks** (17.8). The first three come from the server.
+
+| Code | When | What the owner can do |
+|---|---|---|
+| `replaced` | a newer task took the place of this one | nothing, the newer one counts |
+| `expired` | the task was not done within `cloud.account_task_max_age` | start it again |
+| `too_many_answers` | `cloud.account_task_answers` codes did not lead to a login | start again and copy the whole code |
+| `activation_unavailable` | the service does not switch the login of the local machines, because another program on the host still does | switch it there as before |
+| `account_excluded` | the account that signed in, or the chosen name, is excluded from cloud sessions by the operator | use another account |
+| `account_known` | the account that signed in for `add` is on the list already | sign in with another account, or renew the login of the listed one |
+| `other_account` | another account than the expected one signed in; the old login stays | start again and sign in with the account of that name, for example in a private window |
+| `account_active` | the account to remove is the active one on the local machines at this moment, or a task to activate it is open | make another account active, then remove this one |
+| `active_unknown` | the interface cannot say for certain which account is active on the local machines, so it removes none | try again in a few minutes; if it stays, look on the host at the program that switches the local login |
+| `label_form` | the name of a new account has other characters than letters, digits, dot, hyphen and underscore, or more than 64 | choose another name |
+| `label_taken` | an account on the list has this name | choose another name |
+| `no_link` | the client showed no link for the sign-in | try again later; if it stays, look at the client on the host |
+| `failed` | anything else; nothing changed, or the change is on the list already | try again; if it stays, look at the log of the service |
+
+**Alerts.** (17.9)
+
+| Code | When | What the owner can do |
+|---|---|---|
+| `login_expires_soon` | the login of the account ends within 7 days | sign in again |
+| `login_unusable` | the login is gone, has ended, belongs to another account, or failed for hours while others worked; the account gets no work | sign in again |
+| `logins_locked` | the client finds no login of any account, mostly because the key store of the host is locked after a restart | log in to the host once; work goes on by itself |
+| `usage_unreadable` | the usage of the account could not be read several times, so it gets no work | nothing, it is tried again |
+| `limit_unclear` | the provider refused the account although its usage shows room; it rests for some hours at most | nothing; if it comes back, look at the account at the provider |
+| `paid_usage_on` | paid extra usage is on for the account, so it gets no work | switch it off at the provider |
+| `environment_missing` | the account has no cloud environment yet, so it takes no cloud session | make one at the provider and enter it in the account list on the host |

@@ -41,7 +41,7 @@ class Http:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
                 size = int(self.headers["Content-Length"])
-                body = json.loads(self.rfile.read(size))
+                body = json.loads(self.rfile.read(size) or "null")
                 outer.requests.append((self.path, dict(self.headers.items()), body))
                 self.send_response(outer.status)
                 for name, value in outer.headers.items():
@@ -108,6 +108,17 @@ def test_an_answer_of_any_status_is_handed_on(http: Http, token: Path) -> None:
     http.status, http.body = 200, b" " * (1 << 20) + b"{}"
     with pytest.raises(NoAnswerError, match="answer_too_long"):
         link.post("/x", {})
+
+
+def test_the_code_of_a_sign_in_is_asked_for_without_a_key(http: Http, token: Path) -> None:
+    """No key, so that no copy of the code is kept for a repetition (17.8)."""
+    http.body = b'{"answer": "EXAMPLE-CODE"}'
+    got = ServerLink(http.url, token).take_code("/y")
+    assert got.data == {"answer": "EXAMPLE-CODE"}
+    assert "EXAMPLE-CODE" not in repr(got)
+    path, head, body = http.requests[0]
+    assert (path, body, head["Authorization"]) == ("/y", None, "Bearer first-token")
+    assert "Idempotency-Key" not in head
 
 
 def test_no_server_and_no_private_token(http: Http, token: Path) -> None:

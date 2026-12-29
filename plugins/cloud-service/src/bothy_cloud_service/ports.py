@@ -12,14 +12,19 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from bothy_cloud_service.workrepo import Imported, Prepared, WorkOrder
 from bothy_cloud_service.workrepo import Refused as RefusedResult
 
 __all__ = [
+    "ALERT_CODES",
+    "TASK_CODES",
+    "AccountKeeper",
     "AccountState",
+    "AccountTask",
     "Accounts",
+    "Alert",
     "Grant",
     "Hold",
     "Imported",
@@ -30,6 +35,7 @@ __all__ = [
     "Refused",
     "RefusedResult",
     "RunCheck",
+    "TaskNews",
     "Wait",
     "WorkOrder",
     "WorkRepository",
@@ -134,6 +140,8 @@ class AccountState:
         local_login: whether the machines of the owner can use its login: `none`, `available` or
             `active`; `none` also when the provider does not know it.
         local_login_since: Unix time since which that holds, None when the provider does not know.
+        next: whether the machines of the owner would change to it next, None when the provider does
+            not know.
     """
 
     label: str
@@ -148,6 +156,7 @@ class AccountState:
     read_at: float | None = None
     local_login: str = "none"
     local_login_since: float | None = None
+    next: bool | None = None
 
 
 class Accounts(Protocol):
@@ -194,6 +203,96 @@ class Accounts(Protocol):
 
     def release(self, order: str) -> None:
         """Say that the session of `order` holds no place any more."""
+
+
+TASK_CODES = frozenset(
+    {
+        *("replaced", "expired", "too_many_answers"),  # the server ends tasks with these too
+        *("activation_unavailable", "account_excluded", "account_known", "other_account"),
+        *("account_active", "active_unknown", "label_form", "label_taken", "no_link", "failed"),
+    }
+)
+"""Why a task is refused; the owner reads a sentence for each (20.9). Any other is `failed`."""
+
+ALERT_CODES = frozenset(
+    {
+        *("login_expires_soon", "login_unusable", "logins_locked", "usage_unreadable"),
+        *("limit_unclear", "paid_usage_on", "environment_missing"),
+    }
+)
+"""What the owner is warned about (20.9). Any other is not sent."""
+
+
+@dataclass(frozen=True)
+class Alert:
+    """Something the owner should know: one of `ALERT_CODES`, since when, the ID of the account."""
+
+    code: str
+    since: float
+    account_id: str = ""
+
+
+@dataclass(frozen=True)
+class AccountTask:
+    """A task of the owner about an account, as the server names it while it is open (17.8).
+
+    Attributes:
+        id: its ID at the server.
+        kind: `activate`, `remove`, `sign_in`, `add`, or one that nobody here knows.
+        state: `waiting`, `link` or `checking`.
+        expires_at: Unix time at which the server gives it up.
+        account_id: the account, empty for `add`.
+        label: the name for the new account, only for `add`.
+        answer_ready: whether a code of the owner waits at the server.
+    """
+
+    id: str
+    kind: str
+    state: str
+    expires_at: float
+    account_id: str = ""
+    label: str = ""
+    answer_ready: bool = False
+
+
+@dataclass(frozen=True)
+class TaskNews:
+    """Where a task stands: `link` with a link, `done`, or `refused` with one of `TASK_CODES`.
+
+    The link is a secret of the owner until it is used, so it is not shown.
+    """
+
+    id: str
+    state: str
+    code: str = ""
+    link: str = field(default="", repr=False)
+    link_expires_at: float | None = None
+    account_id: str = ""
+
+
+@runtime_checkable
+class AccountKeeper(Protocol):
+    """What a provider of accounts may offer beside `Accounts`: alerts, and tasks of the owner.
+
+    All calls come from the thread of the report and must not wait. Without this interface the
+    tasks stay open at the server until another service or their time ends them.
+    """
+
+    def alerts(self) -> Sequence[Alert]:
+        """Everything the owner should know now."""
+
+    def follow(self, tasks: Sequence[AccountTask]) -> None:
+        """Begin the tasks that are new, and give up those that are not named any more.
+
+        It is called after every report. A task in the state `checking` whose link is still shown
+        by `news` lost its code on the way: it needs a new link.
+        """
+
+    def news(self) -> Sequence[TaskNews]:
+        """Where the tasks stand now; the same news again changes nothing."""
+
+    def answer(self, task: str, code: str) -> None:
+        """Take the code for the link that `news` shows. It must never be stored or logged."""
 
 
 # ---- the work repository -------------------------------------------------------------------------

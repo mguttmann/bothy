@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from bothy_cloud_service.ports import AccountTask
+
 __all__ = ["Answer", "MessageWord", "Wishes", "answer_of"]
 
 _LIMITS = {
@@ -57,12 +59,14 @@ class Answer:
         stop: sessions that shall end, with the Unix time of the wish.
         words: answers about messages in doubt.
         skipped: pointers to the parts of the report that were not stored.
+        tasks: the open account tasks, None from a server that does not know them.
     """
 
     wishes: Wishes
     stop: tuple[tuple[str, float], ...]
     words: tuple[MessageWord, ...]
     skipped: tuple[str, ...]
+    tasks: tuple[AccountTask, ...] | None = None
 
 
 def answer_of(data: Mapping[str, Any]) -> Answer:
@@ -90,17 +94,35 @@ def answer_of(data: Mapping[str, Any]) -> Answer:
         tuple(_stop(wish) for wish in _list(data, "stop_requests", dict)),
         tuple(words),
         tuple(str(field.get("pointer")) for field in _list(data, "skipped", dict)),
+        tuple(_task(task) for task in _list(data, "account_tasks", dict))
+        if "account_tasks" in data
+        else None,
     )
+
+
+def _task(task: Mapping[str, Any]) -> AccountTask:
+    name, kind, state, ready = (task.get(x) for x in ("id", "kind", "state", "answer_ready"))
+    if not (isinstance(name, str) and isinstance(kind, str) and isinstance(state, str)):
+        raise ValueError("account_tasks")
+    account, label = str(task.get("account_id") or ""), str(task.get("label") or "")
+    ends = _moment(task.get("expires_at"), "account_tasks")
+    return AccountTask(name, kind, state, ends, account, label, ready is True)
 
 
 def _stop(wish: Mapping[str, Any]) -> tuple[str, float]:
     session, moment = wish.get("session_id"), wish.get("requested_at")
-    if not isinstance(session, str) or not isinstance(moment, str):
+    if not isinstance(session, str):
         raise ValueError("stop_requests")
-    found = datetime.fromisoformat(moment)
+    return session, _moment(moment, "stop_requests")
+
+
+def _moment(text: object, name: str) -> float:
+    if not isinstance(text, str):
+        raise ValueError(name)
+    found = datetime.fromisoformat(text)
     if found.tzinfo is None:
-        raise ValueError("stop_requests")
-    return session, found.timestamp()
+        raise ValueError(name)
+    return found.timestamp()
 
 
 def _limit(value: object) -> int | None:

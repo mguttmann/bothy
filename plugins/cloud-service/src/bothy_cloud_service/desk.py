@@ -33,6 +33,10 @@ _KEY = re.compile(r"[\x21-\x7e]{1,128}")
 _FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
 _BASE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._/-]{0,199}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
+_REQUEST = re.compile(
+    r"https://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?/[A-Za-z0-9._/-]{1,400}"
+    r"/(?:pull|merge_requests)/[0-9]{1,9}"
+)
 _LISTED = 200
 _MAY_RUN = (
     "The session started something in the background ({}) that has not reported and may still "
@@ -72,7 +76,7 @@ class RequestRefusedError(Exception):
 
 
 class Desk:
-    """The six operations of the socket."""
+    """The operations of the socket."""
 
     def __init__(  # noqa: PLR0913 - the parts of the service, the last one keyword only
         self,
@@ -103,6 +107,7 @@ class Desk:
             "send": self.send,
             "result": self.result,
             "cancel": self.cancel,
+            "pull_request": self.pull_request,
         }
         members = dict(request)
         operation = operations.get(str(members.pop("op", None)))
@@ -331,6 +336,17 @@ class Desk:
         self._wake(order)
         return self._view(changed)
 
+    def pull_request(self, *, order: str, url: str) -> dict[str, Any]:
+        """Note the pull or merge request that the caller made of a result."""
+        found = self._get(order)
+        if not found.ref:
+            raise RequestRefusedError("no_result", "This order has no checked result.")
+        if not isinstance(url, str) or not _REQUEST.fullmatch(url):
+            raise RequestRefusedError(
+                "bad_url", "This is no https address of a pull or merge request."
+            )
+        return self._view(self._orders.made_request(order, url))
+
     # ---- wishes from the server -----------------------------------------------------------------
 
     def stop_wished(self, order: str, moment: float) -> bool:
@@ -521,6 +537,7 @@ class Desk:
             "detail": order.detail,
             "until": order.until or None,
             "since": order.since or None,
+            "pull_request": order.pull_request or None,
             "dropped": [
                 message.key
                 for message in order.messages

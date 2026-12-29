@@ -23,6 +23,7 @@ from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.journal import failure, log_to, note
 from bothy_cloud_service.orders import BrokenOrderError, Orders
 from bothy_cloud_service.ports import (
+    AccountKeeper,
     Accounts,
     Grant,
     NoRunCheck,
@@ -151,7 +152,8 @@ def _reporter(config: ServiceConfig, orders: Orders, accounts: Accounts) -> Repo
         raise StartError("server_config", str(error)) from None
     limits = config.limits
     pace = Pace(limits.server_interval, _REPORT_GAP, limits.retry_min, limits.retry_max)
-    return Reporter(link, orders, accounts.state, config.state_dir / "server.json", pace)
+    keeper = accounts if isinstance(accounts, AccountKeeper) else None
+    return Reporter(link, orders, accounts.state, config.state_dir / "server.json", pace, keeper)
 
 
 def _tend(accounts: OneAccount, stop: threading.Event) -> None:

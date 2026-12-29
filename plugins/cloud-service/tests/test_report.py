@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -16,10 +16,12 @@ import pytest
 from fakes import Service, finishes, works
 from test_engine_faults import boom, run_for
 
+from bothy_cloud_service import __version__
 from bothy_cloud_service.desk import RequestRefusedError
 from bothy_cloud_service.launch import LaunchProblem
 from bothy_cloud_service.orders import Phase
-from bothy_cloud_service.report import Pace, Reporter, session_id
+from bothy_cloud_service.ports import ALERT_CODES, TASK_CODES, AccountTask, Alert, TaskNews
+from bothy_cloud_service.report import Pace, Reporter, _stamp, session_id
 from bothy_cloud_service.serverlink import NoAnswerError, Reply
 from bothy_cloud_service.states import STATES
 
@@ -28,6 +30,10 @@ MAIN = "0192f4a0-7b1c-4d11-8a01-5b6c7d8e9f01"
 OTHER = "0192f4a0-7b1c-4d11-8a01-5b6c7d8e9f02"
 STAMP = re.compile(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
 OVER = ("completed", "failed", "cancelled")
+TASK = "0192f4a0-7b1c-7d66-8a08-5b6c7d8e9f01"
+LINK = "https://login.example.com/authorize?state=first"
+NEW_PARTS = {"account_tasks", "service", "alerts"}
+NEW_MEMBERS = {"next", "pull_request_url"}
 
 
 class Server:
@@ -45,11 +51,23 @@ class Server:
         self.refuse: Callable[[str, Any], str | None] = lambda part, item: None
         self.plan: list[Reply | Exception] = []
         self.lose_answer = False
+        self.old = False  # a server of before the account tasks
+        self.tasks: dict[str, dict[str, Any]] = {}
+        self.links: dict[str, str] = {}
+        self.codes: dict[str, str] = {}  # what the owner entered
+        self.taken: list[str] = []
+        self.service: dict[str, Any] = {}
+        self.alerts: list[Any] = []
 
-    def post(self, path: str, body: dict[str, list[Any]]) -> Reply:
+    def post(self, path: str, body: dict[str, Any]) -> Reply:
         assert path == "/api/v1/cloud/reports"
         body = json.loads(json.dumps(body))
-        self.reports.append(body)
+        self.reports.append(dict(body))
+        members = {
+            name for part in ("accounts", "sessions") for x in body.get(part, ()) for name in x
+        }
+        if self.old and (NEW_PARTS & body.keys() or NEW_MEMBERS & members):
+            return Reply(400, {"code": "validation_failed"})
         if self.plan:
             planned = self.plan.pop(0)
             if isinstance(planned, Exception):
@@ -57,6 +75,8 @@ class Server:
             return planned
         skipped = []
         stores = {"accounts": self.accounts, "sessions": self.sessions, "log": self.log}
+        self.service |= body.pop("service", {})
+        self.alerts = body.pop("alerts", self.alerts)
         for part, items in body.items():
             for number, item in enumerate(items):
                 member = self.refuse(part, item)
@@ -66,6 +86,8 @@ class Server:
                     self.accounts.pop(item, None)
                 elif part == "sessions":
                     self.take(item)
+                elif part == "account_tasks":
+                    self.news(item)
                 else:
                     stores[part].setdefault(item["id"], item)
                     stores[part][item["id"]] = item
@@ -76,9 +98,11 @@ class Server:
             {"session_id": name, "message_id": word[0], "send_again": word[1]}
             for name, word in self.words.items()
         ]
+        new = {} if self.old else {"account_tasks": self.open()}
         return Reply(
             200,
-            {
+            new
+            | {
                 "settings": self.settings,
                 "paused_account_ids": self.paused,
                 "stop_session_ids": sorted(self.stops),
@@ -91,6 +115,36 @@ class Server:
             },
         )
 
+    def task(self, kind: str, **more: Any) -> None:
+        """The owner starts a task."""
+        times = {"created_at": e.moment(0), "expires_at": e.moment(900)}
+        self.tasks[TASK] = {"id": TASK, "kind": kind, "state": "waiting"} | times | more
+
+    def open(self) -> list[dict[str, Any]]:
+        return [
+            task | {"answer_ready": task["state"] == "link" and name in self.codes}
+            for name, task in self.tasks.items()
+            if task["state"] not in ("done", "refused")
+        ]
+
+    def news(self, item: dict[str, Any]) -> None:
+        if item["state"] == "link" and self.links.get(item["id"]) != item["link"]:
+            self.codes.pop(item["id"], None)  # a code belongs to its link
+            self.links[item["id"]] = item["link"]
+        self.tasks[item["id"]] |= {"state": item["state"], "code": item.get("code")}
+
+    def take_code(self, path: str) -> Reply:
+        name = path.removeprefix("/api/v1/cloud/account-tasks/").removesuffix("/take-answer")
+        self.taken.append(name)
+        if name not in self.codes:
+            return Reply(409, {"reason": "no_answer"})
+        self.tasks[name]["state"] = "checking"
+        code = self.codes.pop(name)
+        if self.lose_answer:
+            self.lose_answer = False
+            raise NoAnswerError("no_answer")
+        return Reply(200, {"answer": code})
+
     def take(self, item: dict[str, Any]) -> None:
         known = self.sessions.get(item["id"])
         if known is not None and item["changed_at"] < known["changed_at"]:
@@ -102,11 +156,35 @@ class Server:
             self.words.pop(item["id"], None)
 
 
+class Keeper:
+    """What a provider offers beside the choice, as the test says."""
+
+    def __init__(self) -> None:
+        self.warned: list[Alert] = []
+        self.told: list[TaskNews] = []
+        self.followed: list[list[AccountTask]] = []
+        self.answers: list[tuple[str, str]] = []
+
+    def alerts(self) -> list[Alert]:
+        return self.warned
+
+    def follow(self, tasks: Sequence[AccountTask]) -> None:
+        self.followed.append(list(tasks))
+
+    def news(self) -> list[TaskNews]:
+        return self.told
+
+    def answer(self, task: str, code: str) -> None:
+        self.answers.append((task, code))
+
+
 class World(Service):
     """A service that reports to `server`; `report` sends until there is nothing left to say."""
 
     def __init__(self, folder: Path, patch: pytest.MonkeyPatch) -> None:
+        self.caplog: Any = None
         self.server = Server()
+        self.keeper = Keeper()
         super().__init__(folder, patch)
         self.accounts.add("main", id=MAIN)
         confirm = self.runs.confirm
@@ -120,6 +198,7 @@ class World(Service):
             self.accounts.state,
             self.config.state_dir / "server.json",
             Pace(30.0, 5.0, 15.0, 900.0),
+            self.keeper,
         )
         self.reporter.serve(self.desk, lambda: self.engine.wake(""))
 
@@ -138,8 +217,18 @@ class World(Service):
                 return
         raise AssertionError(self.server.reports[-1])
 
+    def log(self) -> str:
+        return "\n".join(self.caplog.messages)
+
+    def events(self) -> list[str]:
+        return [json.loads(line)["event"] for line in self.caplog.messages]
+
     def told(self, order: str) -> dict[str, Any]:
         return dict(self.server.sessions[session_id(order)])
+
+    def sent(self, part: str) -> list[Any]:
+        """What the reports said of `part`, one entry per report that named it."""
+        return [report[part] for report in self.server.reports if part in report]
 
     def codes(self) -> list[str]:
         return [entry["code"] for entry in self.server.log.values()]
@@ -150,8 +239,13 @@ def _in_thread(word: Any) -> Any:
 
 
 @pytest.fixture
-def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
-    return World(tmp_path, monkeypatch)
+def world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> World:
+    caplog.set_level("INFO", "bothy_cloud_service")
+    made = World(tmp_path, monkeypatch)
+    made.caplog = caplog
+    return made
 
 
 def flat(value: object) -> str:
@@ -646,3 +740,220 @@ def test_without_a_server_nothing_is_kept_for_it(
     service.send(order, "more")
     service.finish(order)
     assert (service.order(order).log, service.order(order).owed) == ((), ())
+
+
+# ---- account tasks, alerts and what the service says of itself --------------------------------
+
+
+def link_of(address: str) -> TaskNews:
+    return TaskNews(TASK, "link", link=address, link_expires_at=1_800_000_900.0)
+
+
+# CA-T115
+def test_the_service_names_its_version_and_warnings_once(world: World) -> None:
+    world.accounts.add("main", id=MAIN, next=True)
+    world.keeper.warned = [
+        Alert("login_expires_soon", world.now, MAIN),
+        Alert("logins_locked", 1.7e9),
+    ]
+    world.report()
+    world.report()
+    assert world.sent("service") == [{"version": __version__, "report_interval_seconds": 30}]
+    assert world.sent("alerts") == [
+        [
+            {"code": "login_expires_soon", "since": _stamp(world.now), "account_id": MAIN},
+            {"code": "logins_locked", "since": _stamp(1.7e9)},
+        ]
+    ]
+    assert world.server.accounts[MAIN]["next"] is True
+    world.keeper.warned = []
+    world.report()
+    assert world.server.alerts == []
+
+
+def test_an_older_server_gets_the_report_it_knows(world: World) -> None:
+    world.server.old = True
+    world.accounts.add("main", id=MAIN, next=True)
+    order = world.start()
+    world.finish(order)
+    world.desk.handle({"op": "pull_request", "order": order, "url": PULL})
+    world.keeper.warned = [Alert("logins_locked", world.now)]
+    world.report()
+    assert world.told(order)["state"] == "finished"
+    assert "next" not in world.server.accounts[MAIN]
+    assert world.keeper.followed == []
+    assert (
+        "report_refused" not in world.events()
+    )  # it was never asked to take what it does not know
+    world.server.old = False  # the server is updated while the service runs
+    world.report()
+    assert world.told(order)["pull_request_url"] == PULL
+    assert world.server.accounts[MAIN]["next"] is True
+    assert [one["code"] for one in world.server.alerts] == ["logins_locked"]
+    world.server.old = True  # and set back again
+    world.accounts.add("main", 50, id=MAIN, next=True, read_at=world.now)
+    world.keeper.warned = []
+    world.report()
+    assert world.server.accounts[MAIN]["usage"]["five_hour"]["used_percent"] == 50
+    assert world.reporter.health()["server"]["failures"] == 0
+
+
+PULL = "https://code.example.com/alex/example/pull/7"
+
+
+def test_a_bad_part_does_not_take_the_account_tasks_with_it(world: World) -> None:
+    """A server that names nothing in its refusal: the bad part goes, the newer ones come back."""
+    world.report()
+    names = [world.start() for _ in range(3)]
+    world.finish(*names)
+    bad, post = session_id(names[1]), world.server.post
+    world.server.post = lambda path, body: (  # type: ignore[method-assign]
+        Reply(400, {}) if bad in flat(body.get("sessions", [])) else post(path, body)
+    )
+    world.server.task("sign_in", account_id=MAIN)
+    world.keeper.told = [TaskNews(TASK, "refused", code="no_link")]
+    world.report()
+    assert world.server.tasks[TASK]["state"] == "refused"
+    assert {session_id(names[0]), session_id(names[2])} <= set(world.server.sessions)
+
+
+def test_the_pull_request_of_a_result(world: World) -> None:
+    order = world.start()
+    world.finish(order)
+    world.report()
+    before = world.told(order)
+    world.now += 60
+    view = world.desk.handle({"op": "pull_request", "order": order, "url": PULL})
+    assert (view["pull_request"], view["state"]) == (PULL, "finished")
+    world.report()
+    # The time of the change stays: a newer one would ask the owner about this end again.
+    assert world.told(order) == before | {"pull_request_url": PULL}
+    for bad in (PULL + "?a=1", PULL + "/files", "http://code.example.com/a/b/pull/7", "x", 7):
+        with pytest.raises(RequestRefusedError):
+            world.desk.handle({"op": "pull_request", "order": order, "url": bad})
+
+
+# CA-T116
+def test_a_code_goes_once_from_the_server_to_the_provider(world: World) -> None:
+    world.server.task("sign_in", account_id=MAIN)
+    world.reporter.once()
+    assert world.reporter.once() == (5.0, True)  # an open task is looked after at once
+    task = world.keeper.followed[-1][0]
+    assert (task.id, task.kind, task.account_id, task.state) == (TASK, "sign_in", MAIN, "waiting")
+    world.keeper.told = [link_of(LINK)]
+    world.reporter.once()
+    world.reporter.once()
+    assert world.server.links == {TASK: LINK}
+    assert len(world.sent("account_tasks")) == 1
+    assert world.server.taken == []
+    world.server.codes[TASK] = "SECRET-CODE"
+    world.reporter.once()
+    world.reporter.once()
+    assert world.keeper.answers == [(TASK, "SECRET-CODE")]
+    assert world.server.taken == [TASK]
+    assert world.keeper.followed[-1][0].state == "checking"
+    world.keeper.told = [TaskNews(TASK, "done", account_id=OTHER)]
+    world.report()
+    assert world.sent("account_tasks")[-1] == [{"id": TASK, "state": "done", "account_id": OTHER}]
+    assert world.keeper.followed[-1] == []
+    kept = (world.config.state_dir / "server.json").read_text() + world.log()
+    for secret in ("SECRET-CODE", LINK, "login.example.com"):
+        assert secret not in kept
+        assert secret not in repr(world.keeper.told) + repr(link_of(LINK))
+    assert "SECRET-CODE" not in repr(Reply(200, {"answer": "SECRET-CODE"}))
+
+
+def test_a_code_for_a_former_link_is_left_alone(world: World) -> None:
+    """After a restart the provider has a new link, and the code that waits is for the old one."""
+    world.server.task("add", label="second")
+    world.keeper.told = [link_of(LINK)]
+    world.reporter.once()
+    world.reporter.once()
+    world.server.codes[TASK] = "OLD"
+    world.restart()
+    world.keeper.told = []
+    world.reporter.once()
+    world.reporter.once()
+    assert world.server.taken == []
+    world.keeper.told = [link_of(LINK + "2")]
+    world.reporter.once()
+    assert (world.server.taken, world.server.codes) == ([], {})
+
+
+@pytest.mark.parametrize("lost", [True, False])
+def test_a_code_that_does_not_arrive_fails_no_report(world: World, lost: bool) -> None:
+    world.server.task("sign_in", account_id=MAIN)
+    world.keeper.told = [link_of(LINK)]
+    world.reporter.once()
+    world.reporter.once()
+    world.server.codes[TASK] = "SECRET-CODE"
+    if lost:
+        take = world.server.take_code
+
+        def losing(path: str) -> Reply:
+            world.server.lose_answer = True
+            return take(path)
+
+        world.server.take_code = losing  # type: ignore[method-assign]
+    else:  # another node of the server has it
+        world.server.take_code = lambda _: Reply(409, {})  # type: ignore[method-assign]
+    world.reporter.once()
+    world.reporter.once()
+    assert world.keeper.answers == []
+    assert world.reporter.health()["server"]["failures"] == 0
+    assert world.keeper.followed[-1][0].state == ("checking" if lost else "link")
+
+
+def test_a_refused_task_and_one_that_is_over_are_told_once(world: World) -> None:
+    world.server.task("activate", account_id=MAIN)
+    world.keeper.told = [TaskNews(TASK, "refused", code="activation_unavailable")]
+    world.report()
+    assert world.sent("account_tasks") == [
+        [{"id": TASK, "state": "refused", "code": "activation_unavailable"}]
+    ]
+    world.restart()  # the provider still has it, the server is through with it
+    world.server.refuse = lambda part, _: "/state" if part == "account_tasks" else None
+    world.report()
+    world.report()
+    assert len(world.sent("account_tasks")) == 2
+
+
+def test_only_codes_of_the_list_go_out(world: World) -> None:
+    """The apps have a sentence for each of them."""
+    world.server.task("activate", account_id=MAIN)
+    world.keeper.told = [TaskNews(TASK, "refused", code="something_else")]
+    world.keeper.warned = [Alert("something_else", 1.7e9), Alert("paid_usage_on", 1.7e9)]
+    world.report()
+    assert world.server.tasks[TASK]["code"] == "failed"
+    assert [one["code"] for one in world.server.alerts] == ["paid_usage_on"]
+
+
+def test_the_list_of_the_codes_is_whole() -> None:
+    """28-cloud-agents.md 20.9 has one line per code, with when it is sent and what to do."""
+    chapter = Path(__file__).parents[3] / "docs" / "spec" / "28-cloud-agents.md"
+    section = chapter.read_text(encoding="utf-8").split("\n### 20.9 ", 1)[1].split("\n## ", 1)[0]
+    tables = section.split("**Alerts.**")
+    for table, codes in zip(tables, (TASK_CODES, ALERT_CODES), strict=True):
+        lines = re.findall(r"^\| `([a-z_]+)` \| [^|]+[^| ] \| [^|]+[^| ] \|$", table, re.MULTILINE)
+        assert sorted(lines) == sorted(codes)
+
+
+def test_a_provider_that_fails_holds_up_no_report(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.server.task("sign_in", account_id=MAIN)
+    for name in ("alerts", "news", "follow"):
+        monkeypatch.setattr(world.keeper, name, boom)
+    world.reporter.once()
+    world.reporter.once()
+    assert set(world.server.accounts) == {MAIN}
+    assert world.reporter.health()["server"]["failures"] == 0
+
+
+def test_a_provider_without_tasks_leaves_them_alone(world: World) -> None:
+    world.server.task("sign_in", account_id=MAIN)
+    world.reporter._keeper = None
+    world.report()
+    assert world.sent("account_tasks") == []
+    assert world.sent("alerts") == []
+    assert world.sent("service") != []

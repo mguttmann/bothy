@@ -143,6 +143,7 @@ class Order:
         owed: states with their time that the server must hear before the present one, because
             they end a wish of the owner: else an old answer would meet a new doubt.
         wished_at: Unix time of the owner's last stop that the server named, 0 for none.
+        pull_request: address of the pull or merge request that was made of its result.
         log: what the server's log does not have yet: ID, Unix time, action, code.
     """
 
@@ -211,6 +212,7 @@ class Order:
     told: int = -1
     owed: tuple[tuple[str, float], ...] = ()
     wished_at: float = 0.0
+    pull_request: str = ""
     log: tuple[tuple[str, float, str, str], ...] = ()
 
     @property
@@ -378,6 +380,17 @@ class Orders:
             now = self._orders.get(order)
             if now is not None:
                 self._keep(now, {"told": -1})
+
+    def made_request(self, order: str, url: str) -> Order:
+        """Note the pull request of a result.
+
+        It is no change of the order: a newer time would ask the owner about its end once more.
+        """
+        with self._lock:
+            now = self._orders[order]
+            self._keep(now, {"pull_request": url, "told": -1})
+            self._say()
+            return self._orders[order]
 
     def stop_seen(self, order: str, moment: float) -> None:
         """Note the time of a stop at the server; no later report may lie before it."""

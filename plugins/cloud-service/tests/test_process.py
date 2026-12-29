@@ -195,3 +195,23 @@ def test_a_long_input_and_output_pass_at_the_same_time(tmp_path: Path) -> None:
     assert ended.output.decode() == text
     # A program that does not read its input is no error.
     assert process.run(["/usr/bin/true"], {}, tmp_path, timeout=30, text=text).code == 0
+
+
+# CA-T02
+def test_a_client_on_a_terminal_ends_with_the_service(tmp_path: Path) -> None:
+    """Also when the service was started so that it ignores a hang-up, as `nohup` does."""
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    ours, theirs = os.openpty()
+    try:
+        client = process.start(
+            ["/bin/sleep", "60"], {}, tmp_path, timeout=60, stdin=theirs, terminal=True
+        )
+    finally:
+        signal.signal(signal.SIGHUP, before)
+        os.close(theirs)
+    time.sleep(1.0)
+    os.close(ours)  # what the system does for a service that is gone
+    try:
+        assert client.wait(timeout=20) == -signal.SIGHUP
+    finally:
+        process.end(client, grace=5)

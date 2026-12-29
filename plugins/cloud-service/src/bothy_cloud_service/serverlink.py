@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.client import HTTPException
 from pathlib import Path
 from typing import Any
@@ -42,12 +42,12 @@ class Reply:
 
     Attributes:
         status: the HTTP status.
-        data: the JSON object, empty when there is none.
+        data: the JSON object, empty when there is none; not shown, it can hold a code.
         retry_after: seconds the server asks to wait, 0 when it does not.
     """
 
     status: int
-    data: Mapping[str, Any]
+    data: Mapping[str, Any] = field(repr=False)
     retry_after: float = 0.0
 
 
@@ -87,6 +87,16 @@ class ServerLink:
         """
         headers = {"Content-Type": "application/json", "Idempotency-Key": _uuid7()}
         return self._ask("POST", path, json.dumps(body).encode(), headers)
+
+    def take_code(self, path: str) -> Reply:
+        """Ask for the code of a sign-in, which the server hands out once (17.8).
+
+        There is no idempotency key: with one the server would keep a copy for a repetition.
+
+        Raises:
+            NoAnswerError: as for `post`.
+        """
+        return self._ask("POST", path, b"", {"Content-Type": "application/json"})
 
     def get(self, path: str) -> Reply:
         """Ask for `path` and return the answer, whatever its status.
