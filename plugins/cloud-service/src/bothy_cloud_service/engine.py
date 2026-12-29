@@ -560,9 +560,16 @@ class Engine:
         now = self._clock.now()
         order = self._orders.change(order.id, lambda o: _limit_ends(o, now))
         self._show(order.id, conversation, turn)
+        return min(self._next_read(turn), self._time_left(order))
+
+    def _next_read(self, turn: TurnReading) -> float:
+        """Seconds until the next read; sooner when that one can prove the end of the turn."""
         settling = turn.state is Turn.SETTLING
-        pause = conversation.settings.turn_settle if settling else self._limits.read_interval
-        return min(pause, self._time_left(order))
+        return (
+            min(self._limits.read_interval, max(1.0, turn.wait))
+            if settling
+            else self._limits.read_interval
+        )
 
     def _show(self, name: str, conversation: Conversation, turn: TurnReading) -> None:
         """The state of a session that is at work."""
@@ -688,7 +695,7 @@ class Engine:
             raise _NotNowError("unreadable")
         if settling:
             self._state(order.id, "settling")
-            return conversation.settings.turn_settle
+            return self._next_read(turn)
         had = len(conversation.messages) - 1
         if turn.state is Turn.ENDED and _new_work(order, had) is not None:
             return self._end(order.id, "finished", had)  # the new message is work of its own
@@ -825,9 +832,7 @@ class Engine:
             self._orders.change(order.id, lambda _: {"quiet_since": now})
         elif now - order.quiet_since >= self._limits.stop_quiet:
             return self._end(order.id, "stopped", None, detail="not_seen_idle")
-        if turn.state is Turn.SETTLING:
-            return conversation.settings.turn_settle
-        return self._limits.read_interval
+        return self._next_read(turn)
 
     def _ended(self, order: Order, conversation: Conversation) -> float | None:
         """The turn is over: import the named commit, or ask once for the result line."""

@@ -21,6 +21,7 @@ folder of its own, never in the everyday one.
 | `marker`, `outbox` | the marker and the messages on disk (6) |
 | `store`, `transcript`, `rows` | the transcript copy and what its entries say (7) |
 | `background` | which background work is still open (7.3) |
+| `platform_tools` | whether the session has the tools of the platform (7.4) |
 | `conversation` | all of it for one session |
 | `workrepo` | the work repository: launch folder, import of results, stop, clean-up (16) |
 | `launchtree`, `_session_order` | the files a session starts from, and the tool that runs there (16.3, 16.4) |
@@ -71,6 +72,6 @@ file of this host (28 section 16.2).
 ## Tests
 
 `uv run --locked pytest` needs no network, no login and no Claude Code: a fake client stands in.
-Its screens and transcripts are constructed, not recorded with a real client
-([fixtures](tests/fixtures/README.md)); the live proof CA-07 replaces them. The work repository and
-the cloud machines of the tests are local folders.
+Part of its screens and transcripts are recorded with a real client, the others are constructed
+([fixtures](tests/fixtures/README.md)).
+The work repository and the cloud machines of the tests are local folders.

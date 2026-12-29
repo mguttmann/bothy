@@ -147,6 +147,7 @@ class TurnReading:
         waits_for: the oldest open background work, None without any.
         limited: whether the session stopped at a usage limit; it goes on only with a message.
         limited_since: Unix time of that stop by the clock of the provider, None when unknown.
+        wait: while it is settling, seconds until a further read can prove the end.
     """
 
     state: Turn
@@ -154,6 +155,7 @@ class TurnReading:
     waits_for: WaitsFor | None = None
     limited: bool = False
     limited_since: float | None = None
+    wait: float = 0.0
 
 
 class Conversation:
@@ -188,7 +190,7 @@ class Conversation:
         self._loaded = steady()
         self._handed_over: dict[str, float] = {}  # message ID -> steady time, of this process
         self.session = self._stored_session()
-        self._looked_ended: tuple[str, float] | None = None
+        self._looked_ended: tuple[transcript.TurnEnd, float] | None = None
         self._confirmed = False
         self._unread = 0  # failed looks for a message in a row
 
@@ -455,8 +457,11 @@ class Conversation:
         if ended is None:
             return TurnReading(Turn.WORKING, text, self._oldest_open(start))
         looked = self._looked_ended[0] if self._looked_ended is not None else None
-        same = self._confirmed and looked == ended
-        return TurnReading(Turn.ENDED if same else Turn.SETTLING, text)
+        if self._confirmed and looked == ended:
+            return TurnReading(Turn.ENDED, text)
+        since = self._looked_ended[1] if self._looked_ended and looked == ended else self._steady()
+        wait = max(0.0, since + self._pause(ended) - self._steady())
+        return TurnReading(Turn.SETTLING, text, wait=wait)
 
     def _oldest_open(self, start: int) -> WaitsFor | None:
         """The background work that has been open for the longest time."""
@@ -491,8 +496,8 @@ class Conversation:
         place = self._place_of(messages[number]) if number < len(messages) else None
         return [] if place is None else self.entries[place:]
 
-    def _ended(self) -> str | None:
-        """ID of the entry that seems to end the turn; None while anything is open."""
+    def _ended(self) -> transcript.TurnEnd | None:
+        """What seems to end the turn; None while anything is open."""
         start = self._turn_start()
         if start is None or self.open_messages:
             return None
@@ -505,5 +510,9 @@ class Conversation:
             self._looked_ended, self._confirmed = None, False
         elif self._looked_ended is None or self._looked_ended[0] != ended:
             self._looked_ended, self._confirmed = (ended, now), False
-        elif now - self._looked_ended[1] >= self.settings.turn_settle:
-            self._confirmed = True
+        else:
+            self._confirmed = now - self._looked_ended[1] >= self._pause(ended)
+
+    def _pause(self, ended: transcript.TurnEnd) -> float:
+        """Seconds between the two reads that prove this end."""
+        return self.settings.turn_settle if ended.answered else self.settings.report_timeout

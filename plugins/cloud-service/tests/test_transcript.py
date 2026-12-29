@@ -95,6 +95,19 @@ TOLD = e.calls("SendMessage", "s1", to="g1")
 RESUMED = e.returns("s1", '{"success":true}', success=True, resumedAgentId="g1")
 WATCHED = [e.user("first"), WATCH, WATCH_RUNS]
 FINISH = [e.says("Done."), e.stop()]
+LATER = e.user(marked(ID, "ja"), timestamp="2026-12-29T11:00:00.000Z")
+SOON = e.user(marked(ID, "ja"), timestamp="2026-12-29T10:59:59.000Z")
+TWO_SHELLS = [
+    *(SHELL, SHELL_RUNS, e.calls("Bash", "b2", command="x", run_in_background=True)),
+    e.returns("b2", "x", backgroundTaskId="t9"),
+]
+REPORT_LATER = e.notice("b1", "t1") | {"timestamp": "2026-12-29T10:59:00.000Z"}
+G1 = e.returns("a1", "x", status="async_launched", agentId="g1")
+REPORT = e.notice("a1", "g1")["attachment"]["prompt"]
+HANDED = e.user("report", isMeta=True, origin=e.handback("g1"))
+DONE_AGENT = [ASKED, AGENT, G1, HANDED, *FINISH]
+STOPS = e.calls("TaskStop", "s", task_id="t1")
+STOPPED = e.returns("s", "stopped", task_id="t1")
 
 
 # CA-T10
@@ -132,9 +145,35 @@ FINISH = [e.says("Done."), e.stop()]
         ),
         # A follow-up read in the middle of a turn: the work of that turn counts.
         ([e.user("first"), SHELL, SHELL_RUNS, e.queued(marked(ID, "ja")), *FINISH], False),
-        # Work of an earlier turn does not: the machine slept and its processes are gone.
-        ([e.user("first"), SHELL, SHELL_RUNS, *FINISH, ASKED, *FINISH], True),
-        ([*WATCHED, *FINISH, ASKED, *FINISH], True),
+        # So does work of an earlier turn, while the machine is there.
+        ([e.user("first"), SHELL, SHELL_RUNS, *FINISH, ASKED, *FINISH], False),
+        ([*WATCHED, *FINISH, ASKED, *FINISH], False),
+        ([e.user("1"), SHELL, SHELL_RUNS, *FINISH, ASKED, e.notice("b1", "t1"), *FINISH], True),
+        ([e.user("1"), SHELL, SHELL_RUNS, *FINISH, LATER, *FINISH], True),
+        ([e.user("1"), SHELL, SHELL_RUNS, *FINISH, SOON, *FINISH], False),
+        ([e.user("1"), AGENT, STARTED, SHELL, SHELL_RUNS, *FINISH, LATER, *FINISH], False),
+        # Its report shows that the machine lived on while the session was idle.
+        ([e.user("1"), *TWO_SHELLS, *FINISH, REPORT_LATER, LATER, *FINISH], False),
+        # What the client writes after a stop and nobody answers.
+        ([*ENDED, e.entry("system", subtype="turn_duration")], True),
+        ([*ENDED, e.entry("attachment", attachment={"type": "task_reminder"})], True),
+        ([*ENDED, e.user("<system-reminder>\nx\n</system-reminder>", isMeta=True)], True),
+        ([*ENDED, e.compaction(None), e.user("Summary", isCompactSummary=True)], True),
+        ([*ENDED, e.says("x") | {"isSidechain": True}], True),
+        ([ASKED, AGENT, G1, HANDED, *FINISH, e.notice("a1", "g1")], True),
+        ([ASKED, SHELL, SHELL_RUNS, STOPS, STOPPED, *FINISH, e.notice("b1", "t1")], True),
+        # What starts the session again.
+        ([*DONE_AGENT, e.queued(REPORT + "\nand now?")], False),
+        ([*DONE_AGENT, e.queued(REPORT + "\n" + REPORT.replace("<status>", "<x>"))], False),
+        ([*ENDED, e.user("next")], False),
+        ([*ENDED, e.queued("next")], False),
+        ([*ENDED, e.hook_feedback()], False),
+        ([ASKED, AGENT, G1, *FINISH, HANDED], False),
+        ([ASKED, AGENT, G1, HANDED, *FINISH], False),  # the agent itself may still work
+        ([ASKED, AGENT, G1, *FINISH, HANDED, e.notice("a1", "g1")], False),
+        # After its last answer and before the stop: not answered either.
+        ([ASKED, e.says("Done."), e.user("next"), e.stop()], False),
+        ([ASKED, AGENT, G1, e.says("x"), HANDED, e.notice("a1", "g1"), e.stop()], False),
         ([e.user("first"), e.calls("Agent", "a0"), *FINISH, ASKED, *FINISH], True),
         # CA-T14: agents go on across a turn.
         ([e.user("first"), AGENT, STARTED, *FINISH, ASKED, *FINISH], False),
@@ -152,7 +191,21 @@ def test_end_of_a_turn(entries: list[dict[str, Any]], ended: bool) -> None:
     found = t.turn_end(entries, start)
     assert (found is not None) is ended
     if ended:
-        assert found == entries[-1]["uuid"]
+        assert found == t.TurnEnd(entries[-1]["uuid"], answered=True)
+
+
+# CA-T10
+def test_a_report_without_an_answer_is_no_sure_end() -> None:
+    """The session mostly answers it within seconds, but nothing says that it will."""
+    rows = [ASKED, SHELL, SHELL_RUNS, *FINISH]
+    report = e.notice("b1", "t1", "stopped")
+    assert t.turn_end([*rows, report], 0) == t.TurnEnd(report["uuid"], answered=False)
+    progress = e.notice("b1", "t1", None)
+    assert t.turn_end([*rows, report, progress], 0) is None
+    woken = [ASKED, AGENT, G1, HANDED, TOLD, RESUMED, *FINISH]
+    again = t.turn_end([*woken, e.notice("a1", "g1")], 0)
+    assert again is not None
+    assert not again.answered  # the text it handed over was that of its first run
 
 
 def test_last_text() -> None:
@@ -190,7 +243,8 @@ def test_a_finished_turn_empties_the_queue(tail: list[dict[str, Any]], emptied: 
 
 def test_a_turn_that_stopped_at_a_limit() -> None:
     side = e.says("a subagent") | {"isSidechain": True}
-    for tail in ([], [e.stop()], [side]):
+    note = e.entry("attachment", attachment={"type": "invented"})
+    for tail in ([], [e.stop()], [side], [e.stop(), note]):
         assert t.limit_entry([ASKED, e.says("x"), e.limit(), *tail], 0)
     others = [
         e.says("You've hit your session limit"),  # a text of the session is no word of the client

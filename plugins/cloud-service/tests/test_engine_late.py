@@ -350,3 +350,16 @@ def test_an_account_can_be_held_back_until_a_time(service: Service) -> None:
     run_for(service, 0.1)
     seen = view(service, order)
     assert (seen["state"], seen["detail"], seen["until"]) == ("waiting_account", "reserved", until)
+
+
+def test_a_report_without_an_answer_is_waited_for_with_few_reads(service: Service) -> None:
+    order = working(service)
+    add(service, order, e.calls("Bash", "b", command="x"))
+    add(service, order, e.returns("b", "x", backgroundTaskId="t1"))
+    finish_in_the_cloud(service, order)
+    add(service, order, e.notice("b", "t1", "stopped"))
+    service.until(lambda: service.state(order) == "settling")
+    began, reads = service.now, len(service.cloud.reads)
+    assert outcome(service, order) == ("finished", COMMIT, 0)
+    assert service.now - began >= 900
+    assert len(service.cloud.reads) - reads < 20

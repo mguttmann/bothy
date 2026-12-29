@@ -1144,6 +1144,7 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.arrival_timeout` |  | Cloud service |  | `1800s` | after that the owner decides about a message without a trace (6.2) |  |
 | `cloud.unreadable_reads` |  | Cloud service |  | `3` | failed looks for a message in a row before the owner is asked (6.2) |  |
 | `cloud.turn_settle` |  | Cloud service |  | `10s` | shortest time between the two reads that end a turn (7.2) |  |
+| `cloud.report_timeout` |  | Cloud service |  | `900s` | the same when a report of ended work has no answer (7.2) |  |
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
@@ -1160,7 +1161,7 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.start_headroom` |  | Cloud service |  | `10` | percent that must be free in both windows for a new session |  |
 | `cloud.usage_max_age` |  | Cloud service |  | `600s` | oldest reading of the usage that allows a paid turn |  |
 | `cloud.usage_timeout` |  | Cloud service |  | `60s` | longest reading of the usage |  |
-| `cloud.read_interval` |  | Cloud service |  | `60s` | pause between two reads of a working session |  |
+| `cloud.read_interval` |  | Cloud service |  | `60s` | pause between two reads of a working session, and the longest while its end is being checked |  |
 | `cloud.retry_min` |  | Cloud service |  | `15s` | first pause after a failure; it doubles each time |  |
 | `cloud.retry_max` |  | Cloud service |  | `900s` | longest pause after a failure |  |
 | `cloud.send_start_attempts` |  | Cloud service |  | `5` | sendings without a client before the owner is told (6.2) |  |

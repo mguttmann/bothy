@@ -71,7 +71,7 @@ reset and login expiry of an account, nothing else of it.
 
 ### Confirmation
 
-Tests CA-T01 to CA-T18 of 28 section 13, a test that every state of 28 section 10 has an actor and
+Tests CA-T01 to CA-T18, CA-T91 and CA-T92 of 28 section 13, a test that every state of 28 section 10 has an actor and
 a sentence, a test that the defaults of the code are those of 28 section 12, and the live proof
 CA-07.
 

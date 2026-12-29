@@ -15,13 +15,19 @@ reads and takes them along.
 - A state folder that exists with loose rights is accepted as it is.
 - The facts about the client in 28 have no source address and date, and the one minute for different
   clocks is not a named value.
-- A background command of an earlier turn is dropped although it may still run; CA-07 measures it.
+- Whether a running command keeps the machine of an idle session awake is not measured. A command
+  that ends with its machine keeps the turn open until a message comes after an idle hour.
+- The meaning of `preventedContinuation: true` is not recorded; such a turn stays open until the
+  limits of the order end it.
+- A session shows the tools of the platform only from its first tool result on, and the calls of a
+  subagent may not stand in its transcript at all.
 - `isMeta` inside an `attachment` is not checked.
 - A `transcript.jsonl` that is deleted during operation is not noticed.
-- CA-07 also records how long a sleeping session takes to show a message.
+- How long a session that idled for hours or days takes to show a message is not measured (ten
+  minutes: 4 seconds).
 - A result that is "not in this copy" may keep the `uuid` of its entry; a later full entry is then
   ignored. CA-07 looks whether that happens.
-- A session that plans its own wake-up is not seen as open work.
+- A session that plans its own wake-up is not seen as open work, so its turn ends too early.
 - `background.py`: the facts of a result should count before its text; only real reports of the
   client should count, each with its own head; a start that has only its text should give the named ID
   instead of every word of the text.

@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 
-from bothy_cloud_service.background import open_tasks
+from bothy_cloud_service.background import background_of
 from bothy_cloud_service.marker import markers_of
-from bothy_cloud_service.rows import Entry, blocks, content_of, text_of, time_of
+from bothy_cloud_service.rows import Entry, blocks, content_of, is_stop, text_of, time_of
 
 __all__ = [
+    "TurnEnd",
     "compacted_since",
     "last_seen",
     "last_text",
@@ -27,6 +29,20 @@ __all__ = [
 
 # Greedy: a report may quote the closing tag, and nothing it says is a message.
 _NOTICES = re.compile(r"<task-notification>(?:.*</task-notification>|.*)", re.DOTALL)
+
+
+@dataclass(frozen=True)
+class TurnEnd:
+    """What the end of a turn looks like.
+
+    Attributes:
+        entry: ID of the last entry; another one means that something happened since.
+        answered: False when the session has not answered a report of ended work. It mostly does
+            so within seconds, but not always.
+    """
+
+    entry: str
+    answered: bool
 
 
 def last_seen(entries: Sequence[Entry], message: str) -> int | None:
@@ -59,7 +75,7 @@ def queue_emptied(entries: Sequence[Entry], after: float, before: float) -> bool
     after the end of the turn it is in. A turn that a stop hook carried on is not at its end.
     """
     for index, entry in enumerate(entries):
-        at = time_of(entry) if _is_stop(entry) and not entry.get("preventedContinuation") else None
+        at = time_of(entry) if is_stop(entry) and not entry.get("preventedContinuation") else None
         if at is None or not after <= at <= before:
             continue
         answer = _last_answer(entries[:index], -1)
@@ -69,40 +85,49 @@ def queue_emptied(entries: Sequence[Entry], after: float, before: float) -> bool
     return False
 
 
-def turn_end(entries: Sequence[Entry], start: int) -> str | None:
-    """ID of the entry that ends the turn of the message at `start`, None while it works.
+def turn_end(entries: Sequence[Entry], start: int) -> TurnEnd | None:
+    """Where the turn of the message at `start` seems to end, None while it works.
 
-    The turn looks ended when the last entry is a stop summary that nothing holds up, the session
-    answered after the message, and no work of the turn is still open. A stop hook can let the
-    turn go on after such a summary, so one look is no proof; the caller looks twice.
+    The turn looks ended when the session answered after the message, nothing after its last
+    answer wants another one, it stopped after that, and no background work is open. The client
+    writes more after a stop, for example the report of an agent whose text the session had
+    before. A stop hook can let the turn go on after such a summary, so one look is no proof; the
+    caller looks twice.
     """
-    last = entries[-1]
-    if not _is_stop(last) or last.get("preventedContinuation"):
-        return None
     answer = _last_answer(entries, start)
-    if answer is None or any(_is_hook_feedback(entry) for entry in entries[answer:]):
+    if answer is None:
         return None
-    if open_tasks(entries, turn_begin(entries, start)):
+    work = background_of(entries, turn_begin(entries, start))
+    if work.open:
         return None
-    return str(last.get("uuid") or len(entries))
+    stopped, answered = False, True
+    for index in range(answer + 1, len(entries)):
+        if is_stop(entries[index]):
+            stopped = not entries[index].get("preventedContinuation")
+        elif index in work.reports:
+            answered = answered and index in work.settled
+        elif _wants_answer(entries[index]):
+            return None
+    return TurnEnd(str(entries[-1].get("uuid") or len(entries)), answered) if stopped else None
 
 
 def limit_entry(entries: Sequence[Entry], start: int) -> Entry | None:
-    """The client's word on a usage limit, if that is the last thing after the message at `start`.
+    """The client's word on a usage limit, if that is the last answer and nothing wants another.
 
     The form is constructed after the program text of the client; CA-07 records a real one.
     """
     for entry in reversed(entries[start + 1 :]):
-        if entry.get("isSidechain") or entry.get("type") not in ("user", "assistant", "attachment"):
-            continue
-        marked = entry.get("isApiErrorMessage") is True and entry.get("error") == "rate_limit"
-        return entry if marked and entry.get("type") == "assistant" else None
+        if entry.get("type") == "assistant" and not entry.get("isSidechain"):
+            marked = entry.get("isApiErrorMessage") is True and entry.get("error") == "rate_limit"
+            return entry if marked else None
+        if _wants_answer(entry):
+            return None
     return None
 
 
 def turn_begin(entries: Sequence[Entry], start: int) -> int:
     """Index of the first entry of the turn that holds the message at `start`."""
-    return max((i + 1 for i in range(start) if _is_stop(entries[i])), default=0)
+    return max((i + 1 for i in range(start) if is_stop(entries[i])), default=0)
 
 
 def last_text(entries: Sequence[Entry], start: int) -> str:
@@ -157,8 +182,18 @@ def _message_text(entry: Entry) -> str | None:
     return None
 
 
-def _is_stop(entry: Entry) -> bool:
-    return entry.get("type") == "system" and entry.get("subtype") == "stop_hook_summary"
+def _wants_answer(entry: Entry) -> bool:
+    """Whether the session goes on because of `entry`, which stands after its last answer."""
+    if entry.get("isSidechain") or entry.get("isCompactSummary"):
+        return False
+    queued = entry.get("attachment")
+    if entry.get("type") == "attachment" and isinstance(queued, dict):
+        return queued.get("type") == "queued_command"
+    if entry.get("type") != "user" or next(blocks(entry, "tool_result"), None) is not None:
+        return False
+    # The client puts such a reminder before the next entry; alone it starts nothing.
+    text = text_of(content_of(entry))
+    return not (entry.get("isMeta") and text.startswith("<system-reminder>"))
 
 
 def _is_hook_feedback(entry: Entry) -> bool:
