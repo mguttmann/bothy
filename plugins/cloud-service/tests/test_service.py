@@ -288,14 +288,16 @@ def test_an_error_inside_does_not_show_its_text() -> None:
 
 def test_configuration(program: Program) -> None:
     config = load_config(program.config)
-    assert config.limits.places_per_account == 5
+    assert config.limits.places_per_account == 15
     assert config.client_settings(Path("/srv/x")).send_timeout == 3.0
     text = program.config.read_text()
     for old, new in (
         ("read_interval = 0.2", "read_interval = 0"),
         ("read_interval = 0.2", "read_intervall = 1"),
         ("read_interval = 0.2", "places_per_account = 2.5"),
+        ("read_interval = 0.2", "places_per_account = 0"),
         ("read_interval = 0.2", "places_per_account = true"),
+        ("read_interval = 0.2", "orders_per_day = -1"),
         ("read_interval = 0.2", "read_interval = nan"),
         ("read_interval = 0.2", 'starts_paused = "no"'),
         ("read_interval = 0.2", "order_wrap_up_after = 14400"),
@@ -311,6 +313,8 @@ def test_configuration(program: Program) -> None:
             load_config(program.config)
     program.config.write_text(text.replace("read_interval = 0.2", "places_per_account = 500"))
     assert load_config(program.config).limits.places_per_account == 500
+    program.config.write_text(text.replace("read_interval = 0.2", "orders_per_day = 0"))
+    assert load_config(program.config).limits.orders_per_day == 0
     program.config.chmod(0o620)
     with pytest.raises(ConfigError):
         load_config(program.config)

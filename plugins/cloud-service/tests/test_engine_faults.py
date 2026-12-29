@@ -274,6 +274,7 @@ def test_killed_at_every_point_of_a_stop(tmp_path: Path, monkeypatch: pytest.Mon
 def test_a_step_that_never_works_ends_and_frees_the_place(
     service: Service, monkeypatch: pytest.MonkeyPatch, call: str, state: str, detail: str
 ) -> None:
+    service.limits(places_per_account=5)
     with monkeypatch.context() as patch:
         patch.setattr(service.work, call, boom)
         orders = [service.start() for _ in range(6)]

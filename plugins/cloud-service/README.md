@@ -30,6 +30,7 @@ folder of its own, never in the everyday one.
 | `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (17.7) |
 | `server`, `desk` | the Unix socket and what is accepted (17.2, 17.3) |
 | `orders`, `engine` | the orders on disk and the loop that carries them through (17.1, 17.4) |
+| `clientslots` | how many clients run at the same time (17.4) |
 | `account`, `usage` | the provider for one account and the reading of its usage (17.5) |
 | `ports` | the interfaces: check of a run, accounts, work repository |
 | `report`, `wishes`, `serverlink` | the report to the Bothy server and the owner's wishes from its answer (17.8) |

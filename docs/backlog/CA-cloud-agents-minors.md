@@ -6,9 +6,12 @@ reads and takes them along.
 - A message that is lost on its way to an idle session always needs the owner, because no turn ends
   there any more. The recordings of CA-07 may show an entry that proves it sooner.
 - Whether the machine keeps running while an agent works is to be measured in CA-07.
-- A copy of a transcript stays in memory as a whole, and every read fetches all of it with a new
-  client. Reads at the same time are bounded by `cloud.workers`; the memory of many conversations is
-  not measured.
+- Every read fetches the whole transcript with a new client, and each step loads the whole copy, about
+  2.7 times the size of the file in memory, in up to `cloud.workers` steps at once.
+- A provider of accounts that starts clients on its own, for example to sign in, is not counted in
+  `cloud.client_processes`.
+- A call that went to the background without a result in the copy is no longer named once a new turn
+  began, so `unreported` can miss it.
 - The process ID of a client that survived its kill is dropped in `sender.py` and `reader.py`,
   although 28 section 5.2 names it to the caller.
 - `outbox.py` does not notice a missing message file.

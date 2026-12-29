@@ -253,7 +253,7 @@ not always; when it is the only thing without one, the two reads of step 5 are
 form that is not known; a reminder and the output of a local command want nothing.
 
 A turn that ends although work is open (step 4) still names that work: **its outcome is not known**,
-and CA-06 tells the owner so together with the result. When the work reports later after all, the
+and its order stays open, because the work may still run (17.4). When it reports after all, the
 turn reads as "working" again. Until then every later turn names it too, after work that still
 counts.
 
@@ -440,9 +440,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
 | `cloud.transcript_page_entries` | Cloud service | `1000` | entries asked for per page (5.5) |
-| `cloud.places_per_account` | Cloud service | `5` | sessions at once on one account that names no number of its own (17.4); raised by measurement |
-| `cloud.orders_per_run` | Cloud service | `40` | all orders of one run |
-| `cloud.orders_per_day` | Cloud service | `120` | all orders of any 24 hours |
+| `cloud.places_per_account` | Cloud service | `15` | sessions at once on one account that names no number of its own; there is no limit on all together (17.4) |
+| `cloud.orders_per_run` | Cloud service | `200` | all orders of one run; only there to stop a run that orders without end (17.3) |
+| `cloud.orders_per_day` | Cloud service | `0` | all orders of any 24 hours; 0 is no limit |
 | `cloud.order_max_depth` | Cloud service | `1` | 1: an ordered session cannot order |
 | `cloud.order_wrap_up_after` | Cloud service | `7200s` | then the session is told to commit and finish |
 | `cloud.order_stop_after` | Cloud service | `14400s` | then the order is stopped with a notice; also the longest time for preparing, launching and importing |
@@ -453,7 +453,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.start_headroom` | Cloud service | `10` | percent that must be free in both windows for a new session |
 | `cloud.usage_max_age` | Cloud service | `600s` | oldest reading of the usage that allows a paid turn |
 | `cloud.usage_timeout` | Cloud service | `60s` | longest reading of the usage |
-| `cloud.read_interval` | Cloud service | `60s` | pause between two reads of a working session, and the longest while its end is being checked |
+| `cloud.read_interval` | Cloud service | `60s` | shortest pause between two reads of a working session, except to check its end (17.4) |
+| `cloud.read_interval_longest` | Cloud service | `300s` | pause for a session without anything new for a long time (17.4) |
+| `cloud.reads_per_minute` | Cloud service | `40` | regular reads of all sessions together; with more sessions the pause grows (17.4) |
 | `cloud.retry_min` | Cloud service | `15s` | first pause after a failure; it doubles each time |
 | `cloud.retry_max` | Cloud service | `900s` | longest pause after a failure |
 | `cloud.send_start_attempts` | Cloud service | `5` | sendings without a client before the owner is told (6.2) |
@@ -462,7 +464,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.stop_quiet` | Cloud service | `1800s` | a stopped session without a new entry for so long gives its place back |
 | `cloud.stop_longest` | Cloud service | `3600s` | then a stopped order ends whatever its session does |
 | `cloud.order_retention` | Cloud service | `2592000s` | then an ended order is deleted with its messages and its transcript copy |
-| `cloud.workers` | Cloud service | `8` | steps, and so clients, at the same time; not the number of sessions |
+| `cloud.workers` | Cloud service | `8` | steps at the same time; not the number of sessions |
+| `cloud.client_processes` | Cloud service | `4` | clients at the same time, each about 160 MB; not the number of sessions (17.4) |
 | `cloud.client` | Cloud service | no default, required | absolute path of the client |
 | `cloud.state_dir` | Cloud service | no default, required | private folder of the service with its socket |
 | `cloud.model` | Cloud service | no default, required | model of every session |
@@ -533,10 +536,10 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T35 | Launch without a session ID | two attempts, then a notice |
 | CA-T36 | Cancel in every phase | `cancelled`; no result is taken |
 | CA-T37 | Clock of the host went back | nothing starts until it can be believed again |
-| CA-T38 | One hanging read among 31 sessions | the 30 others end; never more clients than `cloud.workers` |
+| CA-T38 | One hanging read among 31 sessions | the 30 others end; never more steps than `cloud.workers` |
 | CA-T39 | Order or follow-up with a run that the server does not confirm, or without a check | refused, nothing stored |
 | CA-T40 | The same key twice, also after a restart | one order; another content is refused |
-| CA-T41 | Orders per run and per day | refused at the limit, also after a restart |
+| CA-T41 | Orders per run and per day | refused at the limit, also after a restart; the caller and the log for the owner say why, the log once; no limit per day by default |
 | CA-T42 | The program killed while the client hangs in a sending, then started again | one sending, one launch, the result; log and health file without texts, paths and login |
 | CA-T43 | Second service on the same state folder | does not start; the first keeps its socket |
 | CA-T44 | Socket | this user only, whole requests only |
@@ -568,6 +571,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T104 | Pause of all starts and of an account, also between two launches and after a restart; limits; a broken file of the wishes | no new session against a wish; old sessions go on; without the file no start until the server answers |
 | CA-T105 | Stop and answer about a message; an old wish that meets new work or a new doubt | carried out once; never applied to what came after it |
 | CA-T106 | Token file, addresses, redirect, answers of any status; the whole program against a server | the token goes only to the configured server; no secret in report or log |
+| CA-T107 | More clients wanted than `cloud.client_processes` | launches, messages and readings of the usage first; the reads never have all slots; a client that fails gives its slot back |
+| CA-T108 | 1 to 150 open sessions; 75 and 150 on 5 and 10 accounts with real threads; a session that is quiet for long | the reads of all cost the same; everybody gets a turn, messages and launches go out at once; the quiet one is read less often until something is sent |
+| CA-T109 | Work of the background that falls silent behind an ended turn | the order stays open and names it; a late report ends it as usual; a message goes on without the work and the result says so; the limits of time hold |
 
 ## 14. Tickets
 
@@ -618,6 +624,8 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-42 | A follow-up to an order that was cleaned up pushes its base and files again before it is sent. | A rebuilt machine could not lay out the code else. |
 | R-CA-43 | An order whose session has tools of the provider's server is stopped, and its session is not used again. | They can start sessions outside every limit; the deny rule that failed once is no protection for the next message. |
 | R-CA-44 | The service works without the server and reports later; the last wishes of the owner hold meanwhile. | Work under way must not hang on a server that restarts, and an outage must not lift a pause. |
+| R-CA-45 | There is no limit on all sessions together. Bounded are the sessions per account and the clients at the same time. | The owner's number of sessions follows from his accounts; what loads the host are the clients. |
+| R-CA-46 | An order whose background work fell silent is not finished; it waits for a report, a message or its limit of time. | A workflow can report after many hours, and a clean-up would take away what it still needs. |
 
 ## 16. Work repository
 
@@ -820,8 +828,8 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 | `op` | Members | Answer |
 |---|---|---|
 | `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths) | the order at once |
-| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 17.6) |
-| `list` | optional `run` | `orders`, newest first, at most 200 |
+| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 17.6) |
+| `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
 | `cancel` | `order` | the order; the stop is stored |
@@ -848,15 +856,19 @@ environment.
    other content it is refused (`key_conflict`). The keys of messages count per order.
 3. **The limits** of section 12 for orders per run, orders in any 24 hours, depth, text, number and
    size of files.
-   They are checked and the order is stored under one lock.
+   They are checked and the order is stored under one lock. The limit per run only stops a run that
+   orders without end. The refusal `run_limit` tells the session so, and that the next message of the
+   owner begins a new run; the owner reads it once per run in the log (17.8).
 4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
    order is taken, since both may change before the launch.
 
 ### 17.4 Loop, places and time
 
 - **Places.** An order holds a place on its account from its preparation until its session is idle.
-  Free places go to waiting orders, the oldest first, by one thread under one lock. An account may
-  have its own number of places. When the cloud itself refuses a session for lack of room, the
+  Free places go to waiting orders, the oldest first, by one thread under one lock. An account has
+  `cloud.places_per_account` places or a number of its own. **There is no limit on all sessions
+  together**: their number is that of the accounts times their places, 75 with five accounts of 15
+  and 150 with ten. Only the owner can set one (17.8). When the cloud itself refuses a session for lack of room, the
   order waits for a place again (R-CA-33); the account then counts as full until one of its sessions
   ends or a growing pause is over. The wording of that refusal is not recorded yet (CA-07).
 - **Failures.** A failure belongs to its order: the order is tried again after a pause that grows to
@@ -867,8 +879,19 @@ environment.
   again after growing pauses until the time of the step is over, then the order ends `import_failed`,
   the place is free and `explanation` holds the last word of the work repository.
 - **Workers.** A step runs one client at a time and ends it. Between two steps no client runs, and a
-  sleeping session costs nothing. At most `cloud.workers` steps run at once, launches in at most half
-  of them. A session that cannot be read is asked less and less often.
+  sleeping session costs nothing. At most `cloud.workers` steps run at once: launches and work with
+  git in at most half of them, regular reads in fewer. A message, an answer or a stop goes before both.
+  A session that cannot be read is asked less and less often.
+- **Clients.** At most `cloud.client_processes` clients run at the same time, whatever the number of
+  sessions. Launches, messages and readings of the usage get a free slot before the reads, and the
+  reads never have all slots, so they hold up nothing. A provider that starts clients in another way
+  than `usage.read_usage` is not counted.
+- **Regular reads.** A working session is read every `cloud.read_interval`. With many sessions the
+  pause grows, so that all together stay below `cloud.reads_per_minute`: 60 s up to 40 sessions,
+  112.5 s with 75, 225 s with 150. A session without anything new is read after a tenth of its quiet
+  time, at most `cloud.read_interval_longest`. A read took 0.4 to 0.5 s of computing time and 1.3 to
+  1.8 s in all when it was measured. By that, 40 reads per minute are a third of a core and about one
+  client at a time, and four clients at once take about 650 MB (calculated).
 - **Account.** A session stays on the account it was started on, also when that account is paused or
   taken from the list. A message to a sleeping session waits for a place and for the usage of that
   account and then wakes the session; it never moves.
@@ -899,6 +922,13 @@ environment.
   `cloud.limit_wait_longest` with `limit_too_long`.
 - **Silent agents.** Background work that has been open for `cloud.agent_silent_after` is shown as
   `waiting_agent` with its kind and its start. The limits go on counting.
+- **Outcome not known.** A turn that ended only because its background work was silent for longer than
+  its limit (7.2) does not end the order. Nothing is imported or cleaned up; the state stays
+  `waiting_agent`, and `unreported` says that the work may still run. A late report wakes the session,
+  and the order ends as usual. A message, also the wrap-up message, goes on without the work: the next
+  end of the turn counts, and `unreported` stays with the result. Else `cloud.order_stop_after` ends the
+  order, so work that takes longer needs a higher value. After the end nothing is read any more; the
+  next message to the session shows what came later.
 - **Clock.** A wall clock that is more than a minute behind what the service has seen, that jumped
   more than a minute ahead of the steady clock, or that stands before 2026 is not believed: no order
   is accepted or started, no limit of time is applied and nothing is deleted. It is believed again
@@ -985,7 +1015,7 @@ server asks for, and no change shortens them.
 |---|---|
 | Accounts | those with an ID, when something changed: label, `cloud_enabled`, `local_login` with its time, reading in whole percent with resets, expiry of the login. A label with an `@` is not sent. Without a time `local_login` is `none` since 2020, which changes nothing at the server. An account that was reported and is no longer in the list is removed there; while the list cannot be read, none is |
 | Sessions | one per order: a UUID made from its ID, state, time of the change, thread, account, the branch of a checked result, session ID, and with `message_unclear` the ID of the message |
-| Log | `service_started`, `order_taken`, `session_launched`, `session_resumed`, `stop_<reason>`, `ended_<state>` |
+| Log | `service_started`, `order_taken`, `session_launched`, `session_resumed`, `stop_<reason>`, `run_limit_reached` (at the first order of the run), `ended_<state>` |
 
 **Nothing lost, nothing twice.** `order.json` holds which change the server knows and which log
 entries it has not, so a report that failed goes again, also after a restart. IDs and times stay the
@@ -1004,7 +1034,7 @@ server; when that file is broken, nothing new starts until the server answers.
 |---|---|
 | no new starts | as `cloud.starts_paused`; one of the two is enough. An order whose session does not exist yet waits, also between two launches |
 | paused account | gets no new session; its sessions go on. When no other account is open, new orders wait with `waiting_account` |
-| most sessions | places taken over all accounts |
+| most sessions | places taken over all accounts; absent is no limit |
 | sessions per account | instead of `cloud.places_per_account`; an account with a lower number of its own keeps that |
 | orders per run, per day | instead of `cloud.orders_per_run`, `cloud.orders_per_day` |
 | stop a session | as `cancel` (17.2) |

@@ -1150,9 +1150,9 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
-| `cloud.places_per_account` |  | Cloud service |  | `5` | sessions at once on one account that names no number of its own (17.4); raised by measurement |  |
-| `cloud.orders_per_run` |  | Cloud service |  | `40` | all orders of one run |  |
-| `cloud.orders_per_day` |  | Cloud service |  | `120` | all orders of any 24 hours |  |
+| `cloud.places_per_account` |  | Cloud service |  | `15` | sessions at once on one account that names no number of its own; there is no limit on all together (17.4) |  |
+| `cloud.orders_per_run` |  | Cloud service |  | `200` | all orders of one run; only there to stop a run that orders without end (17.3) |  |
+| `cloud.orders_per_day` |  | Cloud service |  | `0` | all orders of any 24 hours; 0 is no limit |  |
 | `cloud.order_max_depth` |  | Cloud service |  | `1` | 1: an ordered session cannot order |  |
 | `cloud.order_wrap_up_after` |  | Cloud service |  | `7200s` | then the session is told to commit and finish |  |
 | `cloud.order_stop_after` |  | Cloud service |  | `14400s` | then the order is stopped with a notice; also the longest time for preparing, launching and importing |  |
@@ -1163,7 +1163,9 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.start_headroom` |  | Cloud service |  | `10` | percent that must be free in both windows for a new session |  |
 | `cloud.usage_max_age` |  | Cloud service |  | `600s` | oldest reading of the usage that allows a paid turn |  |
 | `cloud.usage_timeout` |  | Cloud service |  | `60s` | longest reading of the usage |  |
-| `cloud.read_interval` |  | Cloud service |  | `60s` | pause between two reads of a working session, and the longest while its end is being checked |  |
+| `cloud.read_interval` |  | Cloud service |  | `60s` | shortest pause between two reads of a working session, except to check its end (17.4) |  |
+| `cloud.read_interval_longest` |  | Cloud service |  | `300s` | pause for a session without anything new for a long time (17.4) |  |
+| `cloud.reads_per_minute` |  | Cloud service |  | `40` | regular reads of all sessions together; with more sessions the pause grows (17.4) |  |
 | `cloud.retry_min` |  | Cloud service |  | `15s` | first pause after a failure; it doubles each time |  |
 | `cloud.retry_max` |  | Cloud service |  | `900s` | longest pause after a failure |  |
 | `cloud.send_start_attempts` |  | Cloud service |  | `5` | sendings without a client before the owner is told (6.2) |  |
@@ -1172,7 +1174,8 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.stop_quiet` |  | Cloud service |  | `1800s` | a stopped session without a new entry for so long gives its place back |  |
 | `cloud.stop_longest` |  | Cloud service |  | `3600s` | then a stopped order ends whatever its session does |  |
 | `cloud.order_retention` |  | Cloud service |  | `2592000s` | then an ended order is deleted with its messages and its transcript copy |  |
-| `cloud.workers` |  | Cloud service |  | `8` | steps, and so clients, at the same time; not the number of sessions |  |
+| `cloud.workers` |  | Cloud service |  | `8` | steps at the same time; not the number of sessions |  |
+| `cloud.client_processes` |  | Cloud service |  | `4` | clients at the same time, each about 160 MB; not the number of sessions (17.4) |  |
 | `cloud.client` |  | Cloud service |  | no default, required | absolute path of the client |  |
 | `cloud.state_dir` |  | Cloud service |  | no default, required | private folder of the service with its socket |  |
 | `cloud.model` |  | Cloud service |  | no default, required | model of every session |  |
