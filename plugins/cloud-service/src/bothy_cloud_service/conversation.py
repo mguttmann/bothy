@@ -30,6 +30,7 @@ from bothy_cloud_service.marker import marked
 from bothy_cloud_service.outbox import Message, MessageState, Outbox
 from bothy_cloud_service.platform_tools import PlatformTool, platform_tools
 from bothy_cloud_service.reader import ReadError, read_transcript
+from bothy_cloud_service.rows import time_of
 from bothy_cloud_service.sender import NeverStartedError, send
 from bothy_cloud_service.settings import CLOCK_SKEW, ClientSettings
 from bothy_cloud_service.store import (
@@ -123,10 +124,10 @@ class Turn(StrEnum):
 
 @dataclass(frozen=True)
 class WaitsFor:
-    """The oldest background work that keeps a turn open.
+    """The oldest background work without a report.
 
     Attributes:
-        kind: `agent`, `workflow`, `command` or `watch`.
+        kind: `agent`, `workflow`, `command`, `watch` or `tool`.
         since: Unix time of its start by the clock of the service, None when unknown.
         age: seconds since then, None when unknown.
     """
@@ -143,7 +144,8 @@ class TurnReading:
     Attributes:
         state: the turn state.
         text: the last text the session wrote in this turn.
-        waits_for: the oldest open background work, None without any.
+        waits_for: the oldest open background work, None without any. With `ENDED` it is work
+            that was silent for longer than its limit: its outcome is not known.
     """
 
     state: Turn
@@ -398,15 +400,17 @@ class Conversation:
             return TurnReading(Turn.NOT_SEEN)
         text = transcript.last_text(self.entries, start)
         ended = self._ended()
+        open_work = self._oldest_open(start)
         if ended is None:
-            return TurnReading(Turn.WORKING, text, self._oldest_open(start))
+            return TurnReading(Turn.WORKING, text, open_work)
         looked = self._looked_ended[0] if self._looked_ended is not None else None
         same = self._confirmed and looked == ended
-        return TurnReading(Turn.ENDED if same else Turn.SETTLING, text)
+        return TurnReading(Turn.ENDED if same else Turn.SETTLING, text, open_work)
 
     def _oldest_open(self, start: int) -> WaitsFor | None:
         """The background work that has been open for the longest time."""
-        tasks = open_tasks(self.entries, transcript.turn_begin(self.entries, start))
+        begin = transcript.turn_begin(self.entries, start)
+        tasks = open_tasks(self.entries, begin, self.settings.silence)
         if not tasks:
             return None
         since = tasks[0].since
@@ -430,7 +434,12 @@ class Conversation:
         start = self._turn_start()
         if start is None or any(m.state is not MessageState.TAKEN for m in self._outbox.messages):
             return None
-        return transcript.turn_end(self.entries, start)
+        return transcript.turn_end(self.entries, start, self._silence(), self.settings.silence)
+
+    def _silence(self) -> float:
+        """Seconds since the last entry that names a time."""
+        last = next((at for entry in reversed(self.entries) if (at := time_of(entry))), None)
+        return 0.0 if last is None else self._wall() - last
 
     def _settle(self) -> None:
         """Compare the end this read shows with the one of the reads before it."""

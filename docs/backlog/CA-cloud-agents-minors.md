@@ -19,7 +19,7 @@ reads and takes them along.
 - The facts about the client in 28 have no source address and date, and the one minute for different
   clocks is not a named value.
 - Whether a running command keeps the machine of an idle session awake is not measured. A command
-  that ends with its machine keeps the turn open until a message comes after an idle hour.
+  that ends with its machine keeps the turn open for `cloud.command_silence`.
 - The meaning of `preventedContinuation: true` is not recorded; such a turn stays open until the
   limits of the order end it.
 - A session shows the tools of the platform only from its first tool result on, and the calls of a
@@ -31,3 +31,5 @@ reads and takes them along.
 - A result that is "not in this copy" may keep the `uuid` of its entry; a later full entry is then
   ignored. CA-07 looks whether that happens.
 - A session that plans its own wake-up is not seen as open work, so its turn ends too early.
+- An agent of a team (`teammate_spawned`) is not seen as open work: how its end looks is not known.
+- The reports without a status (28 section 7.3) are not recorded from a cloud session yet.

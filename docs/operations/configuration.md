@@ -1144,6 +1144,8 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.arrival_timeout` |  | Cloud service |  | `1800s` | after that the owner decides about a message without a trace (6.2) |  |
 | `cloud.turn_settle` |  | Cloud service |  | `10s` | shortest time between the two reads that end a turn (7.2) |  |
 | `cloud.report_timeout` |  | Cloud service |  | `900s` | the same when a report of ended work has no answer (7.2) |  |
+| `cloud.command_silence` |  | Cloud service |  | `3600s` | silence after which open commands, watches and tool calls no longer hold a turn (7.3) |  |
+| `cloud.agent_silence` |  | Cloud service |  | `14400s` | the same for agents and workflows, and for all other work beside them (7.3) |  |
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |

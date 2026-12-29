@@ -11,9 +11,10 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from bothy_cloud_service.background import background_of
+from bothy_cloud_service.background import background_of, silent_too_long
 from bothy_cloud_service.marker import markers_of
 from bothy_cloud_service.rows import Entry, blocks, content_of, is_stop, text_of, time_of
+from bothy_cloud_service.settings import SILENCE, Silence
 
 __all__ = [
     "TurnEnd",
@@ -83,7 +84,9 @@ def queue_emptied(entries: Sequence[Entry], after: float, before: float) -> bool
     return False
 
 
-def turn_end(entries: Sequence[Entry], start: int) -> TurnEnd | None:
+def turn_end(
+    entries: Sequence[Entry], start: int, silence: float = 0.0, limits: Silence = SILENCE
+) -> TurnEnd | None:
     """Where the turn of the message at `start` seems to end, None while it works.
 
     The turn looks ended when the session answered after the message, nothing after its last
@@ -91,12 +94,18 @@ def turn_end(entries: Sequence[Entry], start: int) -> TurnEnd | None:
     writes more after a stop, for example the report of an agent whose text the session had
     before. A stop hook can let the turn go on after such a summary, so one look is no proof; the
     caller looks twice.
+
+    Args:
+        entries: the transcript.
+        start: index of the message.
+        silence: seconds since the last entry came.
+        limits: how long a silence open background work outlives.
     """
     answer = _last_answer(entries, start)
     if answer is None:
         return None
-    work = background_of(entries, turn_begin(entries, start))
-    if work.open:
+    work = background_of(entries, turn_begin(entries, start), limits)
+    if work.open and not silent_too_long(work.open, silence, limits):
         return None
     stopped, answered = False, True
     for index in range(answer + 1, len(entries)):
@@ -106,7 +115,9 @@ def turn_end(entries: Sequence[Entry], start: int) -> TurnEnd | None:
             answered = answered and index in work.settled
         elif _wants_answer(entries[index]):
             return None
-    return TurnEnd(str(entries[-1].get("uuid") or len(entries)), answered) if stopped else None
+    if not stopped:
+        return None
+    return TurnEnd(str(entries[-1].get("uuid") or len(entries)), answered)
 
 
 def turn_begin(entries: Sequence[Entry], start: int) -> int:

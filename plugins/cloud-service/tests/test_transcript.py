@@ -96,6 +96,7 @@ RESUMED = e.returns("s1", '{"success":true}', success=True, resumedAgentId="g1")
 WATCHED = [e.user("first"), WATCH, WATCH_RUNS]
 FINISH = [e.says("Done."), e.stop()]
 LATER = e.user(marked(ID, "ja"), timestamp="2026-12-29T11:00:00.000Z")
+NEXT_DAY = e.user(marked(ID, "ja"), timestamp="2026-12-29T14:00:00.000Z")
 SOON = e.user(marked(ID, "ja"), timestamp="2026-12-29T10:59:59.000Z")
 TWO_SHELLS = [
     *(SHELL, SHELL_RUNS, e.calls("Bash", "b2", command="x", run_in_background=True)),
@@ -154,6 +155,8 @@ STOPPED = e.returns("s", "stopped", task_id="t1")
         ([e.user("1"), AGENT, STARTED, SHELL, SHELL_RUNS, *FINISH, LATER, *FINISH], False),
         # Its report shows that the machine lived on while the session was idle.
         ([e.user("1"), *TWO_SHELLS, *FINISH, REPORT_LATER, LATER, *FINISH], False),
+        # An agent holds longer, but not for ever.
+        ([e.user("1"), AGENT, G1, *FINISH, NEXT_DAY, *FINISH], True),
         # What the client writes after a stop and nobody answers.
         ([*ENDED, e.entry("system", subtype="turn_duration")], True),
         ([*ENDED, e.entry("attachment", attachment={"type": "task_reminder"})], True),
@@ -164,7 +167,6 @@ STOPPED = e.returns("s", "stopped", task_id="t1")
         ([ASKED, SHELL, SHELL_RUNS, STOPS, STOPPED, *FINISH, e.notice("b1", "t1")], True),
         # What starts the session again.
         ([*DONE_AGENT, e.queued(REPORT + "\nand now?")], False),
-        ([*DONE_AGENT, e.queued(REPORT + "\n" + REPORT.replace("<status>", "<x>"))], False),
         ([*ENDED, e.user("next")], False),
         ([*ENDED, e.queued("next")], False),
         ([*ENDED, e.hook_feedback()], False),
@@ -201,11 +203,41 @@ def test_a_report_without_an_answer_is_no_sure_end() -> None:
     report = e.notice("b1", "t1", "stopped")
     assert t.turn_end([*rows, report], 0) == t.TurnEnd(report["uuid"], answered=False)
     progress = e.notice("b1", "t1", None)
-    assert t.turn_end([*rows, report, progress], 0) is None
+    last = t.turn_end([*rows, report, progress], 0)
+    assert last == t.TurnEnd(progress["uuid"], answered=False)
+    reminder = "\n<system-reminder>\nx <b>\n</system-reminder>"
+    review = e.user("<task-notification>\n<summary>x</summary>\n</task-notification>" + reminder)
+    assert t.turn_end([*ENDED, review], 0) == t.TurnEnd(review["uuid"], answered=False)
+    asked = e.user(REPORT + reminder + "\nand now?" + reminder)
+    assert t.turn_end([*DONE_AGENT, asked], 0) is None
+    joined = e.queued(REPORT + "\n" + REPORT.replace("<status>", "<x>"))
+    assert t.turn_end([*DONE_AGENT, joined], 0) == t.TurnEnd(joined["uuid"], answered=False)
     woken = [ASKED, AGENT, G1, HANDED, TOLD, RESUMED, *FINISH]
     again = t.turn_end([*woken, e.notice("a1", "g1")], 0)
     assert again is not None
     assert not again.answered  # the text it handed over was that of its first run
+
+
+def at(row: dict[str, Any], seconds: float) -> dict[str, Any]:
+    return row | {"timestamp": e.moment(1_800_000_000 + seconds)}
+
+
+# CA-T93
+def test_a_watch_that_reached_its_limit_ends_with_its_turn() -> None:
+    """As in the transcripts of client 2.1.358: the report of the limit has no status."""
+    expired = e.queued(
+        "<task-notification>\n<task-id>w1</task-id>\n"
+        '<summary>Monitor event: "ci"</summary>\n<event>[Monitor expired after 10m with 2 events '
+        "delivered. Re-arm it if you still need the watch.]</event>\n</task-notification>",
+        "task-notification",
+    )
+    begun = e.returns("m1", "Monitor started", taskId="w1", timeoutMs=600000, persistent=False)
+    rows = [at(ASKED, 0), at(WATCH, 5), at(begun, 6), at(e.says("I watch."), 8), at(e.stop(), 9)]
+    assert t.turn_end(rows, 0) is None
+    rows += [at(expired, 606), at(e.says("It expired."), 610), at(e.stop(), 611)]
+    assert t.turn_end(rows, 0) == t.TurnEnd(rows[-1]["uuid"], answered=True)
+    rows += [at(ASKED, 900), at(e.says("Second answer."), 905), at(e.stop(), 906)]
+    assert t.turn_end(rows, 8) == t.TurnEnd(rows[-1]["uuid"], answered=True)
 
 
 def test_last_text() -> None:

@@ -104,8 +104,10 @@ The client creates a session only in a terminal, so it runs in a pseudo terminal
    trust this folder" and confirms only once the client shows that choice as selected. A key in the
    first moment can get lost, or the client draws the dialog again with "No" selected. So each key
    follows the newest whole drawing, and the arrow key is pressed again when nothing is drawn after
-   it, at most ten times. The confirming key is never repeated without a new drawing, because it
-   could answer the next dialog.
+   it, at most ten times. The client erases the dialog about 0.01 s after a confirming key that it
+   took. So when nothing at all is drawn in the 3 s after that key, the same dialog still stands,
+   and the key is pressed again, **once**. After any new output it is not, because it could answer
+   the next dialog.
 3. **Every other dialog ends the launch without a key.** An answer nobody chose could upload, buy
    or allow something. A dialog is recognised by its closing line, compared without spaces and
    case, since the client may draw spaces as cursor moves.
@@ -216,7 +218,7 @@ off is dropped and read again, any other damage is an error. All files belong to
 |---|---|
 | Prompt | `type: user`, text in `message.content` |
 | Prompt during a turn | `type: attachment`, `attachment.type: queued_command`, `commandMode: prompt` |
-| Report of background work | a prompt, or as above with `commandMode: task-notification`, whose text is `<task-notification>`; ends the work only with a `<status>` |
+| Report of background work | a prompt, or as above with `commandMode: task-notification`, whose text is `<task-notification>`; what it says about the work: 7.3 |
 | Final text of an agent | `type: user`, `origin.kind: peer`, `origin.handback`, `origin.senderTaskId` |
 | Stop summary | `type: system`, `subtype: stop_hook_summary`, `preventedContinuation` |
 | Compaction | `type: system`, `subtype: compact_boundary` |
@@ -227,15 +229,20 @@ The turn of the last message is over when all of this holds:
 2. the session answered after the message and stopped after its last answer, and the last stop
    summary has `preventedContinuation` false;
 3. nothing after the last answer wants another one: no message, text of an agent, stop hook or
-   report of ended work. Whatever else the client writes there does not count;
-4. no background work is open (7.3);
+   report of background work. Whatever else the client writes there does not count;
+4. no background work is open (7.3), or it was silent for longer than its limit;
 5. two complete reads, at least `cloud.turn_settle` apart, show the same last entry. A stop hook can
    make the session go on some seconds after a stop summary.
 
 A report whose outcome the session had before wants no answer: that of an agent that handed over its
 final text, or of work that the session stopped. The client writes it even after the last stop
-summary. Any other report mostly gets its answer within seconds, but not always; when it is the only
-thing without one, the two reads of step 5 are `cloud.report_timeout` apart.
+summary. Any other report, also one that names no work, mostly gets its answer within seconds, but
+not always; when it is the only thing without one, the two reads of step 5 are
+`cloud.report_timeout` apart.
+
+A turn that ends although work is open (step 4) still names that work: **its outcome is not known**,
+and CA-06 tells the owner so together with the result. When the work reports later after all, the
+turn reads as "working" again.
 
 A limit or a refused model without a stop summary reads as "working". The
 limits of the order end such a run (CA-06).
@@ -247,16 +254,32 @@ result counts. A task has several IDs, and any of them, or the ID of its call, n
 
 | Form | Entry | Kind |
 |---|---|---|
-| Starts | result of `Agent` or `Task` with `status: async_launched` and `agentId` | agent |
+| Starts | result of `Agent` or `Task` with `status: async_launched` or `remote_launched` | agent |
 | Starts | result of `Workflow` with `status: async_launched` and `taskId` | workflow |
-| Starts | result of `Bash` with `backgroundTaskId`, also when a slow command, or one that a message interrupted, was moved there | command |
-| Starts | result of `Monitor` with `taskId` | watch |
+| Starts | result of `Bash` with `backgroundTaskId`, also when a slow command, or one that a message or a person interrupted, was moved there | command |
+| Starts | result of `Monitor` with `taskId`; `timeoutMs` is its time limit | watch |
+| Starts | result of an MCP tool whose text says that the call was moved to the background as a task | tool |
 | Starts | a call of these tools without a result yet, `Bash` only with `run_in_background`; the same with a result that is "not in this copy" | as above |
 | Wakes | result of `SendMessage` with `resumedAgentId`, also with a new ID in `revivedAgentId` | agent |
-| Wakes | report without a status that a person resumed the task | agent |
-| Ends | report with a `<status>`, whatever it says; one report can name several tasks | all |
+| Wakes | report without a status that a person resumed the agent, that another agent sent it a message, or that it was restarted after the previous session ended | agent |
+| Goes on | report with a `<status>` whose `<note>` says that the agent stopped with background work of its own still running; it reports again | agent |
+| Ends | any other report with a `<status>`, whatever it says; one report can name several tasks | all |
+| Ends | report without a status whose whole `<event>` is one line of the client in brackets: `[Monitor expired ...]`, `[Monitor timed out ...]`, `[Monitor stopped ...]`, `[Subscription ended: ...]` or `stopped`, `[WebSocket closed: ...]`, `error` or `upgrade rejected`, `[Dropped N-byte frame ...]` | watch |
+| Ends | report without a status that the client stopped tracking, or stopped checking on, an MCP task | tool |
+| Ends | second result of the same call | tool |
+| Ends | report without a status that another agent resumed this one, which now reports there | agent |
+| Ends | any report that names the previous session: the client was started anew | command, watch, tool |
 | Ends | successful result of `TaskStop` or `KillShell` | all |
 | Ends | result of `TaskOutput` with a finished `task.status` | all |
+| Given up | no new entry for `cloud.command_silence`, and no agent or workflow is open | command, watch, tool |
+| Given up | no new entry for `cloud.agent_silence` | all |
+
+The forms of reports are those in the program text of client 2.1.358 and in local transcripts of it;
+the recordings of cloud sessions hold only those with a status. The client escapes `<` in what it
+quotes, so an output cannot add a member to a report. An event counts only as a whole: a line that
+quotes such an end, or has text around it, is output. A time limit counts only once it is reached
+by the time of the start. An output line that repeats a `[Monitor stopped ...]` exactly cannot be
+told apart; then the turn ends early, and the next report opens it again.
 
 Refused calls, reports of progress, `TaskOutput` of a running task and the entries of subagents
 start and end nothing.
@@ -264,10 +287,12 @@ start and end nothing.
 All work counts across turns, since a follow-up can come while it runs, and moves a running command
 to the background itself. Only a call without a result that an **earlier** turn left open does not
 count. The machine went about 7.5 minutes after the end of a turn in the one measurement, and a
-command goes with it without a report. So commands and watches are over when a message comes after
-an idle hour in which nothing was reported and no agent or workflow was open. Work that never
-reports keeps the run open until the limits of the order end it. So that the owner can see why a run
-goes on, the turn state names the oldest open work: its kind, its start and its age.
+command goes with it without a report. The client also may tell only with the next message that a
+watch stopped, and an end can have a form that nobody saw yet. So **no work holds a turn open
+without a limit**: once the session has stopped and its transcript shows nothing new for the time
+in the table, the work no longer counts, for the end of the turn and for a message that comes
+later. So that the owner can see why a run goes on, or what never reported, the turn state names
+the oldest open work: its kind, its start and its age.
 
 ### 7.4 Tools of the platform
 
@@ -352,6 +377,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.arrival_timeout` | Cloud service | `1800s` | after that the owner decides about a message without a trace (6.2) |
 | `cloud.turn_settle` | Cloud service | `10s` | shortest time between the two reads that end a turn (7.2) |
 | `cloud.report_timeout` | Cloud service | `900s` | the same when a report of ended work has no answer (7.2) |
+| `cloud.command_silence` | Cloud service | `3600s` | silence after which open commands, watches and tool calls no longer hold a turn (7.3) |
+| `cloud.agent_silence` | Cloud service | `14400s` | the same for agents and workflows, and for all other work beside them (7.3) |
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
 | `cloud.transcript_page_entries` | Cloud service | `1000` | entries asked for per page (5.5) |
@@ -379,7 +406,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T17 | Client that never started; one that ran and ended with 124 or 127 | `stored` again at once; looked up as in 6.2 |
 | CA-T18 | Transcript that stays unreadable | after `cloud.arrival_timeout` the owner decides |
 | CA-T91 | Tools of the platform listed, found, called, or only named in a text | a signal with the name for the first three; none for the text |
-| CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; no other dialog gets one |
+| CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; Enter is repeated once and only over silence; no other dialog gets one |
+| CA-T93 | Watch that reaches its limit, in its own turn and before a follow-up; output that imitates an end; a very large report | both turns end; the work goes on; read in linear time |
+| CA-T94 | Work of each kind that never reports; a late report | the turn ends after the limit of 7.3 and names the work; then it works again |
 
 ## 14. Tickets
 

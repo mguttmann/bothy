@@ -17,4 +17,6 @@ def test_defaults_are_those_of_the_chapter() -> None:
     table = re.findall(row, CHAPTER.read_text(encoding="utf-8"), re.MULTILINE)
     fields = dataclasses.fields(ClientSettings)
     code = {f.name: f.default for f in fields if f.default is not dataclasses.MISSING}
+    silence = dataclasses.asdict(code.pop("silence"))
+    code |= {f"{kind}_silence": limit for kind, limit in silence.items()}
     assert {name: float(value) for name, value in table} == code

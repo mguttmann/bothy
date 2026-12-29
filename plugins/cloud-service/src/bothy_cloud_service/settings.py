@@ -6,15 +6,30 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-__all__ = ["CLOCK_SKEW", "MACHINE_GONE", "ClientSettings"]
+__all__ = ["CLOCK_SKEW", "SILENCE", "ClientSettings", "Silence"]
 
 CLOCK_SKEW = 60.0
 """Seconds by which the clocks of this host and of the service may differ (section 6)."""
 
-MACHINE_GONE = 3600.0
-"""Seconds of an idle session after which its machine, and any command on it, is gone (7.3).
 
-Measured once: the machine went about 7.5 minutes after the end of the turn."""
+@dataclass(frozen=True)
+class Silence:
+    """After how many seconds without any new entry open work no longer counts (section 7.3).
+
+    Attributes:
+        command: `cloud.command_silence`, for all that runs in the client or on its machine alone:
+            commands, watches and calls of tools. The machine went about 7.5 minutes after the end
+            of a turn in the one measurement.
+        agent: `cloud.agent_silence`, for agents and workflows; they can work for long without an
+            entry in this transcript.
+    """
+
+    command: float = 3600.0
+    agent: float = 14400.0
+
+
+SILENCE = Silence()
+"""The default values."""
 
 
 @dataclass(frozen=True)
@@ -32,6 +47,7 @@ class ClientSettings:
         arrival_timeout: `cloud.arrival_timeout` in seconds.
         turn_settle: `cloud.turn_settle` in seconds.
         report_timeout: `cloud.report_timeout` in seconds.
+        silence: `cloud.command_silence` and `cloud.agent_silence` in seconds.
         message_max_bytes: `cloud.message_max_bytes`.
         transcript_max_bytes: `cloud.transcript_max_bytes`, for one read.
         transcript_page_entries: `cloud.transcript_page_entries`.
@@ -47,6 +63,7 @@ class ClientSettings:
     arrival_timeout: float = 1800.0
     turn_settle: float = 10.0
     report_timeout: float = 900.0
+    silence: Silence = SILENCE
     message_max_bytes: int = 48000
     transcript_max_bytes: int = 67108864
     transcript_page_entries: int = 1000
