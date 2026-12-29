@@ -3538,7 +3538,7 @@
   "cloudTaskAdd": "Neues Konto: {account}",
   "cloudTaskWaiting": "Wartet auf den Dienst auf deinem Rechner.",
   "cloudTaskOnMac": "Mach in der Bothy-App auf deinem Mac weiter.",
-  "cloudTaskLink": "Der Link führt zu {host}. Öffne ihn nur, wenn du die Adresse kennst. Melde dich dort an und kopiere den Code.",
+  "cloudTaskLink": "Der Link führt zu {address}. Öffne ihn nur, wenn du die Adresse kennst. Melde dich dort an und kopiere den Code.",
   "cloudTaskLinkUntil": "Der Link gilt bis: {when}",
   "cloudTaskLinkOver": "Der Link gilt nicht mehr. Fang neu an.",
   "cloudTaskOpenLink": "Im Browser öffnen",

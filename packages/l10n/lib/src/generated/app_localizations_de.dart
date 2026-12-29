@@ -13583,8 +13583,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get cloudTaskOnMac => 'Mach in der Bothy-App auf deinem Mac weiter.';
 
   @override
-  String cloudTaskLink(String host) {
-    return 'Der Link führt zu $host. Öffne ihn nur, wenn du die Adresse kennst. Melde dich dort an und kopiere den Code.';
+  String cloudTaskLink(String address) {
+    return 'Der Link führt zu $address. Öffne ihn nur, wenn du die Adresse kennst. Melde dich dort an und kopiere den Code.';
   }
 
   @override

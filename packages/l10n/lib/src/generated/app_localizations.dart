@@ -21359,8 +21359,8 @@ abstract class AppLocalizations {
   /// Step of a sign-in, with the host of the link before it is opened.
   ///
   /// In en, this message translates to:
-  /// **'The link leads to {host}. Open it only if you know this address. Sign in there and copy the code.'**
-  String cloudTaskLink(String host);
+  /// **'The link leads to {address}. Open it only if you know this address. Sign in there and copy the code.'**
+  String cloudTaskLink(String address);
 
   /// End of the validity of the link of a sign-in.
   ///
