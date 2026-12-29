@@ -409,9 +409,11 @@ def test_the_two_blocks_for_the_owner(world: WorkWorld) -> None:
     managed = root / "etc" / "claude-code" / "managed-settings.d" / "50-bothy.json"
     launch = world.prepared.folder / ".claude" / "settings.json"
     denied = [
-        json.loads(path.read_text(encoding="utf-8"))["permissions"] for path in (managed, launch)
+        json.loads(path.read_text(encoding="utf-8"))["permissions"]["deny"]
+        for path in (managed, launch)
     ]
-    assert denied[0] == denied[1]
+    # The script guards against the provider's server; the tool for repeated jobs is a rule of ours.
+    assert denied[1] == [*denied[0], "CronCreate"]
 
 
 def test_the_setup_refuses_an_old_git(world: WorkWorld) -> None:

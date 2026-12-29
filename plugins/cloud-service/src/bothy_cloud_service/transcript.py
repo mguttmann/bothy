@@ -109,7 +109,7 @@ def turn_end(
     answer = _last_answer(entries, start)
     if answer is None:
         return None
-    work = background_of(entries, turn_begin(entries, start), limits)
+    work = background_of(entries, turn_begin(entries, start), limits, silence)
     if not silent_too_long(work.open, silence, limits):
         return None
     stopped, answered = False, True

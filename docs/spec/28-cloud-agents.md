@@ -283,6 +283,7 @@ result counts. A task has several IDs, and any of them, or the ID of its call, n
 | Starts | result of `Bash` with `backgroundTaskId`, also when a slow command, or one that a message or a person interrupted, was moved there | command |
 | Starts | result of `Monitor` with `taskId`; `timeoutMs` is its time limit | watch |
 | Starts | result of an MCP tool whose text says that the call was moved to the background as a task | tool |
+| Starts | result of `ScheduleWakeup` with `scheduledFor`, or whose text names the seconds until then | wakeup |
 | Starts | a call of these tools without a result yet, `Bash` only with `run_in_background`; the same with a result that is "not in this copy" | as above |
 | Wakes | result of `SendMessage` with `resumedAgentId`, also with a new ID in `revivedAgentId` | agent |
 | Wakes | report without a status that a person resumed the agent, that another agent sent it a message, or that it was restarted after the previous session ended | agent |
@@ -293,7 +294,10 @@ result counts. A task has several IDs, and any of them, or the ID of its call, n
 | Ends | second result of the same call | tool |
 | Ends | report without a status that another agent resumed this one, which now reports there | agent |
 | Ends | any report that names the previous session: the client was started anew | command, watch, tool |
-| Ends | successful result of `TaskStop` or `KillShell` | all |
+| Ends | successful result of `TaskStop` or `KillShell`, or a failed one that says the task is unknown or not running | all but wakeup |
+| Ends | an `isMeta` entry or a queued prompt whose whole text is the prompt of the wake-up; of several alike the one that is due first | wakeup |
+| Ends | successful result of `ScheduleWakeup` with `stop: true` | every wakeup |
+| Ends | no new entry for 10 minutes after its time, or after a later last entry | wakeup |
 | Ends | result of `TaskOutput` with a finished `task.status` | all |
 | Given up | no new entry for `cloud.command_silence`, and no agent or workflow is open | command, watch, tool |
 | Given up | no new entry for `cloud.agent_silence` | all |
@@ -307,6 +311,12 @@ told apart; then the turn ends early, and the next report opens it again.
 
 Refused calls, reports of progress, `TaskOutput` of a running task and the entries of subagents
 start and end nothing.
+
+A **wake-up** is a turn that the session planned for itself. It holds the turn until it came and that
+turn ended; one that is lost or cancelled leaves nothing behind that an order would have to wait
+for. That a wake-up comes when the machine was gone meanwhile, and that a cancelled one stays away,
+is not proven. A repeated job (`CronCreate`) has no last run, so it cannot be followed; the launch
+folder denies the tool (18.3).
 
 All work counts across turns, since a follow-up can come while it runs, and moves a running command
 to the background itself. Only a call without a result that an **earlier** turn left open does not
@@ -595,6 +605,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T107 | More clients wanted than `cloud.client_processes` | launches, messages and readings of the usage first; the reads never have all slots; a client that fails gives its slot back |
 | CA-T108 | 1 to 150 open sessions; 75 and 150 on 5 and 10 accounts with real threads; a session that is quiet for long | the reads of all cost the same; everybody gets a turn, messages and launches go out at once; the quiet one is read less often until something is sent |
 | CA-T109 | Work of the background that falls silent behind an ended turn | the order stays open and names it; a late report ends it as usual; a message goes on without the work and the result says so; the limits of time hold |
+| CA-T110 | Texts in the form of a token of Bothy: a right checksum, a wrong one, an example | only the first is a finding, also beside the others |
+| CA-T111 | Wake-up that comes, is cancelled or never comes; result line while a command still runs, needed or not | the order ends after the wake-up or 10 minutes after its time; the session is told of the command once, and the order never ends while it runs |
+| CA-T112 | Several orders from the same base, from another one, after a scan that failed | one scan per commit and one at a time; a secret of the other base is found; a failure is not kept |
+| CA-T113 | An order that is ready while others are prepared | its launch gets a place at once |
+| CA-T114 | One account without orders | the usage is read again after half of `cloud.usage_max_age`; a failed reading keeps the last one for its time |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
@@ -969,7 +984,8 @@ real tool of this server; an account without managed settings of an organization
 A repository with one commit, no history and no address, so that an upload holds nothing else. Its
 files are generated: `CLAUDE.md` with the rules of an order and the working rules of the operator,
 `.claude/settings.json` with the deny rules and three hooks, and in `.bothy/` the order, its
-description and the tool of 18.4. The launch commit is not pushed: the client uploads the folder.
+description and the tool of 18.4. The deny rules name the server of the provider (18.2) and
+`CronCreate`, whose repeated jobs nobody can follow to an end (7.3). The launch commit is not pushed: the client uploads the folder.
 
 The folder is written anew for every order, from the package, the order and the working rules alone.
 Work of a session is restored below `repo/` and imported as objects, so a returned `.claude/`,
@@ -980,6 +996,10 @@ The rules tell the session three facts of its machine: Docker is installed but n
 started may have ended after a pause while its files are kept, and a change to workflow files cannot
 be pushed with its token. Such a change comes back as a patch in `bothy-workflows.patch`, which the
 import names for the owner.
+
+They also say that the order stays open while a command runs in the background or a wake-up is
+pending, so the session stops or cancels what the result does not need, and that `CronCreate` is not
+allowed.
 
 The service starts no session from a folder without the deny rules, the guard before every tool or
 the tool itself: the order then ends `not_prepared` with `unguarded_folder`.
@@ -1286,7 +1306,8 @@ environment.
   the place is free and `explanation` holds the last word of the work repository.
 - **Workers.** A step runs one client at a time and ends it. Between two steps no client runs, and a
   sleeping session costs nothing. At most `cloud.workers` steps run at once: launches and work with
-  git in at most half of them, regular reads in fewer. A message, an answer or a stop goes before both.
+  git in at most half of them, and one of these places is left for a launch: an order that is ready
+  does not wait behind the preparations of others. Regular reads get fewer than half. A message, an answer or a stop goes before both.
   A session that cannot be read is asked less and less often.
 - **Clients.** At most `cloud.client_processes` clients run at the same time, whatever the number of
   sessions. Launches, messages and readings of the usage get a free slot before the reads, and the
@@ -1328,6 +1349,11 @@ environment.
   `cloud.limit_wait_longest` with `limit_too_long`.
 - **Silent agents.** Background work that has been open for `cloud.agent_silent_after` is shown as
   `waiting_agent` with its kind and its start. The limits go on counting.
+- **Left running.** A session that stopped with a result line while only commands or watches of its own
+  still run is told once per piece of work, after two minutes of silence, which ones these are: stop
+  what the result does not need, or finish again after it. The service never reads such work as
+  ended by itself, because only the session knows whether it still matters. Without this a command
+  that hangs would hold the order for `cloud.command_silence`.
 - **Outcome not known.** A turn that ended only because its background work was silent for longer than
   its limit (7.2) does not end the order. Nothing is imported or cleaned up; the state stays
   `waiting_agent`, and `unreported` says that the work may still run. A late report wakes the session,
@@ -1369,6 +1395,8 @@ message. The form of that answer is not recorded yet (CA-07). An interface that 
 for something else answers `choose` with the reason `reserved` and the time from which it may be over;
 new orders then wait with `waiting_account`, and sessions that run on such an account go on. While one step reads the usage, others
 do not wait for it, and a reading that failed or holds the account is not repeated for 15 seconds.
+Without orders it reads again after half of `cloud.usage_max_age`, so the owner always sees a usage.
+An interface that keeps its own accounts looks after that itself.
 
 ### 20.6 Work repository
 
@@ -1382,6 +1410,11 @@ takes a result only from the line of 18.5, together with the tree that the line 
   but the stop ends with a note for that one case: the command `restore <commit>` with the last
   commit that this session's own transcript names, as a result or as saved work. The transcript is
   read to its end before the first message of a follow-up, so that the commit is the newest.
+- **Scan of a base.** A base is scanned once per commit while the service runs, and one at a time. Its
+  result stays in memory only: the same process has the same rules and limits, and the ID of the
+  commit names the whole content. Files are read in groups of 2 MiB. A text in the form of a token of
+  this product counts only with a right checksum and without `EXAMPLE` at the start of its random
+  part, as in the examples of the documents; every other form counts wherever it stands.
 - **Secrets.** What looks like a secret in the base, or in a changed file that held it in the base
   already, stands in `secrets` of the order with place and kind. An order that holds one itself ends
   `not_prepared` with `secret_in_order`.

@@ -10,6 +10,8 @@ from __future__ import annotations
 import dataclasses
 import errno
 import json
+import math
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -51,6 +53,11 @@ __all__ = [
     "TurnReading",
     "WaitsFor",
 ]
+
+_LEFT_AFTER = 120.0
+"""Seconds of silence after a stop until a command that still runs seems to be left behind."""
+
+_TASK = re.compile(r"(?!toolu_)[\w-]{1,64}")
 
 
 class LaunchPendingError(Exception):
@@ -128,7 +135,7 @@ class WaitsFor:
     """The oldest background work without a report.
 
     Attributes:
-        kind: `agent`, `workflow`, `command`, `watch` or `tool`.
+        kind: `agent`, `workflow`, `command`, `watch`, `tool` or `wakeup`.
         since: Unix time of its start by the clock of the service, None when unknown.
         age: seconds since then, None when unknown.
         given_up: whether a message came after its silence, so the session went on without it.
@@ -153,6 +160,8 @@ class TurnReading:
         limited: whether the session stopped at a usage limit; it goes on only with a message.
         limited_since: Unix time of that stop by the clock of the provider, None when unknown.
         wait: while it is settling, seconds until a further read can prove the end.
+        left: IDs of the commands and watches that alone keep the turn of a session open that
+            stopped and has been silent for a while.
     """
 
     state: Turn
@@ -161,6 +170,7 @@ class TurnReading:
     limited: bool = False
     limited_since: float | None = None
     wait: float = 0.0
+    left: tuple[str, ...] = ()
 
 
 class Conversation:
@@ -483,7 +493,7 @@ class Conversation:
         ended = self._ended()
         open_work = self._oldest_open(start)
         if ended is None:
-            return TurnReading(Turn.WORKING, text, open_work)
+            return TurnReading(Turn.WORKING, text, open_work, left=self._left_running(start))
         looked = self._looked_ended[0] if self._looked_ended is not None else None
         if self._confirmed and looked == ended:
             return TurnReading(Turn.ENDED, text, open_work)
@@ -494,12 +504,27 @@ class Conversation:
     def _oldest_open(self, start: int) -> WaitsFor | None:
         """The background work that has been open for the longest time."""
         begin = transcript.turn_begin(self.entries, start)
-        tasks = open_tasks(self.entries, begin, self.settings.silence)
+        tasks = open_tasks(self.entries, begin, self.settings.silence, self._silence())
         if not tasks:
             return None
         since = tasks[0].since
         age = None if since is None else max(0.0, self._wall() - since)
         return WaitsFor(tasks[0].kind, since, age, tasks[0].given_up)
+
+    def _left_running(self, start: int) -> tuple[str, ...]:
+        """IDs of the commands and watches that alone hold the turn of a session that stopped."""
+        if self.open_messages or self._silence() < _LEFT_AFTER:
+            return ()
+        begin = transcript.turn_begin(self.entries, start)
+        tasks = open_tasks(self.entries, begin, self.settings.silence, self._silence())
+        counting = [task for task in tasks if not task.given_up]
+        if not {task.kind for task in counting} <= {"command", "watch"}:
+            return ()
+        ended = transcript.turn_end(self.entries, start, math.inf, self.settings.silence)
+        if ended is None or not ended.answered:
+            return ()
+        ids = {one for task in counting for one in task.ids if _TASK.fullmatch(one)}
+        return tuple(sorted(ids))
 
     def _turn_start(self) -> int | None:
         """Index after which the entries belong to the last message the service took."""

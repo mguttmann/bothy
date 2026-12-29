@@ -12,8 +12,9 @@ from typing import Any
 import entries as e
 import pytest
 
-from bothy_cloud_service.background import background_of, open_tasks
+from bothy_cloud_service.background import background_of, open_tasks, silent_too_long
 from bothy_cloud_service.marker import marked
+from bothy_cloud_service.settings import SILENCE
 
 Rows = list[dict[str, Any]]
 
@@ -25,8 +26,8 @@ def bare(call: str, text: str) -> dict[str, Any]:
     return row
 
 
-def failed(call: str) -> dict[str, Any]:
-    row = e.returns(call, "No such task")
+def failed(call: str, text: str = "No such task") -> dict[str, Any]:
+    row = e.returns(call, text)
     row["message"]["content"][0]["is_error"] = True
     return row
 
@@ -164,6 +165,14 @@ ENDS: dict[str, Rows] = {
     ],
     "TaskStop": [e.calls("TaskStop", "s", task_id="t1"), e.returns("s", "x", **STOPPED)],
     "TaskStop, text only": [e.calls("TaskStop", "s"), bare("s", json.dumps(STOPPED))],
+    "TaskStop of what is over": [
+        e.calls("TaskStop", "s", task_id="t1"),
+        failed("s", "<tool_use_error>Task t1 is not running (status: completed)</tool_use_error>"),
+    ],
+    "TaskStop of what is unknown": [
+        e.calls("TaskStop", "s", task_id="t1"),
+        failed("s", "No task found with ID: t1"),
+    ],
     "KillShell": [e.calls("KillShell", "s", shell_id="t1"), e.returns("s", "x")],
     "TaskOutput": [
         e.calls("TaskOutput", "s", task_id="t1"),
@@ -356,3 +365,65 @@ def test_a_long_text_full_of_opening_tags_is_read_at_once() -> None:
     began = time.monotonic()
     assert open_tasks([*AGENT, e.queued(text, "task-notification")], 0)
     assert time.monotonic() - began < 1
+
+
+def planned(call: str, at: float, prompt: str = "look again", now: float = 1000.0) -> Rows:
+    """A turn that sets a wake-up for `at` and ends."""
+    facts = {"scheduledFor": int(at * 1000), "clampedDelaySeconds": 60}
+    rows = [
+        e.calls("ScheduleWakeup", call, delaySeconds=60, prompt=prompt),
+        e.returns(call, "Next wakeup scheduled for 10:00:00 (in 200s).", **facts),
+        e.says("later"),
+        e.stop(),
+    ]
+    return [row | {"timestamp": e.moment(now)} for row in rows]
+
+
+def wakes(at: float, prompt: str = "look again") -> dict[str, Any]:
+    return e.user(prompt, isMeta=True) | {"timestamp": e.moment(at)}
+
+
+# CA-T111
+def test_a_wake_up_is_open_until_it_comes() -> None:
+    rows = planned("c1", 1200.0)
+    [task] = open_tasks(rows, 0)
+    assert (task.kind, task.expires, task.since) == ("wakeup", 1200.0, 1000.0)
+    assert not silent_too_long([task], 1e6, SILENCE)
+    assert open_tasks([*rows, wakes(1200.0)], 0) == []
+    queued = e.queued("look again") | {"timestamp": e.moment(1200.0)}
+    assert open_tasks([*rows, queued], 0) == []
+    assert len(open_tasks([*rows, wakes(1200.0, "another text")], 0)) == 1
+    owner = e.user("look again") | {"timestamp": e.moment(1100.0)}
+    assert len(open_tasks([*rows, owner], 0)) == 1
+
+
+def test_a_wake_up_without_members() -> None:
+    rows = planned("c1", 0.0)
+    del rows[1]["toolUseResult"]
+    [task] = open_tasks(rows, 0)
+    assert task.expires == 1200.0
+
+
+def test_of_two_wake_ups_alike_the_first_one_comes() -> None:
+    rows = [*planned("c1", 1900.0), *planned("c2", 1200.0)]
+    [task] = open_tasks([*rows, wakes(1200.0)], 0)
+    assert task.expires == 1900.0
+
+
+def test_a_cancelled_wake_up_is_over() -> None:
+    rows = [*planned("c1", 1200.0), *planned("c2", 1900.0, "other")]
+    cancel = e.calls("ScheduleWakeup", "c3", stop=True)
+    assert open_tasks([*rows, cancel, bare("c3", "Cancelled 2 pending wakeups.")], 0) == []
+    assert len(open_tasks([*rows, cancel, failed("c3")], 0)) == 2
+
+
+@pytest.mark.parametrize("last", [1000.0, 1500.0])
+def test_a_wake_up_that_never_comes_holds_nothing(last: float) -> None:
+    """Ten minutes of silence after its time; a session at work gets it only at its next stop."""
+    end = e.stop() | {"timestamp": e.moment(last)}
+    rows = [*planned("c1", 1200.0), end]
+    due = max(1200.0, last) + 600.0
+    assert len(open_tasks(rows, 0, silence=due - last - 1)) == 1
+    assert open_tasks(rows, 0, silence=due - last) == []
+    late = e.user("next") | {"timestamp": e.moment(due)}
+    assert open_tasks([*rows, late], 0) == []

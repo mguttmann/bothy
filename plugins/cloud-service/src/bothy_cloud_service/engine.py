@@ -64,6 +64,11 @@ ASK_FOR_RESULT = (
     "Your turn ended without the result line. Commit your work and finish the order as the rules "
     "of your start folder say, so that the result line is printed."
 )
+LEFT_RUNNING = (
+    "You handed over a result, but this still runs in the background: {ids}. The order stays open "
+    "until it ends. If the result does not need it, stop it with TaskStop and end your turn. If it "
+    "does, let it run and finish the order again after it."
+)
 RESTORE = (
     "\n\n(Note of the service for one case only: if this machine said at its start that it was "
     "rebuilt, run `python3 .bothy/order.py restore {commit}` first, from your start folder and as "
@@ -107,9 +112,11 @@ class _Step(IntEnum):
     PLACE = 0
     WOKEN = 1
     """Something came for an open session: a message, an answer, a stop."""
-    LONG = 2
-    """A launch or work with git."""
-    LOOK = 3
+    LAUNCH = 2
+    """The launch of an order that is ready."""
+    LONG = 3
+    """Work with git."""
+    LOOK = 4
     """A read that is due by the time."""
 
 
@@ -195,12 +202,15 @@ class Engine:
         if step is _Step.PLACE:
             return True
         busy, workers = Counter(self._busy.values()), self._limits.workers
-        most = {
-            _Step.WOKEN: workers,
-            _Step.LONG: max(1, workers // 2),
-            _Step.LOOK: max(1, workers // 2 - 1),
-        }
-        return busy.total() - busy[_Step.PLACE] < workers and busy[step] < most[step]
+        if busy.total() - busy[_Step.PLACE] >= workers:
+            return False
+        if step is _Step.WOKEN:
+            return True
+        half = max(1, workers // 2)
+        if step is not _Step.LOOK and busy[_Step.LAUNCH] + busy[_Step.LONG] >= half:
+            return False
+        # A launch is short and its order is ready, so work with git leaves it one of the places.
+        return step is _Step.LAUNCH or busy[step] < max(1, half - 1)
 
     def _guarded(self, name: str) -> None:
         """One step with everything that can go wrong in it."""
@@ -673,10 +683,27 @@ class Engine:
             order = self._unreported(order, turn)
         if _is_over(turn):
             return self._ended(order, conversation)
+        if turn.left and not order.told_left and self._tell_left(order, conversation, turn.left):
+            return 0.0
         now = self._clock.now()
         order = self._orders.change(order.id, lambda o: _limit_ends(o, now))
         self._show(order.id, conversation, turn)
         return min(self._next_read(order.id, turn), self._time_left(order))
+
+    def _tell_left(self, order: Order, conversation: Conversation, left: Sequence[str]) -> bool:
+        """Tell the session once what it left running behind its result, if there is a result.
+
+        Whether the result needs that work is known to the session alone, so nothing is read as
+        ended here: a command that hangs would hold the order for `cloud.command_silence`.
+        """
+        if find_result(conversation.entries_since(order.first), order.id) is None:
+            return False
+        more = FollowUp(LEFT_RUNNING.format(ids=", ".join(left)))
+
+        def tell(o: Order) -> dict[str, Any]:
+            return {} if o.stop else {"told_left": True, "messages": (*o.messages, more)}
+
+        return self._orders.change(order.id, tell).told_left
 
     def _unreported(self, order: Order, turn: TurnReading) -> Order:
         """Keep for which background work nobody knows what became of it; a late report ends that.
@@ -1222,6 +1249,8 @@ class Engine:
 
 
 def _step_of(phase: Phase, due: float | None) -> _Step:
+    if phase is Phase.LAUNCHING:
+        return _Step.LAUNCH
     if phase is not Phase.OPEN:
         return _Step.LONG
     return _Step.WOKEN if due == 0.0 else _Step.LOOK

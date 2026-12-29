@@ -16,7 +16,7 @@ paths and titles are invented.
 
 ## Recorded
 
-`recorded/` holds recordings of client 2.1.358 from the live proof CA-07 (2026-12-29), used by
+`recorded/` holds recordings of client 2.1.358 from the live proofs CA-07 (2026-12-29), used by
 `test_recorded.py`. Every ID, path, address and title is invented, thinking is removed, attachments
 without a meaning for the turn keep only their type, and only the members that say something about a
 turn are kept.
@@ -27,6 +27,8 @@ turn are kept.
 | `busy-followups.jsonl` | a follow-up to an idle session, then two to a busy one: its command goes on in the background |
 | `agents.jsonl` | two agents, a command, a stopped command, a follow-up while they work, reports after the turn |
 | `hooks.jsonl` | a refused tool, a stop hook that holds the turn up once |
+| `wakeup.jsonl` | a wake-up that the session set itself: two stops before it, its entry, the turn after it, a follow-up |
+| `moved-command.jsonl` | a follow-up that moves a running command to the background; the session finishes while it still runs |
 | `denied.jsonl` | a session whose own settings deny the server of the platform: its tools are missing |
 | `tools.json` | the list of tools of a session that has those of the platform, and of one whose own settings deny them; names only |
 | `push.jsonl` | the answers of GitHub and of the proxy to allowed and refused pushes |

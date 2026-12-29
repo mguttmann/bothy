@@ -113,6 +113,7 @@ class Order:
         first: number of the message in the conversation with which this piece of work begins.
         wrapped_up: whether the session was told to commit and finish.
         asked: whether the session was asked for the result line.
+        told_left: whether it was told of a command that it left running behind its result.
         stop: `owner`, `time` or `tools` (of the provider's server) once the order shall stop.
         stopped_at: Unix time of that wish.
         stop_sent: whether the stop message is among `messages`.
@@ -185,6 +186,7 @@ class Order:
     resumed_at: float = 0.0
     wrapped_up: bool = False
     asked: bool = False
+    told_left: bool = False
     stop: str = ""
     stopped_at: float = 0.0
     stop_sent: bool = False
@@ -228,6 +230,7 @@ NEW_WORK: Mapping[str, Any] = {
     "limits": 0,
     "wrapped_up": False,
     "asked": False,
+    "told_left": False,
     "stop": "",
     "stopped_at": 0.0,
     "stop_sent": False,

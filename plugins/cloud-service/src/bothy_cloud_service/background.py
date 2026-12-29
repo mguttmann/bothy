@@ -20,6 +20,7 @@ from bothy_cloud_service.settings import CLOCK_SKEW, SILENCE, Silence
 __all__ = ["Background", "OpenTask", "background_of", "open_tasks", "silent_too_long"]
 
 _AGENT, _WORKFLOW, _COMMAND, _WATCH, _TOOL = "agent", "workflow", "command", "watch", "tool"
+_WAKEUP = "wakeup"
 _KINDS = {
     "Agent": _AGENT,
     "Task": _AGENT,
@@ -31,6 +32,12 @@ _KINDS = {
 # These run in the client or on its machine alone and end with it.
 _OF_THE_MACHINE = frozenset({_COMMAND, _WATCH, _TOOL})
 _STOP_TOOLS = frozenset({"TaskStop", "KillShell"})
+# What they answer for a task that is over already, by the program text of client 2.1.358.
+_NOT_THERE = re.compile(
+    r"\s*(?:<tool_use_error>)?(?:Error: )?"
+    r"(?:No task found with ID: |Task [\w-]+ is not running \(status: )"
+)
+_PLANNED = re.compile(r"Next wakeup scheduled for [\d:]{4,8} \(in (\d{1,6})s\)")
 # The text of their results is JSON with the same members.
 _JSON_TOOLS = _STOP_TOOLS | {"SendMessage"}
 _LAUNCHED = ("async_launched", "remote_launched")
@@ -50,6 +57,8 @@ _SLOW = re.compile(
 _MOVED_CALL = re.compile(r"MCP tool \"[^\n]* the background as task ([\w-]+)")
 _LONGEST = 10**12  # milliseconds; a time limit above that is none
 _WORD = re.compile(r"[\w-]+")
+_WAKEUP_GRACE = 600.0
+"""Seconds of silence after its time until a wake-up that did not come is taken for lost."""
 
 
 @dataclass(frozen=True)
@@ -57,13 +66,16 @@ class OpenTask:
     """Work that goes on in the background.
 
     Attributes:
-        kind: `agent`, `workflow`, `command`, `watch`, or `tool` for a call of an MCP tool.
+        kind: `agent`, `workflow`, `command`, `watch`, `tool` for a call of an MCP tool, or
+            `wakeup` for a turn that the session planned for itself.
         since: Unix time of its start, or of the message that woke it; None when unknown.
         ids: every ID by which a later entry can name it.
         handed_over: whether an agent gave its text to the session already.
-        expires: Unix time at which a watch ends by itself, None without a known one.
+        expires: Unix time at which a watch ends by itself or a wake-up is due, None without a
+            known one.
         given_up: whether a message came after a silence longer than its limit. It holds no turn
             any more, but its outcome is still not known.
+        prompt: the text with which a wake-up comes.
     """
 
     kind: str
@@ -72,6 +84,7 @@ class OpenTask:
     handed_over: bool = False
     expires: float | None = None
     given_up: bool = False
+    prompt: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,17 +103,22 @@ class Background:
     settled: frozenset[int]
 
 
-def open_tasks(entries: Sequence[Entry], begin: int, limits: Silence = SILENCE) -> list[OpenTask]:
+def open_tasks(
+    entries: Sequence[Entry], begin: int, limits: Silence = SILENCE, silence: float = 0.0
+) -> list[OpenTask]:
     """Return the work without an end after `entries`: oldest first, given up work last."""
-    return background_of(entries, begin, limits).open
+    return background_of(entries, begin, limits, silence).open
 
 
-def background_of(entries: Sequence[Entry], begin: int, limits: Silence = SILENCE) -> Background:
-    """Return the background work of `entries`.
+def background_of(
+    entries: Sequence[Entry], begin: int, limits: Silence = SILENCE, silence: float = 0.0
+) -> Background:
+    """Return the background work of `entries`, `silence` seconds after the last of them.
 
     Work goes on across turns until it ends. Calls from before `begin`, where the turn starts,
     that got no result there are over. Work is given up when a message comes after an idle time
-    that is longer than its limit.
+    that is longer than its limit. A wake-up that did not come is no work at all: the session does
+    nothing for it, and nothing can come of it later that the order would have to wait for.
     """
     walk = _Walk(limits)
     for index, entry in enumerate(entries):
@@ -108,6 +126,9 @@ def background_of(entries: Sequence[Entry], begin: int, limits: Silence = SILENC
             walk.calls = {}
         if not entry.get("isSidechain"):
             walk.see(index, entry)
+    last = next((at for entry in reversed(entries) if (at := time_of(entry)) is not None), None)
+    if last is not None:
+        walk.drop_lost_wakeups(last, last + silence)
     waiting = [
         OpenTask(_kind(call), since, frozenset({name}))
         for name, (call, since) in walk.calls.items()
@@ -120,11 +141,12 @@ def background_of(entries: Sequence[Entry], begin: int, limits: Silence = SILENC
 def silent_too_long(tasks: Sequence[OpenTask], silence: float, limits: Silence) -> bool:
     """Whether none of `tasks` counts any more after `silence` seconds without a new entry.
 
-    An agent that still counts keeps the machine, and so the other work, alive.
+    An agent that still counts keeps the machine, and so the other work, alive. A wake-up counts as
+    long as it is in `tasks`.
     """
     kinds = {task.kind for task in tasks if not task.given_up}
     limit = limits.command if kinds <= _OF_THE_MACHINE else limits.agent
-    return not kinds or silence >= limit
+    return not kinds or (_WAKEUP not in kinds and silence >= limit)
 
 
 class _Walk:
@@ -150,13 +172,12 @@ class _Walk:
             self._idle = None
         elif notices and self._idle is not None:
             self._idle = now
-        elif (
-            _is_message(entry)
-            and self._idle is not None
-            and now is not None
-            and silent_too_long(self.tasks, now - self._idle, self._limits)
-        ):
-            self.tasks = [replace(task, given_up=True) for task in self.tasks]
+        elif _is_message(entry) and self._idle is not None and now is not None:
+            self.drop_lost_wakeups(self._idle, now)
+            if silent_too_long(self.tasks, now - self._idle, self._limits):
+                self.tasks = [replace(task, given_up=True) for task in self.tasks]
+        if entry.get("isMeta") or entry.get("type") == "attachment":
+            self._wake(text)
         self.tasks = _handed_over(self.tasks, entry)
         if alone:
             self.reports.add(index)
@@ -169,6 +190,20 @@ class _Walk:
         for result in blocks(entry, "tool_result"):
             self._result(index, result, entry.get("toolUseResult"), now)
 
+    def drop_lost_wakeups(self, since: float, now: float) -> None:
+        """Forget the wake-ups that did not come, in a silence that goes on `since` then."""
+        self.tasks = [
+            task
+            for task in self.tasks
+            if task.kind != _WAKEUP or now < max(since, task.expires or since) + _WAKEUP_GRACE
+        ]
+
+    def _wake(self, text: str) -> None:
+        """Close the wake-up that comes with `text`; of several alike the one that is due first."""
+        due = [task for task in self.tasks if task.kind == _WAKEUP and task.prompt == text.strip()]
+        if due:
+            self._end(min(due, key=lambda task: task.expires or 0.0).ids)
+
     def _result(self, index: int, result: Entry, details: object, now: float | None) -> None:
         """Take up the result of a call: it starts or ends work, or comes late from there."""
         name = str(result.get("tool_use_id"))
@@ -178,12 +213,35 @@ class _Walk:
                 self._end({name})
             return
         call, _ = self.calls.pop(name)
-        if result.get("is_error"):
-            return
         text = text_of(result.get("content"))
+        if result.get("is_error"):
+            if call.get("name") in _STOP_TOOLS and _NOT_THERE.match(text):
+                self._end(_stopped(call, {}))
+            return
+        if call.get("name") == "ScheduleWakeup":
+            self._plan(call, details, text, now)
+            return
         facts = _facts(call, details, text)
         self._end(_stopped(call, facts or {}))
         self.tasks += _started(call, facts, text, now)
+
+    def _plan(self, call: Entry, details: object, text: str, now: float | None) -> None:
+        """Take up a wake-up that the session set for itself, or the end of all of them."""
+        asked = call.get("input")
+        asked = asked if isinstance(asked, dict) else {}
+        if asked.get("stop") is True:
+            self._end({one for t in self.tasks if t.kind == _WAKEUP for one in t.ids})
+            return
+        at = details.get("scheduledFor") if isinstance(details, dict) else None
+        planned = _PLANNED.match(text)
+        if type(at) is int and 0 < at <= _LONGEST * 100:
+            expires: float | None = at / 1000
+        elif planned is not None:
+            expires = None if now is None else now + int(planned[1])
+        else:
+            return
+        own, prompt = frozenset({str(call.get("id"))}), str(asked.get("prompt")).strip()
+        self.tasks.append(OpenTask(_WAKEUP, now, own, expires=expires, prompt=prompt))
 
     def _report(self, notice: Notice, now: float | None) -> None:
         """Take up what the client says about work."""

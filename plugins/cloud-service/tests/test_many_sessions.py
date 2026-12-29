@@ -15,13 +15,15 @@ from typing import Any
 
 import entries as e
 import pytest
-from fakes import Service, finishes, works
+from fakes import Service, ends, finishes, line, works
+from test_engine import own_texts
 from test_engine_faults import run_for
 
 from bothy_cloud_service import conversation
 from bothy_cloud_service.clientslots import ClientSlots
 from bothy_cloud_service.config import Limits
 from bothy_cloud_service.desk import RequestRefusedError
+from bothy_cloud_service.engine import LEFT_RUNNING
 from bothy_cloud_service.orders import Phase
 
 READ_CPU = 0.5  # seconds of one read, the most that was measured with a real client
@@ -260,6 +262,99 @@ def test_an_order_waits_for_work_that_may_still_run(service: Service, kind: str)
     after = service.desk.result(order=order)
     assert (after["state"], after["unreported"]) == ("finished", None)
     assert after["commit"]
+
+
+def stops_it(session: str, text: str) -> list[dict[str, Any]]:
+    """Only what the service said is done: the command is stopped, nothing is handed over anew."""
+    del session, text
+    stopped = e.returns("s1", "x", message="x", task_id="t1", task_type="local_bash", command="x")
+    return [e.calls("TaskStop", "s1", task_id="t1"), stopped, e.says("Stopped."), e.stop()]
+
+
+# CA-T111
+@pytest.mark.parametrize("needed", [False, True])
+def test_a_session_is_told_once_what_it_left_running(service: Service, needed: bool) -> None:
+    """Live proof 2: a hanging command held an order with a result for half an hour."""
+    facts = SILENT["command"][1]
+    call = e.calls("Bash", "toolu_c1", command="x", run_in_background=True)
+    service.cloud.reply = lambda session, text: [
+        call,
+        e.returns("toolu_c1", "Started", **facts),
+        *finishes(session, text),
+    ]
+    order, began = service.start(), service.now
+    service.until(lambda: service.order(order).session is not None)
+    service.cloud.reply = ends if needed else stops_it
+    service.until(lambda: service.order(order).told_left)
+    assert 120 <= service.now - began < 400
+    if needed:
+        run_for(service, 0.5)
+        assert service.order(order).phase is Phase.OPEN  # it still runs, so nothing is over
+        reports(service, order)
+    service.finish(order)
+    assert own_texts(service, order) == [LEFT_RUNNING.format(ids="t1")]
+    assert service.now - began < (3000 if needed else 600)
+    assert service.desk.result(order=order)["state"] == "finished"
+
+
+def test_a_session_without_a_result_waits_for_its_command(service: Service) -> None:
+    call, facts = SILENT["command"]
+    service.cloud.reply = lambda *_: [call, e.returns("c1", "x", **facts), e.says("x"), e.stop()]
+    order = service.start()
+    run_for(service, 0.5)
+    assert (service.order(order).phase, own_texts(service, order)) == (Phase.OPEN, [])
+
+
+# CA-T111
+@pytest.mark.parametrize("comes", [True, False])
+def test_an_order_waits_for_a_wake_up_of_its_session(service: Service, comes: bool) -> None:
+    due = service.now + 1200
+
+    def plans(session: str, text: str) -> list[dict[str, Any]]:
+        asked = e.calls("ScheduleWakeup", "c1", delaySeconds=1200, prompt="go on")
+        done = e.returns("c1", "x", scheduledFor=int(due * 1000))
+        return [asked, done, *finishes(session, text)]
+
+    service.cloud.reply = plans
+    order = service.start()
+    service.until(lambda: service.now >= due)
+    assert (service.order(order).phase, own_texts(service, order)) == (Phase.OPEN, [])
+    if comes:
+        turn = finishes(str(service.order(order).session), "")
+        turn[1]["message"]["content"][0]["content"] = line(order, "e" * 40)
+        rows = [e.user("go on", isMeta=True), *turn]
+        service.session_of(order).entries += [x | {"timestamp": e.moment(due)} for x in rows]
+    service.finish(order)
+    found = service.order(order)
+    assert (found.state, found.unreported) == ("finished", "")
+    assert (found.commit == "e" * 40) is comes
+    assert service.now - due < (700 if comes else 1300)
+
+
+class Busy:
+    """An executor whose steps never end."""
+
+    def __init__(self) -> None:
+        self.names: list[str] = []
+
+    def submit(self, call: Any, name: str) -> None:
+        del call
+        self.names.append(name)
+
+
+# CA-T113
+def test_a_ready_order_starts_while_others_are_prepared(service: Service) -> None:
+    """Live proof 2: the first of 20 orders was ready 75 s before its session was started."""
+    orders = [service.start() for _ in range(12)]
+    service.engine.place()
+    busy = Busy()
+    service.engine.dispatch(busy, Busy())  # type: ignore[arg-type]
+    assert {service.order(name).phase for name in busy.names} == {Phase.PREPARING}
+    assert len(busy.names) == service.config.limits.workers // 2 - 1
+    ready = next(name for name in reversed(orders) if name not in busy.names)
+    service.orders.change(ready, lambda _: {"phase": Phase.LAUNCHING})
+    service.engine.dispatch(busy, Busy())  # type: ignore[arg-type]
+    assert busy.names[3:] == [ready]
 
 
 def test_a_message_goes_on_without_the_silent_work(service: Service) -> None:

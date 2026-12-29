@@ -106,7 +106,7 @@ def test_the_late_report_of_an_agent_does_not_hold_the_turn_open() -> None:
 def test_every_prefix_of_a_recording_ends_only_where_the_session_rests() -> None:
     """Read at any moment: the end shows after a stop with nothing open, and nowhere else."""
     found = {}
-    for name in ("agents", "busy-followups", "hooks", "denied", "push"):
+    for name in ("agents", "busy-followups", "hooks", "denied", "push", "wakeup", "moved-command"):
         entries = recorded(name)
         found[name] = [
             (size - len(entries), end.answered)
@@ -123,7 +123,21 @@ def test_every_prefix_of_a_recording_ends_only_where_the_session_rests() -> None
         "hooks": [(0, True)],
         "denied": [(0, True)],
         "push": [(0, True)],
+        # Two stops while the wake-up is pending are no end; then it comes, and its turn ends.
+        "wakeup": [(-11, False), (-5, True), (0, True)],
+        "moved-command": [],
     }
+
+
+# CA-T111
+def test_a_command_that_goes_on_is_named_and_not_read_as_ended() -> None:
+    """The command of the recording hung: the client reported its end 32 minutes later."""
+    entries = recorded("moved-command")
+    start = t.last_seen(entries, messages(entries)[-1])
+    assert start is not None
+    assert t.turn_end(entries, start, 3599.0) is None
+    [task] = open_tasks(entries, t.turn_begin(entries, start))
+    assert (task.kind, "b00000001" in task.ids) == ("command", True)
 
 
 def test_a_command_outlives_the_turn_that_started_it() -> None:
