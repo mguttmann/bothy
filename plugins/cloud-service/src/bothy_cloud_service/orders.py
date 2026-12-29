@@ -29,6 +29,8 @@ DAY = 86400.0
 _ID = re.compile(r"[0-9a-f]{16}")
 _OWED_MAX = 5
 _LOG_MAX = 50
+_UNSEEN = ("unstarted", "fetched", "cleaned", "unpublished", "expired")
+"""Members that only keep the service's own work going: nobody outside sees them."""
 
 
 class BrokenOrderError(StoreError):
@@ -87,7 +89,8 @@ class Order:
         depth: 1 for an order of a run, one more for an order of an order.
         accepted_at: Unix time.
         resumed_at: Unix time of the message with which the present work began, 0 for the order.
-        changed_at: Unix time of the last change, never before the one before it.
+        changed_at: Unix time of the last change that the server may have to hear of, never before
+            the one before it.
         phase: the step.
         phase_at: Unix time at which this step began.
         state: the state of section 10.
@@ -333,7 +336,9 @@ class Orders:
                 # Never before the last change, also when the clock was set back: the server takes
                 # an earlier state for a late one and would not hear of an end.
                 changed = max(now, old.changed_at)
-                new = dataclasses.replace(new, changed_at=changed, revision=old.revision + 1)
+                seen = dataclasses.replace(old, **{name: getattr(new, name) for name in _UNSEEN})
+                if new != seen:  # each later time is a new end or a new need for the owner (17.2)
+                    new = dataclasses.replace(new, changed_at=changed, revision=old.revision + 1)
                 if new.phase is not old.phase:
                     new = dataclasses.replace(new, phase_at=now)
                 if self._tell is not None:

@@ -99,9 +99,9 @@ class Machine:
         code = _session_order.main([*command], self.root)
         return code, capture.readouterr().out
 
-    def denied(self, tool: str = "Bash") -> str | None:
+    def denied(self, tool: str = "Bash", **given: Any) -> str | None:
         """Why the guard refuses `tool`, None when it lets it pass."""
-        code, out = self.run("guard", given={"tool_name": tool})
+        code, out = self.run("guard", given={"tool_name": tool, "tool_input": given})
         assert code == 0
         if not out:
             return None
