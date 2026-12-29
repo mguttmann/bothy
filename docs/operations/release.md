@@ -323,7 +323,7 @@ take the digests from `images.txt`, and run the commands of the current phase. E
 must succeed; `sha256sum --check` lists every file with `OK`.
 
 Private phase ([ADR 0062](../adr/0062-release-signatures-while-the-repo-is-private.md),
-cosign 3.1.3, key pair without a transparency log, so `--insecure-ignore-tlog`):
+cosign 3.1.7, key pair without a transparency log, so `--insecure-ignore-tlog`):
 
 ```
 cosign verify --key quality/release/cosign-private-phase.pub --insecure-ignore-tlog \

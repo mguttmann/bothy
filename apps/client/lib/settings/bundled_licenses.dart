@@ -27,9 +27,9 @@ const BundledLicense sqlite3MultipleCiphers = BundledLicense([
   'SQLite3MultipleCiphers',
 ], 'assets/licenses/SQLite3MultipleCiphers.LICENSE');
 
-/// Sparkle 2.10.1, which `tools/distribution/apple.py` embeds in the macOS app (MIT, with the
+/// Sparkle 2.11.1, which `tools/distribution/apple.py` embeds in the macOS app (MIT, with the
 /// licenses of the code it includes); the text is `LICENSE` of the pinned release archive
-/// `Sparkle-2.10.1.tar.xz` (`SPARKLE_SHA256`).
+/// `Sparkle-2.11.1.tar.xz` (`SPARKLE_SHA256`).
 const BundledLicense sparkle = BundledLicense([
   'Sparkle',
 ], 'assets/licenses/Sparkle.LICENSE');
