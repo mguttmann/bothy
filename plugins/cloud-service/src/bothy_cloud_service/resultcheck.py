@@ -14,14 +14,20 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from bothy_cloud_service.gitrun import Git, OutputError
-from bothy_cloud_service.secretscan import Finding, secrets_in
-from bothy_cloud_service.treecount import TooManyError, TreeLimits, count_trees
+from bothy_cloud_service.gitrun import Git, GitError, OutputError, TimeUpError
+from bothy_cloud_service.secretscan import SECRETS_MAX, Finding, secrets_in
+from bothy_cloud_service.treecount import (
+    NAME_BYTES,
+    PATH_BYTES,
+    TooLongError,
+    TooManyError,
+    TreeLimits,
+    count_trees,
+)
 
 __all__ = ["Changes", "Limits", "Refusal", "RefusedError", "check", "scan_tip"]
 
 _LINK, _SUBMODULE, _GONE = "120000", "160000", "000000"
-_NAME_BYTES, _PATH_BYTES = 255, 1024
 _COMMIT_BYTES = 1048576
 _NAME = "a file name"
 # What file systems of other machines read as `.git`.
@@ -49,6 +55,7 @@ class Refusal(StrEnum):
     SUBMODULE = "submodule"
     BAD_LINK = "bad_link"
     TOO_LARGE = "too_large"
+    TOO_SLOW = "too_slow"
     SECRET = "secret"  # noqa: S105  # nosec B105 - the name of a reason
 
 
@@ -101,11 +108,23 @@ class _Change:
 def check(git: Git, folder: Path, base: str, commit: str, limits: Limits) -> Changes:
     """Check everything between `base` and `commit` in the repository `folder`.
 
+    The deadline of `git` holds for the whole check, not only for the calls of git.
+
     Raises:
         RefusedError: with the first thing that is not allowed.
         GitError: git failed.
     """
-    if git.ended(folder, ["merge-base", "--is-ancestor", base, commit]).code != 0:
+    try:
+        return _check(git, folder, base, commit, limits)
+    except TimeUpError as error:
+        raise RefusedError(Refusal.TOO_SLOW, "the check did not end in time") from error
+
+
+def _check(git: Git, folder: Path, base: str, commit: str, limits: Limits) -> Changes:
+    ancestor = git.ended(folder, ["merge-base", "--is-ancestor", base, commit])
+    if ancestor.code not in (0, 1):
+        raise GitError("merge-base", ancestor.errors)
+    if ancestor.code == 1:
         raise RefusedError(Refusal.FOREIGN_COMMIT, "it does not descend from the base of the order")
     count = int(git.line(folder, "rev-list", "--count", f"{base}..{commit}"))
     if count == 0:
@@ -118,6 +137,8 @@ def check(git: Git, folder: Path, base: str, commit: str, limits: Limits) -> Cha
         # Everything below walks the paths, so their number is bounded first.
         count_trees(git, folder, base, commits, limits.trees)
         return _check_paths(git, folder, base, commits, limits)
+    except TooLongError as error:
+        raise RefusedError(Refusal.BAD_NAME, str(error)) from error
     except TooManyError as error:
         raise RefusedError(Refusal.TOO_MANY_PATHS, str(error)) from error
     except OutputError as error:
@@ -137,7 +158,7 @@ def scan_tip(git: Git, folder: Path, commit: str, limits: Limits) -> tuple[Findi
     listed = git.bytes(folder, "ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0")[:-1]
     places: dict[str, list[str]] = {commit: ["the text of the commit"]}
     found = set()
-    for line in listed:
+    for line in git.timed(listed):
         meta, _, name = line.partition(b"\t")
         path = name.decode("utf-8", "replace")
         in_path = secrets_in(name)
@@ -148,7 +169,7 @@ def scan_tip(git: Git, folder: Path, commit: str, limits: Limits) -> tuple[Findi
     sizes = git.sizes(folder, places)
     large = {blob for blob, size in sizes.items() if size > limits.file_bytes}
     found |= {Finding(path, "not scanned, too large") for blob in large for path in places[blob]}
-    for blob, data in git.contents(folder, places.keys() - large):
+    for blob, data in git.timed(git.contents(folder, places.keys() - large)):
         for kind in secrets_in(data).values():
             found |= {Finding(path, kind) for path in places[blob]}
     return tuple(sorted(found))
@@ -159,7 +180,7 @@ def _check_commits(git: Git, folder: Path, commits: list[str]) -> None:
     for commit, size in git.sizes(folder, commits).items():
         if size > _COMMIT_BYTES:
             raise RefusedError(Refusal.TOO_LARGE, f"the text of commit {commit[:12]}")
-    for commit, data in git.contents(folder, commits):
+    for commit, data in git.timed(git.contents(folder, commits)):
         for kind in secrets_in(data).values():
             raise RefusedError(Refusal.SECRET, f"{kind} in the text of commit {commit[:12]}")
 
@@ -171,23 +192,20 @@ def _check_paths(git: Git, folder: Path, base: str, commits: list[str], limits: 
     there = [change for change in changes if change.mode != _GONE]
     for change in there:
         # First, because every other refusal names the path.
+        git.on_time()
         for kind in secrets_in(change.path.encode()).values():
             if change.before == _GONE:
                 raise RefusedError(Refusal.SECRET, f"{kind} in {_NAME}")
-    for change in there:
+    for change in git.timed(there):
         _check_name(change.path)
         if change.mode == _SUBMODULE:
-            raise RefusedError(Refusal.SUBMODULE, change.path)
+            raise RefusedError(Refusal.SUBMODULE, _shown(change.path))
     sizes = _check_sizes(git, folder, there, limits)
     # A checkout writes one object at every path that names it.
     written = sum(sizes[change.new] for change in final if change.mode != _GONE)
     if written > limits.total_bytes:
         raise RefusedError(Refusal.TOO_LARGE, f"all new files: {written} bytes")
-    for change in there:
-        if change.mode == _LINK:
-            if sizes[change.new] > _PATH_BYTES:
-                raise RefusedError(Refusal.BAD_LINK, change.path)
-            _check_link(change.path, git.bytes(folder, "cat-file", "blob", change.new))
+    _check_links(git, folder, [change for change in there if change.mode == _LINK], sizes)
     known = _check_secrets(git, folder, there)
     return Changes(
         paths=tuple(sorted(change.path for change in final)),
@@ -207,14 +225,21 @@ def _changes(git: Git, folder: Path, commits: Iterable[str], base: str) -> list[
     )
     fields = raw.split(b"\0")[:-1]
     found = []
-    for meta, name in zip(fields[::2], fields[1::2], strict=True):
+    for meta, name in git.timed(zip(fields[::2], fields[1::2], strict=True)):
         before, mode, old, new, _ = meta.decode().split(" ")
         try:
             path = name.decode()
         except UnicodeDecodeError:
-            raise RefusedError(Refusal.BAD_NAME, f"not UTF-8: {name!r}") from None
+            raise RefusedError(
+                Refusal.BAD_NAME, f"not UTF-8: {_NAME if secrets_in(name) else repr(name)}"
+            ) from None
         found.append(_Change(before.lstrip(":"), mode, old, new, path))
     return found
+
+
+def _shown(path: str) -> str:
+    """A path as a refusal may name it."""
+    return _NAME if secrets_in(path.encode()) else ascii(path)[1:-1][:300]
 
 
 def _hidden(text: str) -> bool:
@@ -227,11 +252,23 @@ def _check_name(path: str) -> None:
 
     Names like `.git` and `..` are refused before, by git's own check of the objects.
     """
-    long = len(path.encode()) > _PATH_BYTES or any(
-        len(part.encode()) > _NAME_BYTES for part in path.split("/")
+    long = len(path.encode()) > PATH_BYTES or any(
+        len(part.encode()) > NAME_BYTES for part in path.split("/")
     )
     if _hidden(path) or long or "\\" in path:
-        raise RefusedError(Refusal.BAD_NAME, ascii(path)[:300])
+        raise RefusedError(Refusal.BAD_NAME, _shown(path))
+
+
+def _check_links(git: Git, folder: Path, links: list[_Change], sizes: dict[str, int]) -> None:
+    """Refuse a link with a bad target; every target is read once."""
+    paths: dict[str, list[str]] = {}
+    for link in links:
+        if sizes[link.new] > PATH_BYTES:
+            raise RefusedError(Refusal.BAD_LINK, _shown(link.path))
+        paths.setdefault(link.new, []).append(link.path)
+    for name, target in git.contents(folder, {name: sizes[name] for name in paths}):
+        for path in git.timed(paths[name]):
+            _check_link(path, target)
 
 
 def _check_link(path: str, target: bytes) -> None:
@@ -251,7 +288,7 @@ def _check_link(path: str, target: bytes) -> None:
     leads_out = text.startswith("/") or ups > depth or ".." in parts[ups:]
     unreadable = not text or _hidden(text) or "\\" in text or "\ufffd" in text
     if leads_out or unreadable or any(_GIT_FOLDER.fullmatch(part) for part in rest):
-        raise RefusedError(Refusal.BAD_LINK, path)
+        raise RefusedError(Refusal.BAD_LINK, _shown(path))
 
 
 def _check_sizes(git: Git, folder: Path, there: list[_Change], limits: Limits) -> dict[str, int]:
@@ -260,7 +297,7 @@ def _check_sizes(git: Git, folder: Path, there: list[_Change], limits: Limits) -
     sizes = git.sizes(folder, paths)
     for name, size in sizes.items():
         if size > limits.file_bytes:
-            raise RefusedError(Refusal.TOO_LARGE, f"{paths[name]}: {size} bytes")
+            raise RefusedError(Refusal.TOO_LARGE, f"{_shown(paths[name])}: {size} bytes")
     if sum(sizes.values()) > limits.total_bytes:
         raise RefusedError(Refusal.TOO_LARGE, f"all new files: {sum(sizes.values())} bytes")
     return sizes
@@ -268,22 +305,36 @@ def _check_sizes(git: Git, folder: Path, there: list[_Change], limits: Limits) -
 
 def _check_secrets(git: Git, folder: Path, there: list[_Change]) -> tuple[Finding, ...]:
     """Refuse a secret that the same file did not hold in the base; return those it did."""
-    hits = {
-        name: found
-        for name, data in git.contents(folder, {change.new for change in there})
-        if (found := secrets_in(data))
-    }
+    hits = _secrets_of(git, folder, {change.new for change in there})
     suspects = [change for change in there if change.new in hits]
     olds = {change.old for change in suspects if change.before not in (_GONE, _SUBMODULE)}
-    before = {name: secrets_in(data) for name, data in git.contents(folder, olds)}
+    before = _secrets_of(git, folder, olds)
+    kinds: dict[tuple[str, str], set[str]] = {}
     known = set()
-    for change in suspects:
+    for change in git.timed(suspects):
+        pair = (change.old, change.new)
+        if pair not in kinds:
+            held = before.get(change.old, {})
+            for secret, kind in hits[change.new].items():
+                if secret not in held:
+                    raise RefusedError(Refusal.SECRET, f"{kind} in {_shown(change.path)}")
+            kinds[pair] = set(hits[change.new].values())
         place = _NAME if secrets_in(change.path.encode()) else change.path
-        for secret, kind in hits[change.new].items():
-            if secret not in before.get(change.old, {}):
-                raise RefusedError(Refusal.SECRET, f"{kind} in {place}")
-            known.add(Finding(place, kind))
+        known |= {Finding(place, kind) for kind in kinds[pair]}
     return tuple(sorted(known))
+
+
+def _secrets_of(git: Git, folder: Path, names: set[str]) -> dict[str, dict[bytes, str]]:
+    """The secrets of each object that holds one."""
+    hits = {}
+    count = 0
+    for name, data in git.timed(git.contents(folder, names)):
+        if found := secrets_in(data):
+            hits[name] = found
+            count += len(found)
+            if count > SECRETS_MAX:
+                raise RefusedError(Refusal.SECRET, f"more than {SECRETS_MAX} in changed files")
+    return hits
 
 
 def _for_review(path: str) -> bool:

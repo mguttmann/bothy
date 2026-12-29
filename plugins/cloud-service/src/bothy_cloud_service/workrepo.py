@@ -28,8 +28,9 @@ import json
 import re
 import shutil
 import tempfile
+import time
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from bothy_cloud_service.gitrun import Git, GitError
@@ -101,6 +102,10 @@ class WorkRepoSettings:
         result_max_changes: `cloud.result_max_changes`, changed paths of all commits together.
         result_max_trees: `cloud.result_max_trees`, different folders that are read.
         result_max_tree_bytes: `cloud.result_max_tree_bytes`, their size together.
+        result_max_path_bytes: `cloud.result_max_path_bytes`, length of all paths of one commit,
+            and of all changed paths of all commits.
+        result_check_timeout: `cloud.result_check_timeout` in seconds, for the whole check of a
+            fetched result or a base.
         git_timeout: `cloud.git_timeout` in seconds, for one git call.
         stop_check_interval: `cloud.stop_check_interval` in seconds.
     """
@@ -119,6 +124,8 @@ class WorkRepoSettings:
     result_max_changes: int = 200000
     result_max_trees: int = 100000
     result_max_tree_bytes: int = 33554432
+    result_max_path_bytes: int = 33554432
+    result_check_timeout: float = 600.0
     git_timeout: float = 600.0
     stop_check_interval: float = 60.0
 
@@ -231,6 +238,7 @@ class WorkRepository:
                 settings.result_max_changes,
                 settings.result_max_trees,
                 settings.result_max_tree_bytes,
+                settings.result_max_path_bytes,
             ),
         )
         self._folder = private_folder(settings.folder)
@@ -279,7 +287,7 @@ class WorkRepository:
         own = f"refs/bothy/orders/{order.id}"
         self._call(self._bare, "fetch", "--quiet", "--no-tags", order.source, f"+{base}:{own}/base")
         try:
-            found = scan_tip(self._git, self._bare, base, self._limits)
+            found = scan_tip(self._timed(), self._bare, base, self._limits)
         except TooManyError as error:
             raise ValueError(f"the size of the base is not usable: {error}") from error
         except GitError as error:
@@ -356,7 +364,7 @@ class WorkRepository:
                 named = self._git.line(scratch, "rev-parse", f"{commit}^{{tree}}")
                 if tree not in (None, named):
                     raise RefusedError(Refusal.WRONG_TREE, "the transcript names another tree")
-                changes = check(self._git, scratch, prepared.base, commit, self._limits)
+                changes = check(self._timed(), scratch, prepared.base, commit, self._limits)
             except RefusedError as refused:
                 return Refused(order, commit, refused.reason, refused.detail)
             except GitError as error:
@@ -437,6 +445,10 @@ class WorkRepository:
         secrets = tuple(Finding(**finding) for finding in data["secrets"])
         launch = data["launch_commit"]
         return Prepared(order, data["base"], folder / "launch", launch, branches, secrets)
+
+    def _timed(self) -> Git:
+        """Git with one deadline for a whole check that starts now."""
+        return replace(self._git, until=time.monotonic() + self._settings.result_check_timeout)
 
     def _call(self, folder: Path, *arguments: str, author: bool = False) -> str:
         try:

@@ -4,14 +4,18 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import entries
 import pytest
 from workrepo_world import ORDER, Machine, WorkWorld, git, nested
 
-from bothy_cloud_service.gitrun import Git
+from bothy_cloud_service import gitrun, resultcheck, workrepo
+from bothy_cloud_service.gitrun import Git, TimeUpError
 from bothy_cloud_service.process import Ended
 from bothy_cloud_service.workrepo import (
     Finding,
@@ -349,6 +353,35 @@ def test_one_file_many_times_counts_for_every_place(
     assert refused(world, machine.finish().commit).detail == "all new files: 1200 bytes"
 
 
+def test_the_deadline_covers_the_work_between_the_calls(
+    world: WorkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine = world.started()
+    machine.commit({f"{number}.txt": str(number) for number in range(20)})
+    commit = machine.finish().commit
+    clock, scans = [0.0], []
+    monkeypatch.setattr(gitrun, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def slow(data: bytes) -> dict[bytes, str]:
+        scans.append(data)
+        clock[0] += world.settings.result_check_timeout / 5
+        return {}
+
+    monkeypatch.setattr(resultcheck, "secrets_in", slow)
+    monkeypatch.setattr(workrepo, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    assert refused(world, commit).reason is Refusal.TOO_SLOW
+    assert len(scans) == 5
+
+
+def test_a_hanging_git_ends_at_the_deadline(world: WorkWorld) -> None:
+    slow = world.folder / "slow"
+    slow.write_text("#!/bin/sh\nexec /bin/sleep 30\n", encoding="utf-8")
+    slow.chmod(0o755)
+    runner = Git(slow, None, 60.0, 5.0, until=time.monotonic() + 1)
+    with pytest.raises(TimeUpError):
+        runner.ended(world.folder, ["x"])
+
+
 def test_a_wrong_tree(world: WorkWorld) -> None:
     machine = world.started()
     machine.commit({"a": "1"})
@@ -387,6 +420,43 @@ def test_names_that_deceive(world: WorkWorld) -> None:
     machine = world.started()
     machine.commit({"docs/a\u202etxt.exe": "x"})
     assert refused(world, machine.finish().commit).reason is Refusal.BAD_NAME
+
+
+def test_a_name_with_a_secret_is_never_shown(world: WorkWorld) -> None:
+    machine = world.started()
+    blob = git(machine.repo, "hash-object", "-w", "--stdin", text="x")
+    name = b"\xff" + FAKE.encode()
+    entry = b"100644 blob " + blob.encode() + b"\t" + name + b"\0"
+    made = subprocess.run(
+        ["git", "mktree", "-z"],  # noqa: S607 - git of the machine
+        cwd=machine.repo,
+        input=entry,
+        capture_output=True,
+        check=True,
+    )
+    tree = made.stdout.decode().strip()
+    commit = git(machine.repo, "commit-tree", "-p", world.base, "-m", "bad", tree)
+    git(machine.repo, "push", "--quiet", str(world.remote), _result(commit))
+    result = refused(world, commit)
+    assert result.reason in (Refusal.SECRET, Refusal.BAD_NAME)
+    assert FAKE not in result.detail
+
+
+def test_links_are_read_in_one_call(world: WorkWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    machine = world.started()
+    for number in range(30):
+        (machine.repo / f"link{number}").symlink_to(f"docs/{number}")
+    machine.commit({"a": "1"})
+    commit = machine.finish().commit
+    real, called = Git.ended, []
+
+    def ended(self: Git, folder: Path, arguments: list[str], **more: Any) -> Ended:
+        called.append(arguments[0])
+        return real(self, folder, arguments, **more)
+
+    monkeypatch.setattr(Git, "ended", ended)
+    assert isinstance(world.host.import_result(ORDER, commit), Imported)
+    assert len(called) < 40
 
 
 def test_tree_with_a_git_folder(world: WorkWorld) -> None:

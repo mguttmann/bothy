@@ -236,7 +236,10 @@ class Order:
             raise Problem("This session does not hold the order.")
         if not COMMIT.fullmatch(commit):
             raise Problem("Name the full commit ID.")
-        if self.git("status", "--porcelain") or self.git("rev-parse", "HEAD") != self.base:
+        again = self.state.get("restoring") == commit
+        if not again and (
+            self.git("status", "--porcelain") or self.git("rev-parse", "HEAD") != self.base
+        ):
             raise Problem("There is work since the base already.")
         refs = [f"{self.work}/{kind}/{commit}" for kind in ("wip", "result")]
         ref = next((ref for ref, there in self._listed(*refs).items() if there == commit), None)
@@ -245,10 +248,13 @@ class Order:
         self.git("fetch", "--quiet", "--no-tags", self.url, ref, network=True)
         if self._run("merge-base", "--is-ancestor", self.base, commit).returncode != 0:
             raise Problem("The commit does not descend from the base.")
-        self.git("checkout", "--quiet", "-B", "work", commit)
+        # What a restore that was cut off left behind is not work of the session.
+        self.note(restoring=commit)
+        (self.repo / ".git" / "index.lock").unlink(missing_ok=True)
+        self.git("checkout", "--quiet", "--force", "-B", "work", commit)
         if self.git("show", "--no-patch", "--format=%s", commit) == UNFINISHED:
             self.git("reset", "--quiet", "HEAD~1")
-        self.note(rebuilt=False)
+        self.note(rebuilt=False, restoring=None)
         return f"Restored {commit}."
 
     # brake
@@ -281,12 +287,21 @@ class Order:
             try:
                 line, large = self.save()
             except Problem as problem:
-                self.note(kept=f"{NOT_SAVED} {problem}")
+                self.note(kept=f"{NOT_SAVED} {_plain(problem)}")
             else:
                 saved = f"Your work is saved. {line}" if line else "There was nothing to save."
-                self.note(kept=f"Your work is saved in part. {line} {large}" if large else saved)
+                self.note(
+                    kept=f"Your work is saved in part. {_plain(large)} {line}" if large else saved
+                )
 
     # results
+
+    def _whole(self) -> None:
+        """Refuse to hand over what is not there or only half there."""
+        if not self.state.get("ready"):
+            raise Problem("This session does not hold the order.")
+        if self.state.get("restoring"):
+            raise Problem(f"Run this again first: restore {self.state['restoring']}")
 
     def save(self) -> tuple[str, str]:
         """Push what is not finished, without touching branch, index or files of the session.
@@ -295,8 +310,7 @@ class Order:
             The line that names the saved commit, empty when there is nothing to save, and what
             could not be saved, else empty.
         """
-        if not self.state.get("ready"):
-            raise Problem("This session does not hold the order.")
+        self._whole()
         index = self.repo / ".git" / "bothy-index"
         shutil.copyfile(self.repo / ".git" / "index", index)
         listed = self.git("ls-files", "-z", "-m", "-o", "--exclude-standard", index=index)
@@ -314,7 +328,7 @@ class Order:
         head = self.git("rev-parse", "HEAD")
         seen = [head, tree]
         clean = tree == self.git("rev-parse", "HEAD^{tree}")
-        left = f"Too large to be saved: {', '.join(large)[:300]}" if large else ""
+        left = f"Too large to be saved: {', '.join(map(ascii, large))[:300]}" if large else ""
         if clean and head in (self.base, self.state.get("finished")):
             return "", left
         if self.state.get("saved") != seen:
@@ -326,8 +340,7 @@ class Order:
 
     def finish(self) -> str:
         """Push the last commit as the result and return the line that names it."""
-        if not self.state.get("ready"):
-            raise Problem("This session does not hold the order.")
+        self._whole()
         left = self.git("status", "--porcelain")
         if left:
             raise Problem(f"Commit or remove these files first, then finish again:\n{left[:2000]}")
@@ -346,6 +359,16 @@ class Order:
 LOST = "Another session holds this order. Do nothing and end your turn now."
 STOPPED = "The owner stopped this order. Do nothing more and end your turn."
 NOT_SAVED = "Your work is not saved yet."
+
+
+def _plain(text: object) -> str:
+    """A text that may quote file names, which could look like the line that names a commit."""
+    return str(text).replace("[bothy-", "(bothy-")
+
+
+def _saved(line: str, large: str) -> str:
+    """What the session and the host read after a save; the line of the commit stands last."""
+    return "\n".join(filter(None, (_plain(large), line)))
 
 
 @contextlib.contextmanager
@@ -399,9 +422,9 @@ def _stop(root: Path) -> int:
     with _alone(root) as order:
         if order.state.get("ready"):
             try:
-                text = "\n".join(filter(None, order.save()))
+                text = _saved(*order.save())
             except Problem as problem:
-                text = f"{NOT_SAVED} {problem}"
+                text = f"{NOT_SAVED} {_plain(problem)}"
             if text:
                 sys.stdout.write(json.dumps({"systemMessage": text}) + "\n")
     return 0
@@ -413,7 +436,7 @@ def _finish(root: Path) -> int:
         try:
             sys.stdout.write(order.finish() + "\n")
         except Problem as problem:
-            sys.stdout.write(f"Not finished. {problem}\n")
+            sys.stdout.write(f"Not finished. {_plain(problem)}\n")
             return 1
     return 0
 
@@ -424,10 +447,9 @@ def _save(root: Path) -> int:
         try:
             line, large = order.save()
         except Problem as problem:
-            sys.stdout.write(f"{NOT_SAVED} {problem}\n")
+            sys.stdout.write(f"{NOT_SAVED} {_plain(problem)}\n")
             return 1
-    sys.stdout.write("\n".join(filter(None, (line, large))) or "There is nothing to save.")
-    sys.stdout.write("\n")
+    sys.stdout.write(f"{_saved(line, large) or 'There is nothing to save.'}\n")
     return 0
 
 

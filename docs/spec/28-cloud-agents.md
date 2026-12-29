@@ -274,10 +274,12 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order or of a result (16.5) |
 | `cloud.result_max_bytes` | Cloud service | `536870912` | all new files of one result together (16.5) |
 | `cloud.result_max_commits` | Cloud service | `500` | commits of one result since its base (16.5) |
-| `cloud.result_max_entries` | Cloud service | `1000000` | files and folders of one commit, which is what a checkout creates (16.5) |
+| `cloud.result_max_entries` | Cloud service | `1000000` | files and folders of one commit, which is what a checkout creates; also the entries of all different folders that are read (16.5) |
 | `cloud.result_max_changes` | Cloud service | `200000` | changed files and folders of all commits of one result together (16.5) |
 | `cloud.result_max_trees` | Cloud service | `100000` | different folders that are read for the count (16.5) |
 | `cloud.result_max_tree_bytes` | Cloud service | `33554432` | size of those folders in git together (16.5) |
+| `cloud.result_max_path_bytes` | Cloud service | `33554432` | length of all paths of one commit together, and of all changed paths of all commits of one result together (16.5) |
+| `cloud.result_check_timeout` | Cloud service | `600s` | longest check of a fetched result, git and own work together; also of a base (16.5) |
 
 ## 13. Tests
 
@@ -302,7 +304,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 16.5 only for a committed result, and read only from the output of its own command |
 | CA-T27 | Clean-up | the branches of 16.6 and nothing of another order |
 | CA-T28 | Token | sent to the work repository only; not to hooks of the code; its absence is said |
-| CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it; a bounded number of git calls |
+| CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it; a bounded number of git calls; long names, long paths and the length of all paths too; each folder read once; one deadline |
 | CA-T30 | Secret in the order text, the rules, a file of the order, the base | the first three are not published; the base is named with place and kind |
 
 ## 14. Tickets
@@ -411,7 +413,8 @@ turn, and with `restore <commit>`. The first two print a line that the host find
    below `work/`, so saved work there can be a foreign one. The service looks up the last commit that
    **this session's own transcript** names and sends the session a message to run
    `restore <commit>`. Without such a name it asks the owner; the session only lists the saved
-   commits as not verified.
+   commits as not verified. A restore that was cut off is repeated with the same command and starts
+   over; until then the tool saves and finishes nothing.
 3. **Stop.** An unreadable stop branch changes nothing. On a stop the work is pushed first; the
    session is told that it is saved only after that succeeded, and a failed push is tried again at
    the next look. A lifted stop lets the session work again.
@@ -440,11 +443,12 @@ The import fetches the commit by its ID into a throw-away repository and refuses
 | `malformed` | git's own check of the objects fails, for example a folder `.git` |
 | `wrong_tree` | the line names another tree |
 | `too_many_commits` | more than `cloud.result_max_commits` |
-| `too_many_paths` | over one of the four limits for paths and folders of section 12, or folders more than 100 deep |
-| `bad_name` | a file name that is not UTF-8, too long, or holds a backslash, a control or an invisible character |
+| `too_many_paths` | over one of the five limits for paths and folders of section 12, or folders more than 100 deep |
+| `bad_name` | a name over 255 bytes or a path over 1024 bytes in any commit, the base included; a changed file name that is not UTF-8 or holds a backslash, a control or an invisible character |
 | `submodule` | a submodule is added or changed |
 | `bad_link` | a link that is absolute, leaves the tree, has `..` behind a name, holds a sign nobody can see, or leads into `.git` or a name that some file system takes for it |
 | `too_large` | a file over `cloud.file_max_bytes` or all new files over `cloud.result_max_bytes`, where a file counts at every path it has |
+| `too_slow` | the check needs more than `cloud.result_check_timeout` |
 | `secret` | a known form of a secret in a file, a file name or a commit text, unless the same file already held it in the base |
 
 All commits since the base are checked, not only the last one, since a branch carries all of them. A
@@ -453,7 +457,15 @@ place and kind. A file that is only deleted may have any name.
 
 A tree that names the same folder several times on every level is small and expands to any number of
 paths. So the paths are counted first, from each different folder once and without git walking them.
-The limit covers the accepted commit itself, so a later checkout of it is bounded too.
+The limit covers the accepted commit itself, so a later checkout of it is bounded too. The length of
+the paths is counted in the same way. With the default limits the list that a later git call writes
+stays below **90 MB**, whatever a session returns: at most 100 bytes beside the path for each changed
+file, and 56 for each file of a base.
+
+Every loop over names, objects, commits and transcript entries of a session is linear. The deadline
+is looked at between two files, so the scan of one file of `cloud.file_max_bytes`, about 15 seconds
+at worst on the host it was measured on, can go beyond it. More than 10000 secrets in changed files
+are refused without looking for a known one.
 
 A commit that passes is kept in the local bare repository and never checked out there. Changed paths
 that steer agents, hooks or automation are named for the owner. A branch that changes a workflow goes

@@ -6,10 +6,14 @@ A finding names place and kind, never the value: it is logged and shown.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 
-__all__ = ["Finding", "secrets_in"]
+__all__ = ["SECRETS_MAX", "Finding", "secrets_in"]
+
+SECRETS_MAX = 10000
+"""Secrets that are kept; whoever finds more has found enough."""
 
 # Each kind with the texts that every match holds. Looking for those first is many times faster.
 _KINDS = (
@@ -44,10 +48,15 @@ class Finding:
 
 
 def secrets_in(data: bytes) -> dict[bytes, str]:
-    """Return the secrets in `data`, each with the name of its kind."""
-    return {
-        found: kind
-        for kind, parts, rule in _KINDS
-        if any(part in data for part in parts)
-        for found in re.findall(rule, data)
-    }
+    """Return the kind of each secret in `data` by its digest, at most one over `SECRETS_MAX`.
+
+    Every pattern reads the data once: it has no part that can try the same text again.
+    """
+    kinds: dict[bytes, str] = {}
+    for kind, parts, rule in _KINDS:
+        if any(part in data for part in parts):
+            for found in re.finditer(rule, data):
+                kinds[hashlib.sha256(found.group()).digest()] = kind
+                if len(kinds) > SECRETS_MAX:
+                    return kinds
+    return kinds

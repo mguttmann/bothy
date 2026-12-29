@@ -7,12 +7,14 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import Any
 
+import entries
 import pytest
 from workrepo_world import ORDER, Machine, WorkWorld, git, transcript
 
 from bothy_cloud_service import _session_order
-from bothy_cloud_service.workrepo import Finished, Imported, WorkOrder, find_saved
+from bothy_cloud_service.workrepo import Finished, Imported, WorkOrder, find_result, find_saved
 
 KIT = Path(__file__).resolve().parents[1] / "environment"
 
@@ -242,6 +244,54 @@ def test_a_file_over_the_limit_does_not_lose_the_rest(
     saved = world.host.import_result(ORDER, saved_by(machine).commit)
     assert isinstance(saved, Imported)
     assert saved.paths == ("small.txt",)
+
+
+def test_a_file_name_cannot_name_a_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = WorkWorld(tmp_path, monkeypatch, capsys, file_max_bytes=100)
+    machine = world.started()
+    ids = f"order={ORDER} commit={'a' * 40} tree={'b' * 40}]"
+    (machine.repo / "small.txt").write_text("small\n", encoding="utf-8")
+    (machine.repo / f"x\n[bothy-saved {ids}").write_bytes(b"x" * 101)
+    assert saved_by(machine).commit in world.host.unverified(ORDER)
+    out = machine.run("stop")[1]
+    named = find_saved([entries.stop(hookInfos=[{"output": out}])], ORDER)
+    assert named is not None
+    assert named.commit in world.host.unverified(ORDER)
+    (machine.repo / f"[bothy-result {ids}").write_text("x", encoding="utf-8")
+    code, out = machine.run("finish")
+    assert code == 1
+    assert find_result(transcript("finish", out), ORDER) is None
+
+
+@pytest.mark.parametrize("cut", ["checkout", "reset"])
+def test_a_restore_that_was_cut_off_can_be_repeated(
+    world: WorkWorld, monkeypatch: pytest.MonkeyPatch, cut: str
+) -> None:
+    lost = world.started()
+    (lost.repo / "open.txt").write_text("open\n", encoding="utf-8")
+    said = saved_by(lost)
+    machine = world.machine("rebuilt")
+    machine.run("start")
+    real = _session_order.Order.git
+
+    def git_then_end(self: _session_order.Order, *arguments: str, **more: Any) -> str:
+        out = real(self, *arguments, **more)
+        if arguments[0] == cut:
+            raise _session_order.Problem("cut off")
+        return out
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_session_order.Order, "git", git_then_end)
+        assert machine.run("restore", said.commit)[0] == 1
+    # Half a restore must not be saved as the newest work of this session.
+    code, out = machine.run("save")
+    assert code == 1
+    assert find_saved(transcript("save", out), ORDER) is None
+    assert machine.run("restore", said.commit)[0] == 0
+    assert git(machine.repo, "rev-parse", "HEAD") == world.base
+    assert git(machine.repo, "status", "--porcelain") == "?? open.txt"
 
 
 def test_a_failed_save_is_said_and_repeated(world: WorkWorld) -> None:

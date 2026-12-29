@@ -11,13 +11,17 @@ import builtins
 import os
 import pwd
 import shlex
+import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
 
 from bothy_cloud_service import process
 
-__all__ = ["Git", "GitError", "OutputError"]
+__all__ = ["Git", "GitError", "OutputError", "TimeUpError"]
+
+_T = TypeVar("_T")
 
 _GROUP_BYTES = 67108864
 
@@ -44,6 +48,10 @@ class OutputError(GitError):
     """A git call wrote more than any call for an allowed commit does."""
 
 
+class TimeUpError(GitError):
+    """The deadline of several calls and of the work between them has passed."""
+
+
 @dataclass(frozen=True)
 class Git:
     """Runs one git program.
@@ -54,6 +62,7 @@ class Git:
         timeout: longest call in seconds.
         grace: wait for a killed git in seconds.
         output_max: bytes that one call may write.
+        until: deadline on the monotonic clock for all calls and for `on_time`, None without one.
     """
 
     program: Path
@@ -61,6 +70,22 @@ class Git:
     timeout: float
     grace: float
     output_max: int = process.OUTPUT_MAX
+    until: float | None = None
+
+    def on_time(self) -> None:
+        """Say in the work between two calls that it still goes on.
+
+        Raises:
+            TimeUpError: the deadline has passed.
+        """
+        if self.until is not None and time.monotonic() >= self.until:
+            raise TimeUpError("work", "it did not end in time")
+
+    def timed(self, items: Iterable[_T]) -> Iterator[_T]:
+        """Yield `items` until the deadline."""
+        for item in items:
+            self.on_time()
+            yield item
 
     def environment(self) -> dict[str, str]:
         """The whole environment of a git process, without the settings of user and system."""
@@ -89,16 +114,25 @@ class Git:
         text: str = "",
         extra: Mapping[str, str] | None = None,
     ) -> process.Ended:
-        """Run git in `folder` and return how it ended."""
-        return process.run(
+        """Run git in `folder` and return how it ended.
+
+        Raises:
+            TimeUpError: the deadline has passed, before or during the call.
+        """
+        self.on_time()
+        left = self.timeout if self.until is None else self.until - time.monotonic()
+        ended = process.run(
             [str(self.program), *_FIXED, *arguments],
             {**self.environment(), **(extra or {})},
             folder,
-            timeout=self.timeout,
+            timeout=max(min(self.timeout, left), 0.0),
             grace=self.grace,
             text=text,
             limit=self.output_max,
         )
+        if ended.timed_out:
+            self.on_time()
+        return ended
 
     def bytes(
         self,

@@ -15,3 +15,8 @@ along.
 - Two paths that differ only in upper and lower case are not refused. A checkout on a file system
   that takes them for one loses a file.
 - The rules of 16.1 are checked by the operator, not by the kit.
+- A session can create any number of branches below `work/`. Their list is bounded by the output
+  limit of a git call, but deleting very many in one push fails, and clean-up then has to be done by
+  the operator.
+- The scan for secrets reads a file once per kind that may be in it. One pass for all kinds, or
+  patterns that start with a fixed text, would be faster for very large files.

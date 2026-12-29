@@ -20,6 +20,7 @@ __all__ = ["Finished", "find_result", "find_saved"]
 _LINE = re.compile(
     r"\[bothy-(result|saved) order=([0-9a-z-]{8,64}) commit=([0-9a-f]{40}) tree=([0-9a-f]{40})\]"
 )
+_COMMAND_MAX = 4096
 _COMMAND = re.compile(
     r"""\s*(?:cd\s+(?:"[^"$`\\]*"|[^\s"'$`;&|<>()#\\]+)\s*&&\s*)?"""
     r"""python3\s+(?:"(?:[^"$`\\]*/)?\.bothy/order\.py"|(?:[^\s"'$`;&|<>()#\\]*/)?\.bothy/order\.py)"""
@@ -63,16 +64,18 @@ def _saving(entries: Sequence[dict[str, Any]]) -> Iterator[str]:
 
 
 def _called(command: str) -> str | None:
-    found = _COMMAND.fullmatch(command)
+    found = _COMMAND.fullmatch(command) if len(command) <= _COMMAND_MAX else None
     return found.group(1) if found else None
 
 
 def _strings(value: object) -> Iterator[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict | list):
-        for part in value.values() if isinstance(value, dict) else value:
-            yield from _strings(part)
+    waiting = [value]
+    while waiting:
+        part = waiting.pop()
+        if isinstance(part, str):
+            yield part
+        elif isinstance(part, dict | list):
+            waiting += reversed([*(part.values() if isinstance(part, dict) else part)])
 
 
 def _last(texts: Iterable[str], kind: str, order: str) -> Finished | None:
