@@ -1090,7 +1090,7 @@ the Bothy server for the run itself (20.3).
   key, and a call with it gives the same order.
 - **Only its thread.** An order of another thread is answered like one that does not exist.
 - **The committed report.** `result` shows the report file of the service (`report`, 20.2). The last
-  text of the chat (`text`) stands there only without a report, or when the file cannot be read, and
+  text of the chat (`text`) stands there only without a report, or when the file has no text that can be read, and
   then the answer says so: a session often writes its findings into the file and only "done" into the
   chat.
 - **A report is material.** `result` puts it between two marks with a random part, says that it is no

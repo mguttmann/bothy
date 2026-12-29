@@ -127,7 +127,7 @@ class Report(NamedTuple):
     path: str
     """The file of the committed report, empty without one."""
     missing: bool
-    """The service names a file that cannot be read: `text` is then the last one of the chat."""
+    """The file that the service names has no readable text: `text` is the last one of the chat."""
 
 
 def report_of(view: Mapping[str, Any], most: int) -> Report:
@@ -143,7 +143,7 @@ def report_of(view: Mapping[str, Any], most: int) -> Report:
     """
     path = view.get("report")
     path = path if isinstance(path, str) else ""
-    text, more, missing = "", False, False
+    text, more = "", False
     if path:
         size = 4 * most + 4  # the longest that `most` characters can be, and one more
         try:
@@ -155,7 +155,8 @@ def report_of(view: Mapping[str, Any], most: int) -> Report:
             more = len(data) > size
             text = readable(data[:size].decode("utf-8", "replace"), most + 1)
         except (OSError, ValueError):
-            missing = True
+            more = False
+    missing = bool(path) and not text.strip()  # also a file of blanks or control characters
     if not text.strip():
         more, text = False, readable(view.get("text"), most + 1)
     return Report(text[:most], more or len(text) > most, readable(path, 1000), missing)

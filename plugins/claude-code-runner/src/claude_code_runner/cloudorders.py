@@ -637,9 +637,11 @@ class CloudWatch:
         """Ask once and act on the answer: steps, lines, what is still open."""
         async with self._looking:
             asked = self._clock()
+            read, self._read = self._read, set()  # what is read from here on may miss this answer
             try:
                 orders = await self.desk.orders(self.book)
             except SilentError:
+                self._read |= read
                 self._asked = asked
                 return
             waiting = set()
@@ -648,7 +650,7 @@ class CloudWatch:
                     self._shown.add(str(view["order"]))
                 if view["order"] in self._shown:
                     self._step(view)
-                if view.get("ended") is not True or await self._hand_over(view):
+                if view.get("ended") is not True or await self._hand_over(view, read):
                     waiting.add(str(view["order"]))
             self.seen = self.seen or bool(waiting)
             self._waiting, self._released = waiting, False
@@ -692,21 +694,27 @@ class CloudWatch:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._kick.wait(), self.config.cloud_poll_interval)
 
-    async def _hand_over(self, view: Mapping[str, Any]) -> bool:
-        """Tell the session of an ended order once; True while that is not settled."""
+    async def _hand_over(self, view: Mapping[str, Any], read: Collection[str]) -> bool:
+        """Tell the session of an ended order once; True while that is not settled.
+
+        `read` names the orders whose result the session had read when the service was asked.
+        """
         order, before = str(view["order"]), dict(self.book.marks)
         mark, own = self.book.mark(view), self.ids["run_id"]
         if not mark.done and not mark.post and mark.run != own:
             # What an earlier run was told ended with that run: this one is told anew.
             mark.run, mark.line, mark.tries, mark.taken = own, "", 0, False
         changed = before.get(order) is not mark
-        if not mark.taken and order in self._read and view.get("fetched") is True:
-            mark.taken = changed = True  # `fetched` is of this end: new work takes it back
-        self._read.discard(order)
+        if view.get("fetched") is True:  # it is of this end: new work takes it back
+            if not mark.taken and (order in read or order in self._read):
+                mark.taken = changed = True
+            self._read.discard(order)
         if mark.done or mark.taken or mark.post:
             if changed:
                 self.book.save()
             return False
+        if order in self._read:
+            return True  # read while the service was asked: the next look, due now, sees it
         now = self._clock()
         if mark.line:
             since = self._written.setdefault(mark.line, now)

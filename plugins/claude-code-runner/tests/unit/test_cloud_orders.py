@@ -227,6 +227,39 @@ async def test_a_result_that_was_read_says_nothing_about_the_next_end(
 
 
 # CA-T65
+@pytest.mark.parametrize("again", [False, True])
+async def test_a_result_read_during_a_look_needs_no_line(
+    cloud: FakeCloud, short_dir: Path, monkeypatch: pytest.MonkeyPatch, again: bool
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    ask = room.desk.orders
+
+    async def slow(book: Any) -> Any:
+        found = await ask(book)
+        monkeypatch.undo()
+        cloud.op_result(order=order)
+        _reads(room, order)
+        return found
+
+    monkeypatch.setattr(room.desk, "orders", slow)
+    await room.watch.look()
+    assert room.lines == []
+    assert room.watch.holds(None)
+    if again:  # the order worked and ended once more before the next look: that end is told
+        cloud.op_send(order=order, run=str(RUN), key="m", text="Fix it.")
+        cloud.end(order, "Fixed.", ended_at=1.0)
+    await room.watch.look()
+    assert len(room.lines) == again
+    assert room.watch.holds(None) == again
+    await room.watch.finish(completed=True, stop_reason=None, kept=False)
+    assert len(await _posted(room)) == again
+
+
+# CA-T65
 async def test_a_call_of_result_that_failed_is_no_reading(
     cloud: FakeCloud, short_dir: Path
 ) -> None:
@@ -325,10 +358,11 @@ def test_the_thread_gets_the_committed_report(tmp_path: Path) -> None:
     text = thread_message(view)
     assert text.count("ä") == 6000
     assert f"(cut; whole report: {path})" in text
-    path.unlink()
-    text = thread_message(view)
-    assert "All done." in text
-    assert "cannot be read" in text
+    for unreadable in (b" \n\t", b"\0" * 200_000 + b"# Blocker", None):
+        path.unlink() if unreadable is None else path.write_bytes(unreadable)
+        text = thread_message(view)
+        assert "All done." in text
+        assert "cannot be read" in text
 
 
 def test_a_refused_order_names_the_way_on_this_host(cloud: FakeCloud) -> None:
