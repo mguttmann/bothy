@@ -44,7 +44,7 @@ void main() {
       expect((parse('/hosts') as HostLocation).hostId, isNull);
     });
 
-    test('the area Cloud: sections and one session (28 18)', () {
+    test('the area Cloud: sections and one session (28 21)', () {
       for (final section in CloudSection.values) {
         final path = CloudLocation(section).path;
         final at = parse(path) as CloudLocation;

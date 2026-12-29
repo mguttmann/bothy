@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The data that the overview of the area Cloud and the display in the menu bar share
-/// (docs/spec/28-cloud-agents.md 18.2, 18.9), read together.
+/// (docs/spec/28-cloud-agents.md 21.2, 21.9), read together.
 library;
 
 import 'package:api_client/api_client.dart';

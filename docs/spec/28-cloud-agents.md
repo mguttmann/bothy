@@ -4,8 +4,8 @@ Status: normative, built (CA-03 to CA-06, CA-08, CA-10, CA-11, CA-17 to CA-20, C
 work that Bothy runs in a cloud session of the owner's own Claude account instead of on the host.
 Built are the client layer (5), sending (6), the transcript copy and the turn state (7), the work
 repository (18), the service around them (20), the server side, which is the switch cloud or local
-(16) and what the owner sees and wishes (17), the area Cloud of the apps, and the tool of the
-runner's sessions with its hook (19). Everything
+(16) and what the owner sees and wishes (17), the area Cloud of the apps (21), and the tool of
+the runner's sessions with its hook (19). Everything
 else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
@@ -650,28 +650,28 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T88 | Retention of history, sessions and log | only rows before the cutoff go |
 | CA-T89 | Check of a run: of the owner, ended, of another person, of a removed owner, unknown, in a deleted thread or channel; as anyone but the app | `200` for the first two; one and the same `404`; `403` |
 | CA-T90 | A follow-up and an interaction of another person and of the owner in a cloud run | `local` and `cloud`; the follow-up not passed on becomes a local run |
-| CA-T25 | A sign-in with two services, a wrong code, a second code, a code taken twice | only the service that sent the link gets the code, once; the code is in no table, no log, no audit entry and no other answer |
-| CA-T26 | Account tasks replaced, past their time, refused, reported late or by the wrong service, expired before a new one starts; a used and a malformed link; the last code used up; a restart with a code in memory | one open task; the states and codes of 17.8; skipped and named; the owner can enter it again |
-| CA-T27 | Every account task without a step-up, and as anyone but an owner; the code as an owner | `401 step_up_required`; `403`; `403`; nothing changed |
-| CA-T28 | Next account, alerts, version, pull request and log of one session, also of a wrong form or absent | at most one next account; absent keeps, an empty list ends; the bad part is skipped and named |
-| CA-T29 | An end dismissed, repeated, with an old `state_since`, of an open session; several at once with an open, a changed and an unknown one; then the same report again, the same state with a later change, and another state; dismissals and reports at the same time | `nobody` and the list of the owner without it; `409` with `session_open` and `state_changed`; only those that fit; the mark stays with the same report and goes with every later change; no request fails |
-| CA-T30 | A state that waits for the owner, one that ended and `working`, each reported again with a later change, and late | `state_since` moves in the first two and stays in the third; the late one is skipped |
-| CA-T31 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
-| CA-T32 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
-| CA-T33 | App: no reading, a reading from before the reset | "no reading", never 0 |
-| CA-T34 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
-| CA-T35 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
-| CA-T36 | App, menu bar: near a limit, used up, old, no reading, something needs the owner | the first of D-CA-25-4 decides icon and color; "?" and never 0 |
-| CA-T37 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
-| CA-T38 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
-| CA-T39 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence, no question any more, "Stop" until the end; "went on already" |
-| CA-T40 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
-| CA-T41 | App: an ended session marked as done, alone and with others, one of them changed meanwhile | it needs nobody and keeps its sentence; the changed one stays, and the page says so |
-| CA-T42 | App: the buttons of an account on macOS, Windows, iOS and Android | signing in and adding only on macOS, elsewhere the sentence; "Remove" not for an account that is active or is being activated, also when that begins during the question |
-| CA-T43 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | a new account stands once; the host and the service before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
-| CA-T44 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
-| CA-T45 | App: every alert of 20.9 and an unknown one, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
-| CA-T46 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
+| CA-T120 | A sign-in with two services, a wrong code, a second code, a code taken twice | only the service that sent the link gets the code, once; the code is in no table, no log, no audit entry and no other answer |
+| CA-T121 | Account tasks replaced, past their time, refused, reported late or by the wrong service, expired before a new one starts; a used and a malformed link; the last code used up; a restart with a code in memory | one open task; the states and codes of 17.8; skipped and named; the owner can enter it again |
+| CA-T122 | Every account task without a step-up, and as anyone but an owner; the code as an owner | `401 step_up_required`; `403`; `403`; nothing changed |
+| CA-T123 | Next account, alerts, version, pull request and log of one session, also of a wrong form or absent | at most one next account; absent keeps, an empty list ends; the bad part is skipped and named |
+| CA-T124 | An end dismissed, repeated, with an old `state_since`, of an open session; several at once with an open, a changed and an unknown one; then the same report again, the same state with a later change, and another state; dismissals and reports at the same time | `nobody` and the list of the owner without it; `409` with `session_open` and `state_changed`; only those that fit; the mark stays with the same report and goes with every later change; no request fails |
+| CA-T125 | A state that waits for the owner, one that ended and `working`, each reported again with a later change, and late | `state_since` moves in the first two and stays in the third; the late one is skipped |
+| CA-T126 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
+| CA-T127 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
+| CA-T128 | App: no reading, a reading from before the reset | "no reading", never 0 |
+| CA-T129 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
+| CA-T130 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
+| CA-T131 | App, menu bar: near a limit, used up, old, no reading, something needs the owner | the first of D-CA-25-4 decides icon and color; "?" and never 0 |
+| CA-T132 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
+| CA-T133 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
+| CA-T134 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence, no question any more, "Stop" until the end; "went on already" |
+| CA-T135 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
+| CA-T136 | App: an ended session marked as done, alone and with others, one of them changed meanwhile | it needs nobody and keeps its sentence; the changed one stays, and the page says so |
+| CA-T137 | App: the buttons of an account on macOS, Windows, iOS and Android | signing in and adding only on macOS, elsewhere the sentence; "Remove" not for an account that is active or is being activated, also when that begins during the question |
+| CA-T138 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | a new account stands once; the host and the service before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
+| CA-T139 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
+| CA-T140 | App: every alert of 20.9 and an unknown one, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
+| CA-T141 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
 
 ## 14. Tickets
 
@@ -688,9 +688,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-11 | account tasks, alerts, version and pull request in the report of the service (20.5, 20.8) | built against fakes and the real server; no real sign-in |
 | CA-17 | the switch cloud or local (16) | built |
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
-| CA-19 | area Cloud in the apps: overview, sessions, the switch (18.1 to 18.3, 18.5) | built |
-| CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (18.3 to 18.7) | built |
-| CA-25 | the accounts in the menu bar and the notification area (18.9) | built; switching, next account, sign-in and alerts of the account service wait for the server |
+| CA-19 | area Cloud in the apps: overview, sessions, the switch (21.1 to 21.3, 21.5) | built |
+| CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (21.3 to 21.7) | built |
+| CA-25 | the accounts in the menu bar and the notification area (21.9) | built; switching, next account, sign-in and alerts of the account service wait for the server |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -1699,7 +1699,7 @@ This is the whole list. The service sends no other one: a refusal with another c
 | `paid_usage_on` | paid extra usage is on for the account, so it gets no work | switch it off at the provider |
 | `environment_missing` | the account has no cloud environment yet, so it takes no cloud session | make one at the provider and enter it in the account list on the host |
 
-## 18. The area Cloud in the apps
+## 21. The area Cloud in the apps
 
 One area for owners on macOS, Windows, iOS and Android, outside the administration. The desktop
 opens it from the group "Live and statistics" of the sidebar in the content column (D16), the
@@ -1710,7 +1710,7 @@ The area shows when the signed-in person is an active owner and the server answe
 answers `404`, and the area stays away without an error; the app asks again after the next
 connection. A link to a hidden area shows "Not found or no access".
 
-### 18.1 States
+### 21.1 States
 
 One table in the app (`cloud_states.dart`) maps every state to its run state, its actor and one
 sentence in both languages; it follows section 10, and a test fails for a state without a row.
@@ -1726,7 +1726,7 @@ sentence and needs nobody. A stop that the server still names (17.2) is not show
 session, nor when the session entered a state with the actor `owner` after the stop: that is later
 work, so the sentence of its state applies and the owner is needed.
 
-### 18.2 Overview
+### 21.2 Overview
 
 The first line answers whether anything needs the owner: "Nothing needs you" or how many things do,
 with the time of the newest report. Below it stand, in this order: the banner while starts are
@@ -1738,7 +1738,7 @@ there. When some changed in the meantime, the page says how many and shows them 
 
 These need the owner:
 
-1. a session whose state has the actor `owner` and about which the owner has not decided yet (18.1).
+1. a session whose state has the actor `owner` and about which the owner has not decided yet (21.1).
    Other sessions of the same thread do not matter: one run orders many agents in one thread, so a
    newer one is no second try. The app reads every page of them;
 2. an account whose login has expired or expires within `client.cloud_login_warning`, unless a
@@ -1749,9 +1749,9 @@ These need the owner:
    `limit_unclear` ask nothing of the owner, so they stand only in the monitoring;
 4. paused starts, as one thing, only while an order waits for them.
 
-### 18.3 Sessions and log
+### 21.3 Sessions and log
 
-The list has the filters all, open, needs you (the sessions of 18.2) and ended. The page of a
+The list has the filters all, open, needs you (the sessions of 21.2) and ended. The page of a
 session shows its chat, the sentence of its state, since when, "Stop" while the session is open,
 "Send again" and "Do not send" for an uncertain message, "Done" for an end that needs the owner
 (17.2), account, branch, first and last report, its history and three links: the chat, the pull
@@ -1759,7 +1759,7 @@ request with the result, and the session on claude.ai (the last two only `https`
 the system). The history is the newest page of the log about this session; the page says when older
 entries exist. The log shows time, action, subject and the code of the service.
 
-### 18.4 Accounts
+### 21.4 Accounts
 
 One tile per account with the two facts of 17.1 as badges: "Cloud" for `cloud_enabled`, otherwise
 "Local only", and "Active on your computers" for the `local_login` `active`; "Next" marks the
@@ -1794,7 +1794,7 @@ code is sent, when the state changes and when the page is left; the app never st
 it. Then the page says that the code waits, that it is checked, that it did not work and a new link is
 there, or, when the server lost it (17.8 item 5), that it is to be entered again.
 
-### 18.5 The switch and the projects
+### 21.5 The switch and the projects
 
 The menu of a channel and of a chat has the entry "Cloud or local..." for an owner. The dialog
 offers inherit, cloud and local with an optional reason, and says what applies now and where it
@@ -1803,7 +1803,7 @@ without passwords or access keys and keeps the text. A direct message has no ent
 project, the chats with a switch of their own and the other channels, each with place, origin and
 reason; a tap opens the dialog.
 
-### 18.6 Monitoring
+### 21.6 Monitoring
 
 Only what the server has: per reporting app when one of its access keys was last used and when they
 expire, and from 17.9 its last report, its version and its alerts. A service whose last report is
@@ -1812,7 +1812,7 @@ ones among the newest sessions, and per account the time of the reading and the 
 seen" is as coarse as `identity.last_active_granularity`. The server knows no load and no error text
 of a service, so the page shows none.
 
-### 18.7 Settings
+### 21.7 Settings
 
 The pause of the starts applies at once and changes nothing else. The default place and the four
 limits are saved together with `If-Match`; the page says what an empty limit means (17.4), and an
@@ -1820,7 +1820,7 @@ empty one per account comes back as 15. When the
 settings changed in between, the page says so and keeps the entries, and the next save applies them
 to the new version.
 
-### 18.8 Reading
+### 21.8 Reading
 
 A page reads when it becomes visible and then every `client.cloud_poll_interval`; the accounts every
 `client.cloud_task_poll_interval` while a task is open. It does not read
@@ -1828,7 +1828,7 @@ while another page covers it or the app is hidden. While reads fail the pause do
 `client.cloud_poll_backoff_max`, and the last data stays with a note. Nothing is stored on the
 device.
 
-### 18.9 Menu bar and notification area
+### 21.9 Menu bar and notification area
 
 A switch in the settings of the area, per device and off at first, keeps the accounts in sight on
 macOS and Windows, also with the window closed (docs/decisions.d/CA-25.md). A phone does not have
@@ -1837,7 +1837,7 @@ it.
 **The item.** macOS shows an icon with the name and both used percentages of the account that is
 active on the owner's computers. Windows shows the 5-hour percentage inside the icon and the rest on
 hovering. The icon has a color and a sign for the first of these that applies: something needs the
-owner (18.2), no reading, a reading older than `client.cloud_reading_old`, a window used up, a
+owner (21.2), no reading, a reading older than `client.cloud_reading_old`, a window used up, a
 window from `client.cloud_usage_near` percent on, fine. A window without a current reading shows
 "?". The menu of the item has "Open", "Open Cloud" and "Quit", and the entry of computer use while
 one is live.
@@ -1854,6 +1854,6 @@ are then shorter, without the line over seven days.
 
 **The app meanwhile.** On macOS closing the window hides it while the display is on, as on Windows;
 Quit ends the app. The Dock icon and "Open" bring the window back, and so does the end of the
-display. The data are read as in 18.8, but also with the window hidden. After a login of the system
+display. The data are read as in 21.8, but also with the window hidden. After a login of the system
 the app starts by itself only with "Start at login", on request without its window
 ([15](15-client-architecture.md) 10.3).

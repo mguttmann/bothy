@@ -330,7 +330,7 @@ forum row; the rows below the rule table cover them.
 
 ## M14 Cloud
 
-01 5.3 M14 and 28 section 18 (CA-19, CA-20), portrait: the overview, every section and the page of
+01 5.3 M14 and 28 section 21 (CA-19, CA-20), portrait: the overview, every section and the page of
 a session.
 
 | Rule of 01 section 8 | Where | Platform | Automated evidence | State | Manual pass |

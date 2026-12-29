@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The parts the pages of the area Cloud share (docs/spec/28-cloud-agents.md 18): times, cards,
+/// The parts the pages of the area Cloud share (docs/spec/28-cloud-agents.md 21): times, cards,
 /// headings, the row of a cloud session and the usage of an account.
 library;
 
@@ -425,7 +425,7 @@ class CloudUsageBars extends StatelessWidget {
 }
 
 /// On every device but the Mac, where a login is not renewed: that this happens on the Mac (28
-/// 18.4). Nothing on the Mac.
+/// 21.4). Nothing on the Mac.
 class CloudLoginOnMac extends ConsumerWidget {
   /// Creates the line.
   const CloudLoginOnMac({super.key});

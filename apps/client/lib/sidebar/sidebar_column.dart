@@ -121,7 +121,7 @@ class SidebarView extends StatelessWidget {
   /// hides it (the phone).
   final VoidCallback? onLive;
 
-  /// Opens the area Cloud, or null for a person it is not for (28 18).
+  /// Opens the area Cloud, or null for a person it is not for (28 21).
   final VoidCallback? onCloud;
 
   /// Opens "Statistics" (A7).

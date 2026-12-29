@@ -21,14 +21,14 @@ enum TrayAction {
   /// Stop the live computer sessions of the owner (27 8.3 `stopped_by_user`).
   stopComputer,
 
-  /// Open the panel with the accounts (28 18.9).
+  /// Open the panel with the accounts (28 21.9).
   panel,
 
-  /// Show the area Cloud in the window (28 18.9).
+  /// Show the area Cloud in the window (28 21.9).
   openCloud,
 }
 
-/// The accounts in the item (28 18.9): the icon, the text next to it where the platform shows
+/// The accounts in the item (28 21.9): the icon, the text next to it where the platform shows
 /// one, the text on hovering and the menu entry [cloudLabel].
 final class TrayStatus {
   /// Creates the status.

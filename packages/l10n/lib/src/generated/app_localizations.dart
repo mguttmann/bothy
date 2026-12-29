@@ -20114,7 +20114,7 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 file has no copy on this device and was left out} other{{count} files have no copy on this device and were left out}}'**
   String outboxFilesLeftOut(int count);
 
-  /// Name of the area of the cloud agents in the sidebar, under Me and as the page title (28 18).
+  /// Name of the area of the cloud agents in the sidebar, under Me and as the page title (28 21).
   ///
   /// In en, this message translates to:
   /// **'Cloud'**
@@ -20360,7 +20360,7 @@ abstract class AppLocalizations {
   /// **'The order took too long and was stopped. Decide whether to go on.'**
   String get cloudStateOutOfTime;
 
-  /// Neutral sentence for a state of a newer server (28 18).
+  /// Neutral sentence for a state of a newer server (28 21).
   ///
   /// In en, this message translates to:
   /// **'The cloud session is in a state that this app does not know yet.'**

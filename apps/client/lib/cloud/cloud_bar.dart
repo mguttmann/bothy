@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The accounts in the menu bar of macOS and the notification area of Windows
-/// (docs/spec/28-cloud-agents.md 18.9; docs/decisions.d/CA-25.md): the switch on this device, and
+/// (docs/spec/28-cloud-agents.md 21.9; docs/decisions.d/CA-25.md): the switch on this device, and
 /// the reader that keeps the item and its panel up to date while the window may be closed.
 library;
 
@@ -320,7 +320,7 @@ final class CloudBar {
         if (!_disposed) _openCloud();
         return;
       case CloudBarAccountTask(:final id, :final signIn):
-        // The confirmation needs the window, so the page of the accounts does it (18.9).
+        // The confirmation needs the window, so the page of the accounts does it (21.9).
         await _panel.close();
         if (!_disposed) {
           _ref.read(cloudWishProvider.notifier).set((

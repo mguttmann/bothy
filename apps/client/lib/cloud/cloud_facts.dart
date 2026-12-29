@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What the area Cloud concludes from the data of the server, as pure functions
-/// (docs/spec/28-cloud-agents.md 18): whether something needs the owner, and when a usage
+/// (docs/spec/28-cloud-agents.md 21): whether something needs the owner, and when a usage
 /// reading still says something.
 library;
 

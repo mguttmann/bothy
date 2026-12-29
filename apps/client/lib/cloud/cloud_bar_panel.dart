@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The panel under the item in the menu bar or the notification area: all accounts at one
-/// glance (docs/spec/28-cloud-agents.md 18.9). It runs in an engine of its own and has only the
+/// glance (docs/spec/28-cloud-agents.md 21.9). It runs in an engine of its own and has only the
 /// view the main app sends (docs/decisions.d/CA-25.md D-CA-25-3).
 library;
 

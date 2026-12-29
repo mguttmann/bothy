@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// What the owner can decide about a cloud session (docs/spec/28-cloud-agents.md 17.2, 18.3):
+/// What the owner can decide about a cloud session (docs/spec/28-cloud-agents.md 17.2, 21.3):
 /// stop it, say whether an uncertain message is sent again, and mark an end as done.
 library;
 

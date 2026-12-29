@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-25: what the menu bar and the notification area show (28 18.9): the level of the icon, the
+// CA-25: what the menu bar and the notification area show (28 21.9): the level of the icon, the
 // texts, the trend, the order of the accounts and the form for the panel's own engine.
 
 import 'dart:convert';
@@ -85,6 +85,7 @@ void main() {
       expect(v.tooltip, 'Account A\n5 hours: 53%\n7 days: 8%');
     });
 
+    // CA-T131
     test('a window without a current reading is "?", never 0', () {
       final v = viewOf([active(five: null)]);
       expect(v.title, 'Account A ? 8%');
@@ -119,6 +120,7 @@ void main() {
     });
   });
 
+  // CA-T131
   group('the level, the most urgent first:', () {
     test('near from 80 percent, limit from 100, in either window', () {
       expect(viewOf([active(five: 79)]).level, CloudBarLevel.ok);

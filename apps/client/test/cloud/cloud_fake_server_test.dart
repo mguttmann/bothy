@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-19, CA-20: the area Cloud against the fake server (28 16, 17, 18), headless: an owner gets
+// CA-19, CA-20: the area Cloud against the fake server (28 16, 17, 21), headless: an owner gets
 // it, a person who is no owner sends no request, a server before stage CA hides it without an
 // error, and the port reads and writes what the contract says.
 
@@ -110,12 +110,14 @@ void main() {
     expect(await c.read(cloudBarSettingProvider.future), isTrue);
   });
 
+  // CA-T127
   test('a person who is no owner sends no request', () async {
     await login(WorldSeed.samLogin);
     expect(await c.read(cloudAvailableProvider.future), isFalse);
     expect(cloudRequests(), isEmpty);
   });
 
+  // CA-T127
   test('a server before stage CA hides the area without an error', () async {
     fake.server.world.cloud.offered = false;
     await login(WorldSeed.alexLogin);
@@ -257,6 +259,7 @@ void main() {
     },
   );
 
+  // CA-T139
   test('a sign-in with its confirmation, link and code; the log of one '
       'session and the alerts', () async {
     final prompt = _Prompt();

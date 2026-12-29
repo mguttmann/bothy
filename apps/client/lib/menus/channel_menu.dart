@@ -154,7 +154,7 @@ class ChannelMenu extends StatelessWidget {
 /// The entries of the menu of [channel]: the level submenus, with the capability `export` in
 /// the channel view "Export history", and with `manage` "Let agents continue on their own..."
 /// (01 6.21 item 5), for an owner in a text channel "Team channel..." (09 3.9.1) and for an owner
-/// "Cloud or local..." (28 18.5).
+/// "Cloud or local..." (28 21.5).
 List<Widget> channelMenuItems(
   BuildContext context,
   WidgetRef ref,
@@ -188,7 +188,7 @@ List<Widget> channelMenuItems(
     ...autonomousRunsMenuItems(context, ref, channel),
     // 09 3.9.1: the team dialog of a text channel, for owners only.
     ...teamMenuItems(context, ref, channel),
-    // 28 18.5: cloud or local, for owners only.
+    // 28 21.5: cloud or local, for owners only.
     ...cloudPlaceMenuItems(context, ref, channel),
   ];
 }

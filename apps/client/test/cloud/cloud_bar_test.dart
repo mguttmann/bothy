@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-25: the display in the menu bar and the notification area while it runs (28 18.9): only when
+// CA-25: the display in the menu bar and the notification area while it runs (28 21.9): only when
 // turned on, for an owner with the area Cloud on a desktop; it reads with the window closed,
 // does what the panel asks for, and leaves the app as before when it ends.
 
@@ -124,6 +124,7 @@ void main() {
     ('no owner or no area Cloud', 'macos', true, false),
     ('a phone', 'ios', true, true),
   ]) {
+    // CA-T132
     test('$name: the app behaves as before', () async {
       await start(platform: platform, on: on, available: available);
       expect(c.read(cloudBarProvider), isNull);
@@ -134,6 +135,7 @@ void main() {
     });
   }
 
+  // CA-T133
   test(
     'turned off while the window is hidden, the window comes back',
     () async {
@@ -245,6 +247,7 @@ void main() {
     expect(tray.statuses.last, isNull);
   });
 
+  // CA-T141
   test('an account pressed in the panel goes to the window, where the '
       'confirmation can show', () async {
     await start();

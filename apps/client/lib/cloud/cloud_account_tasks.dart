@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What the owner asked for about an account and how far it is (docs/spec/28-cloud-agents.md 17.8,
-/// 18.4), with the sign-in on the Mac: the host of the link, the link and the one-time code.
+/// 21.4), with the sign-in on the Mac: the host of the link, the link and the one-time code.
 ///
 /// The code is a secret. It stands in the field until it is sent or the page is left, and nowhere
 /// else: it is not stored, not logged and in no message.

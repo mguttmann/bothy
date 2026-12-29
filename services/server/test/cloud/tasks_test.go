@@ -145,7 +145,7 @@ func (e *env) wantNowhere(secrets ...string) {
 	}
 }
 
-// TestSignIn_TheCodeGoesOnceToTheServiceThatAsked (CA-T25).
+// TestSignIn_TheCodeGoesOnceToTheServiceThatAsked (CA-T120).
 func TestSignIn_TheCodeGoesOnceToTheServiceThatAsked(t *testing.T) {
 	t.Parallel()
 	log := &logBuffer{}
@@ -256,7 +256,7 @@ func TestSignIn_TheCodeGoesOnceToTheServiceThatAsked(t *testing.T) {
 	}
 }
 
-// TestSignIn_RefusedCodesAreNotRepeated (CA-T25): the answer to a code of a wrong form does not show it.
+// TestSignIn_RefusedCodesAreNotRepeated (CA-T120): the answer to a code of a wrong form does not show it.
 func TestSignIn_RefusedCodesAreNotRepeated(t *testing.T) {
 	t.Parallel()
 	log := &logBuffer{}
@@ -283,7 +283,7 @@ func TestSignIn_RefusedCodesAreNotRepeated(t *testing.T) {
 	e.wantNowhere("SECRET4711", "SECRET 4711")
 }
 
-// TestTasks_EndsAndRefusals (CA-T26).
+// TestTasks_EndsAndRefusals (CA-T121).
 func TestTasks_EndsAndRefusals(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -367,7 +367,7 @@ func TestTasks_EndsAndRefusals(t *testing.T) {
 	e.must(e.owner, http.MethodPost, "/cloud/accounts", map[string]any{"label": "alex@example.com"}, http.StatusBadRequest)
 }
 
-// TestSignIn_AfterARestart (CA-T26): a restart forgets the code, and the owner enters it again.
+// TestSignIn_AfterARestart (CA-T121): a restart forgets the code, and the owner enters it again.
 func TestSignIn_AfterARestart(t *testing.T) {
 	t.Parallel()
 	var upstream atomic.Pointer[url.URL]
@@ -408,7 +408,7 @@ func TestSignIn_AfterARestart(t *testing.T) {
 	}
 }
 
-// TestReport_NextAlertsServiceAndPullRequest (CA-T28).
+// TestReport_NextAlertsServiceAndPullRequest (CA-T123).
 func TestReport_NextAlertsServiceAndPullRequest(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-19, CA-20: the pages of the area Cloud on the desktop and on the phone (28 18): the
+// CA-19, CA-20: the pages of the area Cloud on the desktop and on the phone (28 21): the
 // overview says at one glance whether something needs the owner, a missing percentage is never
 // 0, and the settings keep the entries when somebody else was faster.
 
@@ -136,6 +136,7 @@ void main() {
         expect(at(), '/cloud/sessions/${uuid(0xc02)}');
       });
 
+      // CA-T134
       testWidgets('"send again?" is answered in the overview', (tester) async {
         final cloud = busyCloud();
         await pump(tester, cloud, '/cloud', phone: phone);
@@ -286,6 +287,7 @@ void main() {
         expect(find.byKey(const ValueKey('cloud.session.done')), findsNothing);
       });
 
+      // CA-T136
       testWidgets('all ended ones together, only as the page shows them', (
         tester,
       ) async {
@@ -314,6 +316,7 @@ void main() {
         expect(find.text(en.cloudNeedsYouCount(3)), findsOneWidget);
       });
 
+      // CA-T140
       testWidgets('an alert of a service and the next account', (tester) async {
         final cloud = busyCloud()
           ..sessionList = []
@@ -348,6 +351,7 @@ void main() {
         expect(find.text(en.cloudServiceSilent), findsOneWidget);
       });
 
+      // CA-T140
       testWidgets('every alert has a sentence; the ones that ask nothing of '
           'the owner stand only in the monitoring', (tester) async {
         final b = dsIsolate('Account B');
@@ -382,6 +386,7 @@ void main() {
         }
       });
 
+      // CA-T140
       testWidgets('the pull request opens in the browser, only as https', (
         tester,
       ) async {
@@ -576,6 +581,7 @@ void main() {
         expect(find.text(en.cloudNoneOpen), findsOneWidget);
       });
 
+      // CA-T128
       testWidgets('accounts: a missing reading is never 0', (tester) async {
         final cloud = busyCloud()
           ..accountList = [
@@ -694,6 +700,7 @@ void main() {
         expect(find.text(en.cloudSetSaved), findsOneWidget);
       });
 
+      // CA-T129
       testWidgets('settings: a conflict keeps the entries for a second save', (
         tester,
       ) async {

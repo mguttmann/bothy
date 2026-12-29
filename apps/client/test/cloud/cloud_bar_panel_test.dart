@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-25: the panel under the item (28 18.9) in its own engine: it shows only what the main app
+// CA-25: the panel under the item (28 21.9) in its own engine: it shows only what the main app
 // sends, tells its height, and sends what the person pressed.
 
 import 'package:client/cloud/cloud_bar.dart';

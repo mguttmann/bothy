@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // CA-19, CA-20: what needs the owner, when a reading counts, and the pauses between two reads
-// (28 18).
+// (28 21).
 
 import 'package:api_client/api_client.dart';
 import 'package:client/cloud/cloud_api.dart';
@@ -114,6 +114,7 @@ void main() {
       expect(n.count, 3);
     });
 
+    // CA-T135
     test('a failed session counts whatever else happens in its chat', () {
       final failed = session(
         1,
@@ -151,6 +152,7 @@ void main() {
       );
     });
 
+    // CA-T135
     test('nothing is missed behind the first page', () async {
       final cloud = MemoryCloud()
         ..pageSize = 3

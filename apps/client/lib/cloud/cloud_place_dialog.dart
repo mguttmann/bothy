@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The switch cloud, local or inherited of a channel and of a chat (docs/spec/
-/// 28-cloud-agents.md 16, 18.5): an entry of the channel menu and of the chat menu for owners
+/// 28-cloud-agents.md 16, 21.5): an entry of the channel menu and of the chat menu for owners
 /// that opens a dialog with the three choices, the reason, and what applies now and why.
 library;
 
@@ -144,7 +144,7 @@ class _CloudPlaceDialogState extends State<CloudPlaceDialog> {
     final failure = apiFailureOrInternal(error);
     setState(() {
       _busy = false;
-      // The reason is the only free text, so an invalid input is about it (28 18.5).
+      // The reason is the only free text, so an invalid input is about it (28 21.5).
       _failure = failure.code == 'validation_failed'
           ? l.cloudPlaceReasonRefused
           : apiFailureText(l, failure);

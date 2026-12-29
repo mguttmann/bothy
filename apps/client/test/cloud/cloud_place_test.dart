@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-19, CA-20: the switch cloud, local or inherited (28 16, 18.5) in the menu of a channel and
+// CA-19, CA-20: the switch cloud, local or inherited (28 16, 21.5) in the menu of a channel and
 // of a chat, for owners only, and the list of the projects.
 
 import 'package:api_client/api_client.dart' show CloudPlaceValue;

@@ -189,7 +189,7 @@ built in several milestones, the remark names the build milestones from the
 | Statistics | core | D, W | `stats.read` | |
 | Live topology of the agent runs, backend view, delivery and sync live, playable daily timeline | core | D, M, W | `stats.read`, `cost.read.aggregate` | own measurement, no values per person; [25-visualization.md](25-visualization.md); mobile screen M10; build: visualization track after the early M4 tickets against fixtures, server and apps M6 |
 | Executive page with SLO traffic light "own measurement" | core | D, M, W | `stats.read`, `cost.read.aggregate` | traffic light only for owners; build M6 |
-| Cloud agents: what needs the owner, sessions, accounts with their usage, the switch cloud or local, limits and log | core | D, M | `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.session.read`, `cloud.log.read`, `cloud.place.read`, `cloud.place.set` | owners only; [28-cloud-agents.md](28-cloud-agents.md) 18; screens D16 and M14 |
+| Cloud agents: what needs the owner, sessions, accounts with their usage, the switch cloud or local, limits and log | core | D, M | `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.session.read`, `cloud.log.read`, `cloud.place.read`, `cloud.place.set` | owners only; [28-cloud-agents.md](28-cloud-agents.md) 21; screens D16 and M14 |
 | TV mode (full screen, dark, rotating views) | core | D, W | `stats.read` | costs hidden by default; build M6; screen D13 |
 | Grafana panel plugin "Bothy Live" for operations | core | Grafana | none (permissions of Grafana) | build M7; unsigned locally until V1, signature later |
 | Embed Grafana dashboards in apps | never | | | only optionally in the web console, off by default ([ADR 0069](../adr/0069-visualization-on-two-levels-without-iframes-in-apps.md)) |
@@ -790,7 +790,7 @@ overview.
 +----------------------------------+-------------------------------------------------+
 ```
 
-**D16 Cloud.** Owners only ([28-cloud-agents.md](28-cloud-agents.md) 18). Opens with "Cloud" in the
+**D16 Cloud.** Owners only ([28-cloud-agents.md](28-cloud-agents.md) 21). Opens with "Cloud" in the
 group "Live and statistics" of the sidebar, in the content column: the sections as a row of chips
 (Overview, Sessions, Accounts, Projects, Monitoring, Settings, Log) and the open section below. The
 overview starts with one line that says whether anything needs the owner.

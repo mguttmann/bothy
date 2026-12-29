@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The usage of an account in the last 7 days (docs/spec/28-cloud-agents.md 18.4): the highest
+/// The usage of an account in the last 7 days (docs/spec/28-cloud-agents.md 21.4): the highest
 /// used percent per hour of both windows on one scale from 0 to 100 percent.
 library;
 

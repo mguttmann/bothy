@@ -18963,7 +18963,7 @@
   },
   "cloudTitle": "Cloud",
   "@cloudTitle": {
-    "description": "Name of the area of the cloud agents in the sidebar, under Me and as the page title (28 18)."
+    "description": "Name of the area of the cloud agents in the sidebar, under Me and as the page title (28 21)."
   },
   "cloudEntryHint": "Cloud sessions and accounts, and what needs you",
   "@cloudEntryHint": {
@@ -19127,7 +19127,7 @@
   },
   "cloudStateUnknown": "The cloud session is in a state that this app does not know yet.",
   "@cloudStateUnknown": {
-    "description": "Neutral sentence for a state of a newer server (28 18)."
+    "description": "Neutral sentence for a state of a newer server (28 21)."
   },
   "cloudStateServiceUnknown": "The cloud service reports a state that this version of Bothy does not know.",
   "@cloudStateServiceUnknown": {

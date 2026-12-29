@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The area Cloud of the apps, for owners only (docs/spec/28-cloud-agents.md 18; docs/spec/
+/// The area Cloud of the apps, for owners only (docs/spec/28-cloud-agents.md 21; docs/spec/
 /// 01-product.md 5.1 D16, 5.3 M14): on the desktop beside the sidebar with its sections as
 /// chips, on the phone under Me with the overview first and one page per section.
 library;

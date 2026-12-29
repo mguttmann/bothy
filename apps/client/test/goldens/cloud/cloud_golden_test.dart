@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The goldens of the area Cloud (28 18; CA-19, CA-20): the overview, the page of a session and
+// The goldens of the area Cloud (28 21; CA-19, CA-20): the overview, the page of a session and
 // the accounts, beside the sidebar of the desktop and as pages of the phone. Light and dark,
 // text scaling 1 and 2, German and English. One file per page, form and theme keeps each file
 // below repo.max_file_kb.
@@ -38,7 +38,7 @@ Widget phoneScene(String path) => phoneFrame(
 );
 
 void main() {
-  // The panel under the item in the menu bar (28 18.9, CA-25).
+  // The panel under the item in the menu bar (28 21.9, CA-25).
   for (final theme in DsThemeMode.values) {
     goldenTest(
       'cloud_bar in ${theme.name}, text scale 1 and 2, de and en',

@@ -204,7 +204,7 @@ enum CloudSection {
 const String cloudPath = '/cloud';
 
 /// `/cloud`, `/cloud/{section}` and `/cloud/sessions/{cloud_session_id}`: the area Cloud of an
-/// owner (28 18).
+/// owner (28 21).
 final class CloudLocation extends AppLocation {
   /// Creates the location.
   const CloudLocation(this.section, [this.sessionId]);

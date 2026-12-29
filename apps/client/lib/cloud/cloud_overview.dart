@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The overview of the area Cloud (docs/spec/28-cloud-agents.md 18.2): its first line answers
+/// The overview of the area Cloud (docs/spec/28-cloud-agents.md 21.2): its first line answers
 /// whether anything needs the owner; below it what that is, the open sessions and the accounts.
 library;
 

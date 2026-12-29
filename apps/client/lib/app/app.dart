@@ -287,7 +287,7 @@ class _ClientAppState extends ConsumerState<ClientApp> {
     ref.watch(desktopShellProvider);
     // The tray entry that stops the owner's computer sessions (CU-07, 27 11 item 4).
     ref.watch(computerTrayProvider);
-    // The accounts in the menu bar or the notification area (28 18.9), when turned on.
+    // The accounts in the menu bar or the notification area (28 21.9), when turned on.
     ref.watch(cloudBarProvider);
     ref.listen(cloudBarOpenedProvider, (_, _) {
       unawaited(ref.read(windowBehaviorProvider).open());
@@ -433,7 +433,7 @@ List<RouteBase> _phoneRoutes() => [
     '/mentions',
     // "Live" of the sidebar (D12).
     '/live',
-    // The area Cloud of an owner (28 18).
+    // The area Cloud of an owner (28 21).
     '/cloud',
     '/cloud/:section',
     '/cloud/:section/:id',
@@ -514,7 +514,7 @@ List<RouteBase> _desktopRoutes(Widget Function(Uri location) shell) {
       '/mentions',
       // "Live" of the sidebar (D12).
       '/live',
-      // The area Cloud of an owner (28 18).
+      // The area Cloud of an owner (28 21).
       '/cloud',
       '/cloud/:section',
       '/cloud/:section/:id',

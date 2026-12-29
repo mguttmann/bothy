@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The icon of the display in the menu bar and the notification area, drawn in Dart
-/// (docs/spec/28-cloud-agents.md 18.9; docs/decisions.d/CA-25.md D-CA-25-4, D-CA-25-5).
+/// (docs/spec/28-cloud-agents.md 21.9; docs/decisions.d/CA-25.md D-CA-25-4, D-CA-25-5).
 library;
 
 import 'dart:typed_data';

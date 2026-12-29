@@ -310,6 +310,7 @@ def test_a_result_with_a_secret_is_refused_with_its_place(make: Make) -> None:
     assert FAKE not in json.dumps(result)
 
 
+# CA-T116
 def test_no_launch_from_a_folder_without_deny_rule_and_guard(make: Make) -> None:
     kit = make()
     service = kit.service
@@ -328,6 +329,7 @@ def test_no_launch_from_a_folder_without_deny_rule_and_guard(make: Make) -> None
     assert len(service.cloud.launches) == 1
 
 
+# CA-T116
 def test_a_folder_that_never_gets_the_rules_ends_the_order(
     make: Make, monkeypatch: pytest.MonkeyPatch
 ) -> None:

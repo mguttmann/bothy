@@ -295,7 +295,7 @@ final class AppPorts {
   /// The icon in the Windows notification area (brief M4-30).
   final TrayPort tray;
 
-  /// The panel with the accounts under the tray icon (28 18.9); none on the phones.
+  /// The panel with the accounts under the tray icon (28 21.9); none on the phones.
   final TrayPanelPort trayPanel;
 
   /// "Start at login" of the platform, a device setting (brief M4-30 Design note 4).

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The projects of the area Cloud (docs/spec/28-cloud-agents.md 16, 18.5): cloud or local per
+/// The projects of the area Cloud (docs/spec/28-cloud-agents.md 16, 21.5): cloud or local per
 /// project with its origin and reason; a tap opens the switch.
 library;
 

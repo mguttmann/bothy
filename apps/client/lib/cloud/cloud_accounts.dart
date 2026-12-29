@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The accounts of the area Cloud (docs/spec/28-cloud-agents.md 17.1, 18.4): both usage windows,
+/// The accounts of the area Cloud (docs/spec/28-cloud-agents.md 17.1, 21.4): both usage windows,
 /// the last 7 days as a chart, the login expiry, what it serves and the pause.
 library;
 
@@ -137,7 +137,7 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
     });
   }
 
-  /// Does what the owner pressed in the panel of the menu bar a moment ago (28 18.9).
+  /// Does what the owner pressed in the panel of the menu bar a moment ago (28 21.9).
   void _takeWish() {
     if (!mounted) return;
     final wish = ref.read(cloudWishProvider.notifier).take();

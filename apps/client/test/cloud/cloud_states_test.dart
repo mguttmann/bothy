@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // CA-19: one table maps every state of a cloud session to who acts and to a sentence in both
-// languages (28 10, 18.1). The table of the app equals the one of the chapter.
+// languages (28 10, 21.1). The table of the app equals the one of the chapter.
 
 import 'dart:io';
 
@@ -37,6 +37,7 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
   final de = lookupAppLocalizations(const Locale('de'));
 
+  // CA-T126
   test('the table equals the one of the chapter, in its order', () {
     expect([
       for (final MapEntry(:key, :value) in cloudStates.entries)
@@ -127,6 +128,7 @@ void main() {
     expect(asks(CloudSessionState.loginExpired), isFalse, reason: 'open');
   });
 
+  // CA-T135
   test('a stop that still stands after the end says nothing any more', () {
     final failed = session(1, CloudSessionState.resultRefused, stopAsked: true);
     expect(cloudStateOf(failed).sentence(en), en.cloudStateResultRefused);

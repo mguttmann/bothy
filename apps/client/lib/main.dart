@@ -90,7 +90,7 @@ Future<void> main() async {
 }
 
 /// Starts the panel with the accounts under the tray icon, in the second engine that the runners
-/// of macOS and Windows open for it (28 18.9, D-CA-25-3). It has no ports, no session and no
+/// of macOS and Windows open for it (28 21.9, D-CA-25-3). It has no ports, no session and no
 /// plugins: everything it shows comes from the main app.
 @pragma('vm:entry-point')
 void trayPanelMain() {

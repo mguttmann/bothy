@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Accessibility of the area Cloud on the desktop (28 18; 01 8): every session reads its chat,
+// Accessibility of the area Cloud on the desktop (28 21; 01 8): every session reads its chat,
 // state and time in words, the state never by color alone, and every page has labelled
 // controls that stay reachable at text scale 2.
 

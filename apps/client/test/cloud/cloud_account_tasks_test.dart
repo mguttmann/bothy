@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-20: what the owner does with an account (28 17.8, 18.4): make it active, remove it, and on
+// CA-20: what the owner does with an account (28 17.8, 21.4): make it active, remove it, and on
 // the Mac alone sign it in again or add one. The host of the link stands there before it opens,
 // and the one-time code leaves the field when it is sent and nowhere else appears.
 
@@ -91,6 +91,7 @@ void main() {
   ].join('\n');
 
   for (final platform in ['macos', 'windows', 'ios', 'android']) {
+    // CA-T137
     testWidgets('$platform: what is offered', (tester) async {
       await pump(tester, platform: platform);
       final mac = platform == 'macos';
@@ -168,6 +169,7 @@ void main() {
     expect(cloud.taskList.single.kind, CloudAccountTaskKind.remove);
   });
 
+  // CA-T137
   testWidgets('an account that is or becomes active is not removed', (
     tester,
   ) async {
@@ -292,6 +294,7 @@ void main() {
     expect(find.text(en.cloudTaskAdd(dsIsolate('Account-C'))), findsOneWidget);
   });
 
+  // CA-T138
   testWidgets('a new account stands once, also when the service names it', (
     tester,
   ) async {
@@ -319,6 +322,7 @@ void main() {
     expect(find.textContaining(en.cloudTaskExpired), findsOneWidget);
   });
 
+  // CA-T138
   testWidgets('sign in again: host, link, code, wrong code, lost code, done', (
     tester,
   ) async {
@@ -521,6 +525,7 @@ void main() {
     }
   });
 
+  // CA-T138
   testWidgets('every refusal has a sentence', (tester) async {
     for (final (code, text) in [
       ('replaced', en.cloudTaskReplaced),
@@ -578,6 +583,7 @@ void main() {
     ]);
   });
 
+  // CA-T141
   testWidgets('a press in the panel of the menu bar runs here, once and not '
       'when it is old', (tester) async {
     Future<void> wish(DateTime at, {bool signIn = false}) async {

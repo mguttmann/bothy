@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The area Cloud as providers (docs/spec/28-cloud-agents.md 18): the port of the signed-in
+/// The area Cloud as providers (docs/spec/28-cloud-agents.md 21): the port of the signed-in
 /// instance, whether the area shows at all, and the title of a chat a cloud session names.
 ///
 /// The data itself lives in the open page only (`CloudPolled`): nothing is stored on the device.

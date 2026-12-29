@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The monitoring of the area Cloud (docs/spec/28-cloud-agents.md 18.6): what the server knows
+/// The monitoring of the area Cloud (docs/spec/28-cloud-agents.md 21.6): what the server knows
 /// of the services, the readings, the expiry dates and the failed sessions, and nothing else.
 library;
 

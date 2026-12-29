@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// CA-19: the area Cloud has no events, so it reads while it is visible and only then (28 18.8):
+// CA-19: the area Cloud has no events, so it reads while it is visible and only then (28 21.8):
 // at once, at the interval, slower while reads fail, not below another page and not while the
 // app is hidden.
 
@@ -81,6 +81,7 @@ void main() {
     expect(reads(), 2);
   });
 
+  // CA-T130
   testWidgets('while the app is hidden it does not read', (tester) async {
     await tester.pumpWidget(page());
     await tester.pump();
@@ -104,6 +105,7 @@ void main() {
     expect(reads(), 2);
   });
 
+  // CA-T130
   testWidgets('a failure keeps the data, says so and slows down', (
     tester,
   ) async {

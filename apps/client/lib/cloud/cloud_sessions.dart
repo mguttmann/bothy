@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The cloud sessions of the area Cloud (docs/spec/28-cloud-agents.md 18.3): the list with its
+/// The cloud sessions of the area Cloud (docs/spec/28-cloud-agents.md 21.3): the list with its
 /// filters and the page of one session.
 library;
 

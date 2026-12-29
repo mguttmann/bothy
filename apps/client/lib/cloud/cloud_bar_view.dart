@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What the display of the accounts in the menu bar and the notification area shows
-/// (docs/spec/28-cloud-agents.md 18.9; docs/decisions.d/CA-25.md): pure functions that turn the
+/// (docs/spec/28-cloud-agents.md 21.9; docs/decisions.d/CA-25.md): pure functions that turn the
 /// data of the server into finished texts, and their form as a string for the panel, which runs
 /// in an engine of its own.
 library;

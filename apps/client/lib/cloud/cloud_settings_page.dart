@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The settings of the area Cloud (docs/spec/28-cloud-agents.md 17.4, 18.7): pause the starts,
+/// The settings of the area Cloud (docs/spec/28-cloud-agents.md 17.4, 21.7): pause the starts,
 /// the default place and the limits, stored with the version of the settings as `If-Match`.
 library;
 
@@ -88,7 +88,7 @@ class CloudSettingsView extends StatelessWidget {
 }
 
 /// The switch of the accounts in the menu bar or the notification area on this device
-/// (28 18.9); nothing on a phone.
+/// (28 21.9); nothing on a phone.
 class _BarSwitch extends StatelessWidget {
   const _BarSwitch();
 

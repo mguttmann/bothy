@@ -3,7 +3,7 @@
 /// The menu of a thread in the post list and the thread header (brief M4-33 Scope): its
 /// notification level with "Following" for a thread the server follows for the person (13 3.2)
 /// and "Mute until", "Pin to top" or "Unpin" for a forum post (01 6.24), "Cloud or
-/// local..." for an owner (28 18.5), ending with "Delete
+/// local..." for an owner (28 21.5), ending with "Delete
 /// chat..." for its creator or a person with `manage` (01 6.18 items 1 and 2, D-DEL-14).
 library;
 
@@ -81,7 +81,7 @@ class ThreadMenu extends StatelessWidget {
       ...levelMenuItems(context, ref, threadMenuTarget(ref, thread, channel)),
       // 01 6.24: "Pin to top" or "Unpin" of a forum post.
       ...postPinMenuItems(context, ref, thread, channel),
-      // 28 18.5: cloud or local, for owners only.
+      // 28 21.5: cloud or local, for owners only.
       ...cloudPlaceMenuItems(context, ref, channel, thread: thread),
       if (moves case final moves?) ...[
         const Divider(),

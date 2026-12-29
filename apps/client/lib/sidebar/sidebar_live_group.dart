@@ -28,7 +28,7 @@ class SidebarLiveGroup extends StatelessWidget {
   /// Opens "Statistics" (`/admin/statistics`).
   final VoidCallback onStatistics;
 
-  /// Opens the area Cloud (`/cloud`), or null for a person it is not for (28 18).
+  /// Opens the area Cloud (`/cloud`), or null for a person it is not for (28 21).
   final VoidCallback? onCloud;
 
   @override

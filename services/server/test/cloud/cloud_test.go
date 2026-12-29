@@ -434,7 +434,7 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 		}
 	}
 	e.exec(`UPDATE auth_sessions SET step_up_at = NULL, step_up_method = NULL`)
-	for _, r := range guarded { // CA-T27
+	for _, r := range guarded { // CA-T122
 		if got := e.owner.Do(e.Context(), harness.Request{Method: r.method, Path: r.path, Body: r.body}); got.Status != http.StatusUnauthorized || !strings.Contains(string(got.Body), "step_up_required") {
 			t.Errorf("the owner without a step-up: %s %s: %d %s", r.method, r.path, got.Status, got.Body)
 		}
@@ -964,7 +964,7 @@ func TestSession_StopAndAnswer(t *testing.T) {
 	}
 }
 
-// TestSession_Dismiss (CA-T29): the owner marks ends as settled, one or several at once; only the end
+// TestSession_Dismiss (CA-T124): the owner marks ends as settled, one or several at once; only the end
 // that the owner saw, and only until the service reports another state.
 func TestSession_Dismiss(t *testing.T) {
 	t.Parallel()
@@ -1064,7 +1064,7 @@ func TestSession_Dismiss(t *testing.T) {
 	}
 }
 
-// TestSession_NewNeed (CA-T30): a state that waits for the owner is a new need when the service
+// TestSession_NewNeed (CA-T125): a state that waits for the owner is a new need when the service
 // reports a later change under the same name, so a stop of before does not cover it; a state that
 // needs nobody keeps the time it began.
 func TestSession_NewNeed(t *testing.T) {
@@ -1097,7 +1097,7 @@ func TestSession_NewNeed(t *testing.T) {
 	}
 }
 
-// TestSession_WishesDuringReports (CA-T29): wishes about many sessions and reports that name them in
+// TestSession_WishesDuringReports (CA-T124): wishes about many sessions and reports that name them in
 // another order do not lock each other out.
 func TestSession_WishesDuringReports(t *testing.T) {
 	t.Parallel()

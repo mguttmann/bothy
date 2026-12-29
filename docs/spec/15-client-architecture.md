@@ -1065,7 +1065,7 @@ login is a setting (default off). An app that has quit gets no notifications; th
 settings say so.
 
 An owner can turn on the accounts of the cloud agents in the same icon, and on macOS in the menu bar;
-closing the window then hides it on macOS as well ([28](28-cloud-agents.md) 18.9,
+closing the window then hides it on macOS as well ([28](28-cloud-agents.md) 21.9,
 docs/decisions.d/CA-25.md). The panel under the icon is a second Flutter engine with the entry point
 `trayPanelMain`, connected over the channel `bothy/tray_panel`.
 
@@ -1118,7 +1118,7 @@ messages:
 | `/t/{thread_id}?m={message_id}` | Thread, optionally at a message |
 | `/running`, `/mentions`, `/search?q=` | Cross-cutting views |
 | `/running/{run_id}?t={thread_id}` | Run graph D14 of a run (addendum of 2026-10-24, M4-39); `&from=thread` when opened from the live box, so "back" returns to the thread |
-| `/cloud`, `/cloud/{section}`, `/cloud/sessions/{session_id}` | The area Cloud of an owner (28 section 18): the overview, `sessions`, `accounts`, `projects`, `monitoring`, `settings` or `log`, and one session; on the phone in the tab Me |
+| `/cloud`, `/cloud/{section}`, `/cloud/sessions/{session_id}` | The area Cloud of an owner (28 section 21): the overview, `sessions`, `accounts`, `projects`, `monitoring`, `settings` or `log`, and one session; on the phone in the tab Me |
 | `/status` | Status page of 16 12 (M7-21); on the phone in the tab Me |
 | `/admin/...` | Administration |
 
@@ -1594,8 +1594,8 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.voice.limit_notice_lead` | `30s` | how long before `voice.max_duration` the phone shows and announces that a recording ends; the recording stops by itself shortly before the limit |
 | `client.metrics.flush_interval` | `5m` | the client sends metrics this often, and when it moves to the background or quits |
 | `client.status_poll_interval` | `30s` | the web console and the open status page of the apps read the status page again this often (the apps also follow `status.updated`, which a change of agent components alone does not send) |
-| `client.cloud_poll_interval` | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 18) |
-| `client.cloud_task_poll_interval` | `5s` | the page of the accounts reads again this often while something the owner asked for about an account is under way (28 18.8) |
+| `client.cloud_poll_interval` | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 21) |
+| `client.cloud_task_poll_interval` | `5s` | the page of the accounts reads again this often while something the owner asked for about an account is under way (28 21.8) |
 | `client.cloud_poll_backoff_max` | `5m` | longest pause between two reads of the area Cloud while they fail; the pause doubles from `client.cloud_poll_interval` |
 | `client.cloud_login_warning` | `7d` | the login of an account and the access key of a service count as "needs you" or are marked from this long before they expire |
 | `client.cloud_usage_near` | `80` | from this used percent on a usage window of an account counts as close to its limit in the menu bar and the notification area |

@@ -129,7 +129,7 @@ class _HistoryAreaState extends ConsumerState<HistoryArea> {
         // D12: the views of `bothy_viz` with TV mode (brief M6-16).
         return const LivePage();
       case final CloudLocation location:
-        // D16: the area Cloud of an owner (28 18).
+        // D16: the area Cloud of an owner (28 21).
         return CloudPage(location: location, notFound: notFound);
       case final RunGraphLocation location:
         return RunGraphScreen(

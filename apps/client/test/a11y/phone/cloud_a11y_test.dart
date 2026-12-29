@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Accessibility of M14 Cloud on the phone, portrait (28 18; 01 5.3 M14, 8): the overview, every
+// Accessibility of M14 Cloud on the phone, portrait (28 21; 01 5.3 M14, 8): the overview, every
 // section and the page of a session, with the state of every session in words.
 
 import 'package:client/app/router.dart';
