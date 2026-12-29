@@ -937,6 +937,7 @@ Source: [20-privacy.md](../spec/20-privacy.md), section 13.
 | `retention.import_after_completion` | `BOTHY_RETENTION__IMPORT_AFTER_COMPLETION` | Server | duration | `90d` | import state (the source and its items) after the completion or cancellation of the source | active |
 | `retention.privacy_job` | `BOTHY_RETENTION__PRIVACY_JOB` | Server | duration | `1095d` | privacy requests (without export packages) | active |
 | `retention.ops` | `BOTHY_RETENTION__OPS` | Server | duration | `395d` | status page | active |
+| `retention.cloud` | `BOTHY_RETENTION__CLOUD` | Server | duration | `90d` | usage history, sessions and log of the cloud agents, from the hour, the last report and the time of the entry | active |
 | `retention.stats_minutes` | `BOTHY_RETENTION__STATS_MINUTES` | Server | duration | `90d` | minute aggregates of the own measurement (`stats_minutes`); at least the longest SLO period | active |
 | `retention.webhook_deliveries` | `BOTHY_RETENTION__WEBHOOK_DELIVERIES` | Server | duration | `30d` | delivery attempts of outgoing webhooks | active |
 | `retention.job_interval` | `BOTHY_RETENTION__JOB_INTERVAL` | Server | duration | `1h` | interval of the jobs `retention.<class>`; it also bounds the time one run may take | active |

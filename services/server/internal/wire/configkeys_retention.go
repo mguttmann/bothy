@@ -46,6 +46,8 @@ func retentionConfigKeys() []config.Key {
 			Doc: "How long the items and the row of an import source are kept after its completion or cancellation."},
 		{Name: "retention.webhook_deliveries", Kind: config.KindDuration, Default: retentionWebhookDefault, Min: "1d", Chapter: chapter20,
 			Doc: "How long finished delivery attempts of outgoing webhooks are kept."},
+		{Name: "retention.cloud", Kind: config.KindDuration, Default: defaultNinetyDays, Min: "1d", Chapter: chapter20,
+			Doc: "How long the usage history, the sessions and the log of the cloud agents are kept."},
 		{Name: "retention.job_interval", Kind: config.KindDuration, Default: "1h", Min: "1m", Chapter: chapter20,
 			Doc: "Interval of the jobs retention.<class>; it also bounds the time one run may take."},
 		{Name: "retention.batch_size", Kind: config.KindInt, Default: "500", Min: "1", Max: "10000", Chapter: chapter20,

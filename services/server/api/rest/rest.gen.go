@@ -231,6 +231,12 @@ type ServerInterface interface {
 	// PutChannelBehavior Change prompt, skills and mention rules
 	// (PUT /channels/{channel_id}/behavior)
 	PutChannelBehavior(w http.ResponseWriter, r *http.Request, channelId ChannelIdPath, params PutChannelBehaviorParams)
+	// GetChannelCloudPlace Read the place of a channel
+	// (GET /channels/{channel_id}/cloud-place)
+	GetChannelCloudPlace(w http.ResponseWriter, r *http.Request, channelId ChannelIdPath)
+	// SetChannelCloudPlace Set the place of a channel
+	// (PUT /channels/{channel_id}/cloud-place)
+	SetChannelCloudPlace(w http.ResponseWriter, r *http.Request, channelId ChannelIdPath)
 	// ListChannelCommands List commands usable in a channel
 	// (GET /channels/{channel_id}/commands)
 	ListChannelCommands(w http.ResponseWriter, r *http.Request, channelId ChannelIdPath)
@@ -330,6 +336,39 @@ type ServerInterface interface {
 	// SubmitClientMetrics Submit anonymous client measurements
 	// (POST /client-metrics)
 	SubmitClientMetrics(w http.ResponseWriter, r *http.Request)
+	// ListCloudAccounts List the accounts
+	// (GET /cloud/accounts)
+	ListCloudAccounts(w http.ResponseWriter, r *http.Request)
+	// SetCloudAccountPause Pause an account or end its pause
+	// (PUT /cloud/accounts/{account_id}/pause)
+	SetCloudAccountPause(w http.ResponseWriter, r *http.Request, accountId CloudAccountIdPath)
+	// ListCloudAccountUsage Usage history of an account
+	// (GET /cloud/accounts/{account_id}/usage)
+	ListCloudAccountUsage(w http.ResponseWriter, r *http.Request, accountId CloudAccountIdPath, params ListCloudAccountUsageParams)
+	// ListCloudLog List what Bothy started, changed or stopped
+	// (GET /cloud/log)
+	ListCloudLog(w http.ResponseWriter, r *http.Request, params ListCloudLogParams)
+	// ListCloudPlaces List the switches cloud or local
+	// (GET /cloud/places)
+	ListCloudPlaces(w http.ResponseWriter, r *http.Request, params ListCloudPlacesParams)
+	// SubmitCloudReport Report accounts, cloud sessions and log entries
+	// (POST /cloud/reports)
+	SubmitCloudReport(w http.ResponseWriter, r *http.Request, params SubmitCloudReportParams)
+	// CheckCloudRun Check the run an order names
+	// (GET /cloud/runs/{run_id})
+	CheckCloudRun(w http.ResponseWriter, r *http.Request, runId RunIdPath)
+	// ListCloudSessions List the cloud sessions
+	// (GET /cloud/sessions)
+	ListCloudSessions(w http.ResponseWriter, r *http.Request, params ListCloudSessionsParams)
+	// GetCloudSession Read a cloud session
+	// (GET /cloud/sessions/{cloud_session_id})
+	GetCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath)
+	// GetCloudSettings Read the wishes for cloud sessions
+	// (GET /cloud/settings)
+	GetCloudSettings(w http.ResponseWriter, r *http.Request)
+	// PutCloudSettings Set the wishes for cloud sessions
+	// (PUT /cloud/settings)
+	PutCloudSettings(w http.ResponseWriter, r *http.Request, params PutCloudSettingsParams)
 	// AnswerAutocomplete Answer an autocomplete request
 	// (POST /command-autocompletions/{request_id}/answer)
 	AnswerAutocomplete(w http.ResponseWriter, r *http.Request, requestId RequestIdPath)
@@ -798,6 +837,9 @@ type ServerInterface interface {
 	// CancelRun Cancel a run
 	// (POST /runs/{run_id}/cancel)
 	CancelRun(w http.ResponseWriter, r *http.Request, runId RunIdPath, params CancelRunParams)
+	// GetRunCloudPlace Read where the session of a run works
+	// (GET /runs/{run_id}/cloud-place)
+	GetRunCloudPlace(w http.ResponseWriter, r *http.Request, runId RunIdPath, params GetRunCloudPlaceParams)
 	// GetRunContext Load the context of an own active run
 	// (GET /runs/{run_id}/context)
 	GetRunContext(w http.ResponseWriter, r *http.Request, runId RunIdPath)
@@ -972,6 +1014,12 @@ type ServerInterface interface {
 	// CloseThread Mark a thread as done
 	// (POST /threads/{thread_id}/close)
 	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath, params CloseThreadParams)
+	// GetThreadCloudPlace Read the place of a thread
+	// (GET /threads/{thread_id}/cloud-place)
+	GetThreadCloudPlace(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath)
+	// SetThreadCloudPlace Set the place of a thread
+	// (PUT /threads/{thread_id}/cloud-place)
+	SetThreadCloudPlace(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath)
 	// GetThreadCosts Costs of a thread per run
 	// (GET /threads/{thread_id}/costs)
 	GetThreadCosts(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath, params GetThreadCostsParams)
@@ -3991,6 +4039,58 @@ func (siw *ServerInterfaceWrapper) PutChannelBehavior(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetChannelCloudPlace operation middleware
+func (siw *ServerInterfaceWrapper) GetChannelCloudPlace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "channel_id" -------------
+	var channelId ChannelIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channel_id", r.PathValue("channel_id"), &channelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channel_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetChannelCloudPlace(w, r, channelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetChannelCloudPlace operation middleware
+func (siw *ServerInterfaceWrapper) SetChannelCloudPlace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "channel_id" -------------
+	var channelId ChannelIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channel_id", r.PathValue("channel_id"), &channelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channel_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetChannelCloudPlace(w, r, channelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListChannelCommands operation middleware
 func (siw *ServerInterfaceWrapper) ListChannelCommands(w http.ResponseWriter, r *http.Request) {
 
@@ -5371,6 +5471,430 @@ func (siw *ServerInterfaceWrapper) SubmitClientMetrics(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SubmitClientMetrics(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCloudAccounts operation middleware
+func (siw *ServerInterfaceWrapper) ListCloudAccounts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCloudAccounts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetCloudAccountPause operation middleware
+func (siw *ServerInterfaceWrapper) SetCloudAccountPause(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "account_id" -------------
+	var accountId CloudAccountIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account_id", r.PathValue("account_id"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetCloudAccountPause(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCloudAccountUsage operation middleware
+func (siw *ServerInterfaceWrapper) ListCloudAccountUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "account_id" -------------
+	var accountId CloudAccountIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account_id", r.PathValue("account_id"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCloudAccountUsageParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCloudAccountUsage(w, r, accountId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCloudLog operation middleware
+func (siw *ServerInterfaceWrapper) ListCloudLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCloudLogParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCloudLog(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCloudPlaces operation middleware
+func (siw *ServerInterfaceWrapper) ListCloudPlaces(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCloudPlacesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCloudPlaces(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SubmitCloudReport operation middleware
+func (siw *ServerInterfaceWrapper) SubmitCloudReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SubmitCloudReportParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SubmitCloudReport(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckCloudRun operation middleware
+func (siw *ServerInterfaceWrapper) CheckCloudRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run_id" -------------
+	var runId RunIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckCloudRun(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCloudSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListCloudSessions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCloudSessionsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "open" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "open", r.URL.Query(), &params.Open, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "open"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "open", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor", r.URL.Query(), &params.Actor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "thread_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "thread_id", r.URL.Query(), &params.ThreadId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "thread_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCloudSessions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCloudSession operation middleware
+func (siw *ServerInterfaceWrapper) GetCloudSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "cloud_session_id" -------------
+	var cloudSessionId CloudSessionIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cloud_session_id", r.PathValue("cloud_session_id"), &cloudSessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cloud_session_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCloudSession(w, r, cloudSessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCloudSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetCloudSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCloudSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutCloudSettings operation middleware
+func (siw *ServerInterfaceWrapper) PutCloudSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutCloudSettingsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchRequired
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutCloudSettings(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11127,6 +11651,61 @@ func (siw *ServerInterfaceWrapper) CancelRun(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetRunCloudPlace operation middleware
+func (siw *ServerInterfaceWrapper) GetRunCloudPlace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run_id" -------------
+	var runId RunIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunCloudPlaceParams
+
+	// ------------- Optional query parameter "message_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "message_id", r.URL.Query(), &params.MessageId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "message_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "interaction_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "interaction_id", r.URL.Query(), &params.InteractionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "interaction_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "interaction_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunCloudPlace(w, r, runId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRunContext operation middleware
 func (siw *ServerInterfaceWrapper) GetRunContext(w http.ResponseWriter, r *http.Request) {
 
@@ -13813,6 +14392,58 @@ func (siw *ServerInterfaceWrapper) CloseThread(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetThreadCloudPlace operation middleware
+func (siw *ServerInterfaceWrapper) GetThreadCloudPlace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetThreadCloudPlace(w, r, threadId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetThreadCloudPlace operation middleware
+func (siw *ServerInterfaceWrapper) SetThreadCloudPlace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetThreadCloudPlace(w, r, threadId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetThreadCosts operation middleware
 func (siw *ServerInterfaceWrapper) GetThreadCosts(w http.ResponseWriter, r *http.Request) {
 
@@ -16126,6 +16757,22 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/computer/sessions", wrapper.OpenComputerSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/computer/sessions/{session_id}/stop", wrapper.StopComputerSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/hosts/{host_id}/computer/disable", wrapper.DisableComputerDevice)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/places", wrapper.ListCloudPlaces)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel_id}/cloud-place", wrapper.GetChannelCloudPlace)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/channels/{channel_id}/cloud-place", wrapper.SetChannelCloudPlace)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/cloud-place", wrapper.GetThreadCloudPlace)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/threads/{thread_id}/cloud-place", wrapper.SetThreadCloudPlace)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runs/{run_id}/cloud-place", wrapper.GetRunCloudPlace)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/settings", wrapper.GetCloudSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/cloud/settings", wrapper.PutCloudSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/accounts", wrapper.ListCloudAccounts)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/cloud/accounts/{account_id}/pause", wrapper.SetCloudAccountPause)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/accounts/{account_id}/usage", wrapper.ListCloudAccountUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/sessions", wrapper.ListCloudSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/sessions/{cloud_session_id}", wrapper.GetCloudSession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/log", wrapper.ListCloudLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/runs/{run_id}", wrapper.CheckCloudRun)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cloud/reports", wrapper.SubmitCloudReport)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/hosts/{host_id}/terminal/sessions", wrapper.OpenTerminalSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/terminal/sessions", wrapper.ListTerminalSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/terminal/sessions/{session_id}", wrapper.GetTerminalSession)

@@ -466,6 +466,7 @@ APP_SCOPES = (
     "users:read",
     "events:subscribe",
     "costs:reconcile",
+    "cloud:report",
     "none",
 )
 SELF = "self"
@@ -1850,6 +1851,7 @@ ACTION_SECTION_TITLES: Mapping[str, str] = {
     "operations": "Import, costs, privacy, status",
     "dev": "Dev environments (milestone)",
     "terminal": "Hosts and terminal",
+    "cloud": "Cloud agents",
 }
 # An ATX heading as Python-Markdown renders it: `#` in the first column (with leading spaces the
 # line is text). The title may be empty and drops a leading number and trailing `#`; possessive

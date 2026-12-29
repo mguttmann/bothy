@@ -17,6 +17,7 @@ import (
 	authzhttp "github.com/OWNER/bothy/services/server/internal/authz/adapters/httpapi"
 	billinghttp "github.com/OWNER/bothy/services/server/internal/billing/adapters/httpapi"
 	chathttp "github.com/OWNER/bothy/services/server/internal/chat/adapters/httpapi"
+	cloudhttp "github.com/OWNER/bothy/services/server/internal/cloud/adapters/httpapi"
 	fileshttp "github.com/OWNER/bothy/services/server/internal/files/adapters/httpapi"
 	identityhttp "github.com/OWNER/bothy/services/server/internal/identity/adapters/httpapi"
 	importerhttp "github.com/OWNER/bothy/services/server/internal/importer/adapters/httpapi"
@@ -115,6 +116,8 @@ type Handlers struct {
 	*runshttp.Runs
 	// Billing implements getThreadCosts, listPrices, createPrice and closePrice (billing, M2-22).
 	*billinghttp.Billing
+	// Cloud implements the operations of the cloud agents (cloud, CA-17, CA-18).
+	*cloudhttp.Cloud
 	// Log implements listAuditEvents, exportAuditEvents and verifyAuditChain (audit, M1-50).
 	*audithttp.Log
 	// Devices implements listMyDevices, listUserDevices and getDevice (identity, M1-33).

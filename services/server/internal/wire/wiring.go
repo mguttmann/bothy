@@ -85,6 +85,7 @@ func moduleWirings() []moduleWiring {
 		authzWiring(),
 		billingWiring(),
 		chatWiring(),
+		cloudWiring(),
 		filesWiring(),
 		gatewayWiring(),
 		identityWiring(),

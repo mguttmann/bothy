@@ -116,6 +116,8 @@ personal data, also of third parties and also special categories under Art. 9),
 | `terminal_sessions` (03, 24) | indirect | who worked when from which device on which host with which profile, duration, bytes per direction, reason for the end; never contents | `security` | after `closed_at` plus `retention.security_after_end`; on account deletion with a pseudonymous ID |
 | `computer_sessions` (03, 27) | indirect | which owner's run and agent controlled which desktop when, pauses, number of actions, the last frontmost app, reason for the end; never an image, a coordinate, typed text or a key | `security` | after `closed_at` plus `retention.security_after_end`; on account deletion with a pseudonymous ID |
 | `stats_minutes` (03, 25) | no | minute aggregates per channel, agent and code (count, sum, good events); no column for people, no contents. In channels with a single person indirectly relatable to that person (section 9) | `stats` | detaching the daily partitions after `retention.stats_minutes` |
+| `cloud_settings`, `cloud_places`, `cloud_accounts` (03, 28) | no | wishes and switches without the name of who set them, accounts with the owner's label, used percent, resets and login expiry; never an email address, a token or a login | `config` | accounts through a report of the services; of a paused one its ID and the pause stay |
+| `cloud_account_usage`, `cloud_sessions`, `cloud_log_entries` (03, 28) | no | used percent per hour; state, thread, branch and session ID of a cloud session; codes of what was started, changed or stopped; no title and no text | `ops` | `retention.cloud` |
 | `gateway_presence` (03) | indirect | which device of a person holds a live connection right now, the threads in focus there, idle; only the routing of notifications reads it (section 9) | `transient` | deleted when the connection ends; the rows of a node that stopped are ignored after `cluster.presence_ttl` and deleted |
 | `gateway_presence_nodes` (03) | no | the process instance of an api node and its last refresh | `transient` | deleted on the orderly shutdown of the node; the row of a node that stopped is deleted after `cluster.presence_ttl` |
 
@@ -164,7 +166,7 @@ record (template, section "Activities"):
 | `cost` | `retention.cost` | job |
 | `import` | `retention.import_after_completion` after the completion or cancellation of the import source | job `retention.import` |
 | `privacy_job` | `retention.privacy_job`; export packages `privacy.export_ttl` | job `retention.privacy_job` (finished requests, M7-06); packages through `privacy.export_expiry` |
-| `ops` | `retention.ops` | job |
+| `ops` | `retention.ops`; tables of the cloud agents `retention.cloud` | job `retention.ops` |
 | `stats` | `retention.stats_minutes` | job `stats.retention` detaches whole daily partitions; never shorter than the longest SLO period ([25-visualization.md](25-visualization.md), section 3.5) |
 
 The jobs are named `retention.<class>` as in the job catalogue ([02-architecture.md](02-architecture.md));
@@ -666,6 +668,7 @@ The additions requested during drafting are decided (integration of 2026-10-10):
 | `retention.import_after_completion` | `90d` | import state (the source and its items) after the completion or cancellation of the source |
 | `retention.privacy_job` | `1095d` | privacy requests (without export packages) |
 | `retention.ops` | `395d` | status page |
+| `retention.cloud` | `90d` | usage history, sessions and log of the cloud agents, from the hour, the last report and the time of the entry |
 | `retention.stats_minutes` | `90d` | minute aggregates of the own measurement (`stats_minutes`); at least the longest SLO period |
 | `retention.webhook_deliveries` | `30d` | delivery attempts of outgoing webhooks |
 | `retention.job_interval` | `1h` | interval of the jobs `retention.<class>`; it also bounds the time one run may take |

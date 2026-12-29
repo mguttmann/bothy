@@ -25,6 +25,7 @@ const Map<String, String Function(AppLocalizations l)> _scopeMeanings = {
   'users:read': _usersRead,
   'events:subscribe': _eventsSubscribe,
   'costs:reconcile': _costsReconcile,
+  'cloud:report': _cloudReport,
 };
 
 String _messagesRead(AppLocalizations l) => l.adminAppScopeMessagesRead;
@@ -36,6 +37,7 @@ String _componentsWrite(AppLocalizations l) => l.adminAppScopeComponentsWrite;
 String _usersRead(AppLocalizations l) => l.adminAppScopeUsersRead;
 String _eventsSubscribe(AppLocalizations l) => l.adminAppScopeEventsSubscribe;
 String _costsReconcile(AppLocalizations l) => l.adminAppScopeCostsReconcile;
+String _cloudReport(AppLocalizations l) => l.adminAppScopeCloudReport;
 
 /// Whether this version knows the meaning of [scope] (a wire name such as `messages:read`).
 bool appScopeKnown(String scope) => _scopeMeanings.containsKey(scope);

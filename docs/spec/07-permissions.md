@@ -165,8 +165,8 @@ in DM channels.
    automatically (05, section 2.3 item 4; R-AZ-13).
 3. Agents never trigger by themselves. Their messages have `origin = 'agent'` (guard rule SR4).
 4. Agents perform no step-up actions (R-AZ-03).
-5. Agents implicitly have all scopes except `users:read` and `costs:reconcile` (05, section
-   2.6); their limit is the grants and the operator rule.
+5. Agents implicitly have all scopes except `users:read`, `costs:reconcile` and `cloud:report`
+   (05, section 2.6); their limit is the grants and the operator rule.
 6. If an agent acts within a run, the acting-for binding (SR9) applies in addition.
 
 ### 2.10 Apps
@@ -348,6 +348,20 @@ values (R-AZ-38).
 | `computer.stop` | stop a computer session | computer_session | an active owner in a session | yes | no | yes | no | `rl.write` | write | CU-04 |
 | `computer.device.disable` | switch the enablement of a host off | host | an active owner in a session | yes | no | yes | no | `rl.admin` | write | CU-04 |
 | `computer.terminate` | every end of a computer session by the server or the host | computer_session | `system` | no | no | yes | no | none | write | CU-04 |
+
+### 2.16 Cloud agents
+
+Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 and 17; the actions are
+in [05-actions.md](05-actions.md) 4.15.
+
+1. Switches, wishes, accounts, sessions and the log belong to the active owners of the instance, in
+   a session. There is no grant and no capability for them, and no member of a channel sees that it
+   has a switch. A personal token, an agent and an app get `403 forbidden`.
+2. No step-up: the actions pause, limit or place work and open nothing.
+3. The agent of a run reads the place of that run (`cloud.run_place.read`), nothing else.
+4. `cloud.report.submit` and `cloud.run.read` are for an app with the granted scope `cloud:report`. The
+   scope opens no other action, and an owner cannot use the two. `cloud.run.read` answers `404` for
+   every run that no active owner triggered, so the app cannot tell the runs of others from none.
 
 ## 3. Principal context
 
@@ -1596,6 +1610,7 @@ DM between Alex and Sam. The clock is controllable in tests.
 | R-RE-12 | Built-in agents get no permission of their own: owner actions with step-up to create, edit and re-host them, an owner-only interview, a hosted token only for the hosting runner, and SR2 for a definition with a `stdio` MCP server (2.13, addendum of 2026-11-06). | An agent with tools runs with the host user's rights, which is an owner decision today; a definition must not widen what its class allows ([26-builtin-agents.md](26-builtin-agents.md), ADR 0076). |
 | R-RE-13 | Wake-ups act with the rights of the person of their source run at each check; autonomous inputs need an owner or the channel switch, `command` needs `host` and `pr_checks` an owner, each checked again before every host execution (2.14, addendum of 2026-11-06). | A wake-up runs long after its person acted; rights checked only at creation would outlive a revocation. |
 | R-RE-14 | Computer use has no grant and no capability; SR13 allows it only in an active `host` run that an active owner started with an own message, on a desktop of that owner enabled at the machine; stop and disable are open to every owner without step-up (addendum of 2026-11-26). | OR-1 makes the owner's order the consent; a grant would give a desktop to someone the owner never asked; stopping is the safe direction. |
+| R-RE-15 | The cloud agents have no grant: owner in a session, the agent of the run for its place, and one app scope for the report. | The accounts are personal; a grant on a channel must not show what they do. |
 
 ## 13. Alignment with the core contract
 

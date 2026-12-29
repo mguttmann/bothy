@@ -50,7 +50,7 @@ var requirementGroups = []struct {
 	{"agent-self of the run's agent, run active", AgentSelf, []string{"run.wake.create"}},
 	{"agent-self of the run's agent, run `interrupted`, `stale` or `failed`", AgentSelf, []string{"run.wake.recover"}},
 	{"agent-self of the wake-up's agent", AgentSelf, []string{"run.wake.check", "run.wake.fire"}},
-	{"agent-self of the run's agent", AgentSelf, []string{"run.launch.check"}},
+	{"agent-self of the run's agent", AgentSelf, []string{"cloud.run_place.read", "run.launch.check"}},
 	// run.wake.cancel: runs passes the wake-up's agent as owner for an agent caller and the
 	// wake-up's person for a person, so AgentSelf and Self each name their own subject.
 	{"agent-self of the wake-up's agent, the wake-up's person, or `manage` on the channel", Any(AgentSelf, Self, HasCap(CapManage)), []string{
@@ -120,6 +120,7 @@ var requirementGroups = []struct {
 		"cost.read.aggregate",
 	}},
 	{"app with scope `costs:reconcile`", AppKind, []string{"cost.reconcile.submit"}},
+	{"app with scope `cloud:report`", AppKind, []string{"cloud.report.submit", "cloud.run.read"}},
 	{"owner or app with scope `costs:reconcile`", Any(Owner, AppKind), []string{"cost.reconcile.read"}},
 	{"owner or self", Any(Self, Owner), []string{"dev_environment.read", "device.approve"}},
 	{"agent-self (runner of the environment)", AgentSelf, []string{"dev_environment.report"}},
@@ -225,7 +226,10 @@ var requirementGroups = []struct {
 	{"agent-self, bound to an active run by SR9; SR2; SR13", AgentSelf, []string{"computer.open"}},
 	{"holder of the session's attach token; run active; SR13", AgentSelf, []string{"computer.attach"}},
 	{"the triggering owner of the session", All(HumanSession, Self, Owner), []string{"computer.session.read"}},
-	{"an active owner in a session", All(HumanSession, Owner), []string{"computer.stop", "computer.device.disable"}},
+	{"an active owner in a session", All(HumanSession, Owner), []string{
+		"cloud.account.pause", "cloud.account.read", "cloud.log.read", "cloud.place.read", "cloud.place.set",
+		"cloud.session.read", "cloud.settings.read", "cloud.settings.set", "computer.device.disable", "computer.stop",
+	}},
 	{"manage on source and target", All(HasCap(CapManage), TargetHasCap(CapManage)), []string{"thread.move"}},
 	{"write", All(AtLeast(LevelWrite), HasCapIf(CapManage, FactRestrictedTags)), []string{"thread.tags.set"}},
 	// A person deletes their own chat like their own message; manage deletes any (D-DEL-4).
