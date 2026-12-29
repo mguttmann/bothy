@@ -179,7 +179,7 @@ def test_the_fake_answers_like_the_service(real: Any, short_dir: Path) -> None:
     both(**send | {"run": "run-2"})
     both(**send | {"key": ""})
     both(**send | {"key": "a b"})
-    both(**start | {"key": "ä"})
+    both(**start | {"key": "\u00e4"})
     both(**send | {"text": ""})
     both(**send)
     both(**send)
