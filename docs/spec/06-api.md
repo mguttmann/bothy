@@ -384,6 +384,8 @@ all texts of the YAML files (R-API-15); every response component names its statu
    | `listPrices` | `retention.cost`: the open rows and the rows closed within it (older closed rows are pruned, [20-privacy.md](20-privacy.md) 2); ordered by `provider`, `model`, `unit`, `valid_from`, then `id` |
    | `listComputerDesktops` | none named; the desktops of the run's owner (27 4 item 3) |
    | `listComputerSessions` | `api.page_size_max`; the newest computer sessions of the caller (27 12.2, D-CU-04-13) |
+   | `listCloudAccounts` | none named; the accounts of the owner ([28-cloud-agents.md](28-cloud-agents.md) 17.1) |
+   | `listCloudAccountUsage` | the requested range, at most 31 days with one entry per hour |
 7. Three page forms are built. A generic page iterator of the SDKs (section 14 item 2) follows
    only the first; the event poll of each SDK has its own loop.
 
@@ -1190,6 +1192,7 @@ Generated from openapi.yaml.
 | POST | `/api/v1/command-autocompletions/{request_id}/answer` | `answerAutocomplete` | `command.autocomplete.respond` | Answer an autocomplete request |
 | GET | `/api/v1/computer/desktops` | `listComputerDesktops` | `computer.desktops.list` | List the desktops of the run's owner |
 | POST | `/api/v1/computer/sessions` | `openComputerSession` | `computer.open` | Open a computer session on a desktop for the bound run |
+| GET | `/api/v1/runs/{run_id}/cloud-place` | `getRunCloudPlace` | `cloud.run_place.read` | Read where the session of a run works |
 
 #### Runs
 
@@ -1349,6 +1352,25 @@ Generated from openapi.yaml.
 | GET | `/api/v1/terminal/sessions/{session_id}` | `getTerminalSession` | `terminal.read_own` | Read a terminal session |
 | POST | `/api/v1/terminal/sessions/{session_id}/attach` | `attachTerminalSession` | `terminal.attach` | Attach to an own session again |
 | POST | `/api/v1/terminal/sessions/{session_id}/close` | `closeTerminalSession` | `terminal.close` | End a terminal session |
+
+#### Cloud
+
+| Method | Path | operationId | Action | Purpose (from openapi.yaml) |
+|---|---|---|---|---|
+| GET | `/api/v1/cloud/places` | `listCloudPlaces` | `cloud.place.read` | List the switches cloud or local |
+| GET | `/api/v1/channels/{channel_id}/cloud-place` | `getChannelCloudPlace` | `cloud.place.read` | Read the place of a channel |
+| PUT | `/api/v1/channels/{channel_id}/cloud-place` | `setChannelCloudPlace` | `cloud.place.set` | Set the place of a channel |
+| GET | `/api/v1/threads/{thread_id}/cloud-place` | `getThreadCloudPlace` | `cloud.place.read` | Read the place of a thread |
+| PUT | `/api/v1/threads/{thread_id}/cloud-place` | `setThreadCloudPlace` | `cloud.place.set` | Set the place of a thread |
+| GET | `/api/v1/cloud/settings` | `getCloudSettings` | `cloud.settings.read` | Read the wishes for cloud sessions |
+| PUT | `/api/v1/cloud/settings` | `putCloudSettings` | `cloud.settings.set` | Set the wishes for cloud sessions |
+| GET | `/api/v1/cloud/accounts` | `listCloudAccounts` | `cloud.account.read` | List the accounts |
+| PUT | `/api/v1/cloud/accounts/{account_id}/pause` | `setCloudAccountPause` | `cloud.account.pause` | Pause an account or end its pause |
+| GET | `/api/v1/cloud/accounts/{account_id}/usage` | `listCloudAccountUsage` | `cloud.account.read` | Usage history of an account |
+| GET | `/api/v1/cloud/sessions` | `listCloudSessions` | `cloud.session.read` | List the cloud sessions |
+| GET | `/api/v1/cloud/sessions/{cloud_session_id}` | `getCloudSession` | `cloud.session.read` | Read a cloud session |
+| GET | `/api/v1/cloud/log` | `listCloudLog` | `cloud.log.read` | List what Bothy started, changed or stopped |
+| POST | `/api/v1/cloud/reports` | `submitCloudReport` | `cloud.report.submit` | Report accounts, cloud sessions and log entries |
 <!-- END GENERATED: endpoints -->
 
 ## 17. WebSocket ops and events

@@ -5622,6 +5622,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Read and submit cost reconciliations';
 
   @override
+  String get adminAppScopeCloudReport => 'Report accounts and cloud sessions';
+
+  @override
   String get adminAppScopeUnknown => 'No description in this version';
 
   @override

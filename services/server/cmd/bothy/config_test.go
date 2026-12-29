@@ -590,6 +590,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"reaction.max_distinct_per_message = 20  # default\n" +
 		"retention.audit = 365d  # default\n" +
 		"retention.batch_size = 500  # default\n" +
+		"retention.cloud = 90d  # default\n" +
 		"retention.content = none  # default\n" +
 		"retention.content_none_reason =   # default\n" +
 		"retention.cost = 395d  # default\n" +

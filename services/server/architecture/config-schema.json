@@ -4163,6 +4163,18 @@
       "doc": "Rows a retention job removes per table and transaction."
     },
     {
+      "name": "retention.cloud",
+      "env": "BOTHY_RETENTION__CLOUD",
+      "kind": "duration",
+      "default": "90d",
+      "required": false,
+      "enum": [],
+      "min": "1d",
+      "max": "",
+      "chapter": "20-privacy.md",
+      "doc": "How long the usage history, the sessions and the log of the cloud agents are kept."
+    },
+    {
       "name": "retention.content",
       "env": "BOTHY_RETENTION__CONTENT",
       "kind": "string",

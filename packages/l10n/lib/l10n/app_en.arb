@@ -8483,6 +8483,10 @@
   "@adminAppScopeCostsReconcile": {
     "description": "Plain meaning of the app scope costs:reconcile (05 2.6)."
   },
+  "adminAppScopeCloudReport": "Report accounts and cloud sessions",
+  "@adminAppScopeCloudReport": {
+    "description": "Plain meaning of the app scope cloud:report (05 2.6)."
+  },
   "adminAppScopeUnknown": "No description in this version",
   "@adminAppScopeUnknown": {
     "description": "Meaning of a scope this version does not know."

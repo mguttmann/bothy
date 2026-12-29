@@ -1,12 +1,14 @@
 # 28 Cloud agents
 
-Status: normative, built (CA-03, CA-04), planned (CA-05, CA-06). Normative for work that Bothy
+Status: normative, built (CA-03, CA-04, CA-17, CA-18), planned (CA-05, CA-06). Normative for work that Bothy
 runs in a cloud session of the owner's own Claude account instead of on the host. Built is the
 layer below the service: the client layer (5), sending (6), the transcript copy and the turn state
-(7). Everything else here binds the tickets of section 14. Decision:
+(7), and the server side: the switch cloud or local (16) and what the owner sees and wishes (17).
+Everything else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
-[CA-04](../decisions.d/CA-04.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
+[CA-04](../decisions.d/CA-04.md), [CA-17](../decisions.d/CA-17.md),
+[CA-18](../decisions.d/CA-18.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
 [09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
 
 All limits are named configuration values. Their default values are only in section 12.
@@ -253,7 +255,8 @@ may be added without both.
 
 ## 12. Configuration values of this chapter
 
-Column "Place": Cloud service = configuration of the cloud service on the host.
+Column "Place": Cloud service = configuration of the cloud service on the host. The server has one
+value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 
 | Name | Place | Default | Meaning |
 |---|---|---|---|
@@ -281,6 +284,14 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T09 | Compaction after a message was read | entries stay in the copy; the turn still ends |
 | CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
+| CA-T12 | Default, channel and thread switch in every combination | the order of 16.2 |
+| CA-T13 | A switch changes while a session exists; the next run of its thread | the session and that run keep their place |
+| CA-T14 | A run of a person who is not an owner, default `cloud` | `local`, source `run` |
+| CA-T15 | A runner that never asks for the place | its runs work as before |
+| CA-T16 | Every owner route as another person, as an agent and as the reporting app | `403`, nothing changed |
+| CA-T17 | Report: empty, repeated, late, with an unknown state, thread or member | wishes; no double; no step back; refused as a whole |
+| CA-T18 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
+| CA-T19 | Retention of history, sessions and log | only rows before the cutoff go |
 
 ## 14. Tickets
 
@@ -292,6 +303,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-05 | launch folder, work repository, import of results | open |
 | CA-06 | service: orders, limits, loop, socket | open |
 | CA-07 | live proof with recorded screens and transcripts | open |
+| CA-17 | the switch cloud or local (16) | built |
+| CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -309,3 +322,106 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-08 | A stopped run ends although the session may still work. | Nothing on the host can end it, and a run that never ends is worse. |
 | R-CA-09 | Of an account only label, percent, reset and expiry are shown, to the owner. | That is enough to choose and renew it. |
 | R-CA-10 | Every state has an actor and a sentence. | The owner must see at once whether anything is expected of them. |
+| R-CA-11 | The switch is read when a session starts, and an existing session keeps its place. | A session cannot move, and work that runs must not change under the owner's hands. |
+| R-CA-12 | A run that no active owner triggered is always local. | I1: the accounts are personal. |
+| R-CA-13 | The server holds what the owner sees; the truth about sessions and accounts stays with the services. | They must work on while the server restarts, and nobody can order them from outside. |
+| R-CA-14 | The services report as an app with the one scope `cloud:report` and read the wishes in the answer. | One narrow credential that shows neither accounts nor usage, and no second request. |
+
+## 16. The switch cloud or local
+
+### 16.1 Values
+
+A channel, which includes a forum, and a thread each have one switch: `cloud`, `local` or
+`inherit`. Without a setting it is `inherit`. A switch may carry a reason, for example why this
+work stays on the host. The instance has a default (17.4), `local` until the owner changes it. A
+DM channel and its threads have no switch (`404`); for their runs the default applies.
+
+The switches are not part of the channel and thread objects, because every member reads those. Only
+an active owner reads or sets them, and every change is audited (`cloud.place.set`).
+
+| Operation | Route |
+|---|---|
+| `getChannelCloudPlace`, `setChannelCloudPlace` | `/channels/{channel_id}/cloud-place` |
+| `getThreadCloudPlace`, `setThreadCloudPlace` | `/threads/{thread_id}/cloud-place` |
+| `listCloudPlaces` | `/cloud/places`: every switch that is not `inherit`, and the default |
+| `getRunCloudPlace` | `/runs/{run_id}/cloud-place`, for the agent of the run |
+
+### 16.2 Inheritance
+
+The first that applies: the switch of the thread, the switch of its channel, the default. The
+answer names the own switch, the place that applies (`effective`) and the level that decided
+(`source`).
+
+### 16.3 The place of a run
+
+The runner asks with `getRunCloudPlace` before it starts a session. The first that applies:
+
+1. The run continues a session: the place of that session, `source` `session`. A reference
+   `session_...` is a cloud session, any other one a session on the host. So a changed switch never
+   touches a session that exists; it applies from the next new session of the thread.
+2. No active owner of the instance triggered the run: `local`, `source` `run`.
+3. The inheritance of 16.2.
+
+The place is asked for and not pushed: the invocation, the heartbeat and every other message of the
+runner protocol stay as they are. A runner that does not know the operation never asks and works on
+the host. A runner that asks an older server gets `404` and works on the host too.
+
+## 17. What the owner sees and wishes
+
+The cloud service and the seat service on the host report what they know, and the server keeps it
+for the owner's screen. Only an active owner in a session reads or changes any of it
+([07](07-permissions.md) 2.16). There is no event for it; an open screen asks again.
+
+### 17.1 Accounts
+
+`listCloudAccounts` shows per account what section 9 allows: label, what the login is for (`cloud`
+or `local`), whether it is the active login of the host, used percent and reset of both windows with
+the time of the reading, and the login expiry. The ID is one that the service chose, never one of
+the provider, and a label with an `@` is refused. An old reading stays visible with its time.
+
+`listCloudAccountUsage` is the history for a chart: per hour with a reading the highest used share
+of each window, at most 31 days per request.
+
+`setCloudAccountPause` is the owner's wish that an account takes no new work. A report never
+changes it. Work that runs on the account goes on.
+
+### 17.2 Sessions
+
+`listCloudSessions` and `getCloudSession` show the state of section 10 with its run state and
+actor, since when, the thread, the account, the branch and the session ID. `url` is made by the
+server from the session ID, `https://claude.ai/code/<session ID>`, so a report cannot place another
+address there. `open`, `actor` and `thread_id` filter the list. The server stores no title and no
+text of a session.
+
+### 17.3 Log
+
+`listCloudLog` lists what Bothy started, changed or stopped: time, action, subject (`session`,
+`account` or `service`) with its ID, and a code of the service such as `session_launched`, never
+free text. What an owner changed is in the audit log.
+
+### 17.4 Wishes
+
+`getCloudSettings` and `putCloudSettings` (with `If-Match`): no new starts, the default place, and
+four limits: sessions at the same time, sessions per account, orders per run and orders per day. An
+absent limit means the own value of the service.
+
+### 17.5 Report
+
+`submitCloudReport` takes accounts, removed accounts, sessions and log entries and answers with the
+wishes and the IDs of the paused accounts.
+
+1. **Credential.** The caller is an app whose one scope is `cloud:report`. It can read no account,
+   no session and no log entry back.
+2. **Every member is optional.** An empty report only reads the wishes. What is not named stays as
+   it is; an account goes only through `removed_account_ids`, with its history, and its sessions
+   and log entries stay.
+3. **All or nothing.** An unknown state, an unknown thread or an unknown member refuses the report
+   with `400`.
+4. **Repeating is safe.** A session entry older than the stored one (`changed_at`) and an older
+   reading (`read_at`) are skipped, and so is a log entry with a known ID. A time ahead of the
+   server's clock counts as the time of arrival.
+5. **Order of updates.** The server is updated before the services: it refuses members it does not
+   know (06 section 2). An older service that knows less than the server keeps working.
+
+History, sessions without a report and log entries are deleted after `retention.cloud`
+([20](20-privacy.md) 4.1).

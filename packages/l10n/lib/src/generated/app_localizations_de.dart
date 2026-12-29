@@ -5649,6 +5649,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Kostenabgleiche lesen und einreichen';
 
   @override
+  String get adminAppScopeCloudReport => 'Konten und Cloud-Sitzungen melden';
+
+  @override
   String get adminAppScopeUnknown => 'Keine Beschreibung in dieser Version';
 
   @override

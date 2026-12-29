@@ -132,8 +132,11 @@ enabled:             # operationIds that have a handler; sorted ascending
   - getBrandingLogo
   - getChannel
   - getChannelBehavior
+  - getChannelCloudPlace
   - getChannelDeletion
   - getChannelTeam
+  - getCloudSession
+  - getCloudSettings
   - getCommand
   - getConsoleSession
   - getConsumerState
@@ -158,6 +161,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - getPublicStatus
   - getPushPreview
   - getRun
+  - getRunCloudPlace
   - getRunContext
   - getRunStats
   - getServedChannelConfig
@@ -171,6 +175,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - getStatus
   - getTerminalSession
   - getThread
+  - getThreadCloudPlace
   - getThreadCosts
   - getThreadDeletion
   - getToolCallStats
@@ -197,6 +202,11 @@ enabled:             # operationIds that have a handler; sorted ascending
   - listAuditEvents
   - listChannelCommands
   - listChannelThreads
+  - listCloudAccountUsage
+  - listCloudAccounts
+  - listCloudLog
+  - listCloudPlaces
+  - listCloudSessions
   - listComputerDesktops
   - listComputerSessions
   - listCostEstimates
@@ -268,6 +278,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - putAgentDefinition
   - putChannelBehavior
   - putChannelDraft
+  - putCloudSettings
   - putFeatureFlag
   - putInstanceSetting
   - putMySetting
@@ -319,8 +330,10 @@ enabled:             # operationIds that have a handler; sorted ascending
   - setAllAgentsBillingMode
   - setAppScopes
   - setChannelAutonomousRuns
+  - setChannelCloudPlace
   - setChannelOperator
   - setChannelReadOnly
+  - setCloudAccountPause
   - setCredentialHolder
   - setHostLlmCredentials
   - setHostState
@@ -329,6 +342,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - setMyAvatar
   - setMyLocalCredential
   - setSpaceOperator
+  - setThreadCloudPlace
   - setThreadTags
   - setThreadTitle
   - startImport
@@ -338,6 +352,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - stopChannelTeam
   - stopComputerSession
   - submitClientMetrics
+  - submitCloudReport
   - submitCostReconciliation
   - submitCspReport
   - submitTranscript

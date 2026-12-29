@@ -259,6 +259,7 @@ type server struct {
 	authzState
 	billingState
 	chatState
+	cloudState
 	filesState
 	gatewayState
 	identityState

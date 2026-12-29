@@ -186,6 +186,38 @@ Serializers _$serializers =
           ..add(ClientMetricsBatchPlatformEnum.serializer)
           ..add(ClientMetricsBatchThemeEnum.serializer)
           ..add(ClientVersionRequirement.serializer)
+          ..add(CloudAccount.serializer)
+          ..add(CloudAccountList.serializer)
+          ..add(CloudAccountPausePut.serializer)
+          ..add(CloudAccountReport.serializer)
+          ..add(CloudAccountUse.serializer)
+          ..add(CloudActor.serializer)
+          ..add(CloudLogAction.serializer)
+          ..add(CloudLogEntry.serializer)
+          ..add(CloudLogPage.serializer)
+          ..add(CloudLogSubject.serializer)
+          ..add(CloudPlace.serializer)
+          ..add(CloudPlaceChoice.serializer)
+          ..add(CloudPlacePage.serializer)
+          ..add(CloudPlacePut.serializer)
+          ..add(CloudPlaceSetting.serializer)
+          ..add(CloudPlaceSource.serializer)
+          ..add(CloudPlaceValue.serializer)
+          ..add(CloudReport.serializer)
+          ..add(CloudRunPlace.serializer)
+          ..add(CloudRunPlaceSource.serializer)
+          ..add(CloudRunState.serializer)
+          ..add(CloudSession.serializer)
+          ..add(CloudSessionPage.serializer)
+          ..add(CloudSessionReport.serializer)
+          ..add(CloudSessionState.serializer)
+          ..add(CloudSettings.serializer)
+          ..add(CloudSettingsPut.serializer)
+          ..add(CloudUsage.serializer)
+          ..add(CloudUsageHistory.serializer)
+          ..add(CloudUsageHour.serializer)
+          ..add(CloudUsageWindow.serializer)
+          ..add(CloudWishes.serializer)
           ..add(Command.serializer)
           ..add(CommandAutocompleteRequestedEvent.serializer)
           ..add(CommandAutocompleteRequestedEventTypeEnum.serializer)
@@ -1233,6 +1265,48 @@ Serializers _$serializers =
             () => ListBuilder<ClientMetricBucketsInner>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudAccount)]),
+            () => ListBuilder<CloudAccount>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(CloudAccountReport),
+            ]),
+            () => ListBuilder<CloudAccountReport>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(CloudSessionReport),
+            ]),
+            () => ListBuilder<CloudSessionReport>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudLogEntry)]),
+            () => ListBuilder<CloudLogEntry>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudLogEntry)]),
+            () => ListBuilder<CloudLogEntry>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(CloudPlaceSetting),
+            ]),
+            () => ListBuilder<CloudPlaceSetting>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudSession)]),
+            () => ListBuilder<CloudSession>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudUsageHour)]),
+            () => ListBuilder<CloudUsageHour>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(Command)]),
             () => ListBuilder<Command>(),
           )
@@ -1824,6 +1898,10 @@ Serializers _$serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(StatusIncident)]),
             () => ListBuilder<StatusIncident>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(String)]),

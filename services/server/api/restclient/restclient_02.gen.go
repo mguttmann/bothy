@@ -934,6 +934,31 @@ type ClientInterface interface {
 	// Corresponds with PUT /channels/{channel_id}/behavior (the `PutChannelBehavior` operationId).
 	PutChannelBehavior(ctx context.Context, channelId ChannelIdPath, params *PutChannelBehaviorParams, body PutChannelBehaviorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetChannelCloudPlace Read the place of a channel
+	//
+	// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /channels/{channel_id}/cloud-place (the `GetChannelCloudPlace` operationId).
+	GetChannelCloudPlace(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChannelCloudPlaceWithBody Set the place of a channel
+	//
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /channels/{channel_id}/cloud-place (the `SetChannelCloudPlace` operationId).
+	SetChannelCloudPlaceWithBody(ctx context.Context, channelId ChannelIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChannelCloudPlace Set the place of a channel
+	//
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /channels/{channel_id}/cloud-place (the `SetChannelCloudPlace` operationId).
+	SetChannelCloudPlace(ctx context.Context, channelId ChannelIdPath, body SetChannelCloudPlaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListChannelCommands List commands usable in a channel
 	//
 	// Lists the registered commands offered in the channel: those of the channel's effective operator first, then those
@@ -1370,6 +1395,109 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /client-metrics (the `SubmitClientMetrics` operationId).
 	SubmitClientMetrics(ctx context.Context, body SubmitClientMetricsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCloudAccounts List the accounts
+	//
+	// The accounts the local services reported, by label, with the used share and reset of both windows and the login expiry (docs/spec/28-cloud-agents.md 17.1). Never an email address, an organization, an ID of the provider or anything of a login. Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/accounts (the `ListCloudAccounts` operationId).
+	ListCloudAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetCloudAccountPauseWithBody Pause an account or end its pause
+	//
+	// A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /cloud/accounts/{account_id}/pause (the `SetCloudAccountPause` operationId).
+	SetCloudAccountPauseWithBody(ctx context.Context, accountId CloudAccountIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetCloudAccountPause Pause an account or end its pause
+	//
+	// A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /cloud/accounts/{account_id}/pause (the `SetCloudAccountPause` operationId).
+	SetCloudAccountPause(ctx context.Context, accountId CloudAccountIdPath, body SetCloudAccountPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCloudAccountUsage Usage history of an account
+	//
+	// One item per hour with a reading, oldest first: the highest used share of each window in that hour. The range is at most 31 days (docs/spec/28-cloud-agents.md 17.1). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/accounts/{account_id}/usage (the `ListCloudAccountUsage` operationId).
+	ListCloudAccountUsage(ctx context.Context, accountId CloudAccountIdPath, params *ListCloudAccountUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCloudLog List what Bothy started, changed or stopped
+	//
+	// Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/log (the `ListCloudLog` operationId).
+	ListCloudLog(ctx context.Context, params *ListCloudLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCloudPlaces List the switches cloud or local
+	//
+	// Every channel and thread that does not inherit its place, with the default of the instance (docs/spec/28-cloud-agents.md 16). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/places (the `ListCloudPlaces` operationId).
+	ListCloudPlaces(ctx context.Context, params *ListCloudPlacesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitCloudReportWithBody Report accounts, cloud sessions and log entries
+	//
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /cloud/reports (the `SubmitCloudReport` operationId).
+	SubmitCloudReportWithBody(ctx context.Context, params *SubmitCloudReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitCloudReport Report accounts, cloud sessions and log entries
+	//
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /cloud/reports (the `SubmitCloudReport` operationId).
+	SubmitCloudReport(ctx context.Context, params *SubmitCloudReportParams, body SubmitCloudReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCloudSessions List the cloud sessions
+	//
+	// Newest first (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/sessions (the `ListCloudSessions` operationId).
+	ListCloudSessions(ctx context.Context, params *ListCloudSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCloudSession Read a cloud session
+	//
+	// One cloud session (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/sessions/{cloud_session_id} (the `GetCloudSession` operationId).
+	GetCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCloudSettings Read the wishes for cloud sessions
+	//
+	// Pause of new starts, default place and limits (docs/spec/28-cloud-agents.md 17.4). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/settings (the `GetCloudSettings` operationId).
+	GetCloudSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutCloudSettingsWithBody Set the wishes for cloud sessions
+	//
+	// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /cloud/settings (the `PutCloudSettings` operationId).
+	PutCloudSettingsWithBody(ctx context.Context, params *PutCloudSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutCloudSettings Set the wishes for cloud sessions
+	//
+	// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /cloud/settings (the `PutCloudSettings` operationId).
+	PutCloudSettings(ctx context.Context, params *PutCloudSettingsParams, body PutCloudSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AnswerAutocompleteWithBody Answer an autocomplete request
 	//
@@ -3253,6 +3381,13 @@ type ClientInterface interface {
 	// Corresponds with POST /runs/{run_id}/cancel (the `CancelRun` operationId).
 	CancelRun(ctx context.Context, runId RunIdPath, params *CancelRunParams, body CancelRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRunCloudPlace Read where the session of a run works
+	//
+	// Only the agent of the run. The runner asks before it starts a session (docs/spec/28-cloud-agents.md 16.3): an existing session keeps its place (`source: session`), a run that no active owner triggered works `local` (`source: run`), otherwise the switch of the thread, of the channel or the default applies. A runner works locally when the server does not know this operation (404).
+	//
+	// Corresponds with GET /runs/{run_id}/cloud-place (the `GetRunCloudPlace` operationId).
+	GetRunCloudPlace(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetRunContext Load the context of an own active run
 	//
 	// Agent-self, only for own active runs in `queued`, `running` or `waiting_input` (09, 4.6): the
@@ -3951,6 +4086,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
 	CloseThread(ctx context.Context, threadId ThreadIdPath, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetThreadCloudPlace Read the place of a thread
+	//
+	// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /threads/{thread_id}/cloud-place (the `GetThreadCloudPlace` operationId).
+	GetThreadCloudPlace(ctx context.Context, threadId ThreadIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetThreadCloudPlaceWithBody Set the place of a thread
+	//
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /threads/{thread_id}/cloud-place (the `SetThreadCloudPlace` operationId).
+	SetThreadCloudPlaceWithBody(ctx context.Context, threadId ThreadIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetThreadCloudPlace Set the place of a thread
+	//
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /threads/{thread_id}/cloud-place (the `SetThreadCloudPlace` operationId).
+	SetThreadCloudPlace(ctx context.Context, threadId ThreadIdPath, body SetThreadCloudPlaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetThreadCosts Costs of a thread per run
 	//
@@ -6438,6 +6598,61 @@ func (c *Client) PutChannelBehavior(ctx context.Context, channelId ChannelIdPath
 	return c.Client.Do(req)
 }
 
+// GetChannelCloudPlace Read the place of a channel
+//
+// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /channels/{channel_id}/cloud-place (the `GetChannelCloudPlace` operationId).
+func (c *Client) GetChannelCloudPlace(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetChannelCloudPlaceRequest(c.Server, channelId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChannelCloudPlaceWithBody Set the place of a channel
+//
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /channels/{channel_id}/cloud-place (the `SetChannelCloudPlace` operationId).
+func (c *Client) SetChannelCloudPlaceWithBody(ctx context.Context, channelId ChannelIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelCloudPlaceRequestWithBody(c.Server, channelId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChannelCloudPlace Set the place of a channel
+//
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /channels/{channel_id}/cloud-place (the `SetChannelCloudPlace` operationId).
+func (c *Client) SetChannelCloudPlace(ctx context.Context, channelId ChannelIdPath, body SetChannelCloudPlaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelCloudPlaceRequest(c.Server, channelId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListChannelCommands List commands usable in a channel
 //
 // Lists the registered commands offered in the channel: those of the channel's effective operator first, then those
@@ -7375,6 +7590,239 @@ func (c *Client) SubmitClientMetricsWithBody(ctx context.Context, contentType st
 // Corresponds with POST /client-metrics (the `SubmitClientMetrics` operationId).
 func (c *Client) SubmitClientMetrics(ctx context.Context, body SubmitClientMetricsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSubmitClientMetricsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCloudAccounts List the accounts
+//
+// The accounts the local services reported, by label, with the used share and reset of both windows and the login expiry (docs/spec/28-cloud-agents.md 17.1). Never an email address, an organization, an ID of the provider or anything of a login. Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/accounts (the `ListCloudAccounts` operationId).
+func (c *Client) ListCloudAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCloudAccountsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetCloudAccountPauseWithBody Pause an account or end its pause
+//
+// A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /cloud/accounts/{account_id}/pause (the `SetCloudAccountPause` operationId).
+func (c *Client) SetCloudAccountPauseWithBody(ctx context.Context, accountId CloudAccountIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetCloudAccountPauseRequestWithBody(c.Server, accountId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetCloudAccountPause Pause an account or end its pause
+//
+// A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /cloud/accounts/{account_id}/pause (the `SetCloudAccountPause` operationId).
+func (c *Client) SetCloudAccountPause(ctx context.Context, accountId CloudAccountIdPath, body SetCloudAccountPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetCloudAccountPauseRequest(c.Server, accountId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCloudAccountUsage Usage history of an account
+//
+// One item per hour with a reading, oldest first: the highest used share of each window in that hour. The range is at most 31 days (docs/spec/28-cloud-agents.md 17.1). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/accounts/{account_id}/usage (the `ListCloudAccountUsage` operationId).
+func (c *Client) ListCloudAccountUsage(ctx context.Context, accountId CloudAccountIdPath, params *ListCloudAccountUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCloudAccountUsageRequest(c.Server, accountId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCloudLog List what Bothy started, changed or stopped
+//
+// Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/log (the `ListCloudLog` operationId).
+func (c *Client) ListCloudLog(ctx context.Context, params *ListCloudLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCloudLogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCloudPlaces List the switches cloud or local
+//
+// Every channel and thread that does not inherit its place, with the default of the instance (docs/spec/28-cloud-agents.md 16). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/places (the `ListCloudPlaces` operationId).
+func (c *Client) ListCloudPlaces(ctx context.Context, params *ListCloudPlacesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCloudPlacesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitCloudReportWithBody Report accounts, cloud sessions and log entries
+//
+// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /cloud/reports (the `SubmitCloudReport` operationId).
+func (c *Client) SubmitCloudReportWithBody(ctx context.Context, params *SubmitCloudReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitCloudReportRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitCloudReport Report accounts, cloud sessions and log entries
+//
+// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /cloud/reports (the `SubmitCloudReport` operationId).
+func (c *Client) SubmitCloudReport(ctx context.Context, params *SubmitCloudReportParams, body SubmitCloudReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitCloudReportRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCloudSessions List the cloud sessions
+//
+// Newest first (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/sessions (the `ListCloudSessions` operationId).
+func (c *Client) ListCloudSessions(ctx context.Context, params *ListCloudSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCloudSessionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCloudSession Read a cloud session
+//
+// One cloud session (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/sessions/{cloud_session_id} (the `GetCloudSession` operationId).
+func (c *Client) GetCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCloudSessionRequest(c.Server, cloudSessionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCloudSettings Read the wishes for cloud sessions
+//
+// Pause of new starts, default place and limits (docs/spec/28-cloud-agents.md 17.4). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/settings (the `GetCloudSettings` operationId).
+func (c *Client) GetCloudSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCloudSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutCloudSettingsWithBody Set the wishes for cloud sessions
+//
+// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /cloud/settings (the `PutCloudSettings` operationId).
+func (c *Client) PutCloudSettingsWithBody(ctx context.Context, params *PutCloudSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutCloudSettingsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutCloudSettings Set the wishes for cloud sessions
+//
+// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /cloud/settings (the `PutCloudSettings` operationId).
+func (c *Client) PutCloudSettings(ctx context.Context, params *PutCloudSettingsParams, body PutCloudSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutCloudSettingsRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -11557,6 +12005,23 @@ func (c *Client) CancelRun(ctx context.Context, runId RunIdPath, params *CancelR
 	return c.Client.Do(req)
 }
 
+// GetRunCloudPlace Read where the session of a run works
+//
+// Only the agent of the run. The runner asks before it starts a session (docs/spec/28-cloud-agents.md 16.3): an existing session keeps its place (`source: session`), a run that no active owner triggered works `local` (`source: run`), otherwise the switch of the thread, of the channel or the default applies. A runner works locally when the server does not know this operation (404).
+//
+// Corresponds with GET /runs/{run_id}/cloud-place (the `GetRunCloudPlace` operationId).
+func (c *Client) GetRunCloudPlace(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRunCloudPlaceRequest(c.Server, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetRunContext Load the context of an own active run
 //
 // Agent-self, only for own active runs in `queued`, `running` or `waiting_input` (09, 4.6): the
@@ -13066,6 +13531,61 @@ func (c *Client) ResetAgentSession(ctx context.Context, threadId ThreadIdPath, p
 // Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
 func (c *Client) CloseThread(ctx context.Context, threadId ThreadIdPath, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCloseThreadRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetThreadCloudPlace Read the place of a thread
+//
+// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /threads/{thread_id}/cloud-place (the `GetThreadCloudPlace` operationId).
+func (c *Client) GetThreadCloudPlace(ctx context.Context, threadId ThreadIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetThreadCloudPlaceRequest(c.Server, threadId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetThreadCloudPlaceWithBody Set the place of a thread
+//
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /threads/{thread_id}/cloud-place (the `SetThreadCloudPlace` operationId).
+func (c *Client) SetThreadCloudPlaceWithBody(ctx context.Context, threadId ThreadIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetThreadCloudPlaceRequestWithBody(c.Server, threadId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetThreadCloudPlace Set the place of a thread
+//
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /threads/{thread_id}/cloud-place (the `SetThreadCloudPlace` operationId).
+func (c *Client) SetThreadCloudPlace(ctx context.Context, threadId ThreadIdPath, body SetThreadCloudPlaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetThreadCloudPlaceRequest(c.Server, threadId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -17869,6 +18389,87 @@ func NewPutChannelBehaviorRequestWithBody(server string, channelId ChannelIdPath
 	return req, nil
 }
 
+// NewGetChannelCloudPlaceRequest constructs an http.Request for the GetChannelCloudPlace method
+func NewGetChannelCloudPlaceRequest(server string, channelId ChannelIdPath) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/channels/%s/cloud-place", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetChannelCloudPlaceRequest calls the generic SetChannelCloudPlace builder with application/json body
+func NewSetChannelCloudPlaceRequest(server string, channelId ChannelIdPath, body SetChannelCloudPlaceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetChannelCloudPlaceRequestWithBody(server, channelId, "application/json", bodyReader)
+}
+
+// NewSetChannelCloudPlaceRequestWithBody constructs an http.Request for the SetChannelCloudPlace method, with any body, and a specified content type
+func NewSetChannelCloudPlaceRequestWithBody(server string, channelId ChannelIdPath, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/channels/%s/cloud-place", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListChannelCommandsRequest constructs an http.Request for the ListChannelCommands method
 func NewListChannelCommandsRequest(server string, channelId ChannelIdPath) (*http.Request, error) {
 	var err error
@@ -19638,66 +20239,8 @@ func NewSubmitClientMetricsRequestWithBody(server string, contentType string, bo
 	return req, nil
 }
 
-// NewAnswerAutocompleteRequest calls the generic AnswerAutocomplete builder with application/json body
-func NewAnswerAutocompleteRequest(server string, requestId RequestIdPath, body AnswerAutocompleteJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAnswerAutocompleteRequestWithBody(server, requestId, "application/json", bodyReader)
-}
-
-// NewAnswerAutocompleteRequestWithBody constructs an http.Request for the AnswerAutocomplete method, with any body, and a specified content type
-func NewAnswerAutocompleteRequestWithBody(server string, requestId RequestIdPath, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "request_id", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/command-autocompletions/%s/answer", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewRegisterCommandRequest calls the generic RegisterCommand builder with application/json body
-func NewRegisterCommandRequest(server string, params *RegisterCommandParams, body RegisterCommandJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRegisterCommandRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewRegisterCommandRequestWithBody constructs an http.Request for the RegisterCommand method, with any body, and a specified content type
-func NewRegisterCommandRequestWithBody(server string, params *RegisterCommandParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewListCloudAccountsRequest constructs an http.Request for the ListCloudAccounts method
+func NewListCloudAccountsRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -19705,92 +20248,7 @@ func NewRegisterCommandRequestWithBody(server string, params *RegisterCommandPar
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/commands")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewRemoveCommandRequest constructs an http.Request for the RemoveCommand method
-func NewRemoveCommandRequest(server string, commandId CommandIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "command_id", commandId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/commands/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetCommandRequest constructs an http.Request for the GetCommand method
-func NewGetCommandRequest(server string, commandId CommandIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "command_id", commandId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/commands/%s", pathParam0)
+	operationPath := fmt.Sprintf("/cloud/accounts")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19808,24 +20266,24 @@ func NewGetCommandRequest(server string, commandId CommandIdPath) (*http.Request
 	return req, nil
 }
 
-// NewUpdateCommandRequest calls the generic UpdateCommand builder with application/json body
-func NewUpdateCommandRequest(server string, commandId CommandIdPath, params *UpdateCommandParams, body UpdateCommandJSONRequestBody) (*http.Request, error) {
+// NewSetCloudAccountPauseRequest calls the generic SetCloudAccountPause builder with application/json body
+func NewSetCloudAccountPauseRequest(server string, accountId CloudAccountIdPath, body SetCloudAccountPauseJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpdateCommandRequestWithBody(server, commandId, params, "application/json", bodyReader)
+	return NewSetCloudAccountPauseRequestWithBody(server, accountId, "application/json", bodyReader)
 }
 
-// NewUpdateCommandRequestWithBody constructs an http.Request for the UpdateCommand method, with any body, and a specified content type
-func NewUpdateCommandRequestWithBody(server string, commandId CommandIdPath, params *UpdateCommandParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewSetCloudAccountPauseRequestWithBody constructs an http.Request for the SetCloudAccountPause method, with any body, and a specified content type
+func NewSetCloudAccountPauseRequestWithBody(server string, accountId CloudAccountIdPath, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "command_id", commandId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -19835,7 +20293,7 @@ func NewUpdateCommandRequestWithBody(server string, commandId CommandIdPath, par
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/commands/%s", pathParam0)
+	operationPath := fmt.Sprintf("/cloud/accounts/%s/pause", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19852,40 +20310,16 @@ func NewUpdateCommandRequestWithBody(server string, commandId CommandIdPath, par
 
 	req.Header.Add("Content-Type", contentType)
 
-	if params != nil {
-
-		var headerParam0 string
-
-		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return nil, err
-		}
-
-		req.Header.Set("If-Match", headerParam0)
-
-	}
-
 	return req, nil
 }
 
-// NewUpdateComponentRequest calls the generic UpdateComponent builder with application/json body
-func NewUpdateComponentRequest(server string, componentId ComponentIdPath, params *UpdateComponentParams, body UpdateComponentJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewUpdateComponentRequestWithBody(server, componentId, params, "application/json", bodyReader)
-}
-
-// NewUpdateComponentRequestWithBody constructs an http.Request for the UpdateComponent method, with any body, and a specified content type
-func NewUpdateComponentRequestWithBody(server string, componentId ComponentIdPath, params *UpdateComponentParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewListCloudAccountUsageRequest constructs an http.Request for the ListCloudAccountUsage method
+func NewListCloudAccountUsageRequest(server string, accountId CloudAccountIdPath, params *ListCloudAccountUsageParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "component_id", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -19895,134 +20329,7 @@ func NewUpdateComponentRequestWithBody(server string, componentId ComponentIdPat
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/components/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-		var headerParam1 string
-
-		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return nil, err
-		}
-
-		req.Header.Set("If-Match", headerParam1)
-
-	}
-
-	return req, nil
-}
-
-// NewCreateInteractionRequest calls the generic CreateInteraction builder with application/json body
-func NewCreateInteractionRequest(server string, componentId ComponentIdPath, body CreateInteractionJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewCreateInteractionRequestWithBody(server, componentId, "application/json", bodyReader)
-}
-
-// NewCreateInteractionRequestWithBody constructs an http.Request for the CreateInteraction method, with any body, and a specified content type
-func NewCreateInteractionRequestWithBody(server string, componentId ComponentIdPath, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "component_id", componentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/components/%s/interactions", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewListComputerDesktopsRequest constructs an http.Request for the ListComputerDesktops method
-func NewListComputerDesktopsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/computer/desktops")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewListComputerSessionsRequest constructs an http.Request for the ListComputerSessions method
-func NewListComputerSessionsRequest(server string, params *ListComputerSessionsParams) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/computer/sessions")
+	operationPath := fmt.Sprintf("/cloud/accounts/%s/usage", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20040,308 +20347,6 @@ func NewListComputerSessionsRequest(server string, params *ListComputerSessionsP
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
-
-		if params.State != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewOpenComputerSessionRequest calls the generic OpenComputerSession builder with application/json body
-func NewOpenComputerSessionRequest(server string, body OpenComputerSessionJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOpenComputerSessionRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewOpenComputerSessionRequestWithBody constructs an http.Request for the OpenComputerSession method, with any body, and a specified content type
-func NewOpenComputerSessionRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/computer/sessions")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewStopComputerSessionRequest constructs an http.Request for the StopComputerSession method
-func NewStopComputerSessionRequest(server string, sessionId ComputerSessionIdPath, params *StopComputerSessionParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/computer/sessions/%s/stop", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewGetConsoleSessionRequest constructs an http.Request for the GetConsoleSession method
-func NewGetConsoleSessionRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/console/session")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewEndViewAsRequest constructs an http.Request for the EndViewAs method
-func NewEndViewAsRequest(server string, params *EndViewAsParams) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/console/session/view-as")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-
-		if params.XConsoleRequest != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Console-Request", *params.XConsoleRequest, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("X-Console-Request", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewStartViewAsRequest calls the generic StartViewAs builder with application/json body
-func NewStartViewAsRequest(server string, params *StartViewAsParams, body StartViewAsJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewStartViewAsRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewStartViewAsRequestWithBody constructs an http.Request for the StartViewAs method, with any body, and a specified content type
-func NewStartViewAsRequestWithBody(server string, params *StartViewAsParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/console/session/view-as")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-		if params.XConsoleRequest != nil {
-			var headerParam1 string
-
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Console-Request", *params.XConsoleRequest, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("X-Console-Request", headerParam1)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewListCostEstimatesRequest constructs an http.Request for the ListCostEstimates method
-func NewListCostEstimatesRequest(server string, params *ListCostEstimatesParams) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/costs/estimates")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if params.Cursor != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Limit != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
 
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
 			return nil, err
@@ -20357,455 +20362,6 @@ func NewListCostEstimatesRequest(server string, params *ListCostEstimatesParams)
 			for _, qp := range strings.Split(queryFrag, "&") {
 				rawQueryFragments = append(rawQueryFragments, qp)
 			}
-		}
-
-		if params.AgentId != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "agent_id", params.AgentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewReconcileCostsRequest calls the generic ReconcileCosts builder with application/json body
-func NewReconcileCostsRequest(server string, params *ReconcileCostsParams, body ReconcileCostsJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewReconcileCostsRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewReconcileCostsRequestWithBody constructs an http.Request for the ReconcileCosts method, with any body, and a specified content type
-func NewReconcileCostsRequestWithBody(server string, params *ReconcileCostsParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/costs/reconcile")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewSubmitCostReconciliationRequest calls the generic SubmitCostReconciliation builder with application/json body
-func NewSubmitCostReconciliationRequest(server string, params *SubmitCostReconciliationParams, body SubmitCostReconciliationJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSubmitCostReconciliationRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewSubmitCostReconciliationRequestWithBody constructs an http.Request for the SubmitCostReconciliation method, with any body, and a specified content type
-func NewSubmitCostReconciliationRequestWithBody(server string, params *SubmitCostReconciliationParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/costs/reconciliations")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewSubmitCspReportRequestWithApplicationReportsPlusJSONBody calls the generic SubmitCspReport builder with application/reports+json body
-func NewSubmitCspReportRequestWithApplicationReportsPlusJSONBody(server string, body SubmitCspReportApplicationReportsPlusJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSubmitCspReportRequestWithBody(server, "application/reports+json", bodyReader)
-}
-
-// NewSubmitCspReportRequestWithBody constructs an http.Request for the SubmitCspReport method, with any body, and a specified content type
-func NewSubmitCspReportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/csp-reports")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewGetDeviceRequest constructs an http.Request for the GetDevice method
-func NewGetDeviceRequest(server string, deviceId DeviceIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "device_id", deviceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/devices/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewApproveDeviceRequest calls the generic ApproveDevice builder with application/json body
-func NewApproveDeviceRequest(server string, deviceId DeviceIdPath, params *ApproveDeviceParams, body ApproveDeviceJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewApproveDeviceRequestWithBody(server, deviceId, params, "application/json", bodyReader)
-}
-
-// NewApproveDeviceRequestWithBody constructs an http.Request for the ApproveDevice method, with any body, and a specified content type
-func NewApproveDeviceRequestWithBody(server string, deviceId DeviceIdPath, params *ApproveDeviceParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "device_id", deviceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/devices/%s/approve", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewRevokeDeviceRequest calls the generic RevokeDevice builder with application/json body
-func NewRevokeDeviceRequest(server string, deviceId DeviceIdPath, params *RevokeDeviceParams, body RevokeDeviceJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRevokeDeviceRequestWithBody(server, deviceId, params, "application/json", bodyReader)
-}
-
-// NewRevokeDeviceRequestWithBody constructs an http.Request for the RevokeDevice method, with any body, and a specified content type
-func NewRevokeDeviceRequestWithBody(server string, deviceId DeviceIdPath, params *RevokeDeviceParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "device_id", deviceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/devices/%s/revoke", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewCreateDmRequest calls the generic CreateDm builder with application/json body
-func NewCreateDmRequest(server string, params *CreateDmParams, body CreateDmJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewCreateDmRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewCreateDmRequestWithBody constructs an http.Request for the CreateDm method, with any body, and a specified content type
-func NewCreateDmRequestWithBody(server string, params *CreateDmParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/dms")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewListEventsRequest constructs an http.Request for the ListEvents method
-func NewListEventsRequest(server string, params *ListEventsParams) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/events")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if params.Epoch != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "epoch", *params.Epoch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Limit != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {

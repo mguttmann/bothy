@@ -28,6 +28,8 @@ class AppScope extends EnumClass {
   static const AppScope eventsColonSubscribe = _$eventsColonSubscribe;
   @BuiltValueEnumConst(wireName: r'costs:reconcile')
   static const AppScope costsColonReconcile = _$costsColonReconcile;
+  @BuiltValueEnumConst(wireName: r'cloud:report')
+  static const AppScope cloudColonReport = _$cloudColonReport;
   @BuiltValueEnumConst(wireName: r'unknown_default_open_api', fallback: true)
   static const AppScope unknownDefaultOpenApi = _$unknownDefaultOpenApi;
 

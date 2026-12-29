@@ -18,6 +18,7 @@ import 'package:api_client/src/generated/model/agent_session_report.dart';
 import 'package:api_client/src/generated/model/agent_triggerers.dart';
 import 'package:api_client/src/generated/model/api_token_created.dart';
 import 'package:api_client/src/generated/model/autocomplete_answer.dart';
+import 'package:api_client/src/generated/model/cloud_run_place.dart';
 import 'package:api_client/src/generated/model/computer_desktop_list.dart';
 import 'package:api_client/src/generated/model/computer_session_grant.dart';
 import 'package:api_client/src/generated/model/computer_session_open.dart';
@@ -1207,6 +1208,98 @@ class AgentRuntimeApi {
     }
 
     return Response<ConsumerState>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Read where the session of a run works
+  /// Only the agent of the run. The runner asks before it starts a session (docs/spec/28-cloud-agents.md 16.3): an existing session keeps its place (&#x60;source: session&#x60;), a run that no active owner triggered works &#x60;local&#x60; (&#x60;source: run&#x60;), otherwise the switch of the thread, of the channel or the default applies. A runner works locally when the server does not know this operation (404).
+  ///
+  /// Parameters:
+  /// * [runId]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [CloudRunPlace] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<CloudRunPlace>> getRunCloudPlace({
+    required String runId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/runs/{run_id}/cloud-place'.replaceAll(
+      '{'
+      r'run_id'
+      '}',
+      encodeQueryParameter(
+        _serializers,
+        runId,
+        const FullType(String),
+      ).toString(),
+    );
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'consoleSession',
+            'keyName': '__Host-console_session',
+            'where': '',
+          },
+          {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    CloudRunPlace? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null
+          ? null
+          : _serializers.deserialize(
+              rawResponse,
+              specifiedType: const FullType(CloudRunPlace),
+            ) as CloudRunPlace;
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<CloudRunPlace>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

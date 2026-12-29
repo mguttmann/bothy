@@ -19,6 +19,7 @@ const AppScope _$eventsColonSubscribe = const AppScope._(
   'eventsColonSubscribe',
 );
 const AppScope _$costsColonReconcile = const AppScope._('costsColonReconcile');
+const AppScope _$cloudColonReport = const AppScope._('cloudColonReport');
 const AppScope _$unknownDefaultOpenApi = const AppScope._(
   'unknownDefaultOpenApi',
 );
@@ -43,6 +44,8 @@ AppScope _$valueOf(String name) {
       return _$eventsColonSubscribe;
     case 'costsColonReconcile':
       return _$costsColonReconcile;
+    case 'cloudColonReport':
+      return _$cloudColonReport;
     case 'unknownDefaultOpenApi':
       return _$unknownDefaultOpenApi;
     default:
@@ -60,6 +63,7 @@ final BuiltSet<AppScope> _$values = BuiltSet<AppScope>(const <AppScope>[
   _$usersColonRead,
   _$eventsColonSubscribe,
   _$costsColonReconcile,
+  _$cloudColonReport,
   _$unknownDefaultOpenApi,
 ]);
 
@@ -74,6 +78,7 @@ class _$AppScopeMeta {
   AppScope get usersColonRead => _$usersColonRead;
   AppScope get eventsColonSubscribe => _$eventsColonSubscribe;
   AppScope get costsColonReconcile => _$costsColonReconcile;
+  AppScope get cloudColonReport => _$cloudColonReport;
   AppScope get unknownDefaultOpenApi => _$unknownDefaultOpenApi;
   AppScope valueOf(String name) => _$valueOf(name);
   BuiltSet<AppScope> get values => _$values;
@@ -97,6 +102,7 @@ class _$AppScopeSerializer implements PrimitiveSerializer<AppScope> {
     'usersColonRead': 'users:read',
     'eventsColonSubscribe': 'events:subscribe',
     'costsColonReconcile': 'costs:reconcile',
+    'cloudColonReport': 'cloud:report',
     'unknownDefaultOpenApi': 'unknown_default_open_api',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
@@ -109,6 +115,7 @@ class _$AppScopeSerializer implements PrimitiveSerializer<AppScope> {
     'users:read': 'usersColonRead',
     'events:subscribe': 'eventsColonSubscribe',
     'costs:reconcile': 'costsColonReconcile',
+    'cloud:report': 'cloudColonReport',
     'unknown_default_open_api': 'unknownDefaultOpenApi',
   };
 

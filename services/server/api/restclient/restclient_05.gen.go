@@ -9,6 +9,3117 @@ import (
 	"net/http"
 )
 
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteMyAvatarResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r DeleteMyAvatarResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteMyAvatarResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteMyAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteMyAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteMyAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteMyAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetMyAvatarResponse200Headers the declared response headers of an HTTP 200 response for SetMyAvatar
+type SetMyAvatarResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// SetMyAvatarResponse400Headers the declared response headers of an HTTP 400 response for SetMyAvatar
+type SetMyAvatarResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyAvatarResponse401Headers the declared response headers of an HTTP 401 response for SetMyAvatar
+type SetMyAvatarResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// SetMyAvatarResponse403Headers the declared response headers of an HTTP 403 response for SetMyAvatar
+type SetMyAvatarResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyAvatarResponse413Headers the declared response headers of an HTTP 413 response for SetMyAvatar
+type SetMyAvatarResponse413Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyAvatarResponse415Headers the declared response headers of an HTTP 415 response for SetMyAvatar
+type SetMyAvatarResponse415Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyAvatarResponse429Headers the declared response headers of an HTTP 429 response for SetMyAvatar
+type SetMyAvatarResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// SetMyAvatarResponseDefaultHeaders the declared response headers of an HTTP default response for SetMyAvatar
+type SetMyAvatarResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type SetMyAvatarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *User
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *PayloadTooLarge
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *UnsupportedMediaType
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SetMyAvatarResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *SetMyAvatarResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *SetMyAvatarResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *SetMyAvatarResponse403Headers
+	// Headers413 the parsed response headers for an HTTP 413 response
+	Headers413 *SetMyAvatarResponse413Headers
+	// Headers415 the parsed response headers for an HTTP 415 response
+	Headers415 *SetMyAvatarResponse415Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SetMyAvatarResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *SetMyAvatarResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetMyAvatarResponse) GetJSON200() *User {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetMyAvatarResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetMyAvatarResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetMyAvatarResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r SetMyAvatarResponse) GetApplicationproblemJSON413() *PayloadTooLarge {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r SetMyAvatarResponse) GetApplicationproblemJSON415() *UnsupportedMediaType {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SetMyAvatarResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetMyAvatarResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetMyAvatarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetMyAvatarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetMyAvatarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetMyAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetMyCredentialsResponse200Headers the declared response headers of an HTTP 200 response for GetMyCredentials
+type GetMyCredentialsResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// GetMyCredentialsResponse401Headers the declared response headers of an HTTP 401 response for GetMyCredentials
+type GetMyCredentialsResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// GetMyCredentialsResponse403Headers the declared response headers of an HTTP 403 response for GetMyCredentials
+type GetMyCredentialsResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// GetMyCredentialsResponse429Headers the declared response headers of an HTTP 429 response for GetMyCredentials
+type GetMyCredentialsResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// GetMyCredentialsResponseDefaultHeaders the declared response headers of an HTTP default response for GetMyCredentials
+type GetMyCredentialsResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type GetMyCredentialsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CredentialOverview
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetMyCredentialsResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *GetMyCredentialsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *GetMyCredentialsResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetMyCredentialsResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *GetMyCredentialsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMyCredentialsResponse) GetJSON200() *CredentialOverview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMyCredentialsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetMyCredentialsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetMyCredentialsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMyCredentialsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMyCredentialsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyCredentialsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyCredentialsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyCredentialsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMyDevicesResponse200Headers the declared response headers of an HTTP 200 response for ListMyDevices
+type ListMyDevicesResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMyDevicesResponse400Headers the declared response headers of an HTTP 400 response for ListMyDevices
+type ListMyDevicesResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyDevicesResponse401Headers the declared response headers of an HTTP 401 response for ListMyDevices
+type ListMyDevicesResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMyDevicesResponse403Headers the declared response headers of an HTTP 403 response for ListMyDevices
+type ListMyDevicesResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyDevicesResponse429Headers the declared response headers of an HTTP 429 response for ListMyDevices
+type ListMyDevicesResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMyDevicesResponseDefaultHeaders the declared response headers of an HTTP default response for ListMyDevices
+type ListMyDevicesResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMyDevicesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DevicePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMyDevicesResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListMyDevicesResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMyDevicesResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMyDevicesResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMyDevicesResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMyDevicesResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyDevicesResponse) GetJSON200() *DevicePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMyDevicesResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyDevicesResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMyDevicesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMyDevicesResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyDevicesResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyDevicesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyDevicesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyDevicesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyDevicesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RegisterPushResponse201Headers the declared response headers of an HTTP 201 response for RegisterPush
+type RegisterPushResponse201Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// RegisterPushResponse400Headers the declared response headers of an HTTP 400 response for RegisterPush
+type RegisterPushResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// RegisterPushResponse401Headers the declared response headers of an HTTP 401 response for RegisterPush
+type RegisterPushResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// RegisterPushResponse403Headers the declared response headers of an HTTP 403 response for RegisterPush
+type RegisterPushResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// RegisterPushResponse409Headers the declared response headers of an HTTP 409 response for RegisterPush
+type RegisterPushResponse409Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// RegisterPushResponse422Headers the declared response headers of an HTTP 422 response for RegisterPush
+type RegisterPushResponse422Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// RegisterPushResponse429Headers the declared response headers of an HTTP 429 response for RegisterPush
+type RegisterPushResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// RegisterPushResponseDefaultHeaders the declared response headers of an HTTP default response for RegisterPush
+type RegisterPushResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type RegisterPushResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PushRegistrationCreated
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *UnprocessableEntity
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *RegisterPushResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *RegisterPushResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *RegisterPushResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *RegisterPushResponse403Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *RegisterPushResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *RegisterPushResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RegisterPushResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *RegisterPushResponseDefaultHeaders
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RegisterPushResponse) GetJSON201() *PushRegistrationCreated {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RegisterPushResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RegisterPushResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RegisterPushResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RegisterPushResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RegisterPushResponse) GetApplicationproblemJSON422() *UnprocessableEntity {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RegisterPushResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RegisterPushResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RegisterPushResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RegisterPushResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RegisterPushResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RegisterPushResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ApprovePairingResponse201Headers the declared response headers of an HTTP 201 response for ApprovePairing
+type ApprovePairingResponse201Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ApprovePairingResponse400Headers the declared response headers of an HTTP 400 response for ApprovePairing
+type ApprovePairingResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ApprovePairingResponse401Headers the declared response headers of an HTTP 401 response for ApprovePairing
+type ApprovePairingResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ApprovePairingResponse403Headers the declared response headers of an HTTP 403 response for ApprovePairing
+type ApprovePairingResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ApprovePairingResponse404Headers the declared response headers of an HTTP 404 response for ApprovePairing
+type ApprovePairingResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ApprovePairingResponse429Headers the declared response headers of an HTTP 429 response for ApprovePairing
+type ApprovePairingResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ApprovePairingResponseDefaultHeaders the declared response headers of an HTTP default response for ApprovePairing
+type ApprovePairingResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ApprovePairingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Device
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *ApprovePairingResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ApprovePairingResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ApprovePairingResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ApprovePairingResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ApprovePairingResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ApprovePairingResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ApprovePairingResponseDefaultHeaders
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ApprovePairingResponse) GetJSON201() *Device {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ApprovePairingResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ApprovePairingResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ApprovePairingResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApprovePairingResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ApprovePairingResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ApprovePairingResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApprovePairingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApprovePairingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApprovePairingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApprovePairingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMyDmsResponse200Headers the declared response headers of an HTTP 200 response for ListMyDms
+type ListMyDmsResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMyDmsResponse401Headers the declared response headers of an HTTP 401 response for ListMyDms
+type ListMyDmsResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMyDmsResponse403Headers the declared response headers of an HTTP 403 response for ListMyDms
+type ListMyDmsResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyDmsResponse429Headers the declared response headers of an HTTP 429 response for ListMyDms
+type ListMyDmsResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMyDmsResponseDefaultHeaders the declared response headers of an HTTP default response for ListMyDms
+type ListMyDmsResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMyDmsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChannelViewList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMyDmsResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMyDmsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMyDmsResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMyDmsResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMyDmsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyDmsResponse) GetJSON200() *ChannelViewList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyDmsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMyDmsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMyDmsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyDmsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyDmsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyDmsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyDmsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyDmsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMyDraftsResponse200Headers the declared response headers of an HTTP 200 response for ListMyDrafts
+type ListMyDraftsResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMyDraftsResponse401Headers the declared response headers of an HTTP 401 response for ListMyDrafts
+type ListMyDraftsResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMyDraftsResponse403Headers the declared response headers of an HTTP 403 response for ListMyDrafts
+type ListMyDraftsResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyDraftsResponse429Headers the declared response headers of an HTTP 429 response for ListMyDrafts
+type ListMyDraftsResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMyDraftsResponseDefaultHeaders the declared response headers of an HTTP default response for ListMyDrafts
+type ListMyDraftsResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMyDraftsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DraftList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMyDraftsResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMyDraftsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMyDraftsResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMyDraftsResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMyDraftsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyDraftsResponse) GetJSON200() *DraftList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyDraftsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMyDraftsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMyDraftsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyDraftsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyDraftsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyDraftsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyDraftsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyDraftsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BeginIdentityLinkResponse200Headers the declared response headers of an HTTP 200 response for BeginIdentityLink
+type BeginIdentityLinkResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// BeginIdentityLinkResponse400Headers the declared response headers of an HTTP 400 response for BeginIdentityLink
+type BeginIdentityLinkResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// BeginIdentityLinkResponse401Headers the declared response headers of an HTTP 401 response for BeginIdentityLink
+type BeginIdentityLinkResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// BeginIdentityLinkResponse403Headers the declared response headers of an HTTP 403 response for BeginIdentityLink
+type BeginIdentityLinkResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// BeginIdentityLinkResponse429Headers the declared response headers of an HTTP 429 response for BeginIdentityLink
+type BeginIdentityLinkResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// BeginIdentityLinkResponseDefaultHeaders the declared response headers of an HTTP default response for BeginIdentityLink
+type BeginIdentityLinkResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type BeginIdentityLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OidcBeginResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *BeginIdentityLinkResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *BeginIdentityLinkResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *BeginIdentityLinkResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *BeginIdentityLinkResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *BeginIdentityLinkResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *BeginIdentityLinkResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BeginIdentityLinkResponse) GetJSON200() *OidcBeginResponse {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r BeginIdentityLinkResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r BeginIdentityLinkResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r BeginIdentityLinkResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r BeginIdentityLinkResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BeginIdentityLinkResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BeginIdentityLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BeginIdentityLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BeginIdentityLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BeginIdentityLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CompleteIdentityLinkResponse201Headers the declared response headers of an HTTP 201 response for CompleteIdentityLink
+type CompleteIdentityLinkResponse201Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// CompleteIdentityLinkResponse400Headers the declared response headers of an HTTP 400 response for CompleteIdentityLink
+type CompleteIdentityLinkResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CompleteIdentityLinkResponse401Headers the declared response headers of an HTTP 401 response for CompleteIdentityLink
+type CompleteIdentityLinkResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// CompleteIdentityLinkResponse403Headers the declared response headers of an HTTP 403 response for CompleteIdentityLink
+type CompleteIdentityLinkResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CompleteIdentityLinkResponse409Headers the declared response headers of an HTTP 409 response for CompleteIdentityLink
+type CompleteIdentityLinkResponse409Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CompleteIdentityLinkResponse429Headers the declared response headers of an HTTP 429 response for CompleteIdentityLink
+type CompleteIdentityLinkResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// CompleteIdentityLinkResponseDefaultHeaders the declared response headers of an HTTP default response for CompleteIdentityLink
+type CompleteIdentityLinkResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type CompleteIdentityLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Identity
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CompleteIdentityLinkResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CompleteIdentityLinkResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *CompleteIdentityLinkResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *CompleteIdentityLinkResponse403Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *CompleteIdentityLinkResponse409Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *CompleteIdentityLinkResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *CompleteIdentityLinkResponseDefaultHeaders
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CompleteIdentityLinkResponse) GetJSON201() *Identity {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CompleteIdentityLinkResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CompleteIdentityLinkResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CompleteIdentityLinkResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CompleteIdentityLinkResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CompleteIdentityLinkResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompleteIdentityLinkResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteIdentityLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteIdentityLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteIdentityLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteIdentityLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetMyLocalCredentialResponse200Headers the declared response headers of an HTTP 200 response for SetMyLocalCredential
+type SetMyLocalCredentialResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// SetMyLocalCredentialResponse400Headers the declared response headers of an HTTP 400 response for SetMyLocalCredential
+type SetMyLocalCredentialResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyLocalCredentialResponse401Headers the declared response headers of an HTTP 401 response for SetMyLocalCredential
+type SetMyLocalCredentialResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// SetMyLocalCredentialResponse403Headers the declared response headers of an HTTP 403 response for SetMyLocalCredential
+type SetMyLocalCredentialResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyLocalCredentialResponse404Headers the declared response headers of an HTTP 404 response for SetMyLocalCredential
+type SetMyLocalCredentialResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyLocalCredentialResponse409Headers the declared response headers of an HTTP 409 response for SetMyLocalCredential
+type SetMyLocalCredentialResponse409Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetMyLocalCredentialResponse429Headers the declared response headers of an HTTP 429 response for SetMyLocalCredential
+type SetMyLocalCredentialResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// SetMyLocalCredentialResponseDefaultHeaders the declared response headers of an HTTP default response for SetMyLocalCredential
+type SetMyLocalCredentialResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type SetMyLocalCredentialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalCredentialResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SetMyLocalCredentialResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *SetMyLocalCredentialResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *SetMyLocalCredentialResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *SetMyLocalCredentialResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *SetMyLocalCredentialResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *SetMyLocalCredentialResponse409Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SetMyLocalCredentialResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *SetMyLocalCredentialResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetMyLocalCredentialResponse) GetJSON200() *LocalCredentialResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetMyLocalCredentialResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetMyLocalCredentialResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetMyLocalCredentialResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetMyLocalCredentialResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetMyLocalCredentialResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SetMyLocalCredentialResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetMyLocalCredentialResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetMyLocalCredentialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetMyLocalCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetMyLocalCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetMyLocalCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMyMentionsResponse200Headers the declared response headers of an HTTP 200 response for ListMyMentions
+type ListMyMentionsResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMyMentionsResponse400Headers the declared response headers of an HTTP 400 response for ListMyMentions
+type ListMyMentionsResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyMentionsResponse401Headers the declared response headers of an HTTP 401 response for ListMyMentions
+type ListMyMentionsResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMyMentionsResponse403Headers the declared response headers of an HTTP 403 response for ListMyMentions
+type ListMyMentionsResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyMentionsResponse429Headers the declared response headers of an HTTP 429 response for ListMyMentions
+type ListMyMentionsResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMyMentionsResponseDefaultHeaders the declared response headers of an HTTP default response for ListMyMentions
+type ListMyMentionsResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMyMentionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MentionItemPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMyMentionsResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListMyMentionsResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMyMentionsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMyMentionsResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMyMentionsResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMyMentionsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyMentionsResponse) GetJSON200() *MentionItemPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMyMentionsResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyMentionsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMyMentionsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMyMentionsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyMentionsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyMentionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyMentionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyMentionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyMentionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMyNotificationPreferencesResponse200Headers the declared response headers of an HTTP 200 response for ListMyNotificationPreferences
+type ListMyNotificationPreferencesResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMyNotificationPreferencesResponse400Headers the declared response headers of an HTTP 400 response for ListMyNotificationPreferences
+type ListMyNotificationPreferencesResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyNotificationPreferencesResponse401Headers the declared response headers of an HTTP 401 response for ListMyNotificationPreferences
+type ListMyNotificationPreferencesResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMyNotificationPreferencesResponse403Headers the declared response headers of an HTTP 403 response for ListMyNotificationPreferences
+type ListMyNotificationPreferencesResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyNotificationPreferencesResponse429Headers the declared response headers of an HTTP 429 response for ListMyNotificationPreferences
+type ListMyNotificationPreferencesResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMyNotificationPreferencesResponseDefaultHeaders the declared response headers of an HTTP default response for ListMyNotificationPreferences
+type ListMyNotificationPreferencesResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMyNotificationPreferencesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotificationPreferenceList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMyNotificationPreferencesResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListMyNotificationPreferencesResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMyNotificationPreferencesResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMyNotificationPreferencesResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMyNotificationPreferencesResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMyNotificationPreferencesResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyNotificationPreferencesResponse) GetJSON200() *NotificationPreferenceList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMyNotificationPreferencesResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyNotificationPreferencesResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMyNotificationPreferencesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMyNotificationPreferencesResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyNotificationPreferencesResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyNotificationPreferencesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyNotificationPreferencesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyNotificationPreferencesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyNotificationPreferencesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteNotificationPreferenceResponse204Headers the declared response headers of an HTTP 204 response for DeleteNotificationPreference
+type DeleteNotificationPreferenceResponse204Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// DeleteNotificationPreferenceResponse400Headers the declared response headers of an HTTP 400 response for DeleteNotificationPreference
+type DeleteNotificationPreferenceResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteNotificationPreferenceResponse401Headers the declared response headers of an HTTP 401 response for DeleteNotificationPreference
+type DeleteNotificationPreferenceResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// DeleteNotificationPreferenceResponse403Headers the declared response headers of an HTTP 403 response for DeleteNotificationPreference
+type DeleteNotificationPreferenceResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteNotificationPreferenceResponse404Headers the declared response headers of an HTTP 404 response for DeleteNotificationPreference
+type DeleteNotificationPreferenceResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteNotificationPreferenceResponse429Headers the declared response headers of an HTTP 429 response for DeleteNotificationPreference
+type DeleteNotificationPreferenceResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// DeleteNotificationPreferenceResponseDefaultHeaders the declared response headers of an HTTP default response for DeleteNotificationPreference
+type DeleteNotificationPreferenceResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type DeleteNotificationPreferenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *DeleteNotificationPreferenceResponse204Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteNotificationPreferenceResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *DeleteNotificationPreferenceResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *DeleteNotificationPreferenceResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteNotificationPreferenceResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *DeleteNotificationPreferenceResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *DeleteNotificationPreferenceResponseDefaultHeaders
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteNotificationPreferenceResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteNotificationPreferenceResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteNotificationPreferenceResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteNotificationPreferenceResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r DeleteNotificationPreferenceResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteNotificationPreferenceResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteNotificationPreferenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteNotificationPreferenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteNotificationPreferenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteNotificationPreferenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// PutNotificationPreferenceResponse200Headers the declared response headers of an HTTP 200 response for PutNotificationPreference
+type PutNotificationPreferenceResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// PutNotificationPreferenceResponse400Headers the declared response headers of an HTTP 400 response for PutNotificationPreference
+type PutNotificationPreferenceResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutNotificationPreferenceResponse401Headers the declared response headers of an HTTP 401 response for PutNotificationPreference
+type PutNotificationPreferenceResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// PutNotificationPreferenceResponse403Headers the declared response headers of an HTTP 403 response for PutNotificationPreference
+type PutNotificationPreferenceResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutNotificationPreferenceResponse404Headers the declared response headers of an HTTP 404 response for PutNotificationPreference
+type PutNotificationPreferenceResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutNotificationPreferenceResponse409Headers the declared response headers of an HTTP 409 response for PutNotificationPreference
+type PutNotificationPreferenceResponse409Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutNotificationPreferenceResponse429Headers the declared response headers of an HTTP 429 response for PutNotificationPreference
+type PutNotificationPreferenceResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// PutNotificationPreferenceResponseDefaultHeaders the declared response headers of an HTTP default response for PutNotificationPreference
+type PutNotificationPreferenceResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type PutNotificationPreferenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotificationPreference
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *PutNotificationPreferenceResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *PutNotificationPreferenceResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *PutNotificationPreferenceResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *PutNotificationPreferenceResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *PutNotificationPreferenceResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *PutNotificationPreferenceResponse409Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *PutNotificationPreferenceResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *PutNotificationPreferenceResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutNotificationPreferenceResponse) GetJSON200() *NotificationPreference {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutNotificationPreferenceResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PutNotificationPreferenceResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutNotificationPreferenceResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutNotificationPreferenceResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PutNotificationPreferenceResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r PutNotificationPreferenceResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutNotificationPreferenceResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutNotificationPreferenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutNotificationPreferenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutNotificationPreferenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutNotificationPreferenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BeginPasskeyRegistrationResponse200Headers the declared response headers of an HTTP 200 response for BeginPasskeyRegistration
+type BeginPasskeyRegistrationResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// BeginPasskeyRegistrationResponse401Headers the declared response headers of an HTTP 401 response for BeginPasskeyRegistration
+type BeginPasskeyRegistrationResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// BeginPasskeyRegistrationResponse403Headers the declared response headers of an HTTP 403 response for BeginPasskeyRegistration
+type BeginPasskeyRegistrationResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// BeginPasskeyRegistrationResponse429Headers the declared response headers of an HTTP 429 response for BeginPasskeyRegistration
+type BeginPasskeyRegistrationResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// BeginPasskeyRegistrationResponseDefaultHeaders the declared response headers of an HTTP default response for BeginPasskeyRegistration
+type BeginPasskeyRegistrationResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type BeginPasskeyRegistrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebAuthnChallenge
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *BeginPasskeyRegistrationResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *BeginPasskeyRegistrationResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *BeginPasskeyRegistrationResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *BeginPasskeyRegistrationResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *BeginPasskeyRegistrationResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BeginPasskeyRegistrationResponse) GetJSON200() *WebAuthnChallenge {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r BeginPasskeyRegistrationResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r BeginPasskeyRegistrationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r BeginPasskeyRegistrationResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BeginPasskeyRegistrationResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BeginPasskeyRegistrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BeginPasskeyRegistrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BeginPasskeyRegistrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BeginPasskeyRegistrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CompletePasskeyRegistrationResponse201Headers the declared response headers of an HTTP 201 response for CompletePasskeyRegistration
+type CompletePasskeyRegistrationResponse201Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// CompletePasskeyRegistrationResponse400Headers the declared response headers of an HTTP 400 response for CompletePasskeyRegistration
+type CompletePasskeyRegistrationResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CompletePasskeyRegistrationResponse401Headers the declared response headers of an HTTP 401 response for CompletePasskeyRegistration
+type CompletePasskeyRegistrationResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// CompletePasskeyRegistrationResponse403Headers the declared response headers of an HTTP 403 response for CompletePasskeyRegistration
+type CompletePasskeyRegistrationResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CompletePasskeyRegistrationResponse429Headers the declared response headers of an HTTP 429 response for CompletePasskeyRegistration
+type CompletePasskeyRegistrationResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// CompletePasskeyRegistrationResponseDefaultHeaders the declared response headers of an HTTP default response for CompletePasskeyRegistration
+type CompletePasskeyRegistrationResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type CompletePasskeyRegistrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Passkey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CompletePasskeyRegistrationResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CompletePasskeyRegistrationResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *CompletePasskeyRegistrationResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *CompletePasskeyRegistrationResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *CompletePasskeyRegistrationResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *CompletePasskeyRegistrationResponseDefaultHeaders
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CompletePasskeyRegistrationResponse) GetJSON201() *Passkey {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CompletePasskeyRegistrationResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CompletePasskeyRegistrationResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CompletePasskeyRegistrationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CompletePasskeyRegistrationResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompletePasskeyRegistrationResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompletePasskeyRegistrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompletePasskeyRegistrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompletePasskeyRegistrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompletePasskeyRegistrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UpdateMyProfileResponse200Headers the declared response headers of an HTTP 200 response for UpdateMyProfile
+type UpdateMyProfileResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// UpdateMyProfileResponse400Headers the declared response headers of an HTTP 400 response for UpdateMyProfile
+type UpdateMyProfileResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// UpdateMyProfileResponse401Headers the declared response headers of an HTTP 401 response for UpdateMyProfile
+type UpdateMyProfileResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// UpdateMyProfileResponse403Headers the declared response headers of an HTTP 403 response for UpdateMyProfile
+type UpdateMyProfileResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// UpdateMyProfileResponse422Headers the declared response headers of an HTTP 422 response for UpdateMyProfile
+type UpdateMyProfileResponse422Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// UpdateMyProfileResponse429Headers the declared response headers of an HTTP 429 response for UpdateMyProfile
+type UpdateMyProfileResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// UpdateMyProfileResponseDefaultHeaders the declared response headers of an HTTP default response for UpdateMyProfile
+type UpdateMyProfileResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type UpdateMyProfileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *User
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *UnprocessableEntity
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *UpdateMyProfileResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *UpdateMyProfileResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *UpdateMyProfileResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *UpdateMyProfileResponse403Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *UpdateMyProfileResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *UpdateMyProfileResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *UpdateMyProfileResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateMyProfileResponse) GetJSON200() *User {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateMyProfileResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UpdateMyProfileResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UpdateMyProfileResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r UpdateMyProfileResponse) GetApplicationproblemJSON422() *UnprocessableEntity {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r UpdateMyProfileResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateMyProfileResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateMyProfileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateMyProfileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateMyProfileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateMyProfileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMyQuietHoursResponse200Headers the declared response headers of an HTTP 200 response for ListMyQuietHours
+type ListMyQuietHoursResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMyQuietHoursResponse401Headers the declared response headers of an HTTP 401 response for ListMyQuietHours
+type ListMyQuietHoursResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMyQuietHoursResponse403Headers the declared response headers of an HTTP 403 response for ListMyQuietHours
+type ListMyQuietHoursResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyQuietHoursResponse429Headers the declared response headers of an HTTP 429 response for ListMyQuietHours
+type ListMyQuietHoursResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMyQuietHoursResponseDefaultHeaders the declared response headers of an HTTP default response for ListMyQuietHours
+type ListMyQuietHoursResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMyQuietHoursResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *QuietHoursList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMyQuietHoursResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMyQuietHoursResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMyQuietHoursResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMyQuietHoursResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMyQuietHoursResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyQuietHoursResponse) GetJSON200() *QuietHoursList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyQuietHoursResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMyQuietHoursResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMyQuietHoursResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyQuietHoursResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyQuietHoursResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyQuietHoursResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyQuietHoursResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyQuietHoursResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateQuietHoursRuleResponse201Headers the declared response headers of an HTTP 201 response for CreateQuietHoursRule
+type CreateQuietHoursRuleResponse201Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// CreateQuietHoursRuleResponse400Headers the declared response headers of an HTTP 400 response for CreateQuietHoursRule
+type CreateQuietHoursRuleResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CreateQuietHoursRuleResponse401Headers the declared response headers of an HTTP 401 response for CreateQuietHoursRule
+type CreateQuietHoursRuleResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// CreateQuietHoursRuleResponse403Headers the declared response headers of an HTTP 403 response for CreateQuietHoursRule
+type CreateQuietHoursRuleResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CreateQuietHoursRuleResponse422Headers the declared response headers of an HTTP 422 response for CreateQuietHoursRule
+type CreateQuietHoursRuleResponse422Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CreateQuietHoursRuleResponse429Headers the declared response headers of an HTTP 429 response for CreateQuietHoursRule
+type CreateQuietHoursRuleResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// CreateQuietHoursRuleResponseDefaultHeaders the declared response headers of an HTTP default response for CreateQuietHoursRule
+type CreateQuietHoursRuleResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type CreateQuietHoursRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *QuietHoursRule
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *UnprocessableEntity
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateQuietHoursRuleResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CreateQuietHoursRuleResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *CreateQuietHoursRuleResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *CreateQuietHoursRuleResponse403Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *CreateQuietHoursRuleResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *CreateQuietHoursRuleResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *CreateQuietHoursRuleResponseDefaultHeaders
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateQuietHoursRuleResponse) GetJSON201() *QuietHoursRule {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateQuietHoursRuleResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateQuietHoursRuleResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateQuietHoursRuleResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateQuietHoursRuleResponse) GetApplicationproblemJSON422() *UnprocessableEntity {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CreateQuietHoursRuleResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateQuietHoursRuleResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateQuietHoursRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateQuietHoursRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateQuietHoursRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateQuietHoursRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteQuietHoursRuleResponse204Headers the declared response headers of an HTTP 204 response for DeleteQuietHoursRule
+type DeleteQuietHoursRuleResponse204Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// DeleteQuietHoursRuleResponse400Headers the declared response headers of an HTTP 400 response for DeleteQuietHoursRule
+type DeleteQuietHoursRuleResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteQuietHoursRuleResponse401Headers the declared response headers of an HTTP 401 response for DeleteQuietHoursRule
+type DeleteQuietHoursRuleResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// DeleteQuietHoursRuleResponse403Headers the declared response headers of an HTTP 403 response for DeleteQuietHoursRule
+type DeleteQuietHoursRuleResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteQuietHoursRuleResponse404Headers the declared response headers of an HTTP 404 response for DeleteQuietHoursRule
+type DeleteQuietHoursRuleResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteQuietHoursRuleResponse429Headers the declared response headers of an HTTP 429 response for DeleteQuietHoursRule
+type DeleteQuietHoursRuleResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// DeleteQuietHoursRuleResponseDefaultHeaders the declared response headers of an HTTP default response for DeleteQuietHoursRule
+type DeleteQuietHoursRuleResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type DeleteQuietHoursRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *DeleteQuietHoursRuleResponse204Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteQuietHoursRuleResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *DeleteQuietHoursRuleResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *DeleteQuietHoursRuleResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteQuietHoursRuleResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *DeleteQuietHoursRuleResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *DeleteQuietHoursRuleResponseDefaultHeaders
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteQuietHoursRuleResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteQuietHoursRuleResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteQuietHoursRuleResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteQuietHoursRuleResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r DeleteQuietHoursRuleResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteQuietHoursRuleResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteQuietHoursRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteQuietHoursRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteQuietHoursRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteQuietHoursRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// PutQuietHoursRuleResponse200Headers the declared response headers of an HTTP 200 response for PutQuietHoursRule
+type PutQuietHoursRuleResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// PutQuietHoursRuleResponse400Headers the declared response headers of an HTTP 400 response for PutQuietHoursRule
+type PutQuietHoursRuleResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutQuietHoursRuleResponse401Headers the declared response headers of an HTTP 401 response for PutQuietHoursRule
+type PutQuietHoursRuleResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// PutQuietHoursRuleResponse403Headers the declared response headers of an HTTP 403 response for PutQuietHoursRule
+type PutQuietHoursRuleResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutQuietHoursRuleResponse404Headers the declared response headers of an HTTP 404 response for PutQuietHoursRule
+type PutQuietHoursRuleResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutQuietHoursRuleResponse429Headers the declared response headers of an HTTP 429 response for PutQuietHoursRule
+type PutQuietHoursRuleResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// PutQuietHoursRuleResponseDefaultHeaders the declared response headers of an HTTP default response for PutQuietHoursRule
+type PutQuietHoursRuleResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type PutQuietHoursRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *QuietHoursRule
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *PutQuietHoursRuleResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *PutQuietHoursRuleResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *PutQuietHoursRuleResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *PutQuietHoursRuleResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *PutQuietHoursRuleResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *PutQuietHoursRuleResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *PutQuietHoursRuleResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutQuietHoursRuleResponse) GetJSON200() *QuietHoursRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutQuietHoursRuleResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PutQuietHoursRuleResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutQuietHoursRuleResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutQuietHoursRuleResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r PutQuietHoursRuleResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutQuietHoursRuleResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutQuietHoursRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutQuietHoursRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutQuietHoursRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutQuietHoursRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMyReadStatesResponse200Headers the declared response headers of an HTTP 200 response for ListMyReadStates
+type ListMyReadStatesResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMyReadStatesResponse400Headers the declared response headers of an HTTP 400 response for ListMyReadStates
+type ListMyReadStatesResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyReadStatesResponse401Headers the declared response headers of an HTTP 401 response for ListMyReadStates
+type ListMyReadStatesResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMyReadStatesResponse403Headers the declared response headers of an HTTP 403 response for ListMyReadStates
+type ListMyReadStatesResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMyReadStatesResponse429Headers the declared response headers of an HTTP 429 response for ListMyReadStates
+type ListMyReadStatesResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMyReadStatesResponseDefaultHeaders the declared response headers of an HTTP default response for ListMyReadStates
+type ListMyReadStatesResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMyReadStatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReadStateList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMyReadStatesResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListMyReadStatesResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMyReadStatesResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMyReadStatesResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMyReadStatesResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMyReadStatesResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyReadStatesResponse) GetJSON200() *ReadStateList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMyReadStatesResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyReadStatesResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMyReadStatesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMyReadStatesResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyReadStatesResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyReadStatesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyReadStatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyReadStatesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyReadStatesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMySessionsResponse200Headers the declared response headers of an HTTP 200 response for ListMySessions
+type ListMySessionsResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMySessionsResponse400Headers the declared response headers of an HTTP 400 response for ListMySessions
+type ListMySessionsResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMySessionsResponse401Headers the declared response headers of an HTTP 401 response for ListMySessions
+type ListMySessionsResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMySessionsResponse403Headers the declared response headers of an HTTP 403 response for ListMySessions
+type ListMySessionsResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMySessionsResponse429Headers the declared response headers of an HTTP 429 response for ListMySessions
+type ListMySessionsResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMySessionsResponseDefaultHeaders the declared response headers of an HTTP default response for ListMySessions
+type ListMySessionsResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMySessionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SessionPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMySessionsResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListMySessionsResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMySessionsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMySessionsResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMySessionsResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMySessionsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMySessionsResponse) GetJSON200() *SessionPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMySessionsResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMySessionsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMySessionsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMySessionsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMySessionsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMySessionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMySessionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMySessionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMySessionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateExtensionSessionResponse201Headers the declared response headers of an HTTP 201 response for CreateExtensionSession
+type CreateExtensionSessionResponse201Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// CreateExtensionSessionResponse400Headers the declared response headers of an HTTP 400 response for CreateExtensionSession
+type CreateExtensionSessionResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CreateExtensionSessionResponse401Headers the declared response headers of an HTTP 401 response for CreateExtensionSession
+type CreateExtensionSessionResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// CreateExtensionSessionResponse403Headers the declared response headers of an HTTP 403 response for CreateExtensionSession
+type CreateExtensionSessionResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CreateExtensionSessionResponse404Headers the declared response headers of an HTTP 404 response for CreateExtensionSession
+type CreateExtensionSessionResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// CreateExtensionSessionResponse429Headers the declared response headers of an HTTP 429 response for CreateExtensionSession
+type CreateExtensionSessionResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// CreateExtensionSessionResponseDefaultHeaders the declared response headers of an HTTP default response for CreateExtensionSession
+type CreateExtensionSessionResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
 type CreateExtensionSessionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5001,6 +8112,132 @@ func (r CancelRunResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CancelRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetRunCloudPlaceResponse200Headers the declared response headers of an HTTP 200 response for GetRunCloudPlace
+type GetRunCloudPlaceResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// GetRunCloudPlaceResponse401Headers the declared response headers of an HTTP 401 response for GetRunCloudPlace
+type GetRunCloudPlaceResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// GetRunCloudPlaceResponse403Headers the declared response headers of an HTTP 403 response for GetRunCloudPlace
+type GetRunCloudPlaceResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// GetRunCloudPlaceResponse404Headers the declared response headers of an HTTP 404 response for GetRunCloudPlace
+type GetRunCloudPlaceResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// GetRunCloudPlaceResponse429Headers the declared response headers of an HTTP 429 response for GetRunCloudPlace
+type GetRunCloudPlaceResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// GetRunCloudPlaceResponseDefaultHeaders the declared response headers of an HTTP default response for GetRunCloudPlace
+type GetRunCloudPlaceResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type GetRunCloudPlaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CloudRunPlace
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetRunCloudPlaceResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *GetRunCloudPlaceResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *GetRunCloudPlaceResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetRunCloudPlaceResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetRunCloudPlaceResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *GetRunCloudPlaceResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRunCloudPlaceResponse) GetJSON200() *CloudRunPlace {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetRunCloudPlaceResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetRunCloudPlaceResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRunCloudPlaceResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetRunCloudPlaceResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRunCloudPlaceResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRunCloudPlaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRunCloudPlaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRunCloudPlaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRunCloudPlaceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -13545,6 +16782,272 @@ func (r CloseThreadResponse) ContentType() string {
 	return ""
 }
 
+// GetThreadCloudPlaceResponse200Headers the declared response headers of an HTTP 200 response for GetThreadCloudPlace
+type GetThreadCloudPlaceResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// GetThreadCloudPlaceResponse401Headers the declared response headers of an HTTP 401 response for GetThreadCloudPlace
+type GetThreadCloudPlaceResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// GetThreadCloudPlaceResponse403Headers the declared response headers of an HTTP 403 response for GetThreadCloudPlace
+type GetThreadCloudPlaceResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// GetThreadCloudPlaceResponse404Headers the declared response headers of an HTTP 404 response for GetThreadCloudPlace
+type GetThreadCloudPlaceResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// GetThreadCloudPlaceResponse429Headers the declared response headers of an HTTP 429 response for GetThreadCloudPlace
+type GetThreadCloudPlaceResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// GetThreadCloudPlaceResponseDefaultHeaders the declared response headers of an HTTP default response for GetThreadCloudPlace
+type GetThreadCloudPlaceResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type GetThreadCloudPlaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CloudPlace
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetThreadCloudPlaceResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *GetThreadCloudPlaceResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *GetThreadCloudPlaceResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetThreadCloudPlaceResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetThreadCloudPlaceResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *GetThreadCloudPlaceResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetThreadCloudPlaceResponse) GetJSON200() *CloudPlace {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetThreadCloudPlaceResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetThreadCloudPlaceResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetThreadCloudPlaceResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetThreadCloudPlaceResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetThreadCloudPlaceResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetThreadCloudPlaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetThreadCloudPlaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetThreadCloudPlaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetThreadCloudPlaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetThreadCloudPlaceResponse200Headers the declared response headers of an HTTP 200 response for SetThreadCloudPlace
+type SetThreadCloudPlaceResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// SetThreadCloudPlaceResponse400Headers the declared response headers of an HTTP 400 response for SetThreadCloudPlace
+type SetThreadCloudPlaceResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetThreadCloudPlaceResponse401Headers the declared response headers of an HTTP 401 response for SetThreadCloudPlace
+type SetThreadCloudPlaceResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// SetThreadCloudPlaceResponse403Headers the declared response headers of an HTTP 403 response for SetThreadCloudPlace
+type SetThreadCloudPlaceResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetThreadCloudPlaceResponse404Headers the declared response headers of an HTTP 404 response for SetThreadCloudPlace
+type SetThreadCloudPlaceResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// SetThreadCloudPlaceResponse429Headers the declared response headers of an HTTP 429 response for SetThreadCloudPlace
+type SetThreadCloudPlaceResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// SetThreadCloudPlaceResponseDefaultHeaders the declared response headers of an HTTP default response for SetThreadCloudPlace
+type SetThreadCloudPlaceResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type SetThreadCloudPlaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CloudPlace
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SetThreadCloudPlaceResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *SetThreadCloudPlaceResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *SetThreadCloudPlaceResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *SetThreadCloudPlaceResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *SetThreadCloudPlaceResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SetThreadCloudPlaceResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *SetThreadCloudPlaceResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetThreadCloudPlaceResponse) GetJSON200() *CloudPlace {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetThreadCloudPlaceResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetThreadCloudPlaceResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetThreadCloudPlaceResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetThreadCloudPlaceResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SetThreadCloudPlaceResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetThreadCloudPlaceResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetThreadCloudPlaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetThreadCloudPlaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetThreadCloudPlaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetThreadCloudPlaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetThreadCostsResponse200Headers the declared response headers of an HTTP 200 response for GetThreadCosts
 type GetThreadCostsResponse200Headers struct {
 	CorrelationId   *CorrelationId
@@ -21521,2249 +25024,4 @@ func (c *ClientWithResponses) ArchiveChannelWithResponse(ctx context.Context, ch
 		return nil, err
 	}
 	return ParseArchiveChannelResponse(rsp)
-}
-
-// SetChannelAutonomousRunsWithBodyWithResponse Switch autonomous runs of a channel
-//
-// Switches `allow_autonomous_runs` (09 5.8.6, 07 2.14 item 1): persons other than owners may let agents run on alone in this channel (wake-ups, recovery and usage-window wake-ups); owners may always. Off by default. Every create and every fire reads the switch at its moment, so switching it off refuses the next fire of a pending wake-up of a person who is no owner. An archived channel is `409 conflict` with `reason` `channel_archived`, a DM `409 conflict` with `reason` `dm_channel`. Audited; the same value answers without a change.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/autonomous-runs (the `SetChannelAutonomousRuns` operationId).
-func (c *ClientWithResponses) SetChannelAutonomousRunsWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *SetChannelAutonomousRunsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelAutonomousRunsResponse, error) {
-	rsp, err := c.SetChannelAutonomousRunsWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetChannelAutonomousRunsResponse(rsp)
-}
-
-// SetChannelAutonomousRunsWithResponse Switch autonomous runs of a channel
-//
-// Switches `allow_autonomous_runs` (09 5.8.6, 07 2.14 item 1): persons other than owners may let agents run on alone in this channel (wake-ups, recovery and usage-window wake-ups); owners may always. Off by default. Every create and every fire reads the switch at its moment, so switching it off refuses the next fire of a pending wake-up of a person who is no owner. An archived channel is `409 conflict` with `reason` `channel_archived`, a DM `409 conflict` with `reason` `dm_channel`. Audited; the same value answers without a change.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/autonomous-runs (the `SetChannelAutonomousRuns` operationId).
-func (c *ClientWithResponses) SetChannelAutonomousRunsWithResponse(ctx context.Context, channelId ChannelIdPath, params *SetChannelAutonomousRunsParams, body SetChannelAutonomousRunsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelAutonomousRunsResponse, error) {
-	rsp, err := c.SetChannelAutonomousRuns(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetChannelAutonomousRunsResponse(rsp)
-}
-
-// GetChannelBehaviorWithResponse Read prompt, skills and mention rules
-//
-// The ETag is `settings_version`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/behavior (the `GetChannelBehavior` operationId).
-func (c *ClientWithResponses) GetChannelBehaviorWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*GetChannelBehaviorResponse, error) {
-	rsp, err := c.GetChannelBehavior(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetChannelBehaviorResponse(rsp)
-}
-
-// PutChannelBehaviorWithBodyWithResponse Change prompt, skills and mention rules
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/behavior (the `PutChannelBehavior` operationId).
-func (c *ClientWithResponses) PutChannelBehaviorWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *PutChannelBehaviorParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutChannelBehaviorResponse, error) {
-	rsp, err := c.PutChannelBehaviorWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutChannelBehaviorResponse(rsp)
-}
-
-// PutChannelBehaviorWithResponse Change prompt, skills and mention rules
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/behavior (the `PutChannelBehavior` operationId).
-func (c *ClientWithResponses) PutChannelBehaviorWithResponse(ctx context.Context, channelId ChannelIdPath, params *PutChannelBehaviorParams, body PutChannelBehaviorJSONRequestBody, reqEditors ...RequestEditorFn) (*PutChannelBehaviorResponse, error) {
-	rsp, err := c.PutChannelBehavior(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutChannelBehaviorResponse(rsp)
-}
-
-// ListChannelCommandsWithResponse List commands usable in a channel
-//
-// Lists the registered commands offered in the channel: those of the channel's effective operator first, then those
-// of guest agents (only with `allow_mentioned_agents`) and of apps with `write` on the channel, an active installation
-// and the scope `commands:write`, each group ordered by lower-case name, owner and ID. Per owner and name only the most specific scope appears (`channel` before `space`
-// before `instance`). The built-in commands are not part of the list; the client shows them from its own list. A dm
-// channel lists nothing.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/commands (the `ListChannelCommands` operationId).
-func (c *ClientWithResponses) ListChannelCommandsWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*ListChannelCommandsResponse, error) {
-	rsp, err := c.ListChannelCommands(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListChannelCommandsResponse(rsp)
-}
-
-// AutocompleteCommandWithBodyWithResponse Get suggestions for an option
-//
-// Forwards the query to the command owner and waits up to `command.autocomplete_timeout`; returns
-// no choices when the owner does not answer in time. Returns an empty list at once when an agent
-// owner, or an app owner without `delivery.interactions_url`, has no live gateway connection, when
-// the installation of the owning app stops being active after the check, and for an agent command in a forum channel without
-// `thread_id` after the check (R-AZ-26). An app whose manifest declares `delivery.interactions_url`
-// gets the query as a signed `POST` to that address and has `app.interaction_timeout` to answer,
-// never beyond `command.autocomplete_timeout`: `200` with valid choices returns them, `202` keeps
-// the request open for `answerAutocomplete`, any other answer returns an empty list at once (11, 9).
-// A command of an agent is checked like `agent.invoke` without a run: a refusal is
-// `403 agent_invocation_denied` with `reason` (for example `level_insufficient`,
-// `agent_not_reachable`, `billing_mode_personal_not_holder`, `tool_class_owner_only`,
-// `project_not_ready`), a read-only or archived channel `403 channel_read_only`. A command of an app
-// is checked by its `required_level` and the reachability of the app (active installation,
-// `commands:write`, `write` on the channel), never by the `agent.invoke` guard; a missing level is
-// `403 agent_invocation_denied` with `reason`, a read-only or archived channel
-// `403 channel_read_only`. An unknown, removed or not covered command, an app command whose app is
-// not reachable, an unknown channel or a thread of another channel is `404`.
-// The query names an option with `autocomplete` (`400 validation_failed` with `unknown_option`,
-// `autocomplete_not_enabled` or `duplicate`; `too_long` when the request does not fit
-// `sync.event_payload_max_bytes`).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/commands/{command_id}/autocomplete (the `AutocompleteCommand` operationId).
-func (c *ClientWithResponses) AutocompleteCommandWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, commandId CommandIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AutocompleteCommandResponse, error) {
-	rsp, err := c.AutocompleteCommandWithBody(ctx, channelId, commandId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAutocompleteCommandResponse(rsp)
-}
-
-// AutocompleteCommandWithResponse Get suggestions for an option
-//
-// Forwards the query to the command owner and waits up to `command.autocomplete_timeout`; returns
-// no choices when the owner does not answer in time. Returns an empty list at once when an agent
-// owner, or an app owner without `delivery.interactions_url`, has no live gateway connection, when
-// the installation of the owning app stops being active after the check, and for an agent command in a forum channel without
-// `thread_id` after the check (R-AZ-26). An app whose manifest declares `delivery.interactions_url`
-// gets the query as a signed `POST` to that address and has `app.interaction_timeout` to answer,
-// never beyond `command.autocomplete_timeout`: `200` with valid choices returns them, `202` keeps
-// the request open for `answerAutocomplete`, any other answer returns an empty list at once (11, 9).
-// A command of an agent is checked like `agent.invoke` without a run: a refusal is
-// `403 agent_invocation_denied` with `reason` (for example `level_insufficient`,
-// `agent_not_reachable`, `billing_mode_personal_not_holder`, `tool_class_owner_only`,
-// `project_not_ready`), a read-only or archived channel `403 channel_read_only`. A command of an app
-// is checked by its `required_level` and the reachability of the app (active installation,
-// `commands:write`, `write` on the channel), never by the `agent.invoke` guard; a missing level is
-// `403 agent_invocation_denied` with `reason`, a read-only or archived channel
-// `403 channel_read_only`. An unknown, removed or not covered command, an app command whose app is
-// not reachable, an unknown channel or a thread of another channel is `404`.
-// The query names an option with `autocomplete` (`400 validation_failed` with `unknown_option`,
-// `autocomplete_not_enabled` or `duplicate`; `too_long` when the request does not fit
-// `sync.event_payload_max_bytes`).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/commands/{command_id}/autocomplete (the `AutocompleteCommand` operationId).
-func (c *ClientWithResponses) AutocompleteCommandWithResponse(ctx context.Context, channelId ChannelIdPath, commandId CommandIdPath, body AutocompleteCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*AutocompleteCommandResponse, error) {
-	rsp, err := c.AutocompleteCommand(ctx, channelId, commandId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAutocompleteCommandResponse(rsp)
-}
-
-// InvokeCommandWithBodyWithResponse Run a command
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/commands/{command_id}/invoke (the `InvokeCommand` operationId).
-func (c *ClientWithResponses) InvokeCommandWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, commandId CommandIdPath, params *InvokeCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InvokeCommandResponse, error) {
-	rsp, err := c.InvokeCommandWithBody(ctx, channelId, commandId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseInvokeCommandResponse(rsp)
-}
-
-// InvokeCommandWithResponse Run a command
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/commands/{command_id}/invoke (the `InvokeCommand` operationId).
-func (c *ClientWithResponses) InvokeCommandWithResponse(ctx context.Context, channelId ChannelIdPath, commandId CommandIdPath, params *InvokeCommandParams, body InvokeCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*InvokeCommandResponse, error) {
-	rsp, err := c.InvokeCommand(ctx, channelId, commandId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseInvokeCommandResponse(rsp)
-}
-
-// DeleteChannelWithBodyWithResponse Delete a channel
-//
-// Soft delete with undo (01 6.18, 07 4.5a): the channel is archived and marked deleted in one rights change, leaves every list at once and `channel.archived` carries `deleted_at`; active runs in it end. With `trash_project_folder` (a forum with a project binding only) the caller also needs `channel.project.bind`, and the last folder check of the serving runner must be ok (`409 conflict` with `reason` `project_folder_refused` otherwise); the runner moves the folder to the trash of its host once the deletion is final (09 18.15). Until `undo_until` `restoreChannel` undoes it; then `messaging.purge_deleted` deletes the content for good. A dm channel is never deleted (`409 conflict`, `reason` `dm_channel`).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/delete (the `DeleteChannel` operationId).
-func (c *ClientWithResponses) DeleteChannelWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *DeleteChannelParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeleteChannelResponse, error) {
-	rsp, err := c.DeleteChannelWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteChannelResponse(rsp)
-}
-
-// DeleteChannelWithResponse Delete a channel
-//
-// Soft delete with undo (01 6.18, 07 4.5a): the channel is archived and marked deleted in one rights change, leaves every list at once and `channel.archived` carries `deleted_at`; active runs in it end. With `trash_project_folder` (a forum with a project binding only) the caller also needs `channel.project.bind`, and the last folder check of the serving runner must be ok (`409 conflict` with `reason` `project_folder_refused` otherwise); the runner moves the folder to the trash of its host once the deletion is final (09 18.15). Until `undo_until` `restoreChannel` undoes it; then `messaging.purge_deleted` deletes the content for good. A dm channel is never deleted (`409 conflict`, `reason` `dm_channel`).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/delete (the `DeleteChannel` operationId).
-func (c *ClientWithResponses) DeleteChannelWithResponse(ctx context.Context, channelId ChannelIdPath, params *DeleteChannelParams, body DeleteChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*DeleteChannelResponse, error) {
-	rsp, err := c.DeleteChannel(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteChannelResponse(rsp)
-}
-
-// GetChannelDeletionWithResponse What deleting a channel removes, or the state of its deletion
-//
-// Before a deletion, the counts of what it removes and, for owners and a forum with a project binding, the folder and the last check of the serving runner (`project_folder`); after it, `state` `pending` until `undo_until`, then `final`, with the folder outcome. Read with `channel.read`, also for a deleted channel.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/deletion (the `GetChannelDeletion` operationId).
-func (c *ClientWithResponses) GetChannelDeletionWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*GetChannelDeletionResponse, error) {
-	rsp, err := c.GetChannelDeletion(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetChannelDeletionResponse(rsp)
-}
-
-// DeleteChannelDraftWithResponse Delete the draft of a new forum post
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /channels/{channel_id}/draft (the `DeleteChannelDraft` operationId).
-func (c *ClientWithResponses) DeleteChannelDraftWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*DeleteChannelDraftResponse, error) {
-	rsp, err := c.DeleteChannelDraft(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteChannelDraftResponse(rsp)
-}
-
-// PutChannelDraftWithBodyWithResponse Save the draft of a new forum post
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/draft (the `PutChannelDraft` operationId).
-func (c *ClientWithResponses) PutChannelDraftWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutChannelDraftResponse, error) {
-	rsp, err := c.PutChannelDraftWithBody(ctx, channelId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutChannelDraftResponse(rsp)
-}
-
-// PutChannelDraftWithResponse Save the draft of a new forum post
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/draft (the `PutChannelDraft` operationId).
-func (c *ClientWithResponses) PutChannelDraftWithResponse(ctx context.Context, channelId ChannelIdPath, body PutChannelDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*PutChannelDraftResponse, error) {
-	rsp, err := c.PutChannelDraft(ctx, channelId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutChannelDraftResponse(rsp)
-}
-
-// ExportChannelWithResponse Export the history of a channel
-//
-// Streams one `Message` per line in `thread_seq` order per thread. Requires step-up.
-//
-// `from` must be strictly before `to`, else `400 validation_failed` at `#query/to` with code
-// `invalid`; the range has no upper bound, so clients split long ranges. Each line carries the
-// full `content_md` without `content_truncated` and without `my_reactions`; deleted messages
-// appear as tombstones at their `thread_seq`. Threads come ascending by id, the messages of a
-// thread ascending by `thread_seq`. Read rights are checked again before every batch, so a
-// revocation ends the stream. An export cut after the first byte ends without a complete
-// response (no final chunk); a range without messages gives `200` with an empty body.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/export (the `ExportChannel` operationId).
-func (c *ClientWithResponses) ExportChannelWithResponse(ctx context.Context, channelId ChannelIdPath, params *ExportChannelParams, reqEditors ...RequestEditorFn) (*ExportChannelResponse, error) {
-	rsp, err := c.ExportChannel(ctx, channelId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseExportChannelResponse(rsp)
-}
-
-// ListIncomingWebhooksWithResponse List incoming webhooks of a channel
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/incoming-webhooks (the `ListIncomingWebhooks` operationId).
-func (c *ClientWithResponses) ListIncomingWebhooksWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*ListIncomingWebhooksResponse, error) {
-	rsp, err := c.ListIncomingWebhooks(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListIncomingWebhooksResponse(rsp)
-}
-
-// CreateIncomingWebhookWithBodyWithResponse Create an incoming webhook
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/incoming-webhooks (the `CreateIncomingWebhook` operationId).
-func (c *ClientWithResponses) CreateIncomingWebhookWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateIncomingWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIncomingWebhookResponse, error) {
-	rsp, err := c.CreateIncomingWebhookWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateIncomingWebhookResponse(rsp)
-}
-
-// CreateIncomingWebhookWithResponse Create an incoming webhook
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/incoming-webhooks (the `CreateIncomingWebhook` operationId).
-func (c *ClientWithResponses) CreateIncomingWebhookWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateIncomingWebhookParams, body CreateIncomingWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIncomingWebhookResponse, error) {
-	rsp, err := c.CreateIncomingWebhook(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateIncomingWebhookResponse(rsp)
-}
-
-// LeaveDmWithResponse Leave a direct message channel
-//
-// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/leave (the `LeaveDm` operationId).
-func (c *ClientWithResponses) LeaveDmWithResponse(ctx context.Context, channelId ChannelIdPath, params *LeaveDmParams, reqEditors ...RequestEditorFn) (*LeaveDmResponse, error) {
-	rsp, err := c.LeaveDm(ctx, channelId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseLeaveDmResponse(rsp)
-}
-
-// MoveChannelWithBodyWithResponse Change the position of a channel in its space
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/move (the `MoveChannel` operationId).
-func (c *ClientWithResponses) MoveChannelWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *MoveChannelParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveChannelResponse, error) {
-	rsp, err := c.MoveChannelWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseMoveChannelResponse(rsp)
-}
-
-// MoveChannelWithResponse Change the position of a channel in its space
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/move (the `MoveChannel` operationId).
-func (c *ClientWithResponses) MoveChannelWithResponse(ctx context.Context, channelId ChannelIdPath, params *MoveChannelParams, body MoveChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveChannelResponse, error) {
-	rsp, err := c.MoveChannel(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseMoveChannelResponse(rsp)
-}
-
-// SetChannelOperatorWithBodyWithResponse Set or inherit the operator of a channel
-//
-// Optional `resolve_i1` runs the guided flow (05 rule 1.6, 10 section 11): the listed agents are authorized with `agent.billing_mode.set` and switched to `organization` first, in the same transaction as the change; I1 is checked before the commit, and either both parts commit or none.
-// On a forum with a project binding the new effective operator (the named agent, or the space's default operator for `inherit`) must be able to serve a project, that is an agent with `adapter_kind` `code_runner` (09 18.16); otherwise `400 validation_failed` with the field code `operator_cannot_serve_project` on `/agent_id` (on `/mode` for `inherit`).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/operator (the `SetChannelOperator` operationId).
-func (c *ClientWithResponses) SetChannelOperatorWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *SetChannelOperatorParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelOperatorResponse, error) {
-	rsp, err := c.SetChannelOperatorWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetChannelOperatorResponse(rsp)
-}
-
-// SetChannelOperatorWithResponse Set or inherit the operator of a channel
-//
-// Optional `resolve_i1` runs the guided flow (05 rule 1.6, 10 section 11): the listed agents are authorized with `agent.billing_mode.set` and switched to `organization` first, in the same transaction as the change; I1 is checked before the commit, and either both parts commit or none.
-// On a forum with a project binding the new effective operator (the named agent, or the space's default operator for `inherit`) must be able to serve a project, that is an agent with `adapter_kind` `code_runner` (09 18.16); otherwise `400 validation_failed` with the field code `operator_cannot_serve_project` on `/agent_id` (on `/mode` for `inherit`).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/operator (the `SetChannelOperator` operationId).
-func (c *ClientWithResponses) SetChannelOperatorWithResponse(ctx context.Context, channelId ChannelIdPath, params *SetChannelOperatorParams, body SetChannelOperatorJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelOperatorResponse, error) {
-	rsp, err := c.SetChannelOperator(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetChannelOperatorResponse(rsp)
-}
-
-// DeleteProjectBindingWithResponse Remove the project binding
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /channels/{channel_id}/project-binding (the `DeleteProjectBinding` operationId).
-func (c *ClientWithResponses) DeleteProjectBindingWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*DeleteProjectBindingResponse, error) {
-	rsp, err := c.DeleteProjectBinding(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteProjectBindingResponse(rsp)
-}
-
-// PutProjectBindingWithBodyWithResponse Bind a forum to a project
-//
-// Creates or replaces the project binding of a forum. The forum's effective operator must be able to serve a project, that is an agent with `adapter_kind` `code_runner` (09 18.16); a forum without an operator or with another agent is refused with `400 validation_failed` and the field code `operator_cannot_serve_project` on `#path/channel_id`, before anything is written.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/project-binding (the `PutProjectBinding` operationId).
-func (c *ClientWithResponses) PutProjectBindingWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *PutProjectBindingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutProjectBindingResponse, error) {
-	rsp, err := c.PutProjectBindingWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutProjectBindingResponse(rsp)
-}
-
-// PutProjectBindingWithResponse Bind a forum to a project
-//
-// Creates or replaces the project binding of a forum. The forum's effective operator must be able to serve a project, that is an agent with `adapter_kind` `code_runner` (09 18.16); a forum without an operator or with another agent is refused with `400 validation_failed` and the field code `operator_cannot_serve_project` on `#path/channel_id`, before anything is written.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/project-binding (the `PutProjectBinding` operationId).
-func (c *ClientWithResponses) PutProjectBindingWithResponse(ctx context.Context, channelId ChannelIdPath, params *PutProjectBindingParams, body PutProjectBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*PutProjectBindingResponse, error) {
-	rsp, err := c.PutProjectBinding(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutProjectBindingResponse(rsp)
-}
-
-// SetChannelReadOnlyWithBodyWithResponse Switch the read-only state of a channel
-//
-// Write-protected for every principal including owners; only a running import writes (05, rule 1.8). Switching on cancels active runs in the channel.
-// The imported channel of a source that is neither `completed` nor `failed` is controlled by its ownership list only: `409 conflict` with `reason` `import_lead_controls` (use `setImportLead`).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/read-only (the `SetChannelReadOnly` operationId).
-func (c *ClientWithResponses) SetChannelReadOnlyWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *SetChannelReadOnlyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelReadOnlyResponse, error) {
-	rsp, err := c.SetChannelReadOnlyWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetChannelReadOnlyResponse(rsp)
-}
-
-// SetChannelReadOnlyWithResponse Switch the read-only state of a channel
-//
-// Write-protected for every principal including owners; only a running import writes (05, rule 1.8). Switching on cancels active runs in the channel.
-// The imported channel of a source that is neither `completed` nor `failed` is controlled by its ownership list only: `409 conflict` with `reason` `import_lead_controls` (use `setImportLead`).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/read-only (the `SetChannelReadOnly` operationId).
-func (c *ClientWithResponses) SetChannelReadOnlyWithResponse(ctx context.Context, channelId ChannelIdPath, params *SetChannelReadOnlyParams, body SetChannelReadOnlyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelReadOnlyResponse, error) {
-	rsp, err := c.SetChannelReadOnly(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetChannelReadOnlyResponse(rsp)
-}
-
-// RestoreChannelWithResponse Undo the deletion of a channel
-//
-// Undoes a pending deletion before `undo_until`: clears `deleted_at` and the archive the deletion set, drops a folder request, as a rights change with `access.changed`, and publishes `channel.updated`. A channel that is not deleted is answered without effect; after `undo_until` `409 conflict` with `reason` `undo_window_passed`; in a deleted space `409 conflict` with `reason` `space_deleted`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/restore (the `RestoreChannel` operationId).
-func (c *ClientWithResponses) RestoreChannelWithResponse(ctx context.Context, channelId ChannelIdPath, params *RestoreChannelParams, reqEditors ...RequestEditorFn) (*RestoreChannelResponse, error) {
-	rsp, err := c.RestoreChannel(ctx, channelId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRestoreChannelResponse(rsp)
-}
-
-// ListForumTagsWithResponse List forum tags
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/tags (the `ListForumTags` operationId).
-func (c *ClientWithResponses) ListForumTagsWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*ListForumTagsResponse, error) {
-	rsp, err := c.ListForumTags(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListForumTagsResponse(rsp)
-}
-
-// CreateForumTagWithBodyWithResponse Create a forum tag
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/tags (the `CreateForumTag` operationId).
-func (c *ClientWithResponses) CreateForumTagWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateForumTagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateForumTagResponse, error) {
-	rsp, err := c.CreateForumTagWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateForumTagResponse(rsp)
-}
-
-// CreateForumTagWithResponse Create a forum tag
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/tags (the `CreateForumTag` operationId).
-func (c *ClientWithResponses) CreateForumTagWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateForumTagParams, body CreateForumTagJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateForumTagResponse, error) {
-	rsp, err := c.CreateForumTag(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateForumTagResponse(rsp)
-}
-
-// DeleteForumTagWithResponse Delete a forum tag
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /channels/{channel_id}/tags/{tag_id} (the `DeleteForumTag` operationId).
-func (c *ClientWithResponses) DeleteForumTagWithResponse(ctx context.Context, channelId ChannelIdPath, tagId TagIdPath, reqEditors ...RequestEditorFn) (*DeleteForumTagResponse, error) {
-	rsp, err := c.DeleteForumTag(ctx, channelId, tagId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteForumTagResponse(rsp)
-}
-
-// UpdateForumTagWithBodyWithResponse Change a forum tag
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /channels/{channel_id}/tags/{tag_id} (the `UpdateForumTag` operationId).
-func (c *ClientWithResponses) UpdateForumTagWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, tagId TagIdPath, params *UpdateForumTagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateForumTagResponse, error) {
-	rsp, err := c.UpdateForumTagWithBody(ctx, channelId, tagId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateForumTagResponse(rsp)
-}
-
-// UpdateForumTagWithResponse Change a forum tag
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /channels/{channel_id}/tags/{tag_id} (the `UpdateForumTag` operationId).
-func (c *ClientWithResponses) UpdateForumTagWithResponse(ctx context.Context, channelId ChannelIdPath, tagId TagIdPath, params *UpdateForumTagParams, body UpdateForumTagJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateForumTagResponse, error) {
-	rsp, err := c.UpdateForumTag(ctx, channelId, tagId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateForumTagResponse(rsp)
-}
-
-// MoveForumTagWithBodyWithResponse Change the position of a forum tag
-//
-// Sets `sort_key` relative to sibling tags of the same forum; bumps the channel version and writes `channel.updated` like every tag change (03 `forum_tags`).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/tags/{tag_id}/move (the `MoveForumTag` operationId).
-func (c *ClientWithResponses) MoveForumTagWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, tagId TagIdPath, params *MoveForumTagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveForumTagResponse, error) {
-	rsp, err := c.MoveForumTagWithBody(ctx, channelId, tagId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseMoveForumTagResponse(rsp)
-}
-
-// MoveForumTagWithResponse Change the position of a forum tag
-//
-// Sets `sort_key` relative to sibling tags of the same forum; bumps the channel version and writes `channel.updated` like every tag change (03 `forum_tags`).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/tags/{tag_id}/move (the `MoveForumTag` operationId).
-func (c *ClientWithResponses) MoveForumTagWithResponse(ctx context.Context, channelId ChannelIdPath, tagId TagIdPath, params *MoveForumTagParams, body MoveForumTagJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveForumTagResponse, error) {
-	rsp, err := c.MoveForumTag(ctx, channelId, tagId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseMoveForumTagResponse(rsp)
-}
-
-// DisableChannelTeamWithResponse Switch team mode off
-//
-// Removes the team mode and every member of the channel (09 3.9.1); work threads and messages stay, running runs keep running. Owners only (`team.update`); a channel that is no team channel answers `204` without a change. Audited.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /channels/{channel_id}/team (the `DisableChannelTeam` operationId).
-func (c *ClientWithResponses) DisableChannelTeamWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*DisableChannelTeamResponse, error) {
-	rsp, err := c.DisableChannelTeam(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDisableChannelTeamResponse(rsp)
-}
-
-// GetChannelTeamWithResponse Read the team of a team channel
-//
-// The team of a team channel (09 3.9.1): sponsor, brake state and members with their handles and work threads. Owners only (`team.read`); a channel that is no team channel or that the caller cannot read is `404 not_found`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/team (the `GetChannelTeam` operationId).
-func (c *ClientWithResponses) GetChannelTeamWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*GetChannelTeamResponse, error) {
-	rsp, err := c.GetChannelTeam(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetChannelTeamResponse(rsp)
-}
-
-// EnableChannelTeamWithResponse Switch a channel to team mode
-//
-// Switches a text channel to team mode with the caller as its sponsor (09 3.9.1); on a team channel it makes the caller the sponsor and keeps members and brake state. Owners only (`team.update`). A DM channel is `409 conflict` with `reason` `dm_channel`, a forum `channel_kind`, an archived or read-only channel `channel_archived` or `channel_read_only`, a channel that a person who is no active owner may read `team_readers_not_owners`. Audited.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /channels/{channel_id}/team (the `EnableChannelTeam` operationId).
-func (c *ClientWithResponses) EnableChannelTeamWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*EnableChannelTeamResponse, error) {
-	rsp, err := c.EnableChannelTeam(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseEnableChannelTeamResponse(rsp)
-}
-
-// AddTeamMemberWithBodyWithResponse Add a member to a team channel
-//
-// Adds an agent with its home channel and a handle and creates its work thread there (09 3.9.1). Owners only (`team.update`). `409 conflict` with `reason` `team_not_enabled` for a channel without team mode, `team_handle_taken`, `team_member_exists`, `team_max_members`, `team_home_not_operated` when the agent is not the effective operator of the home channel, `team_home_is_team` when the home channel is a team channel, `team_readers_not_owners` when a person who is no active owner may read the team channel or the home channel, `dm_channel`, `channel_archived` or `channel_read_only` for the home channel; an inactive agent is `409 conflict` with `reason` `agent_disabled`. Audited.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/team/members (the `AddTeamMember` operationId).
-func (c *ClientWithResponses) AddTeamMemberWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *AddTeamMemberParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error) {
-	rsp, err := c.AddTeamMemberWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddTeamMemberResponse(rsp)
-}
-
-// AddTeamMemberWithResponse Add a member to a team channel
-//
-// Adds an agent with its home channel and a handle and creates its work thread there (09 3.9.1). Owners only (`team.update`). `409 conflict` with `reason` `team_not_enabled` for a channel without team mode, `team_handle_taken`, `team_member_exists`, `team_max_members`, `team_home_not_operated` when the agent is not the effective operator of the home channel, `team_home_is_team` when the home channel is a team channel, `team_readers_not_owners` when a person who is no active owner may read the team channel or the home channel, `dm_channel`, `channel_archived` or `channel_read_only` for the home channel; an inactive agent is `409 conflict` with `reason` `agent_disabled`. Audited.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/team/members (the `AddTeamMember` operationId).
-func (c *ClientWithResponses) AddTeamMemberWithResponse(ctx context.Context, channelId ChannelIdPath, params *AddTeamMemberParams, body AddTeamMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTeamMemberResponse, error) {
-	rsp, err := c.AddTeamMember(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddTeamMemberResponse(rsp)
-}
-
-// RemoveTeamMemberWithResponse Remove a member from a team channel
-//
-// Removes the member (09 3.9.1); its work thread stays and a running run keeps running. Owners only (`team.update`); an unknown member is `404 not_found`. Audited.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /channels/{channel_id}/team/members/{member_id} (the `RemoveTeamMember` operationId).
-func (c *ClientWithResponses) RemoveTeamMemberWithResponse(ctx context.Context, channelId ChannelIdPath, memberId MemberIdPath, reqEditors ...RequestEditorFn) (*RemoveTeamMemberResponse, error) {
-	rsp, err := c.RemoveTeamMember(ctx, channelId, memberId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRemoveTeamMemberResponse(rsp)
-}
-
-// StopChannelTeamWithResponse Stop every run of a team channel
-//
-// Stops every active run in the work threads of the team's members as `cancelRun` by the caller would, and pauses member inputs with `pause_reason` `stopped` until an owner writes in the team channel again (09 3.9.7). Owners only (`team.stop`); a channel without team mode is `404 not_found`. Posts a note in the team channel; audited.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/team/stop (the `StopChannelTeam` operationId).
-func (c *ClientWithResponses) StopChannelTeamWithResponse(ctx context.Context, channelId ChannelIdPath, params *StopChannelTeamParams, reqEditors ...RequestEditorFn) (*StopChannelTeamResponse, error) {
-	rsp, err := c.StopChannelTeam(ctx, channelId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseStopChannelTeamResponse(rsp)
-}
-
-// ListTemplatesWithResponse List own and channel templates
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/templates (the `ListTemplates` operationId).
-func (c *ClientWithResponses) ListTemplatesWithResponse(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*ListTemplatesResponse, error) {
-	rsp, err := c.ListTemplates(ctx, channelId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListTemplatesResponse(rsp)
-}
-
-// CreateChannelTemplateWithBodyWithResponse Create a channel template
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/templates (the `CreateChannelTemplate` operationId).
-func (c *ClientWithResponses) CreateChannelTemplateWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateChannelTemplateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateChannelTemplateResponse, error) {
-	rsp, err := c.CreateChannelTemplateWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateChannelTemplateResponse(rsp)
-}
-
-// CreateChannelTemplateWithResponse Create a channel template
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/templates (the `CreateChannelTemplate` operationId).
-func (c *ClientWithResponses) CreateChannelTemplateWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateChannelTemplateParams, body CreateChannelTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateChannelTemplateResponse, error) {
-	rsp, err := c.CreateChannelTemplate(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateChannelTemplateResponse(rsp)
-}
-
-// ListChannelThreadsWithResponse List threads or forum posts of a channel
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /channels/{channel_id}/threads (the `ListChannelThreads` operationId).
-func (c *ClientWithResponses) ListChannelThreadsWithResponse(ctx context.Context, channelId ChannelIdPath, params *ListChannelThreadsParams, reqEditors ...RequestEditorFn) (*ListChannelThreadsResponse, error) {
-	rsp, err := c.ListChannelThreads(ctx, channelId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListChannelThreadsResponse(rsp)
-}
-
-// CreateThreadWithBodyWithResponse Create a forum post or a thread from a message
-//
-// A `first_message` uses its `client_msg_id` for idempotency; without it, send `Idempotency-Key`. A `first_message` with `kind = voice` follows the rules of `createMessage` (pointers with the prefix `/first_message`); a voice file whose upload or scan has not ended answers `409 file_not_ready`, a blocked or failed file `409 file_blocked`, and neither thread nor message is stored.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/threads (the `CreateThread` operationId).
-func (c *ClientWithResponses) CreateThreadWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateThreadResponse, error) {
-	rsp, err := c.CreateThreadWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateThreadResponse(rsp)
-}
-
-// CreateThreadWithResponse Create a forum post or a thread from a message
-//
-// A `first_message` uses its `client_msg_id` for idempotency; without it, send `Idempotency-Key`. A `first_message` with `kind = voice` follows the rules of `createMessage` (pointers with the prefix `/first_message`); a voice file whose upload or scan has not ended answers `409 file_not_ready`, a blocked or failed file `409 file_blocked`, and neither thread nor message is stored.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/threads (the `CreateThread` operationId).
-func (c *ClientWithResponses) CreateThreadWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateThreadParams, body CreateThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateThreadResponse, error) {
-	rsp, err := c.CreateThread(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateThreadResponse(rsp)
-}
-
-// CreateUploadWithBodyWithResponse Start an upload
-//
-// Checks in this order (12, 3.1): size against `file.max_upload_bytes` (413 `payload_too_large`), quota `file.quota_bytes_per_principal` (409 `conflict` with `reason` `quota_exceeded`), open sessions (429), free space of the file system driver (503 `unavailable` with `reason` `storage_full`). A denied type answers 415 `unsupported_media_type` with `reason` `file_type_denied`.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/uploads (the `CreateUpload` operationId).
-func (c *ClientWithResponses) CreateUploadWithBodyWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateUploadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUploadResponse, error) {
-	rsp, err := c.CreateUploadWithBody(ctx, channelId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateUploadResponse(rsp)
-}
-
-// CreateUploadWithResponse Start an upload
-//
-// Checks in this order (12, 3.1): size against `file.max_upload_bytes` (413 `payload_too_large`), quota `file.quota_bytes_per_principal` (409 `conflict` with `reason` `quota_exceeded`), open sessions (429), free space of the file system driver (503 `unavailable` with `reason` `storage_full`). A denied type answers 415 `unsupported_media_type` with `reason` `file_type_denied`.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /channels/{channel_id}/uploads (the `CreateUpload` operationId).
-func (c *ClientWithResponses) CreateUploadWithResponse(ctx context.Context, channelId ChannelIdPath, params *CreateUploadParams, body CreateUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUploadResponse, error) {
-	rsp, err := c.CreateUpload(ctx, channelId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateUploadResponse(rsp)
-}
-
-// SubmitClientMetricsWithBodyWithResponse Submit anonymous client measurements
-//
-// Only when `privacy.client_metrics` is on; otherwise `403 feature_disabled`. At most once per `client.metrics.flush_interval` (15, section 17).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /client-metrics (the `SubmitClientMetrics` operationId).
-func (c *ClientWithResponses) SubmitClientMetricsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitClientMetricsResponse, error) {
-	rsp, err := c.SubmitClientMetricsWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitClientMetricsResponse(rsp)
-}
-
-// SubmitClientMetricsWithResponse Submit anonymous client measurements
-//
-// Only when `privacy.client_metrics` is on; otherwise `403 feature_disabled`. At most once per `client.metrics.flush_interval` (15, section 17).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /client-metrics (the `SubmitClientMetrics` operationId).
-func (c *ClientWithResponses) SubmitClientMetricsWithResponse(ctx context.Context, body SubmitClientMetricsJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitClientMetricsResponse, error) {
-	rsp, err := c.SubmitClientMetrics(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitClientMetricsResponse(rsp)
-}
-
-// AnswerAutocompleteWithBodyWithResponse Answer an autocomplete request
-//
-// The owner of the command answers an open request of `command.autocomplete_requested`; the
-// first valid answer goes back to the person. `404` for an unknown or forgotten request,
-// `410 gone` after the wait ended, `204` without effect for an answer after the first one.
-// `400 validation_failed` for more than `command.autocomplete_max_choices` choices
-// (`too_many_items`), an empty name or value (`too_short`) or a name or value that is no display
-// text (`invalid_utf8`, `control_character`, `bidi_control`); the request stays open.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /command-autocompletions/{request_id}/answer (the `AnswerAutocomplete` operationId).
-func (c *ClientWithResponses) AnswerAutocompleteWithBodyWithResponse(ctx context.Context, requestId RequestIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerAutocompleteResponse, error) {
-	rsp, err := c.AnswerAutocompleteWithBody(ctx, requestId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAnswerAutocompleteResponse(rsp)
-}
-
-// AnswerAutocompleteWithResponse Answer an autocomplete request
-//
-// The owner of the command answers an open request of `command.autocomplete_requested`; the
-// first valid answer goes back to the person. `404` for an unknown or forgotten request,
-// `410 gone` after the wait ended, `204` without effect for an answer after the first one.
-// `400 validation_failed` for more than `command.autocomplete_max_choices` choices
-// (`too_many_items`), an empty name or value (`too_short`) or a name or value that is no display
-// text (`invalid_utf8`, `control_character`, `bidi_control`); the request stays open.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /command-autocompletions/{request_id}/answer (the `AnswerAutocomplete` operationId).
-func (c *ClientWithResponses) AnswerAutocompleteWithResponse(ctx context.Context, requestId RequestIdPath, body AnswerAutocompleteJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerAutocompleteResponse, error) {
-	rsp, err := c.AnswerAutocomplete(ctx, requestId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAnswerAutocompleteResponse(rsp)
-}
-
-// RegisterCommandWithBodyWithResponse Register a command
-//
-// Registers a command of the calling agent or app. A built-in name answers `409 conflict` with `reason:
-// command_name_reserved`; a name the owner already uses on the same scope target answers `409 conflict` without a
-// reason.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /commands (the `RegisterCommand` operationId).
-func (c *ClientWithResponses) RegisterCommandWithBodyWithResponse(ctx context.Context, params *RegisterCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterCommandResponse, error) {
-	rsp, err := c.RegisterCommandWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRegisterCommandResponse(rsp)
-}
-
-// RegisterCommandWithResponse Register a command
-//
-// Registers a command of the calling agent or app. A built-in name answers `409 conflict` with `reason:
-// command_name_reserved`; a name the owner already uses on the same scope target answers `409 conflict` without a
-// reason.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /commands (the `RegisterCommand` operationId).
-func (c *ClientWithResponses) RegisterCommandWithResponse(ctx context.Context, params *RegisterCommandParams, body RegisterCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterCommandResponse, error) {
-	rsp, err := c.RegisterCommand(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRegisterCommandResponse(rsp)
-}
-
-// RemoveCommandWithResponse Remove a command
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /commands/{command_id} (the `RemoveCommand` operationId).
-func (c *ClientWithResponses) RemoveCommandWithResponse(ctx context.Context, commandId CommandIdPath, reqEditors ...RequestEditorFn) (*RemoveCommandResponse, error) {
-	rsp, err := c.RemoveCommand(ctx, commandId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRemoveCommandResponse(rsp)
-}
-
-// GetCommandWithResponse Read a command
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /commands/{command_id} (the `GetCommand` operationId).
-func (c *ClientWithResponses) GetCommandWithResponse(ctx context.Context, commandId CommandIdPath, reqEditors ...RequestEditorFn) (*GetCommandResponse, error) {
-	rsp, err := c.GetCommand(ctx, commandId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetCommandResponse(rsp)
-}
-
-// UpdateCommandWithBodyWithResponse Replace a command definition
-//
-// Replaces the definition of a command of the caller. A built-in name answers `409 conflict` with `reason:
-// command_name_reserved`; a name the owner already uses on the same scope target answers `409 conflict` without a
-// reason. An identical definition answers the command unchanged.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /commands/{command_id} (the `UpdateCommand` operationId).
-func (c *ClientWithResponses) UpdateCommandWithBodyWithResponse(ctx context.Context, commandId CommandIdPath, params *UpdateCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCommandResponse, error) {
-	rsp, err := c.UpdateCommandWithBody(ctx, commandId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateCommandResponse(rsp)
-}
-
-// UpdateCommandWithResponse Replace a command definition
-//
-// Replaces the definition of a command of the caller. A built-in name answers `409 conflict` with `reason:
-// command_name_reserved`; a name the owner already uses on the same scope target answers `409 conflict` without a
-// reason. An identical definition answers the command unchanged.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /commands/{command_id} (the `UpdateCommand` operationId).
-func (c *ClientWithResponses) UpdateCommandWithResponse(ctx context.Context, commandId CommandIdPath, params *UpdateCommandParams, body UpdateCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCommandResponse, error) {
-	rsp, err := c.UpdateCommand(ctx, commandId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateCommandResponse(rsp)
-}
-
-// UpdateComponentWithBodyWithResponse Disable or change an own component
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /components/{component_id} (the `UpdateComponent` operationId).
-func (c *ClientWithResponses) UpdateComponentWithBodyWithResponse(ctx context.Context, componentId ComponentIdPath, params *UpdateComponentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateComponentResponse, error) {
-	rsp, err := c.UpdateComponentWithBody(ctx, componentId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateComponentResponse(rsp)
-}
-
-// UpdateComponentWithResponse Disable or change an own component
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /components/{component_id} (the `UpdateComponent` operationId).
-func (c *ClientWithResponses) UpdateComponentWithResponse(ctx context.Context, componentId ComponentIdPath, params *UpdateComponentParams, body UpdateComponentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateComponentResponse, error) {
-	rsp, err := c.UpdateComponent(ctx, componentId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateComponentResponse(rsp)
-}
-
-// CreateInteractionWithBodyWithResponse Use a button, select or form
-//
-// Single-use components accept exactly one interaction; later ones get 409 `component_used`.
-// Idempotent by `(principal, client_interaction_id)`.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /components/{component_id}/interactions (the `CreateInteraction` operationId).
-func (c *ClientWithResponses) CreateInteractionWithBodyWithResponse(ctx context.Context, componentId ComponentIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateInteractionResponse, error) {
-	rsp, err := c.CreateInteractionWithBody(ctx, componentId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateInteractionResponse(rsp)
-}
-
-// CreateInteractionWithResponse Use a button, select or form
-//
-// Single-use components accept exactly one interaction; later ones get 409 `component_used`.
-// Idempotent by `(principal, client_interaction_id)`.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /components/{component_id}/interactions (the `CreateInteraction` operationId).
-func (c *ClientWithResponses) CreateInteractionWithResponse(ctx context.Context, componentId ComponentIdPath, body CreateInteractionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateInteractionResponse, error) {
-	rsp, err := c.CreateInteraction(ctx, componentId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateInteractionResponse(rsp)
-}
-
-// ListComputerDesktopsWithResponse List the desktops of the run's owner
-//
-// The desktops of the triggering owner of the bound run (docs/spec/27-computer-use.md 4 item 3 and 7): every host that is `active` and connected, whose last `report` has a connected helper that is enabled with every permission granted, whose reported generation is above the disabled generation, and whose assignee is absent or the owner. Only an agent bound by the header `Invocation-Token` to an active run under tool class `host` that its owner started with an own message (07 SR9, SR2, SR13); otherwise 403 `forbidden` with `reason: computer_not_owner_run` or `computer_tool_class`, or 403 `invocation_token_invalid` (`run_inactive` for an ended run). Denials are audited.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /computer/desktops (the `ListComputerDesktops` operationId).
-func (c *ClientWithResponses) ListComputerDesktopsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListComputerDesktopsResponse, error) {
-	rsp, err := c.ListComputerDesktops(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListComputerDesktopsResponse(rsp)
-}
-
-// ListComputerSessionsWithResponse List one's own computer sessions
-//
-// The computer sessions the caller triggered as an active owner, newest first, at most `api.page_size_max` (docs/spec/27-computer-use.md 12.2, 07 2.15 item 5). Metadata only; never an image, the token or its `jti`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /computer/sessions (the `ListComputerSessions` operationId).
-func (c *ClientWithResponses) ListComputerSessionsWithResponse(ctx context.Context, params *ListComputerSessionsParams, reqEditors ...RequestEditorFn) (*ListComputerSessionsResponse, error) {
-	rsp, err := c.ListComputerSessions(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListComputerSessionsResponse(rsp)
-}
-
-// OpenComputerSessionWithBodyWithResponse Open a computer session on a desktop for the bound run
-//
-// Opens a computer session of the bound run on a desktop of its owner (docs/spec/27-computer-use.md 5.1). Only an agent bound by the header `Invocation-Token` to an active run (07 SR9) under tool class `host` (SR2) that an active owner started with an own message and that no other person fed (SR13). The checks in this order: 403 `invocation_token_invalid` (`run_inactive` for an ended run); 404 `not_found` for a host the owner cannot read; 403 `forbidden` with `reason: computer_tool_class` or `computer_not_owner_run`; 409 `host_unavailable` for a host that is not `active` or not connected; 403 `forbidden` with `reason: computer_not_enabled` for a host that is no enabled desktop of the owner; 409 `conflict` with `reason: computer_busy` (another session on the host) or `computer_run_busy` (another session of the run). One transaction writes the session in `opening`, the audit entry and `computer_session.changed`; after the commit the server sends `computer.open` to the host service. The answer carries the single-use attach token (`typ = computer-session+jwt`, valid `computer.attach_token_ttl`), which is never stored; the request is exempt from `Idempotency-Key`. Allows and denials are audited.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /computer/sessions (the `OpenComputerSession` operationId).
-func (c *ClientWithResponses) OpenComputerSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenComputerSessionResponse, error) {
-	rsp, err := c.OpenComputerSessionWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenComputerSessionResponse(rsp)
-}
-
-// OpenComputerSessionWithResponse Open a computer session on a desktop for the bound run
-//
-// Opens a computer session of the bound run on a desktop of its owner (docs/spec/27-computer-use.md 5.1). Only an agent bound by the header `Invocation-Token` to an active run (07 SR9) under tool class `host` (SR2) that an active owner started with an own message and that no other person fed (SR13). The checks in this order: 403 `invocation_token_invalid` (`run_inactive` for an ended run); 404 `not_found` for a host the owner cannot read; 403 `forbidden` with `reason: computer_tool_class` or `computer_not_owner_run`; 409 `host_unavailable` for a host that is not `active` or not connected; 403 `forbidden` with `reason: computer_not_enabled` for a host that is no enabled desktop of the owner; 409 `conflict` with `reason: computer_busy` (another session on the host) or `computer_run_busy` (another session of the run). One transaction writes the session in `opening`, the audit entry and `computer_session.changed`; after the commit the server sends `computer.open` to the host service. The answer carries the single-use attach token (`typ = computer-session+jwt`, valid `computer.attach_token_ttl`), which is never stored; the request is exempt from `Idempotency-Key`. Allows and denials are audited.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /computer/sessions (the `OpenComputerSession` operationId).
-func (c *ClientWithResponses) OpenComputerSessionWithResponse(ctx context.Context, body OpenComputerSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenComputerSessionResponse, error) {
-	rsp, err := c.OpenComputerSession(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenComputerSessionResponse(rsp)
-}
-
-// StopComputerSessionWithResponse Stop a computer session
-//
-// Any active owner in a session stops any computer session of the instance, from any device, without step-up (docs/spec/27-computer-use.md 8.3, 07 2.15 item 4). The session ends with `stopped_by_user` and `close_detail = client_stop`; the server closes both connections and sends `computer.close` to the host service. A closed session answers unchanged. Audited.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /computer/sessions/{session_id}/stop (the `StopComputerSession` operationId).
-func (c *ClientWithResponses) StopComputerSessionWithResponse(ctx context.Context, sessionId ComputerSessionIdPath, params *StopComputerSessionParams, reqEditors ...RequestEditorFn) (*StopComputerSessionResponse, error) {
-	rsp, err := c.StopComputerSession(ctx, sessionId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseStopComputerSessionResponse(rsp)
-}
-
-// GetConsoleSessionWithResponse Read the console session
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /console/session (the `GetConsoleSession` operationId).
-func (c *ClientWithResponses) GetConsoleSessionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConsoleSessionResponse, error) {
-	rsp, err := c.GetConsoleSession(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetConsoleSessionResponse(rsp)
-}
-
-// EndViewAsWithResponse End the stored view as person
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /console/session/view-as (the `EndViewAs` operationId).
-func (c *ClientWithResponses) EndViewAsWithResponse(ctx context.Context, params *EndViewAsParams, reqEditors ...RequestEditorFn) (*EndViewAsResponse, error) {
-	rsp, err := c.EndViewAs(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseEndViewAsResponse(rsp)
-}
-
-// StartViewAsWithBodyWithResponse Start the stored view as person
-//
-// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
-func (c *ClientWithResponses) StartViewAsWithBodyWithResponse(ctx context.Context, params *StartViewAsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartViewAsResponse, error) {
-	rsp, err := c.StartViewAsWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseStartViewAsResponse(rsp)
-}
-
-// StartViewAsWithResponse Start the stored view as person
-//
-// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
-func (c *ClientWithResponses) StartViewAsWithResponse(ctx context.Context, params *StartViewAsParams, body StartViewAsJSONRequestBody, reqEditors ...RequestEditorFn) (*StartViewAsResponse, error) {
-	rsp, err := c.StartViewAs(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseStartViewAsResponse(rsp)
-}
-
-// ListCostEstimatesWithResponse Cost estimates per run for reconciliation
-//
-// For the reconciliation app with scope `costs:reconcile` and for owners in a session, without step-up (05, R-AZ-28). One item per run of the given agents with cost entries of mode `organization` whose `occurred_at` lies in the range, sorted by `run_id`; runs whose entries in the range mix currencies are left out. Entries of mode `personal` never appear (03 `cost_entries`). Items name no channel, thread or content; the list is evaluated on the instance and not filtered by visible channels (06, 4 point 2).
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /costs/estimates (the `ListCostEstimates` operationId).
-func (c *ClientWithResponses) ListCostEstimatesWithResponse(ctx context.Context, params *ListCostEstimatesParams, reqEditors ...RequestEditorFn) (*ListCostEstimatesResponse, error) {
-	rsp, err := c.ListCostEstimates(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListCostEstimatesResponse(rsp)
-}
-
-// ReconcileCostsWithBodyWithResponse Reconcile estimates with invoices
-//
-// For an owner in a session with a fresh step-up; app, agent and personal tokens are refused (05, R-AZ-03). Stores new `reconciled` entries next to the estimates and never changes or deletes an entry (10, 12.4). An entry is matched when its run has at least one valid cost entry with `occurred_at` in the half-open period `[period_start, period_end)` and all of them have mode `organization`, the given `provider` and the entry's `currency`; otherwise its run ID is listed in `unmatched_run_ids`. The amount of a matched run is split over its valid entries in the period in proportion to their amounts, the remainder on the largest entry; a run whose valid entries in the period are already reconciled with the same sum is not written again. The job `billing.reconcile` then applies the entries to the run and agent session totals.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /costs/reconcile (the `ReconcileCosts` operationId).
-func (c *ClientWithResponses) ReconcileCostsWithBodyWithResponse(ctx context.Context, params *ReconcileCostsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReconcileCostsResponse, error) {
-	rsp, err := c.ReconcileCostsWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseReconcileCostsResponse(rsp)
-}
-
-// ReconcileCostsWithResponse Reconcile estimates with invoices
-//
-// For an owner in a session with a fresh step-up; app, agent and personal tokens are refused (05, R-AZ-03). Stores new `reconciled` entries next to the estimates and never changes or deletes an entry (10, 12.4). An entry is matched when its run has at least one valid cost entry with `occurred_at` in the half-open period `[period_start, period_end)` and all of them have mode `organization`, the given `provider` and the entry's `currency`; otherwise its run ID is listed in `unmatched_run_ids`. The amount of a matched run is split over its valid entries in the period in proportion to their amounts, the remainder on the largest entry; a run whose valid entries in the period are already reconciled with the same sum is not written again. The job `billing.reconcile` then applies the entries to the run and agent session totals.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /costs/reconcile (the `ReconcileCosts` operationId).
-func (c *ClientWithResponses) ReconcileCostsWithResponse(ctx context.Context, params *ReconcileCostsParams, body ReconcileCostsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReconcileCostsResponse, error) {
-	rsp, err := c.ReconcileCosts(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseReconcileCostsResponse(rsp)
-}
-
-// SubmitCostReconciliationWithBodyWithResponse Submit reconciled cost entries (app)
-//
-// For the reconciliation app with scope `costs:reconcile`, without step-up. Only adds `reconciled` entries to existing runs; deletes nothing (10, 12.4). Matching, period, split and repeat rules as `reconcileCosts`: an entry is matched when its run has at least one valid cost entry with `occurred_at` in `[period_start, period_end)` and all of them have mode `organization`, the given `provider` and the entry's `currency`; unmatched run IDs are listed in `unmatched_run_ids`; a run already reconciled with the same sum is not written again. The job `billing.reconcile` then applies the entries to the run and agent session totals.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /costs/reconciliations (the `SubmitCostReconciliation` operationId).
-func (c *ClientWithResponses) SubmitCostReconciliationWithBodyWithResponse(ctx context.Context, params *SubmitCostReconciliationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitCostReconciliationResponse, error) {
-	rsp, err := c.SubmitCostReconciliationWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitCostReconciliationResponse(rsp)
-}
-
-// SubmitCostReconciliationWithResponse Submit reconciled cost entries (app)
-//
-// For the reconciliation app with scope `costs:reconcile`, without step-up. Only adds `reconciled` entries to existing runs; deletes nothing (10, 12.4). Matching, period, split and repeat rules as `reconcileCosts`: an entry is matched when its run has at least one valid cost entry with `occurred_at` in `[period_start, period_end)` and all of them have mode `organization`, the given `provider` and the entry's `currency`; unmatched run IDs are listed in `unmatched_run_ids`; a run already reconciled with the same sum is not written again. The job `billing.reconcile` then applies the entries to the run and agent session totals.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /costs/reconciliations (the `SubmitCostReconciliation` operationId).
-func (c *ClientWithResponses) SubmitCostReconciliationWithResponse(ctx context.Context, params *SubmitCostReconciliationParams, body SubmitCostReconciliationJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitCostReconciliationResponse, error) {
-	rsp, err := c.SubmitCostReconciliation(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitCostReconciliationResponse(rsp)
-}
-
-// SubmitCspReportWithBodyWithResponse Accept a CSP violation report of the web console
-//
-// Endpoint of `report-to csp` and of `Reporting-Endpoints: csp="/api/v1/csp-reports"` on every console response (19-security 5 rule 6, R-AZ-33). Public, because browsers send reports without cookies in many cases; a console cookie is not checked by the CSRF guard here, the action changes nothing. Accepts the Reporting API format (`application/reports+json`, an array of reports) and the legacy `report-uri` format (`application/csp-report`), both limited by `http.max_json_body_bytes`. The server stores no report; it logs only the effective directive, the disposition and the origin of the blocked URL and counts `bothy.console.csp_violations`. Members it does not read are ignored.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /csp-reports (the `SubmitCspReport` operationId).
-func (c *ClientWithResponses) SubmitCspReportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitCspReportResponse, error) {
-	rsp, err := c.SubmitCspReportWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitCspReportResponse(rsp)
-}
-
-// SubmitCspReportWithApplicationReportsPlusJSONBodyWithResponse Accept a CSP violation report of the web console
-//
-// Endpoint of `report-to csp` and of `Reporting-Endpoints: csp="/api/v1/csp-reports"` on every console response (19-security 5 rule 6, R-AZ-33). Public, because browsers send reports without cookies in many cases; a console cookie is not checked by the CSRF guard here, the action changes nothing. Accepts the Reporting API format (`application/reports+json`, an array of reports) and the legacy `report-uri` format (`application/csp-report`), both limited by `http.max_json_body_bytes`. The server stores no report; it logs only the effective directive, the disposition and the origin of the blocked URL and counts `bothy.console.csp_violations`. Members it does not read are ignored.
-//
-// Takes a body of the `application/reports+json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /csp-reports (the `SubmitCspReport` operationId).
-func (c *ClientWithResponses) SubmitCspReportWithApplicationReportsPlusJSONBodyWithResponse(ctx context.Context, body SubmitCspReportApplicationReportsPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitCspReportResponse, error) {
-	rsp, err := c.SubmitCspReportWithApplicationReportsPlusJSONBody(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitCspReportResponse(rsp)
-}
-
-// GetDeviceWithResponse Read a device
-//
-// A pending device polls this to learn when it was approved.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /devices/{device_id} (the `GetDevice` operationId).
-func (c *ClientWithResponses) GetDeviceWithResponse(ctx context.Context, deviceId DeviceIdPath, reqEditors ...RequestEditorFn) (*GetDeviceResponse, error) {
-	rsp, err := c.GetDevice(ctx, deviceId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetDeviceResponse(rsp)
-}
-
-// ApproveDeviceWithBodyWithResponse Approve a pending device
-//
-// The approving person types the verification code shown on the pending device (08, 5.2). A wrong code revokes the pending device; the answer is then `200` with `state` `revoked`, because the request had an effect.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /devices/{device_id}/approve (the `ApproveDevice` operationId).
-func (c *ClientWithResponses) ApproveDeviceWithBodyWithResponse(ctx context.Context, deviceId DeviceIdPath, params *ApproveDeviceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveDeviceResponse, error) {
-	rsp, err := c.ApproveDeviceWithBody(ctx, deviceId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseApproveDeviceResponse(rsp)
-}
-
-// ApproveDeviceWithResponse Approve a pending device
-//
-// The approving person types the verification code shown on the pending device (08, 5.2). A wrong code revokes the pending device; the answer is then `200` with `state` `revoked`, because the request had an effect.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /devices/{device_id}/approve (the `ApproveDevice` operationId).
-func (c *ClientWithResponses) ApproveDeviceWithResponse(ctx context.Context, deviceId DeviceIdPath, params *ApproveDeviceParams, body ApproveDeviceJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveDeviceResponse, error) {
-	rsp, err := c.ApproveDevice(ctx, deviceId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseApproveDeviceResponse(rsp)
-}
-
-// RevokeDeviceWithBodyWithResponse Revoke a device
-//
-// Closes its gateway connections with 4012 and revokes its sessions.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /devices/{device_id}/revoke (the `RevokeDevice` operationId).
-func (c *ClientWithResponses) RevokeDeviceWithBodyWithResponse(ctx context.Context, deviceId DeviceIdPath, params *RevokeDeviceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeDeviceResponse, error) {
-	rsp, err := c.RevokeDeviceWithBody(ctx, deviceId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRevokeDeviceResponse(rsp)
-}
-
-// RevokeDeviceWithResponse Revoke a device
-//
-// Closes its gateway connections with 4012 and revokes its sessions.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /devices/{device_id}/revoke (the `RevokeDevice` operationId).
-func (c *ClientWithResponses) RevokeDeviceWithResponse(ctx context.Context, deviceId DeviceIdPath, params *RevokeDeviceParams, body RevokeDeviceJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeDeviceResponse, error) {
-	rsp, err := c.RevokeDevice(ctx, deviceId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRevokeDeviceResponse(rsp)
-}
-
-// CreateDmWithBodyWithResponse Open a direct message channel
-//
-// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
-// Once served, it returns the existing channel with 200 when the same participants already
-// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /dms (the `CreateDm` operationId).
-func (c *ClientWithResponses) CreateDmWithBodyWithResponse(ctx context.Context, params *CreateDmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDmResponse, error) {
-	rsp, err := c.CreateDmWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateDmResponse(rsp)
-}
-
-// CreateDmWithResponse Open a direct message channel
-//
-// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
-// Once served, it returns the existing channel with 200 when the same participants already
-// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /dms (the `CreateDm` operationId).
-func (c *ClientWithResponses) CreateDmWithResponse(ctx context.Context, params *CreateDmParams, body CreateDmJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDmResponse, error) {
-	rsp, err := c.CreateDm(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateDmResponse(rsp)
-}
-
-// ListEventsWithResponse Catch up on events after a sequence
-//
-// Same filtering as the gateway. 410 `resync_required` with `reason` when catch-up is impossible.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /events (the `ListEvents` operationId).
-func (c *ClientWithResponses) ListEventsWithResponse(ctx context.Context, params *ListEventsParams, reqEditors ...RequestEditorFn) (*ListEventsResponse, error) {
-	rsp, err := c.ListEvents(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListEventsResponse(rsp)
-}
-
-// ListFeatureFlagsWithResponse List feature flags
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /feature-flags (the `ListFeatureFlags` operationId).
-func (c *ClientWithResponses) ListFeatureFlagsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListFeatureFlagsResponse, error) {
-	rsp, err := c.ListFeatureFlags(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListFeatureFlagsResponse(rsp)
-}
-
-// PutFeatureFlagWithBodyWithResponse Set a feature flag
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /feature-flags/{key} (the `PutFeatureFlag` operationId).
-func (c *ClientWithResponses) PutFeatureFlagWithBodyWithResponse(ctx context.Context, key KeyPath, params *PutFeatureFlagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFeatureFlagResponse, error) {
-	rsp, err := c.PutFeatureFlagWithBody(ctx, key, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutFeatureFlagResponse(rsp)
-}
-
-// PutFeatureFlagWithResponse Set a feature flag
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /feature-flags/{key} (the `PutFeatureFlag` operationId).
-func (c *ClientWithResponses) PutFeatureFlagWithResponse(ctx context.Context, key KeyPath, params *PutFeatureFlagParams, body PutFeatureFlagJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFeatureFlagResponse, error) {
-	rsp, err := c.PutFeatureFlag(ctx, key, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePutFeatureFlagResponse(rsp)
-}
-
-// DeleteFileWithResponse Delete an unattached file
-//
-// Deletes an own file that is not attached. A file the caller already deleted answers `204` as well; an unknown, foreign or purged file answers `404 not_found`. An attached file answers `409 conflict` with `reason` `file_attached` (delete the message instead); an avatar, logo or export file answers `409 conflict` with `reason` `purpose_not_deletable`. The objects and the row of the file are removed within `privacy.object_delete_delay`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /files/{file_id} (the `DeleteFile` operationId).
-func (c *ClientWithResponses) DeleteFileWithResponse(ctx context.Context, fileId FileIdPath, reqEditors ...RequestEditorFn) (*DeleteFileResponse, error) {
-	rsp, err := c.DeleteFile(ctx, fileId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteFileResponse(rsp)
-}
-
-// GetFileWithResponse Read file metadata
-//
-// The header `ETag` is the version of the transcript of the file, derived from its status, source, language and text (03 R-DM-48, 12 8.2); `getTranscript` sends the same value, and `submitTranscript` expects it in `If-Match`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /files/{file_id} (the `GetFile` operationId).
-func (c *ClientWithResponses) GetFileWithResponse(ctx context.Context, fileId FileIdPath, reqEditors ...RequestEditorFn) (*GetFileResponse, error) {
-	rsp, err := c.GetFile(ctx, fileId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetFileResponse(rsp)
-}
-
-// DownloadFileWithResponse Download a file
-//
-// Answers 200 with the bytes (supports `Range`); there are no presigned GET URLs (ADR 0048).
-// Media players without DPoP use a ticket (`createFileTicket`) in the query parameter `ticket`
-// instead of `Authorization`. 409 `file_not_ready` while the scan is pending, 409 `file_blocked`
-// for blocked or failed files; without read access always 404 (12, 9.3). Exactly one byte range
-// gives 206, several ranges are ignored (200 with the whole file), a range outside the file
-// gives 416. Types outside the inline list of 12 9.3 (HTML, SVG, PDF and every other type) are sent as
-// `application/octet-stream` with `Content-Disposition: attachment`, `nosniff` and the sandbox
-// CSP. An `Authorization` header wins over a `ticket` parameter. Pass-through via the server
-// only (ADR 0048).
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /files/{file_id}/content (the `DownloadFile` operationId).
-func (c *ClientWithResponses) DownloadFileWithResponse(ctx context.Context, fileId FileIdPath, params *DownloadFileParams, reqEditors ...RequestEditorFn) (*DownloadFileResponse, error) {
-	rsp, err := c.DownloadFile(ctx, fileId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDownloadFileResponse(rsp)
-}
-
-// DownloadThumbnailWithResponse Download a thumbnail
-//
-// Accepts a fetch ticket in the query parameter `ticket` like `downloadFile` (push preview
-// `image_url`, ADR 0048). 409 `file_not_ready` or `file_blocked` as for `downloadFile`; a variant
-// the file does not have gives 404. Thumbnails are always inline with their own type; range,
-// headers and caching as for `downloadFile` (12, 9.3).
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /files/{file_id}/thumbnails/{variant} (the `DownloadThumbnail` operationId).
-func (c *ClientWithResponses) DownloadThumbnailWithResponse(ctx context.Context, fileId FileIdPath, variant DownloadThumbnailParamsVariant, params *DownloadThumbnailParams, reqEditors ...RequestEditorFn) (*DownloadThumbnailResponse, error) {
-	rsp, err := c.DownloadThumbnail(ctx, fileId, variant, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDownloadThumbnailResponse(rsp)
-}
-
-// CreateFileTicketWithBodyWithResponse Create a short-lived fetch ticket
-//
-// For media players and "open with" that cannot send a DPoP proof. Every fetch with the ticket
-// checks signature, expiry, session and `file.read` again (12, 9.2). A ticket binds to the login
-// session of the caller: a principal without a session (agent, app, API token) gets 403
-// `forbidden` with `reason` `step_up_not_possible`. No ticket is issued for a file that is not
-// deliverable (409 `file_not_ready` or `file_blocked`), and a variant the file does not have
-// gives 404. A repeated call mints a new ticket.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /files/{file_id}/tickets (the `CreateFileTicket` operationId).
-func (c *ClientWithResponses) CreateFileTicketWithBodyWithResponse(ctx context.Context, fileId FileIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateFileTicketResponse, error) {
-	rsp, err := c.CreateFileTicketWithBody(ctx, fileId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateFileTicketResponse(rsp)
-}
-
-// CreateFileTicketWithResponse Create a short-lived fetch ticket
-//
-// For media players and "open with" that cannot send a DPoP proof. Every fetch with the ticket
-// checks signature, expiry, session and `file.read` again (12, 9.2). A ticket binds to the login
-// session of the caller: a principal without a session (agent, app, API token) gets 403
-// `forbidden` with `reason` `step_up_not_possible`. No ticket is issued for a file that is not
-// deliverable (409 `file_not_ready` or `file_blocked`), and a variant the file does not have
-// gives 404. A repeated call mints a new ticket.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /files/{file_id}/tickets (the `CreateFileTicket` operationId).
-func (c *ClientWithResponses) CreateFileTicketWithResponse(ctx context.Context, fileId FileIdPath, body CreateFileTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFileTicketResponse, error) {
-	rsp, err := c.CreateFileTicket(ctx, fileId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateFileTicketResponse(rsp)
-}
-
-// RequestTranscriptionWithResponse Request a transcript
-//
-// 403 `feature_disabled` when `voice.enabled` is off. Starts the server transcript in mode `service` of `voice.transcription_mode` (12, 8.2). An unknown or invisible file answers 404; another mode, or a file that is not a voice format, gives 409 `conflict` with `reason` `transcription_unavailable`; a file that is not ready gives 409 `file_not_ready` or `file_blocked`. A transcript in status `none` or `failed` goes to `pending` and a new job starts; in status `pending` or `done` nothing changes. The answer is the current `Transcript`; the result arrives through `file.updated`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /files/{file_id}/transcribe (the `RequestTranscription` operationId).
-func (c *ClientWithResponses) RequestTranscriptionWithResponse(ctx context.Context, fileId FileIdPath, params *RequestTranscriptionParams, reqEditors ...RequestEditorFn) (*RequestTranscriptionResponse, error) {
-	rsp, err := c.RequestTranscription(ctx, fileId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRequestTranscriptionResponse(rsp)
-}
-
-// GetTranscriptWithResponse Read the transcript of a voice message
-//
-// 409 `file_not_ready` or `file_blocked` as for `downloadFile`; without read access always 404 (12, 9.3). Normal authentication only, never a fetch ticket. `text`, `language` and `source` are present only with `status` `done`. The header `ETag` is the derived version of the transcript, the same value as in `getFile` and the `If-Match` of `submitTranscript`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /files/{file_id}/transcript (the `GetTranscript` operationId).
-func (c *ClientWithResponses) GetTranscriptWithResponse(ctx context.Context, fileId FileIdPath, reqEditors ...RequestEditorFn) (*GetTranscriptResponse, error) {
-	rsp, err := c.GetTranscript(ctx, fileId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetTranscriptResponse(rsp)
-}
-
-// SubmitTranscriptWithBodyWithResponse Store a transcript created by the agent
-//
-// Mode `agent` of `voice.transcription_mode` only (12, 8.2). Only the operator agent of the thread whose message the voice file is attached to, with read access, may store the transcript; a file the caller cannot read, an unattached file of another uploader and an unknown id answer the same 404, and a visible caller who is not that operator gets 403 `forbidden`. Another mode, or a file that is not a voice format, gives 409 `conflict` with `reason` `transcription_unavailable`; a file that is not ready gives 409 `file_not_ready` or `file_blocked`. `If-Match` carries the transcript `ETag` of `getFile` or `getTranscript` (derived from status, source, language and text, 03 R-DM-48); without it or with `*` 428 `precondition_required`, with another value 412 `version_conflict` with the current `Transcript` in `current` and its `ETag`. `text` may be empty, must not contain U+0000 (`invalid`) and is at most `message.max_content_bytes` UTF-8 bytes (`too_long`). The answer has `status` `done` and `source` `agent` and the new `ETag`; a later submit with that value replaces the transcript. No audit entry.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /files/{file_id}/transcript (the `SubmitTranscript` operationId).
-func (c *ClientWithResponses) SubmitTranscriptWithBodyWithResponse(ctx context.Context, fileId FileIdPath, params *SubmitTranscriptParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitTranscriptResponse, error) {
-	rsp, err := c.SubmitTranscriptWithBody(ctx, fileId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitTranscriptResponse(rsp)
-}
-
-// SubmitTranscriptWithResponse Store a transcript created by the agent
-//
-// Mode `agent` of `voice.transcription_mode` only (12, 8.2). Only the operator agent of the thread whose message the voice file is attached to, with read access, may store the transcript; a file the caller cannot read, an unattached file of another uploader and an unknown id answer the same 404, and a visible caller who is not that operator gets 403 `forbidden`. Another mode, or a file that is not a voice format, gives 409 `conflict` with `reason` `transcription_unavailable`; a file that is not ready gives 409 `file_not_ready` or `file_blocked`. `If-Match` carries the transcript `ETag` of `getFile` or `getTranscript` (derived from status, source, language and text, 03 R-DM-48); without it or with `*` 428 `precondition_required`, with another value 412 `version_conflict` with the current `Transcript` in `current` and its `ETag`. `text` may be empty, must not contain U+0000 (`invalid`) and is at most `message.max_content_bytes` UTF-8 bytes (`too_long`). The answer has `status` `done` and `source` `agent` and the new `ETag`; a later submit with that value replaces the transcript. No audit entry.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /files/{file_id}/transcript (the `SubmitTranscript` operationId).
-func (c *ClientWithResponses) SubmitTranscriptWithResponse(ctx context.Context, fileId FileIdPath, params *SubmitTranscriptParams, body SubmitTranscriptJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitTranscriptResponse, error) {
-	rsp, err := c.SubmitTranscript(ctx, fileId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSubmitTranscriptResponse(rsp)
-}
-
-// ListGdprRequestsWithResponse List privacy requests
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /gdpr-requests (the `ListGdprRequests` operationId).
-func (c *ClientWithResponses) ListGdprRequestsWithResponse(ctx context.Context, params *ListGdprRequestsParams, reqEditors ...RequestEditorFn) (*ListGdprRequestsResponse, error) {
-	rsp, err := c.ListGdprRequests(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListGdprRequestsResponse(rsp)
-}
-
-// CreateGdprRequestWithBodyWithResponse Request export, deletion or rectification
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /gdpr-requests (the `CreateGdprRequest` operationId).
-func (c *ClientWithResponses) CreateGdprRequestWithBodyWithResponse(ctx context.Context, params *CreateGdprRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGdprRequestResponse, error) {
-	rsp, err := c.CreateGdprRequestWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateGdprRequestResponse(rsp)
-}
-
-// CreateGdprRequestWithResponse Request export, deletion or rectification
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /gdpr-requests (the `CreateGdprRequest` operationId).
-func (c *ClientWithResponses) CreateGdprRequestWithResponse(ctx context.Context, params *CreateGdprRequestParams, body CreateGdprRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGdprRequestResponse, error) {
-	rsp, err := c.CreateGdprRequest(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateGdprRequestResponse(rsp)
-}
-
-// GetGdprRequestWithResponse Read a privacy request
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /gdpr-requests/{request_id} (the `GetGdprRequest` operationId).
-func (c *ClientWithResponses) GetGdprRequestWithResponse(ctx context.Context, requestId RequestIdPath, reqEditors ...RequestEditorFn) (*GetGdprRequestResponse, error) {
-	rsp, err := c.GetGdprRequest(ctx, requestId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetGdprRequestResponse(rsp)
-}
-
-// DecideGdprRequestWithBodyWithResponse Approve or reject a privacy request
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /gdpr-requests/{request_id}/decide (the `DecideGdprRequest` operationId).
-func (c *ClientWithResponses) DecideGdprRequestWithBodyWithResponse(ctx context.Context, requestId RequestIdPath, params *DecideGdprRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideGdprRequestResponse, error) {
-	rsp, err := c.DecideGdprRequestWithBody(ctx, requestId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDecideGdprRequestResponse(rsp)
-}
-
-// DecideGdprRequestWithResponse Approve or reject a privacy request
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /gdpr-requests/{request_id}/decide (the `DecideGdprRequest` operationId).
-func (c *ClientWithResponses) DecideGdprRequestWithResponse(ctx context.Context, requestId RequestIdPath, params *DecideGdprRequestParams, body DecideGdprRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideGdprRequestResponse, error) {
-	rsp, err := c.DecideGdprRequest(ctx, requestId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDecideGdprRequestResponse(rsp)
-}
-
-// DownloadGdprExportWithResponse Download the export package
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /gdpr-requests/{request_id}/export (the `DownloadGdprExport` operationId).
-func (c *ClientWithResponses) DownloadGdprExportWithResponse(ctx context.Context, requestId RequestIdPath, reqEditors ...RequestEditorFn) (*DownloadGdprExportResponse, error) {
-	rsp, err := c.DownloadGdprExport(ctx, requestId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDownloadGdprExportResponse(rsp)
-}
-
-// ListGrantsWithResponse List grants of a target or subject
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /grants (the `ListGrants` operationId).
-func (c *ClientWithResponses) ListGrantsWithResponse(ctx context.Context, params *ListGrantsParams, reqEditors ...RequestEditorFn) (*ListGrantsResponse, error) {
-	rsp, err := c.ListGrants(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListGrantsResponse(rsp)
-}
-
-// CreateGrantWithBodyWithResponse Create a grant
-//
-// Optional `resolve_i1` runs the guided flow (05 rule 1.6, 10 section 11): the listed agents are authorized with `agent.billing_mode.set` and switched to `organization` first, in the same transaction as the change; I1 is checked before the commit, and either both parts commit or none.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /grants (the `CreateGrant` operationId).
-func (c *ClientWithResponses) CreateGrantWithBodyWithResponse(ctx context.Context, params *CreateGrantParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGrantResponse, error) {
-	rsp, err := c.CreateGrantWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateGrantResponse(rsp)
-}
-
-// CreateGrantWithResponse Create a grant
-//
-// Optional `resolve_i1` runs the guided flow (05 rule 1.6, 10 section 11): the listed agents are authorized with `agent.billing_mode.set` and switched to `organization` first, in the same transaction as the change; I1 is checked before the commit, and either both parts commit or none.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /grants (the `CreateGrant` operationId).
-func (c *ClientWithResponses) CreateGrantWithResponse(ctx context.Context, params *CreateGrantParams, body CreateGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGrantResponse, error) {
-	rsp, err := c.CreateGrant(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateGrantResponse(rsp)
-}
-
-// PreviewGrantWithBodyWithResponse Show what a grant would change
-//
-// Dry run of `createGrant` (action `access.preview`): affected principals, level changes and
-// invariant violations. No step-up needed; the transaction is rolled back, nothing is stored.
-// The caller needs read access to the target (else `404`) and `owner` or `manage` on it (else
-// `403`); limits of delegation give `200` with `allowed: false` and `denial_reason`. `text`
-// is in the caller's language (`de` or `en`, else `de`) with dates in the caller's time zone
-// (07, 9.3). With `resolve_i1` the preview is a dry run of the whole guided flow: every listed
-// agent needs `access.preview` with the target action `agent.billing_mode.set` (owner, no
-// step-up; an unknown or invisible agent gives `404`), the agents are switched to
-// `organization` before the grant, and `text` names each agent the request would switch.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /grants/preview (the `PreviewGrant` operationId).
-func (c *ClientWithResponses) PreviewGrantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PreviewGrantResponse, error) {
-	rsp, err := c.PreviewGrantWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePreviewGrantResponse(rsp)
-}
-
-// PreviewGrantWithResponse Show what a grant would change
-//
-// Dry run of `createGrant` (action `access.preview`): affected principals, level changes and
-// invariant violations. No step-up needed; the transaction is rolled back, nothing is stored.
-// The caller needs read access to the target (else `404`) and `owner` or `manage` on it (else
-// `403`); limits of delegation give `200` with `allowed: false` and `denial_reason`. `text`
-// is in the caller's language (`de` or `en`, else `de`) with dates in the caller's time zone
-// (07, 9.3). With `resolve_i1` the preview is a dry run of the whole guided flow: every listed
-// agent needs `access.preview` with the target action `agent.billing_mode.set` (owner, no
-// step-up; an unknown or invisible agent gives `404`), the agents are switched to
-// `organization` before the grant, and `text` names each agent the request would switch.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /grants/preview (the `PreviewGrant` operationId).
-func (c *ClientWithResponses) PreviewGrantWithResponse(ctx context.Context, body PreviewGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewGrantResponse, error) {
-	rsp, err := c.PreviewGrant(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePreviewGrantResponse(rsp)
-}
-
-// GetGrantWithResponse Read a grant
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /grants/{grant_id} (the `GetGrant` operationId).
-func (c *ClientWithResponses) GetGrantWithResponse(ctx context.Context, grantId GrantIdPath, reqEditors ...RequestEditorFn) (*GetGrantResponse, error) {
-	rsp, err := c.GetGrant(ctx, grantId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetGrantResponse(rsp)
-}
-
-// RevokeGrantWithBodyWithResponse Revoke a grant
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /grants/{grant_id}/revoke (the `RevokeGrant` operationId).
-func (c *ClientWithResponses) RevokeGrantWithBodyWithResponse(ctx context.Context, grantId GrantIdPath, params *RevokeGrantParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeGrantResponse, error) {
-	rsp, err := c.RevokeGrantWithBody(ctx, grantId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRevokeGrantResponse(rsp)
-}
-
-// RevokeGrantWithResponse Revoke a grant
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /grants/{grant_id}/revoke (the `RevokeGrant` operationId).
-func (c *ClientWithResponses) RevokeGrantWithResponse(ctx context.Context, grantId GrantIdPath, params *RevokeGrantParams, body RevokeGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeGrantResponse, error) {
-	rsp, err := c.RevokeGrant(ctx, grantId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRevokeGrantResponse(rsp)
-}
-
-// ListGroupsWithResponse List groups
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /groups (the `ListGroups` operationId).
-func (c *ClientWithResponses) ListGroupsWithResponse(ctx context.Context, params *ListGroupsParams, reqEditors ...RequestEditorFn) (*ListGroupsResponse, error) {
-	rsp, err := c.ListGroups(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListGroupsResponse(rsp)
-}
-
-// CreateGroupWithBodyWithResponse Create a group
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /groups (the `CreateGroup` operationId).
-func (c *ClientWithResponses) CreateGroupWithBodyWithResponse(ctx context.Context, params *CreateGroupParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGroupResponse, error) {
-	rsp, err := c.CreateGroupWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateGroupResponse(rsp)
-}
-
-// CreateGroupWithResponse Create a group
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /groups (the `CreateGroup` operationId).
-func (c *ClientWithResponses) CreateGroupWithResponse(ctx context.Context, params *CreateGroupParams, body CreateGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGroupResponse, error) {
-	rsp, err := c.CreateGroup(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateGroupResponse(rsp)
-}
-
-// DeleteGroupWithResponse Delete a group and revoke its grants
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /groups/{group_id} (the `DeleteGroup` operationId).
-func (c *ClientWithResponses) DeleteGroupWithResponse(ctx context.Context, groupId GroupIdPath, reqEditors ...RequestEditorFn) (*DeleteGroupResponse, error) {
-	rsp, err := c.DeleteGroup(ctx, groupId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteGroupResponse(rsp)
-}
-
-// GetGroupWithResponse Read a group
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /groups/{group_id} (the `GetGroup` operationId).
-func (c *ClientWithResponses) GetGroupWithResponse(ctx context.Context, groupId GroupIdPath, reqEditors ...RequestEditorFn) (*GetGroupResponse, error) {
-	rsp, err := c.GetGroup(ctx, groupId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetGroupResponse(rsp)
-}
-
-// UpdateGroupWithBodyWithResponse Rename a group
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /groups/{group_id} (the `UpdateGroup` operationId).
-func (c *ClientWithResponses) UpdateGroupWithBodyWithResponse(ctx context.Context, groupId GroupIdPath, params *UpdateGroupParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGroupResponse, error) {
-	rsp, err := c.UpdateGroupWithBody(ctx, groupId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateGroupResponse(rsp)
-}
-
-// UpdateGroupWithResponse Rename a group
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /groups/{group_id} (the `UpdateGroup` operationId).
-func (c *ClientWithResponses) UpdateGroupWithResponse(ctx context.Context, groupId GroupIdPath, params *UpdateGroupParams, body UpdateGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGroupResponse, error) {
-	rsp, err := c.UpdateGroup(ctx, groupId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateGroupResponse(rsp)
-}
-
-// ListGroupMembersWithResponse List members
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /groups/{group_id}/members (the `ListGroupMembers` operationId).
-func (c *ClientWithResponses) ListGroupMembersWithResponse(ctx context.Context, groupId GroupIdPath, params *ListGroupMembersParams, reqEditors ...RequestEditorFn) (*ListGroupMembersResponse, error) {
-	rsp, err := c.ListGroupMembers(ctx, groupId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListGroupMembersResponse(rsp)
-}
-
-// AddGroupMemberWithBodyWithResponse Add a member
-//
-// Optional `resolve_i1` runs the guided flow (05 rule 1.6, 10 section 11): the listed agents are authorized with `agent.billing_mode.set` and switched to `organization` first, in the same transaction as the change; I1 is checked before the commit, and either both parts commit or none.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /groups/{group_id}/members (the `AddGroupMember` operationId).
-func (c *ClientWithResponses) AddGroupMemberWithBodyWithResponse(ctx context.Context, groupId GroupIdPath, params *AddGroupMemberParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddGroupMemberResponse, error) {
-	rsp, err := c.AddGroupMemberWithBody(ctx, groupId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddGroupMemberResponse(rsp)
-}
-
-// AddGroupMemberWithResponse Add a member
-//
-// Optional `resolve_i1` runs the guided flow (05 rule 1.6, 10 section 11): the listed agents are authorized with `agent.billing_mode.set` and switched to `organization` first, in the same transaction as the change; I1 is checked before the commit, and either both parts commit or none.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /groups/{group_id}/members (the `AddGroupMember` operationId).
-func (c *ClientWithResponses) AddGroupMemberWithResponse(ctx context.Context, groupId GroupIdPath, params *AddGroupMemberParams, body AddGroupMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddGroupMemberResponse, error) {
-	rsp, err := c.AddGroupMember(ctx, groupId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddGroupMemberResponse(rsp)
-}
-
-// RemoveGroupMemberWithResponse Remove a member
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /groups/{group_id}/members/{user_id} (the `RemoveGroupMember` operationId).
-func (c *ClientWithResponses) RemoveGroupMemberWithResponse(ctx context.Context, groupId GroupIdPath, userId UserIdPath, reqEditors ...RequestEditorFn) (*RemoveGroupMemberResponse, error) {
-	rsp, err := c.RemoveGroupMember(ctx, groupId, userId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRemoveGroupMemberResponse(rsp)
-}
-
-// ExtendGroupMemberWithBodyWithResponse Extend a time-limited membership
-//
-// Gives the time-limited membership of the person that is in effect a later `expires_at`, on the same membership, so access never lapses (07 9.4). A membership without an expiry is `400 validation_failed` at `/expires_at` with `not_time_limited`, an expiry not after the current one with `not_later`; a person without a membership in effect is `404`; a group with `source = oidc_claim` is `409 conflict` with `claim_managed_group`.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /groups/{group_id}/members/{user_id}/extend (the `ExtendGroupMember` operationId).
-func (c *ClientWithResponses) ExtendGroupMemberWithBodyWithResponse(ctx context.Context, groupId GroupIdPath, userId UserIdPath, params *ExtendGroupMemberParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ExtendGroupMemberResponse, error) {
-	rsp, err := c.ExtendGroupMemberWithBody(ctx, groupId, userId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseExtendGroupMemberResponse(rsp)
-}
-
-// ExtendGroupMemberWithResponse Extend a time-limited membership
-//
-// Gives the time-limited membership of the person that is in effect a later `expires_at`, on the same membership, so access never lapses (07 9.4). A membership without an expiry is `400 validation_failed` at `/expires_at` with `not_time_limited`, an expiry not after the current one with `not_later`; a person without a membership in effect is `404`; a group with `source = oidc_claim` is `409 conflict` with `claim_managed_group`.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /groups/{group_id}/members/{user_id}/extend (the `ExtendGroupMember` operationId).
-func (c *ClientWithResponses) ExtendGroupMemberWithResponse(ctx context.Context, groupId GroupIdPath, userId UserIdPath, params *ExtendGroupMemberParams, body ExtendGroupMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*ExtendGroupMemberResponse, error) {
-	rsp, err := c.ExtendGroupMember(ctx, groupId, userId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseExtendGroupMemberResponse(rsp)
-}
-
-// PostIncomingWebhookWithBearerWithBodyWithResponse Post a message through an incoming webhook with the token in Authorization
-//
-// The token of the incoming webhook is sent as `Authorization: Bearer <token>`; the path ends with the webhook ID. Use this variant where the sender can set a header, so the token never appears in a URL. Of the root security only `bearerAuth` applies here, with the token of the incoming webhook; any other scheme or credential counts as a wrong token (`404`).
-//
-// The format is recognised per request from the body: a body with at least one Alertmanager member
-// (`version`, `groupKey`, `truncatedAlerts`, `status`, `receiver`, `groupLabels`, `commonLabels`,
-// `commonAnnotations`, `externalURL`, `alerts`) is the unchanged webhook payload of Prometheus
-// Alertmanager and gives one message per notification; it must carry no native member (`400
-// validation_failed`, `format_mixed`). Every other body is `native`: Markdown in `content_md` with
-// optional `title`, `thread_id` and `client_msg_id`. A format outside `webhook_in.formats_enabled`
-// gives `400 validation_failed` with `format_disabled`.
-//
-// Order of checks (11 8.4): `rl.webhook_in` of the webhook (`429`), the token (`404`), the body up to
-// `webhook_in.max_body_bytes` (`413`), the format (`400`), `authorize` of the app (`404`), then the
-// message (`201`). An unknown or revoked webhook, a wrong or malformed token, a suspended or
-// uninstalled app and every refusal of the app's rights give the same `404`. A failed token check
-// counts against `rl.public_auth` of the client IP.
-//
-// The message has `origin = app` with the app as author, resolves no mentions and never triggers an
-// agent. `native` with `client_msg_id` is idempotent: a repeat answers `200` with the original and
-// `Idempotent-Replay: true`, other content with the same `client_msg_id` `422 idempotency_key_reuse`.
-// Senders inside the stack reach the same path on the internal listener.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hooks/{webhook_id} (the `PostIncomingWebhookWithBearer` operationId).
-func (c *ClientWithResponses) PostIncomingWebhookWithBearerWithBodyWithResponse(ctx context.Context, webhookId WebhookIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostIncomingWebhookWithBearerResponse, error) {
-	rsp, err := c.PostIncomingWebhookWithBearerWithBody(ctx, webhookId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePostIncomingWebhookWithBearerResponse(rsp)
-}
-
-// PostIncomingWebhookWithBearerWithResponse Post a message through an incoming webhook with the token in Authorization
-//
-// The token of the incoming webhook is sent as `Authorization: Bearer <token>`; the path ends with the webhook ID. Use this variant where the sender can set a header, so the token never appears in a URL. Of the root security only `bearerAuth` applies here, with the token of the incoming webhook; any other scheme or credential counts as a wrong token (`404`).
-//
-// The format is recognised per request from the body: a body with at least one Alertmanager member
-// (`version`, `groupKey`, `truncatedAlerts`, `status`, `receiver`, `groupLabels`, `commonLabels`,
-// `commonAnnotations`, `externalURL`, `alerts`) is the unchanged webhook payload of Prometheus
-// Alertmanager and gives one message per notification; it must carry no native member (`400
-// validation_failed`, `format_mixed`). Every other body is `native`: Markdown in `content_md` with
-// optional `title`, `thread_id` and `client_msg_id`. A format outside `webhook_in.formats_enabled`
-// gives `400 validation_failed` with `format_disabled`.
-//
-// Order of checks (11 8.4): `rl.webhook_in` of the webhook (`429`), the token (`404`), the body up to
-// `webhook_in.max_body_bytes` (`413`), the format (`400`), `authorize` of the app (`404`), then the
-// message (`201`). An unknown or revoked webhook, a wrong or malformed token, a suspended or
-// uninstalled app and every refusal of the app's rights give the same `404`. A failed token check
-// counts against `rl.public_auth` of the client IP.
-//
-// The message has `origin = app` with the app as author, resolves no mentions and never triggers an
-// agent. `native` with `client_msg_id` is idempotent: a repeat answers `200` with the original and
-// `Idempotent-Replay: true`, other content with the same `client_msg_id` `422 idempotency_key_reuse`.
-// Senders inside the stack reach the same path on the internal listener.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hooks/{webhook_id} (the `PostIncomingWebhookWithBearer` operationId).
-func (c *ClientWithResponses) PostIncomingWebhookWithBearerWithResponse(ctx context.Context, webhookId WebhookIdPath, body PostIncomingWebhookWithBearerJSONRequestBody, reqEditors ...RequestEditorFn) (*PostIncomingWebhookWithBearerResponse, error) {
-	rsp, err := c.PostIncomingWebhookWithBearer(ctx, webhookId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePostIncomingWebhookWithBearerResponse(rsp)
-}
-
-// PostIncomingWebhookWithBodyWithResponse Post a message through an incoming webhook
-//
-// The token is the last path segment; `Authorization` is ignored. Servers write the path only as its pattern `/api/v1/hooks/{webhook_id}/{token}` in logs, traces and `Problem.instance`, and reverse proxies must redact it (16 4.3).
-//
-// The format is recognised per request from the body: a body with at least one Alertmanager member
-// (`version`, `groupKey`, `truncatedAlerts`, `status`, `receiver`, `groupLabels`, `commonLabels`,
-// `commonAnnotations`, `externalURL`, `alerts`) is the unchanged webhook payload of Prometheus
-// Alertmanager and gives one message per notification; it must carry no native member (`400
-// validation_failed`, `format_mixed`). Every other body is `native`: Markdown in `content_md` with
-// optional `title`, `thread_id` and `client_msg_id`. A format outside `webhook_in.formats_enabled`
-// gives `400 validation_failed` with `format_disabled`.
-//
-// Order of checks (11 8.4): `rl.webhook_in` of the webhook (`429`), the token (`404`), the body up to
-// `webhook_in.max_body_bytes` (`413`), the format (`400`), `authorize` of the app (`404`), then the
-// message (`201`). An unknown or revoked webhook, a wrong or malformed token, a suspended or
-// uninstalled app and every refusal of the app's rights give the same `404`. A failed token check
-// counts against `rl.public_auth` of the client IP.
-//
-// The message has `origin = app` with the app as author, resolves no mentions and never triggers an
-// agent. `native` with `client_msg_id` is idempotent: a repeat answers `200` with the original and
-// `Idempotent-Replay: true`, other content with the same `client_msg_id` `422 idempotency_key_reuse`.
-// Senders inside the stack reach the same path on the internal listener.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hooks/{webhook_id}/{token} (the `PostIncomingWebhook` operationId).
-func (c *ClientWithResponses) PostIncomingWebhookWithBodyWithResponse(ctx context.Context, webhookId WebhookIdPath, token TokenPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostIncomingWebhookResponse, error) {
-	rsp, err := c.PostIncomingWebhookWithBody(ctx, webhookId, token, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePostIncomingWebhookResponse(rsp)
-}
-
-// PostIncomingWebhookWithResponse Post a message through an incoming webhook
-//
-// The token is the last path segment; `Authorization` is ignored. Servers write the path only as its pattern `/api/v1/hooks/{webhook_id}/{token}` in logs, traces and `Problem.instance`, and reverse proxies must redact it (16 4.3).
-//
-// The format is recognised per request from the body: a body with at least one Alertmanager member
-// (`version`, `groupKey`, `truncatedAlerts`, `status`, `receiver`, `groupLabels`, `commonLabels`,
-// `commonAnnotations`, `externalURL`, `alerts`) is the unchanged webhook payload of Prometheus
-// Alertmanager and gives one message per notification; it must carry no native member (`400
-// validation_failed`, `format_mixed`). Every other body is `native`: Markdown in `content_md` with
-// optional `title`, `thread_id` and `client_msg_id`. A format outside `webhook_in.formats_enabled`
-// gives `400 validation_failed` with `format_disabled`.
-//
-// Order of checks (11 8.4): `rl.webhook_in` of the webhook (`429`), the token (`404`), the body up to
-// `webhook_in.max_body_bytes` (`413`), the format (`400`), `authorize` of the app (`404`), then the
-// message (`201`). An unknown or revoked webhook, a wrong or malformed token, a suspended or
-// uninstalled app and every refusal of the app's rights give the same `404`. A failed token check
-// counts against `rl.public_auth` of the client IP.
-//
-// The message has `origin = app` with the app as author, resolves no mentions and never triggers an
-// agent. `native` with `client_msg_id` is idempotent: a repeat answers `200` with the original and
-// `Idempotent-Replay: true`, other content with the same `client_msg_id` `422 idempotency_key_reuse`.
-// Senders inside the stack reach the same path on the internal listener.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hooks/{webhook_id}/{token} (the `PostIncomingWebhook` operationId).
-func (c *ClientWithResponses) PostIncomingWebhookWithResponse(ctx context.Context, webhookId WebhookIdPath, token TokenPath, body PostIncomingWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*PostIncomingWebhookResponse, error) {
-	rsp, err := c.PostIncomingWebhook(ctx, webhookId, token, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePostIncomingWebhookResponse(rsp)
-}
-
-// ListHostsWithResponse List hosts
-//
-// Owners see every host; other people see hosts they are assigned to or hold a `terminal` grant on (07, 2.12). Ordered by name.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /hosts (the `ListHosts` operationId).
-func (c *ClientWithResponses) ListHostsWithResponse(ctx context.Context, params *ListHostsParams, reqEditors ...RequestEditorFn) (*ListHostsResponse, error) {
-	rsp, err := c.ListHosts(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListHostsResponse(rsp)
-}
-
-// CreateHostWithBodyWithResponse Register a host and issue its pairing code
-//
-// Creates a host in state `pairing` and returns the pairing code `bothy_hpc_...` exactly once; it is valid for `terminal.pairing_code_ttl` (24, 3.2). Needs step-up. The code is a one-time secret: a replay with the same `Idempotency-Key` answers `409 conflict` with `reason` `one_time_secret` instead of repeating it (06, 7).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts (the `CreateHost` operationId).
-func (c *ClientWithResponses) CreateHostWithBodyWithResponse(ctx context.Context, params *CreateHostParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHostResponse, error) {
-	rsp, err := c.CreateHostWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateHostResponse(rsp)
-}
-
-// CreateHostWithResponse Register a host and issue its pairing code
-//
-// Creates a host in state `pairing` and returns the pairing code `bothy_hpc_...` exactly once; it is valid for `terminal.pairing_code_ttl` (24, 3.2). Needs step-up. The code is a one-time secret: a replay with the same `Idempotency-Key` answers `409 conflict` with `reason` `one_time_secret` instead of repeating it (06, 7).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts (the `CreateHost` operationId).
-func (c *ClientWithResponses) CreateHostWithResponse(ctx context.Context, params *CreateHostParams, body CreateHostJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHostResponse, error) {
-	rsp, err := c.CreateHost(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateHostResponse(rsp)
-}
-
-// PairHostWithBodyWithResponse Redeem a pairing code from the host service
-//
-// Called by `bothy-host pair` without login. Registers the static X25519 key (Noise) and the Ed25519 key (login) of the host, its profiles and the names of its session users (`reported_session_users`, 24 section 2.2). The host becomes `confirming`, `key_generation` rises; an owner confirms the fingerprint (24, 3.2). Every code that does not work answers `401 unauthenticated` with the same body: a wrong form or checksum (checked without database access), an unknown, used, replaced or expired code; a retry after a lost answer gets `401` too, the operator asks for a new code. Key rules (`400 validation_failed`, the code stays valid): `noise_public_key` strict base64url of 32 bytes and no low-order point (`errors[].code` `invalid_key`); `auth_public_jwk` exactly `kty` `OKP`, `crv` `Ed25519` and `x` of 32 bytes (`invalid_key`), any other member such as the private `d` is `unknown_member`. Report rules: at least one session user (`empty`), names distinct without regard to case (`duplicate`) and at most `host.os_user_max_chars` characters (`too_long`), labels and profile names at most `terminal.report_label_max_chars` characters (`too_long`), each list at most `terminal.report_max_entries` entries (`limit_reached`), distinct profile names (`duplicate`), `host_version` SemVer without `v` (`invalid_format`). `409 conflict` with `reason` `host_key_in_use` when the login key belongs to another host, `host_key_reused` when the keys equal the keys a re-pairing dropped; the code stays valid.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/pair (the `PairHost` operationId).
-func (c *ClientWithResponses) PairHostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PairHostResponse, error) {
-	rsp, err := c.PairHostWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePairHostResponse(rsp)
-}
-
-// PairHostWithResponse Redeem a pairing code from the host service
-//
-// Called by `bothy-host pair` without login. Registers the static X25519 key (Noise) and the Ed25519 key (login) of the host, its profiles and the names of its session users (`reported_session_users`, 24 section 2.2). The host becomes `confirming`, `key_generation` rises; an owner confirms the fingerprint (24, 3.2). Every code that does not work answers `401 unauthenticated` with the same body: a wrong form or checksum (checked without database access), an unknown, used, replaced or expired code; a retry after a lost answer gets `401` too, the operator asks for a new code. Key rules (`400 validation_failed`, the code stays valid): `noise_public_key` strict base64url of 32 bytes and no low-order point (`errors[].code` `invalid_key`); `auth_public_jwk` exactly `kty` `OKP`, `crv` `Ed25519` and `x` of 32 bytes (`invalid_key`), any other member such as the private `d` is `unknown_member`. Report rules: at least one session user (`empty`), names distinct without regard to case (`duplicate`) and at most `host.os_user_max_chars` characters (`too_long`), labels and profile names at most `terminal.report_label_max_chars` characters (`too_long`), each list at most `terminal.report_max_entries` entries (`limit_reached`), distinct profile names (`duplicate`), `host_version` SemVer without `v` (`invalid_format`). `409 conflict` with `reason` `host_key_in_use` when the login key belongs to another host, `host_key_reused` when the keys equal the keys a re-pairing dropped; the code stays valid.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/pair (the `PairHost` operationId).
-func (c *ClientWithResponses) PairHostWithResponse(ctx context.Context, body PairHostJSONRequestBody, reqEditors ...RequestEditorFn) (*PairHostResponse, error) {
-	rsp, err := c.PairHost(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePairHostResponse(rsp)
-}
-
-// GetHostWithResponse Read a host
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /hosts/{host_id} (the `GetHost` operationId).
-func (c *ClientWithResponses) GetHostWithResponse(ctx context.Context, hostId HostIdPath, reqEditors ...RequestEditorFn) (*GetHostResponse, error) {
-	rsp, err := c.GetHost(ctx, hostId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetHostResponse(rsp)
-}
-
-// UpdateHostWithBodyWithResponse Change name or assignee of a host
-//
-// A new `assigned_user_id` ends the sessions of people who no longer qualify under SR10 (`access_revoked`). `add_session_users` assigns own session users (ruling T12; a taken name gives `409 conflict` with `reason: session_user_taken`, a name the host does not report in `reported_session_users` gives `400 validation_failed` with `errors[].code` `session_user_not_on_host`; the owner account of the host needs `owner_account: true` and only an active owner may assign it, only to himself, otherwise `403 forbidden` with `reason: owner_account_owner_only`, ADR 0073); `revoke_session_users` ends the assignment of the listed people, ends their sessions on the host (`access_revoked`) and keeps the name taken (24 section 2.2). Needs step-up.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /hosts/{host_id} (the `UpdateHost` operationId).
-func (c *ClientWithResponses) UpdateHostWithBodyWithResponse(ctx context.Context, hostId HostIdPath, params *UpdateHostParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateHostResponse, error) {
-	rsp, err := c.UpdateHostWithBody(ctx, hostId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateHostResponse(rsp)
 }

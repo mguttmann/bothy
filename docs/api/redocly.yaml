@@ -131,6 +131,16 @@ rules:
         - channel.restore
         - channel.update
         - client_metrics.submit
+        - cloud.account.pause
+        - cloud.account.read
+        - cloud.log.read
+        - cloud.place.read
+        - cloud.place.set
+        - cloud.report.submit
+        - cloud.run_place.read
+        - cloud.session.read
+        - cloud.settings.read
+        - cloud.settings.set
         - command.autocomplete
         - command.autocomplete.respond
         - command.invoke
@@ -426,6 +436,16 @@ rules:
         - channel.restore
         - channel.update
         - client_metrics.submit
+        - cloud.account.pause
+        - cloud.account.read
+        - cloud.log.read
+        - cloud.place.read
+        - cloud.place.set
+        - cloud.report.submit
+        - cloud.run_place.read
+        - cloud.session.read
+        - cloud.settings.read
+        - cloud.settings.set
         - command.autocomplete
         - command.autocomplete.respond
         - command.invoke

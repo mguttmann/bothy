@@ -285,6 +285,16 @@ modules:
     # otel: the meter provider of the instruments of the app metrics and of the flush (adapters/otelmetrics,
     # M4-31, M6-13); pgx: the sqlc code and the repository of stats_minutes (adapters/postgres, M6-13).
     adapter_vendors: [otel, pgx]
+  # The switches, wishes, accounts, sessions and log of the cloud agents (28 sections 16 and 17).
+  cloud:
+    tables: [cloud_settings, cloud_places, cloud_accounts, cloud_account_usage, cloud_sessions, cloud_log_entries]
+    actions: [cloud.place.read, cloud.place.set, cloud.run_place.read, cloud.settings.read, cloud.settings.set,
+              cloud.account.read, cloud.account.pause, cloud.session.read, cloud.log.read, cloud.report.submit]
+    events: []
+    ephemeral_events: []
+    ws_ops: []
+    depends_on: []
+    adapter_vendors: [pgx]   # sqlc code and the repository of the cloud_* tables (CA-17, CA-18)
   notify:
     tables: [notification_preferences, quiet_hours, push_registrations]
     actions: [notification_pref.update, quiet_hours.update, push.register, push.unregister,

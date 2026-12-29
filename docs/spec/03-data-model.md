@@ -79,6 +79,7 @@ migration comes with that milestone, the contract already applies now.
 | `search` | Search coordinator over the read ports of `messaging`, `chat` and `files` ([14-search.md](14-search.md)) | none |
 | `stats` | Statistics of the console from the read ports of other modules, own measurement as minute aggregates ([25-visualization.md](25-visualization.md)) | yes |
 | `terminal` | Hosts, pairing, session users per person, terminal sessions, terminal session tokens, relay of the streams ([24-terminal.md](24-terminal.md)); computer sessions with their attach tokens and the mirror of the desktop enablement ([27-computer-use.md](27-computer-use.md)) | yes |
+| `cloud` | Switches, wishes, accounts, sessions and log of the cloud agents ([28-cloud-agents.md](28-cloud-agents.md)) | yes |
 
 The two modules without tables are separate modules because they have their own ports,
 dependencies and performance targets ([02-architecture.md](02-architecture.md), section 4).
@@ -104,7 +105,7 @@ the assignment.
 | `cost` | Costs and prices. Period for billing records. |
 | `import` | Import state. Deletable after the import is complete. |
 | `privacy_job` | Privacy requests and export packages. |
-| `ops` | Status page and backup runs. |
+| `ops` | Status page and backup runs; usage history, sessions and log of the cloud agents. |
 | `stats` | Minute aggregates of the own measurement, without reference to people. Period `retention.stats_minutes`. |
 
 ## 4. Tables
@@ -3038,6 +3039,121 @@ PK: `node_id`. FK: none. Indexes: covered by the PK. Retention: `transient` (the
 row on an orderly shutdown; the row of a node not refreshed within `cluster.presence_ttl` is
 deleted with the rows of that node by the next flush of any node).
 
+### 4.17 Cloud agents (`cloud`)
+
+Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 and 17 (CA-17, CA-18,
+R-DM-66). No table holds a token, a login, an email address, an organization or an ID of the
+provider's account. Who changed a switch or a wish is in `audit_events`.
+
+#### `cloud_settings`
+
+Purpose: the owner's wishes, exactly one row, which the migration inserts. Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `smallint` | no | `1` | `CHECK (id = 1)` |
+| `starts_paused` | `boolean` | no | `false` | no new cloud session |
+| `default_place` | `text` | no | `'local'` | `CHECK (default_place IN ('cloud','local'))` |
+| `max_sessions` | `integer` | yes | | at least 1; NULL = own value of the service, also below |
+| `max_sessions_per_account` | `integer` | yes | | at least 1 |
+| `max_orders_per_run` | `integer` | yes | | at least 1 |
+| `max_orders_per_day` | `integer` | yes | | at least 1 |
+| `version` | `bigint` | no | `1` | `If-Match` |
+| `updated_at` | `timestamptz` | no | `now()` | |
+
+PK: `id`. FK: none. Indexes: covered by the PK. Retention: `config`.
+
+#### `cloud_places`
+
+Purpose: the switch of a channel or thread that is not `inherit`. Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | | position of the list |
+| `channel_id` | `uuid` | yes | | |
+| `thread_id` | `uuid` | yes | | |
+| `place` | `text` | no | | `CHECK (place IN ('cloud','local'))` |
+| `reason` | `text` | yes | | 1 to 200 characters |
+| `updated_at` | `timestamptz` | no | `now()` | |
+
+PK: `id`. FK: `channel_id` -> `channels(id)` ON DELETE RESTRICT; `thread_id` -> `threads(id)` ON
+DELETE RESTRICT. Checks: `num_nonnulls(channel_id, thread_id) = 1`. Unique: `channel_id`;
+`thread_id`. Retention: `config`.
+
+#### `cloud_accounts`
+
+Purpose: an account as the services report it, and the owner's wish `paused`. Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | | chosen by the service |
+| `label` | `text` | no | | 1 to 64 characters without `@` |
+| `use` | `text` | no | | `CHECK (use IN ('cloud','local'))` |
+| `active_local` | `boolean` | no | | active login of the host |
+| `paused` | `boolean` | no | `false` | wish; a report never changes it |
+| `usage_read_at` | `timestamptz` | yes | | time of the reading |
+| `five_hour_percent` | `integer` | yes | | 0 to 100 |
+| `five_hour_resets_at` | `timestamptz` | yes | | |
+| `seven_day_percent` | `integer` | yes | | 0 to 100 |
+| `seven_day_resets_at` | `timestamptz` | yes | | |
+| `login_expires_at` | `timestamptz` | yes | | |
+| `updated_at` | `timestamptz` | no | `now()` | last report |
+
+PK: `id`. FK: none. Checks: percent and reset only with `usage_read_at`. Indexes: covered by the
+PK. Retention: `config` (removed by a report).
+
+#### `cloud_account_usage`
+
+Purpose: usage history, the highest used share per account and hour. Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | | |
+| `account_id` | `uuid` | no | | |
+| `hour` | `timestamptz` | no | | start of the hour |
+| `five_hour_percent` | `integer` | yes | | 0 to 100 |
+| `seven_day_percent` | `integer` | yes | | 0 to 100 |
+
+PK: `id`. FK: `account_id` -> `cloud_accounts(id)` ON DELETE CASCADE. Unique: `(account_id, hour)`.
+Indexes: `(hour, id)`. Retention: `ops` (period `retention.cloud` after `hour`).
+
+#### `cloud_sessions`
+
+Purpose: a cloud session as the cloud service reports it. Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | | chosen by the service |
+| `state` | `text` | no | | `CHECK` with the states of 28 section 10 |
+| `state_since` | `timestamptz` | no | | |
+| `thread_id` | `uuid` | yes | | |
+| `account_id` | `uuid` | yes | | no FK: the session stays after its account |
+| `branch` | `text` | yes | | 1 to 255 characters |
+| `session_ref` | `text` | yes | | session ID `session_...` of the provider |
+| `changed_at` | `timestamptz` | no | | last change at the service; an older report is skipped |
+| `created_at` | `timestamptz` | no | `now()` | first report |
+| `updated_at` | `timestamptz` | no | `now()` | last report |
+
+PK: `id`. FK: `thread_id` -> `threads(id)` ON DELETE RESTRICT. Indexes: `(created_at DESC, id
+DESC)`; `(thread_id, created_at DESC, id DESC) WHERE thread_id IS NOT NULL`; `(updated_at, id)`.
+Retention: `ops` (period `retention.cloud` after `updated_at`).
+
+#### `cloud_log_entries`
+
+Purpose: what Bothy started, changed or stopped. Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | | chosen by the service; a known one is skipped |
+| `occurred_at` | `timestamptz` | no | | |
+| `action` | `text` | no | | `CHECK (action IN ('started','changed','stopped'))` |
+| `subject` | `text` | no | | `CHECK (subject IN ('session','account','service'))` |
+| `subject_id` | `uuid` | yes | | no FK; NULL exactly for `service` |
+| `code` | `text` | no | | lower case code of at most 64 characters, never free text |
+
+PK: `id`. FK: none. Indexes: `(occurred_at DESC, id DESC)`. Retention: `ops` (period
+`retention.cloud` after `occurred_at`).
+
 ## 5. Search vectors
 
 Full-text search uses PostgreSQL `tsvector` as stored, generated columns. This keeps the
@@ -3231,7 +3347,7 @@ sessions of other people that are not closed (`close_reason = 'i6_violation'`).
 ## 7. ERD
 
 The ERDs exist only in [../architecture/](../architecture/README.md) as Mermaid sources with SVG,
-one diagram per module. They show every table of sections 4.1 to 4.12 and 4.14 to 4.16 exactly
+one diagram per module. They show every table of sections 4.1 to 4.12 and 4.14 to 4.17 exactly
 once with its columns and every foreign key relation except pure log columns. The technical
 tables of section 4.13 are left out on purpose. The comparison with this chapter is a gate
 (`make diagrams`, `tools/docs/erd_check.py`). This chapter stays normative; on a difference,
@@ -3250,6 +3366,7 @@ section 4 applies, and the gate fails.
 | [erd-9-import-status-statistics.mmd](../architecture/erd-9-import-status-statistics.mmd) | `importer`, `status`, `stats` |
 | [erd-10-notification.mmd](../architecture/erd-10-notification.mmd) | `notify`, `gateway` |
 | [erd-11-team-channels.mmd](../architecture/erd-11-team-channels.mmd) | `runs` (team channels, `run_feeders`, `run_answers`) |
+| [erd-12-cloud.mmd](../architecture/erd-12-cloud.mmd) | `cloud` |
 
 ## 8. Decisions of this chapter
 
@@ -3320,6 +3437,7 @@ section 4 applies, and the gate fails.
 | R-DM-64 | Every agent message whose `run_id` the answer check accepted and whose request carried the invocation token of that very run, and every live box anchor, is linked to its run in `run_answers` in the unit of work of the message (addendum of 2026-11-21, [09-agents.md](09-agents.md) 3.9.4). | A run context gives an agent's text the record of the run that wrote it; without the link the member's own text, steered by a non-owner in another channel or an earlier run, passed the owner check (red team round 6); the token binding, because an agent steered in another run could name a concurrent owner run of the thread in `run_id` (red team round 7). |
 | R-DM-63 | Every input a run takes is recorded in `run_feeders` with the person it speaks for when it is stored or given to the run, and the record is append-only for the server (addendum of 2026-11-21, [09-agents.md](09-agents.md) 3.9.4). | The check that a member's reply hands on only what owners fed reads this record; a check over the input rows themselves let a deleted card or follow-up drop a person out of it (red team rounds 2 to 4). |
 | R-DM-65 | Computer sessions are rows of `computer_sessions` in the module `terminal`, bound to one run, with at most one non-closed row per host and per run; the desktop enablement is mirrored in `hosts.reported_computer` and `hosts.computer_disabled_generation` (addendum of 2026-11-26, stage CU). | The module owns hosts, relay, keys and revocation (D-CU-01-15); the unique indexes hold one controller per host and one session per run in the database; the disabled generation keeps a remote disable in force until a new local switch-on ([27-computer-use.md](27-computer-use.md) 4). |
+| R-DM-66 | The cloud agents have tables of their own in the module `cloud`; the switch cloud or local is a row of `cloud_places` and no column of `channels` or `threads` (CA-17, CA-18). | Channel and thread objects and their events go to every member, and the accounts and their use concern only the owner. |
 
 ## 9. Configuration values of this chapter
 

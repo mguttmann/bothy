@@ -9,8 +9,9 @@ informed: all teams
 # Cloud sessions through a local cloud service
 
 Normative: [28-cloud-agents.md](../spec/28-cloud-agents.md). Rulings of the tickets:
-[decisions.d/CA-02.md](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md) and
-[CA-04](../decisions.d/CA-04.md).
+[decisions.d/CA-02.md](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
+[CA-04](../decisions.d/CA-04.md), [CA-17](../decisions.d/CA-17.md) and
+[CA-18](../decisions.d/CA-18.md).
 
 ## Context and Problem Statement
 

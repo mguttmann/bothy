@@ -96,6 +96,23 @@ func (s *Service) RunSession(ctx context.Context, threadID, sessionID ids.ID) (a
 	return agents.Session{}, false, nil
 }
 
+// SessionRef returns the external reference of the row sessionID of the thread, or, for a zero
+// sessionID, of the current session of agentID in the thread; "" for none. Like RunSession it
+// neither authorizes nor locks: the cloud module reads it for the place of a run (CA-17,
+// docs/spec/28-cloud-agents.md 16.3).
+func (s *Service) SessionRef(ctx context.Context, threadID, agentID, sessionID ids.ID) (string, error) {
+	rows, err := s.d.Store.ThreadSessions(ctx, threadID)
+	if err != nil {
+		return "", err
+	}
+	for _, r := range rows {
+		if r.ID == sessionID || sessionID.IsZero() && r.IsCurrent && r.AgentID == agentID {
+			return r.ExternalSessionRef, nil
+		}
+	}
+	return "", nil
+}
+
 // New returns the session use cases. Errors: a missing collaborator or
 // agent.session_ref_max_bytes below 1.
 //

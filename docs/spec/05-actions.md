@@ -224,11 +224,12 @@ Besides grants, an app needs a granted scope (`app_installations.granted_scopes`
 | `user.read` | `users:read` |
 | Event subscriptions, `gateway.connect`, `events.catch_up` | `events:subscribe` |
 | `cost.reconcile.read`, `cost.reconcile.submit` | `costs:reconcile` |
+| `cloud.report.submit` | `cloud:report` |
 | `self.read`, `instance.read`, `status.read`, `command.read`, `agent.read` | no scope; only metadata that every logged-in principal with matching grants sees |
 | `webhook_in.post` | no scope; token of the incoming webhook |
 
-Agents have all scopes except `users:read` and `costs:reconcile` implicitly; their limit is the
-grants and the operator rule.
+Agents have all scopes except `users:read`, `costs:reconcile` and `cloud:report` implicitly; their
+limit is the grants and the operator rule.
 
 ### 2.7 Effect (`effect`)
 
@@ -647,6 +648,31 @@ Agents, apps and personal tokens reach none of these actions except `host.pair` 
 the agent actions `computer.desktops.list`, `computer.open` and `computer.attach` of an agent bound
 to the run of an active owner (SR9, SR13, R-AZ-38). There is no scope for apps.
 
+### 4.15 Cloud agents
+
+Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 and 17.
+
+<!-- BEGIN GENERATED: actions.cloud -->
+| ID | Description | Resource | Permission | Owner | Step-up | Audit | Permissions | RL class |
+|---|---|---|---|---|---|---|---|---|
+| `cloud.place.read` | read the switch cloud or local of a channel or thread, or all switches of the instance ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | instance, channel, thread | an active owner in a session | yes | no | no | no | `rl.read` |
+| `cloud.place.set` | set the switch cloud, local or inherit of a channel or thread; it applies to sessions that start later ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | channel, thread | an active owner in a session | yes | no | yes | no | `rl.write` |
+| `cloud.run_place.read` | read where the session of a run works: the place of its existing session, otherwise the switches; `local` for a run that no active owner triggered ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17) | run | agent-self of the run's agent | no | no | no | no | `rl.agent_runtime` |
+| `cloud.settings.read` | read the wishes of the owner for cloud sessions: starts paused, default place, limits ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
+| `cloud.settings.set` | change the wishes of the owner for cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |
+| `cloud.account.read` | read the accounts with their used shares, resets and login expiry, and the usage history ([28-cloud-agents.md](28-cloud-agents.md) 17.1, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
+| `cloud.account.pause` | pause an account or end its pause ([28-cloud-agents.md](28-cloud-agents.md) 17.1, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |
+| `cloud.session.read` | read the cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
+| `cloud.log.read` | read the log of what Bothy started, changed or stopped ([28-cloud-agents.md](28-cloud-agents.md) 17.3, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
+| `cloud.report.submit` | the local services report accounts, usage, cloud sessions and log entries and read the wishes of the owner in the answer ([28-cloud-agents.md](28-cloud-agents.md) 17.5, CA-18) | instance | app with scope `cloud:report` | no | no | denials | no | `rl.write` |
+<!-- END GENERATED: actions.cloud -->
+
+The switches, accounts, sessions, wishes and the log of the cloud agents belong to the owners of the
+instance: a person who is not an owner, an agent, an app and a personal token get `403 forbidden`.
+Two actions are not for an owner: a runner reads the place of a run it carries with
+`cloud.run_place.read`, and a local service reports with `cloud.report.submit` as an app whose one
+scope is `cloud:report` (R-AZ-39).
+
 ## 5. Agent invocation `agent.invoke`
 
 `authorize(P, agent.invoke, {thread T, agent A, trigger_message M | interaction I | command C})`
@@ -922,6 +948,7 @@ Terminal channels ([24-terminal.md](24-terminal.md); [asyncapi.yaml](../api/asyn
 | R-AZ-36 | The actions of built-in agents (`agent.definition.read`, `agent.host.set`, `agent.hosted.list`, `agent.hosted_token.issue`, `agent.interview`, `agent.interview.respond`, `agent.templates.read`) and the events `agent.definition_changed`, `agent.hosting_changed` and `agent.interview_requested` enter this catalogue with the A1 ticket that builds each, with the columns of [07-permissions.md](07-permissions.md) 2.13 and [26-builtin-agents.md](26-builtin-agents.md) 9; `agent.update` covers writing a definition, `agent.create` the member `hosted_by` (addendum of 2026-11-06). | The catalogue generates Go constants and route checks (ADR 0049); a row without its code would be a second truth until the build, so the specification fixes the values and the ticket adds the row (R-BA-14). |
 | R-AZ-37 | The actions of wake-ups and autonomous runs (`run.wake.create`, `run.wake.recover`, `run.wake.list_pending`, `run.wake.check`, `run.wake.fire`, `run.wake.cancel`, `run.wake.read`, `run.launch.check`, `channel.autonomous_runs.set`) and the events `run.wake_changed` and `agent.wake_input` enter this catalogue with the AR ticket that builds each, with the columns of [07-permissions.md](07-permissions.md) 2.14 (addendum of 2026-11-06). | The catalogue generates code (ADR 0049); an entry without its code would fail the code generation check. |
 | R-AZ-38 | The actions of computer use (`computer.desktops.list`, `computer.open`, `computer.attach`, `computer.session.read`, `computer.stop`, `computer.device.disable`, `computer.terminate`) and the event `computer_session.changed` enter this catalogue with CU-04, which builds them, with the columns of [07-permissions.md](07-permissions.md) 2.15 and [27-computer-use.md](27-computer-use.md) 12.1 (addendum of 2026-11-26). `computer.open` and `computer.attach` are actions of an agent bound to an active run of an active owner (SR9, SR13), without step-up; R-AZ-23 stays for terminal actions. | The catalogue generates code (ADR 0049); an entry without its code would fail the code generation check. The owner's order in the thread is the consent for computer use (OR-1), so no step-up and no person in a session can be asked for. |
+| R-AZ-39 | The cloud agents get a section of their own with the owner's actions on places, wishes, accounts, sessions and the log, the run place for the agent of the run, and the report for an app with the scope `cloud:report` | the owner's accounts and their usage concern nobody else, not even as metadata; the report can neither read them back nor change a wish, so a leaked token of a service shows no account ([28-cloud-agents.md](28-cloud-agents.md) 17.5) |
 
 ## 9. Tests that hold this catalogue
 

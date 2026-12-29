@@ -2,6 +2,7 @@ from enum import StrEnum
 
 
 class AppScope(StrEnum):
+    CLOUDREPORT = "cloud:report"
     COMMANDSWRITE = "commands:write"
     COMPONENTSWRITE = "components:write"
     COSTSRECONCILE = "costs:reconcile"
