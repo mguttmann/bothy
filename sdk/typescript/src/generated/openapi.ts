@@ -14055,7 +14055,7 @@ export interface components {
             branch?: string;
             /** @description ID of the session at the provider; absent until it is known. */
             session_ref?: string;
-            /** @description When the owner last asked to stop the session; absent without the wish and once the session ended. */
+            /** @description When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. */
             stop_requested_at?: components["schemas"]["Timestamp"];
             /** @description The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`. */
             unclear_message_id?: string;

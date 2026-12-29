@@ -8,8 +8,9 @@ SELECT * FROM cloud_accounts WHERE removed_at IS NULL ORDER BY label, id;
 -- name: GetAccount :one
 SELECT * FROM cloud_accounts WHERE id = @id AND removed_at IS NULL;
 
+-- Also a removed account: when it comes back its pause must hold, even if its report is refused.
 -- name: PausedAccountIDs :many
-SELECT id FROM cloud_accounts WHERE paused AND removed_at IS NULL ORDER BY id;
+SELECT id FROM cloud_accounts WHERE paused ORDER BY id;
 
 -- name: SetAccountPaused :one
 UPDATE cloud_accounts SET paused = @paused WHERE id = @id AND removed_at IS NULL RETURNING *;
@@ -59,7 +60,8 @@ SELECT hour, five_hour_percent, seven_day_percent FROM cloud_account_usage
 WHERE account_id = @account_id AND hour >= @from_hour AND hour < @to_hour ORDER BY hour;
 
 -- An entry that is older than the stored one is skipped; state_since moves only with the state. An
--- answer holds only for its message, and an ended session needs no stop.
+-- answer holds only for its message. An end takes a stop away unless the stop is newer: that one means
+-- work of after the end.
 -- name: UpsertSession :exec
 INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, branch, session_ref, unclear_message_id, changed_at, created_at, updated_at)
 VALUES (@id, @state, @changed_at, sqlc.narg(thread_id), sqlc.narg(account_id), sqlc.narg(branch), sqlc.narg(session_ref), sqlc.narg(unclear_message_id), @changed_at,
@@ -69,7 +71,7 @@ ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
     thread_id = EXCLUDED.thread_id, account_id = EXCLUDED.account_id, branch = EXCLUDED.branch,
     send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
     unclear_message_id = EXCLUDED.unclear_message_id,
-    stop_requested_at = CASE WHEN @ended::boolean THEN NULL ELSE s.stop_requested_at END,
+    stop_requested_at = CASE WHEN @ended::boolean AND s.stop_requested_at <= EXCLUDED.changed_at THEN NULL ELSE s.stop_requested_at END,
     session_ref = EXCLUDED.session_ref, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at;
 
