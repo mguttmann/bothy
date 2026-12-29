@@ -10274,7 +10274,7 @@ type CloudSession struct {
 	// StateSince When the session entered the state.
 	StateSince Timestamp `json:"state_since"`
 
-	// StopRequestedAt When the owner last asked to stop the session; absent without the wish and once the session ended.
+	// StopRequestedAt When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported.
 	StopRequestedAt *Timestamp `json:"stop_requested_at,omitempty"`
 
 	// ThreadId Thread the session works for.

@@ -419,9 +419,10 @@ func (q *Queries) ListUsage(ctx context.Context, arg ListUsageParams) ([]ListUsa
 }
 
 const pausedAccountIDs = `-- name: PausedAccountIDs :many
-SELECT id FROM cloud_accounts WHERE paused AND removed_at IS NULL ORDER BY id
+SELECT id FROM cloud_accounts WHERE paused ORDER BY id
 `
 
+// Also a removed account: when it comes back its pause must hold, even if its report is refused.
 func (q *Queries) PausedAccountIDs(ctx context.Context) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, pausedAccountIDs)
 	if err != nil {
@@ -548,7 +549,7 @@ ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
     thread_id = EXCLUDED.thread_id, account_id = EXCLUDED.account_id, branch = EXCLUDED.branch,
     send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
     unclear_message_id = EXCLUDED.unclear_message_id,
-    stop_requested_at = CASE WHEN $10::boolean THEN NULL ELSE s.stop_requested_at END,
+    stop_requested_at = CASE WHEN $10::boolean AND s.stop_requested_at <= EXCLUDED.changed_at THEN NULL ELSE s.stop_requested_at END,
     session_ref = EXCLUDED.session_ref, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at
 `
@@ -567,7 +568,8 @@ type UpsertSessionParams struct {
 }
 
 // An entry that is older than the stored one is skipped; state_since moves only with the state. An
-// answer holds only for its message, and an ended session needs no stop.
+// answer holds only for its message. An end takes a stop away unless the stop is newer: that one means
+// work of after the end.
 func (q *Queries) UpsertSession(ctx context.Context, arg UpsertSessionParams) error {
 	_, err := q.db.Exec(ctx, upsertSession,
 		arg.ID,
