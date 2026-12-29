@@ -15,11 +15,19 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from enum import IntEnum
 from pathlib import Path
 from typing import Any
 
+from bothy_cloud_service.clientslots import SLOTS
 from bothy_cloud_service.config import ServiceConfig
-from bothy_cloud_service.conversation import Conversation, Delivery, ReadResult, Turn, TurnReading
+from bothy_cloud_service.conversation import (
+    Conversation,
+    Delivery,
+    ReadResult,
+    Turn,
+    TurnReading,
+)
 from bothy_cloud_service.handover import find_newest, find_result, find_saved
 from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.journal import failure, note
@@ -93,6 +101,18 @@ class _ToolsSeenError(Exception):
     """The session has tools of the provider's server; its order was stopped for that."""
 
 
+class _Step(IntEnum):
+    """What a step costs, the most urgent first."""
+
+    PLACE = 0
+    WOKEN = 1
+    """Something came for an open session: a message, an answer, a stop."""
+    LONG = 2
+    """A launch or work with git."""
+    LOOK = 3
+    """A read that is due by the time."""
+
+
 class Engine:
     """Everything that happens to orders after they were taken."""
 
@@ -113,7 +133,8 @@ class Engine:
         self._lock = threading.Lock()
         self._event = threading.Event()
         self._due: dict[str, float] = {}
-        self._busy: dict[str, Phase] = {}
+        self._busy: dict[str, _Step] = {}
+        self._moved: dict[str, float] = {}  # order -> steady time of its last sign of life
         self._again: set[str] = set()
         self._failures: Counter[str] = Counter()
         self._refused: dict[str, tuple[float, int, int]] = {}  # until, sessions then, in a row
@@ -150,24 +171,36 @@ class Engine:
         now, pause = self._clock.steady(), 3600.0
         before = self._delete_before()
         orders = [order for order in self._orders.all() if not _at_rest(order, before)]
-        for name, phase in [("", Phase.WAITING), *((order.id, order.phase) for order in orders)]:
-            if name and phase is Phase.WAITING:
-                continue  # `place` looks after them
+        with self._lock:
+            known = dict(self._due)
+        steps = [(_Step.PLACE, known.get("", 0.0), "")]
+        for order in orders:
+            if order.phase is not Phase.WAITING:  # `place` looks after them
+                due = known.get(order.id)
+                steps.append((_step_of(order.phase, due), due or 0.0, order.id))
+        for step, due, name in sorted(steps):
             with self._lock:
-                due = self._due.get(name, 0.0)
-                # Launches are the longest steps; they never take all workers.
-                launches = sum(busy is Phase.LAUNCHING for busy in self._busy.values())
-                room = phase is not Phase.LAUNCHING or launches < max(1, self._limits.workers // 2)
-                free = len([busy for busy in self._busy if busy]) < self._limits.workers
-                if name in self._busy or (name and not (room and free)):
+                if name in self._busy or not self._room(step):
                     continue  # its end sets the event
                 if due > now:
                     pause = min(pause, due - now)
                     continue
-                self._busy[name] = phase
+                self._busy[name] = step
                 self._again.discard(name)
             (workers if name else placing).submit(self._guarded, name)
         return pause
+
+    def _room(self, step: _Step) -> bool:
+        """Whether a worker may take one more of these; no kind takes the workers of all."""
+        if step is _Step.PLACE:
+            return True
+        busy, workers = Counter(self._busy.values()), self._limits.workers
+        most = {
+            _Step.WOKEN: workers,
+            _Step.LONG: max(1, workers // 2),
+            _Step.LOOK: max(1, workers // 2 - 1),
+        }
+        return busy.total() - busy[_Step.PLACE] < workers and busy[step] < most[step]
 
     def _guarded(self, name: str) -> None:
         """One step with everything that can go wrong in it."""
@@ -181,6 +214,9 @@ class Engine:
         except Exception as error:
             pause = self._backoff(name)
             failure("step_failed", error, order=name)
+        conversation = self._conversations.get(name)
+        if conversation is not None:
+            conversation.forget()  # many sessions sleep between two looks
         with self._lock:
             del self._busy[name]
             wait = 3600.0 if pause is None else pause
@@ -452,11 +488,6 @@ class Engine:
         """Start the client that creates the session, and say what became of it."""
         if not is_guarded(Path(order.folder)):
             return self._end(order.id, "not_prepared", None, detail="unguarded_folder")
-        now = self._clock.now()
-        order = self._orders.change(
-            order.id, lambda o: {"attempts": o.attempts + 1, "launched_at": now, "started_at": now}
-        )
-        note("launch", order=order.id, attempt=order.attempts)
         started = LaunchOrder(
             text=FIRST_MESSAGE.format(id=order.id),
             title=order.title,
@@ -465,7 +496,20 @@ class Engine:
             environment=order.environment,
             permission_mode=self._config.permission_mode,
         )
-        got = conversation.launch(started, Path(order.folder), repeat=True)
+        with SLOTS.client(urgent=True):
+            now = self._clock.now()
+            order = self._orders.change(
+                order.id,
+                lambda o: (
+                    {}
+                    if o.stop
+                    else {"attempts": o.attempts + 1, "launched_at": now, "started_at": now}
+                ),
+            )
+            if order.stop:
+                return 0.0  # it came during the wait
+            note("launch", order=order.id, attempt=order.attempts)
+            got = conversation.launch(started, Path(order.folder), repeat=True)
         if got.left is not None:
             note("client_left", order=order.id)
         if got.session is not None:
@@ -525,8 +569,11 @@ class Engine:
         for follow_up in order.messages[len(conversation.messages) - 1 :]:
             conversation.queue(follow_up.text, dropped=follow_up.dropped)
         self._look_before_sending(order, conversation)
+        sending = conversation.open_messages
         waits = self._deliver(order, conversation)
         read = self._read(order, conversation)
+        if read.new or sending:
+            self._moved[order.id] = self._clock.steady()
         turn = conversation.turn()
         if turn.text:
             write_private(self._orders.folder(order.id) / "text.json", turn.text)
@@ -541,7 +588,7 @@ class Engine:
         order = self._orders.get(order.id) or order
         if order.limited_at:
             return waits  # nothing happens in the session before the reset
-        return min(self._limits.read_interval, max(1.0, waits), self._time_left(order))
+        return min(self._interval(order.id), max(1.0, waits), self._time_left(order))
 
     def _look_before_sending(self, order: Order, conversation: Conversation) -> None:
         """Read the session before a message whose sense or note depends on where it stands."""
@@ -596,20 +643,47 @@ class Engine:
         """Every message arrived: see how far the session is."""
         if turn.limited:
             return self._at_limit(order, conversation, turn.limited_since)
-        if turn.state is Turn.ENDED:
+        if turn.waits_for is None or self._clock.trusted():  # its silence is a time as well
+            order = self._unreported(order, turn)
+        if _is_over(turn):
             return self._ended(order, conversation)
         now = self._clock.now()
         order = self._orders.change(order.id, lambda o: _limit_ends(o, now))
         self._show(order.id, conversation, turn)
-        return min(self._next_read(turn), self._time_left(order))
+        return min(self._next_read(order.id, turn), self._time_left(order))
 
-    def _next_read(self, turn: TurnReading) -> float:
+    def _unreported(self, order: Order, turn: TurnReading) -> Order:
+        """Keep for which background work nobody knows what became of it; a late report ends that.
+
+        A turn that works names only the work it waits for, so it says nothing about the other.
+        """
+        task = turn.waits_for
+        if turn.limited or (task is not None and turn.state is not Turn.ENDED and not order.stop):
+            return order
+        kept = {
+            "unreported": task.kind if task else "",
+            "unreported_since": (task.since if task else None) or 0.0,
+        }
+        return self._orders.change(order.id, lambda _: kept)
+
+    def _next_read(self, name: str, turn: TurnReading) -> float:
         """Seconds until the next read; sooner when that one can prove the end of the turn."""
-        settling = turn.state is Turn.SETTLING
-        return (
-            min(self._limits.read_interval, max(1.0, turn.wait))
-            if settling
-            else self._limits.read_interval
+        interval = self._interval(name)
+        return min(interval, max(1.0, turn.wait)) if turn.state is Turn.SETTLING else interval
+
+    def _interval(self, name: str) -> float:
+        """Seconds between two reads of a session that works.
+
+        It grows with the number of open sessions, so that all of them together cost the same, and
+        for a session without anything new for a long time.
+        """
+        limits, now = self._limits, self._clock.steady()
+        sessions = sum(order.phase is Phase.OPEN for order in self._orders.all())
+        quiet = (now - self._moved.setdefault(name, now)) / 10
+        return max(
+            limits.read_interval,
+            sessions * 60 / limits.reads_per_minute,
+            min(limits.read_interval_longest, quiet),
         )
 
     def _show(self, name: str, conversation: Conversation, turn: TurnReading) -> None:
@@ -617,7 +691,12 @@ class Engine:
         task = turn.waits_for
         if turn.state is Turn.SETTLING:
             self._state(name, "settling")
-        elif task and (task.age is None or task.age >= self._limits.agent_silent_after):
+        elif (task and not task.given_up) and (
+            turn.state is Turn.ENDED
+            or task.age is None
+            or task.age >= self._limits.agent_silent_after
+        ):
+            # An ended turn does not end the order here: the work may still run and report.
             self._state(name, "waiting_agent", detail=task.kind, since=task.since or 0.0)
         elif any(entry.get("type") == "assistant" for entry in conversation.entries):
             self._state(name, "working")
@@ -746,13 +825,15 @@ class Engine:
             raise _NotNowError("unreadable")
         if settling:
             self._state(order.id, "settling")
-            return self._next_read(turn)
+            return self._next_read(order.id, turn)
+        if turn.state is Turn.ENDED:
+            order = self._unreported(order, turn)
         had = len(conversation.messages) - 1
         if turn.state is Turn.ENDED and _new_work(order, had) is not None:
             return self._end(order.id, "finished", had)  # the new message is work of its own
         told = conversation.open_messages or len(order.messages) > had
         # A limit that something was already said to is over; its wait counts only once.
-        if turn.state is Turn.ENDED or (turn.limited and not told):
+        if _is_over(turn) or (turn.limited and not told):
             return self._working(order, conversation, turn)
         if due == "stop":
             self._stop_for_time(order)
@@ -877,13 +958,14 @@ class Engine:
     ) -> float | None:
         """Wait until the session is seen idle, or nothing new came for `stop_quiet`."""
         now = self._clock.now()
+        self._unreported(order, turn)
         if turn.state is Turn.ENDED or turn.limited:
             return self._end(order.id, "stopped", None)
         if new or order.quiet_since > now + CLOCK_SKEW:
             self._orders.change(order.id, lambda _: {"quiet_since": now})
         elif now - order.quiet_since >= self._limits.stop_quiet:
             return self._end(order.id, "stopped", None, detail="not_seen_idle")
-        return self._next_read(turn)
+        return self._next_read(order.id, turn)
 
     def _ended(self, order: Order, conversation: Conversation) -> float | None:
         """The turn is over: import the named commit, or ask once for the result line."""
@@ -970,7 +1052,7 @@ class Engine:
             return over | {"commit": now.commit or named} | _left_behind(now, outbox) | more
 
         order = self._orders.change(name, end)
-        for kept in (self._not_before, self._overdue, self._tried):
+        for kept in (self._not_before, self._overdue, self._tried, self._moved):
             kept.pop(name, None)
         if order.phase is Phase.DONE:
             note("ended", order=name, state=order.state, code=_code(order))
@@ -1073,6 +1155,11 @@ class Engine:
                     self._stop_for_time(order)
                 raise
             self._conversations[order.id] = found
+        try:
+            _ = found.entries  # they may have to be read again
+        except StoreError as error:
+            failure("records_broken", error, order=order.id)
+            raise _BrokenError from error
         return found
 
     def _state(
@@ -1098,6 +1185,21 @@ class Engine:
         state = "waiting_place" if wait.hold is Hold.NO_PLACE else states.get(wait.hold, other)
         shown = {"state": state, "detail": wait.hold.value, "until": wait.until or 0.0}
         self._orders.change(name, lambda o: {} if o.stop else shown)
+
+
+def _step_of(phase: Phase, due: float | None) -> _Step:
+    if phase is not Phase.OPEN:
+        return _Step.LONG
+    return _Step.WOKEN if due == 0.0 else _Step.LOOK
+
+
+def _is_over(turn: TurnReading) -> bool:
+    """Whether nothing more is to be expected: work that fell silent may still run and report.
+
+    Once a message came after the silence, the session goes on without that work.
+    """
+    task = turn.waits_for
+    return turn.state is Turn.ENDED and (task is None or task.given_up)
 
 
 def _at_rest(order: Order, delete_before: float) -> bool:

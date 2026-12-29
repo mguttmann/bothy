@@ -33,9 +33,9 @@ class ConfigError(Exception):
 class Limits:
     """What the service enforces and how often it looks; the names are those of section 12."""
 
-    places_per_account: int = 5
-    orders_per_run: int = 40
-    orders_per_day: int = 120
+    places_per_account: int = 15
+    orders_per_run: int = 200
+    orders_per_day: int = 0
     order_max_depth: int = 1
     order_wrap_up_after: float = 7200.0
     order_stop_after: float = 14400.0
@@ -48,6 +48,8 @@ class Limits:
     usage_max_age: float = 600.0
     usage_timeout: float = 60.0
     read_interval: float = 60.0
+    read_interval_longest: float = 300.0
+    reads_per_minute: int = 40
     retry_min: float = 15.0
     retry_max: float = 900.0
     send_start_attempts: int = 5
@@ -57,10 +59,12 @@ class Limits:
     stop_longest: float = 3600.0
     order_retention: float = 2592000.0
     workers: int = 8
+    client_processes: int = 4
     server_interval: float = 30.0
 
 
 _LIMITS = {f.name: f for f in dataclasses.fields(Limits)}
+_OFF_AT_ZERO = frozenset({"orders_per_day"})
 _CLIENT = {
     f.name: f for f in dataclasses.fields(ClientSettings) if isinstance(f.default, int | float)
 }
@@ -258,10 +262,15 @@ def _read(path: Path) -> dict[str, Any]:
         raise ConfigError("the file is not TOML") from None
 
 
-def _number(name: str, value: object, known: Mapping[str, dataclasses.Field[Any]]) -> int | float:
+def _number(name: str, value: Any, known: Mapping[str, dataclasses.Field[Any]]) -> int | float:
     whole = isinstance(known[name].default, int)
     kinds = int if whole else (int, float)
     good = isinstance(value, kinds) and not isinstance(value, bool)
-    if not isinstance(value, int | float) or not good or not math.isfinite(value) or value <= 0:
-        raise ConfigError(f"cloud.{name} must be a {'whole ' if whole else ''}number above zero")
+    if not isinstance(value, int | float) or not good or not math.isfinite(value):
+        good = False
+    elif value <= 0:
+        good = value == 0 and name in _OFF_AT_ZERO
+    if not good:
+        least = "from zero on" if name in _OFF_AT_ZERO else "above zero"
+        raise ConfigError(f"cloud.{name} must be a {'whole ' if whole else ''}number {least}")
     return value if whole else float(value)

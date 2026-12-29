@@ -19,6 +19,7 @@ from typing import Any
 
 from bothy_cloud_service import transcript
 from bothy_cloud_service.background import open_tasks
+from bothy_cloud_service.clientslots import SLOTS
 from bothy_cloud_service.launch import (
     SESSION_ID,
     LaunchOrder,
@@ -130,11 +131,13 @@ class WaitsFor:
         kind: `agent`, `workflow`, `command`, `watch` or `tool`.
         since: Unix time of its start by the clock of the service, None when unknown.
         age: seconds since then, None when unknown.
+        given_up: whether a message came after its silence, so the session went on without it.
     """
 
     kind: str
     since: float | None
     age: float | None
+    given_up: bool = False
 
 
 @dataclass(frozen=True)
@@ -215,6 +218,10 @@ class Conversation:
     def entries(self) -> list[dict[str, Any]]:
         """All entries ever read, in the order in which they were first read."""
         return self._store.entries
+
+    def forget(self) -> None:
+        """Free the memory of the entries until they are asked for again."""
+        self._store.forget()
 
     # ---- session ------------------------------------------------------------------------------
 
@@ -358,9 +365,12 @@ class Conversation:
             found = self._look_for(message)
             if found is not None:
                 return found
-        message = self._hand_over(message)
         try:
-            problem = send(self.settings, self.session, marked(message.id, message.text + note))
+            # The time since the hand-over is that of the client, so the wait comes before it.
+            with SLOTS.client(urgent=True):
+                message = self._hand_over(message)
+                text = marked(message.id, message.text + note)
+                problem = send(self.settings, self.session, text)
         except NeverStartedError as error:
             message = self._outbox.change(message, state=MessageState.STORED)
             wait = self.settings.kill_grace
@@ -443,7 +453,8 @@ class Conversation:
             self._store.add(page)
 
         try:
-            read_transcript(self.settings, self.session, keep)
+            with SLOTS.client(urgent=False):
+                read_transcript(self.settings, self.session, keep)
         except ReadError as error:
             return ReadResult(False, len(self.entries) - before, str(error))
         self._unread = 0
@@ -487,7 +498,7 @@ class Conversation:
             return None
         since = tasks[0].since
         age = None if since is None else max(0.0, self._wall() - since)
-        return WaitsFor(tasks[0].kind, since, age)
+        return WaitsFor(tasks[0].kind, since, age, tasks[0].given_up)
 
     def _turn_start(self) -> int | None:
         """Index after which the entries belong to the last message the service took."""

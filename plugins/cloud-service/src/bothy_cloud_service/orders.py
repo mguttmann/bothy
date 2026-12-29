@@ -124,6 +124,10 @@ class Order:
         explanation: what the work repository said when it refused the order or its result, or at
             the last failed try of preparing or importing; or which tools of the provider's server
             the session had.
+        unreported: kind of the oldest background work whose outcome is not known, because it was
+            silent for longer than its limit (7.3) or its order was stopped, or empty.
+        unreported_since: Unix time at which that work began, 0 when unknown.
+        loop_guarded: whether its run was refused a further order (`cloud.orders_per_run`).
         report: whether the folder holds `report.md`.
         ended_at: Unix time.
         cleaned: whether nothing of the ended work is left to be tidied up.
@@ -187,6 +191,9 @@ class Order:
     review: tuple[str, ...] = ()
     secrets: tuple[tuple[str, str, str], ...] = ()
     explanation: str = ""
+    unreported: str = ""
+    unreported_since: float = 0.0
+    loop_guarded: bool = False
     report: bool = False
     ended_at: float = 0.0
     cleaned: bool = False
@@ -224,6 +231,8 @@ NEW_WORK: Mapping[str, Any] = {
     "ref": "",
     "review": (),
     "explanation": "",
+    "unreported": "",
+    "unreported_since": 0.0,
     "report": False,
     "ended_at": 0.0,
     "cleaned": False,
@@ -391,6 +400,8 @@ def _to_tell(old: Order, new: Order) -> dict[str, Any]:
         said.append(("started", "session_launched"))
     if new.stop and not old.stop:
         said.append(("stopped", f"stop_{new.stop}"))
+    if new.loop_guarded and not old.loop_guarded:
+        said.append(("changed", "run_limit_reached"))
     if ended and not begun:
         said.append(("changed", f"ended_{new.state}"))
     more = [_logged(new.changed_at, action, code) for action, code in said]

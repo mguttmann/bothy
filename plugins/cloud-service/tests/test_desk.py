@@ -84,6 +84,25 @@ def test_orders_per_run_and_per_day(service: Service) -> None:
     assert refused(service, service.start, run=RUN) == "run_limit"
 
 
+def test_a_loop_is_stopped_and_told_once(service: Service) -> None:
+    service.limits(orders_per_run=2)
+    service.orders.listen(lambda: None)
+    first = service.start()
+    service.start()
+    for _ in range(3):
+        with pytest.raises(RequestRefusedError, match=r"limit of 2 orders.*tell the owner"):
+            service.start()
+    codes = [entry[3] for order in service.orders.all() for entry in order.log]
+    assert codes.count("run_limit_reached") == 1
+    assert "run_limit_reached" in [entry[3] for entry in service.order(first).log]
+
+
+def test_no_limit_per_day_by_default(service: Service) -> None:
+    for _ in range(150):
+        service.start()
+    assert len(service.orders.all()) == 150
+
+
 def test_an_ordered_session_cannot_order(service: Service) -> None:
     parent = service.start()
     request = {"run": RUN, "key": "k", "text": "x", "repository": "example", "base": "main"}

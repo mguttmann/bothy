@@ -13,6 +13,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime
 
+from bothy_cloud_service.clientslots import SLOTS
 from bothy_cloud_service.reader import ReadError, control_channel
 from bothy_cloud_service.settings import ClientSettings
 
@@ -51,7 +52,7 @@ def read_usage(settings: ClientSettings, timeout: float) -> Usage:
         ReadError: no answer in time, or one of another form.
     """
     bounded = dataclasses.replace(settings, read_timeout=timeout)
-    with control_channel(bounded, _ANSWER_BYTES) as channel:
+    with SLOTS.client(urgent=True), control_channel(bounded, _ANSWER_BYTES) as channel:
         limits = channel.ask({"subtype": "get_usage"}).get("rate_limits")
         extra = limits.get("extra_usage") if isinstance(limits, dict) else None
         paid = extra.get("is_enabled") if isinstance(extra, dict) else None

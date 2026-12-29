@@ -20,6 +20,7 @@ from typing import Any
 from bothy_cloud_service import process
 from bothy_cloud_service.config import ServiceConfig
 from bothy_cloud_service.hostclock import HostClock
+from bothy_cloud_service.journal import note
 from bothy_cloud_service.orders import DAY, NEW_WORK, FollowUp, Order, Orders, Phase
 from bothy_cloud_service.ports import Refused, RunCheck
 from bothy_cloud_service.states import STATES
@@ -32,6 +33,19 @@ _FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
 _BASE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._/-]{0,199}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _LISTED = 200
+_MAY_RUN = (
+    "The session started something in the background ({}) that has not reported and may still "
+    "run. Wait for it, or send a message to go on without it."
+)
+_UNREPORTED = (
+    "The session started something in the background ({}) that never reported. "
+    "What became of it is not known."
+)
+_RUN_LIMIT = (
+    "This run has reached its limit of {} orders (cloud.orders_per_run, or the owner's setting at "
+    "the server). The limit is there to stop a run that orders without end. Order nothing more in "
+    "this run and tell the owner; the next message of the owner begins a new run."
+)
 
 
 class RequestRefusedError(Exception):
@@ -166,9 +180,11 @@ class Desk:
         return self._view(found) | self._findings(found) | {"text": self._text(found)[-2000:]}
 
     def listed(self, *, run: str | None = None) -> dict[str, Any]:
-        """Name the orders, newest first, all or those of one run."""
-        orders = [order for order in self._orders.all() if run in (None, order.run)]
-        return {"orders": [self._view(order) for order in orders[: -_LISTED - 1 : -1]]}
+        """Name the orders, newest first, all or those of one run; of ended ones the last 200."""
+        orders = [order for order in self._orders.all() if run in (None, order.run)][::-1]
+        ended = [order.id for order in orders if order.phase is Phase.DONE]
+        left_out = set(ended[_LISTED:])
+        return {"orders": [self._view(order) for order in orders if order.id not in left_out]}
 
     def send(  # noqa: PLR0913 - the members of the request
         self,
@@ -312,9 +328,14 @@ class Desk:
         limits, wishes, since = self._config.limits, self._wishes(), self._clock.now() - DAY
         per_run = wishes.orders_per_run or limits.orders_per_run
         per_day = wishes.orders_per_day or limits.orders_per_day
-        if sum(order.run == run for order in orders) >= per_run:
-            raise RequestRefusedError("run_limit", "This run has no orders left.")
-        if sum(order.accepted_at > since for order in orders) >= per_day:
+        own = [order for order in orders if order.run == run]
+        if len(own) >= per_run:
+            first = min(own, key=lambda order: (order.accepted_at, order.id))
+            if not first.loop_guarded:  # the owner hears of it once per run
+                self._orders.change(first.id, lambda _: {"loop_guarded": True})
+                note("run_limit_reached", order=first.id)
+            raise RequestRefusedError("run_limit", _RUN_LIMIT.format(per_run))
+        if per_day and sum(order.accepted_at > since for order in orders) >= per_day:
             raise RequestRefusedError("day_limit", "There are no orders left in these 24 hours.")
 
     def _depth(self, parent: str | None) -> int:
@@ -396,12 +417,22 @@ class Desk:
         path = self._orders.folder(order.id) / "text.json"
         return str(json.loads(path.read_bytes())) if path.exists() else ""
 
-    @staticmethod
-    def _findings(order: Order) -> dict[str, Any]:
-        """What the work repository found; place and kind of a secret, never its value."""
+    def _findings(self, order: Order) -> dict[str, Any]:
+        """What the owner must know beside the state; never the value of a secret."""
         members = ("origin", "path", "kind")
         secrets = [dict(zip(members, place, strict=True)) for place in order.secrets]
-        return {"explanation": order.explanation, "secrets": secrets}
+        unreported = None
+        if order.unreported:
+            since = order.unreported_since or None
+            age = None if since is None else max(0.0, self._clock.now() - since)
+            said = _UNREPORTED if order.phase is Phase.DONE else _MAY_RUN
+            said = said.format(order.unreported)
+            unreported = {"kind": order.unreported, "since": since, "age": age, "sentence": said}
+        return {
+            "explanation": order.explanation,
+            "secrets": secrets,
+            "unreported": unreported,
+        }
 
     @staticmethod
     def _view(order: Order) -> dict[str, Any]:

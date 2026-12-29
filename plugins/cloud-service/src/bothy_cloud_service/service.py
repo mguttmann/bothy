@@ -15,6 +15,7 @@ from typing import Any, TypeVar
 
 from bothy_cloud_service import __version__
 from bothy_cloud_service.account import OneAccount
+from bothy_cloud_service.clientslots import SLOTS
 from bothy_cloud_service.config import ConfigError, ServiceConfig
 from bothy_cloud_service.desk import Desk
 from bothy_cloud_service.engine import Engine
@@ -87,6 +88,7 @@ def serve(config: ServiceConfig, stop: threading.Event) -> None:
 
 def _serve(config: ServiceConfig, stop: threading.Event) -> None:
     clock = HostClock()
+    SLOTS.most = config.limits.client_processes
     try:
         orders = Orders(config.state_dir / "orders", clock.now)
     except BrokenOrderError as error:

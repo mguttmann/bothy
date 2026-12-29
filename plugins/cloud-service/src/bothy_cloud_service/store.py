@@ -59,8 +59,21 @@ class TranscriptStore:
         if path.is_symlink():
             raise StoreError(f"{path.name} is a link")
         self._path = path
-        self.entries: list[Entry] = []
+        self._entries: list[Entry] | None = None
         self._known: set[str] = set()
+        self._load()
+
+    @property
+    def entries(self) -> list[Entry]:
+        """All entries; read from the disk again after `forget`."""
+        return self._load() if self._entries is None else self._entries
+
+    def forget(self) -> None:
+        """Free the memory until the entries are asked for again; they are all on disk."""
+        self._entries, self._known = None, set()
+
+    def _load(self) -> list[Entry]:
+        path, entries, known = self._path, list[Entry](), set[str]()
         data = path.read_bytes() if path.exists() else b""
         whole = data[: data.rfind(b"\n") + 1]
         for number, line in enumerate(whole.splitlines(), start=1):
@@ -68,9 +81,11 @@ class TranscriptStore:
                 entry = json.loads(line)
             except ValueError as error:
                 raise StoreError(f"{path.name}: line {number} is broken") from error
-            self.entries.append(entry)
-            self._known.add(_key(entry))
+            entries.append(entry)
+            known.add(_key(entry))
         self._size = len(whole)
+        self._entries, self._known = entries, known
+        return entries
 
     def add(self, entries: Iterable[Entry]) -> int:
         """Append the entries that are not known yet and return their number.
@@ -81,6 +96,7 @@ class TranscriptStore:
         Raises:
             OSError: they could not be written; file and memory are as before.
         """
+        there = self.entries
         new: dict[str, Entry] = {}
         for entry in entries:
             key = _key(entry)
@@ -89,7 +105,7 @@ class TranscriptStore:
         if new:
             self._append("".join(json.dumps(entry) + "\n" for entry in new.values()).encode())
             self._known.update(new)
-            self.entries += new.values()
+            there += new.values()
         return len(new)
 
     def _append(self, data: bytes) -> None:
