@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How many paths a commit has, counted without walking them (28-cloud-agents.md 16.5).
+"""How many paths a commit has, counted without walking them (28-cloud-agents.md 18.5).
 
 A tree that names the same subtree several times on every level is a few kilobytes and expands to
 any number of paths. Git and every checkout walk all of them, so this count comes first: each

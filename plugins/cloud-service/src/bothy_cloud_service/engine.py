@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The loop: brings every order one step further (docs/spec/28-cloud-agents.md 17.4).
+"""The loop: brings every order one step further (docs/spec/28-cloud-agents.md 20.4).
 
 `step` does one step of one order and says when the next one is due; `place` gives free places to
 waiting orders. Both take everything from the disk, so a new process goes on where the last one

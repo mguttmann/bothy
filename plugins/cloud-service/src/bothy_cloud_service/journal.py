@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The log and the health file of the service (docs/spec/28-cloud-agents.md 17.7).
+"""The log and the health file of the service (docs/spec/28-cloud-agents.md 20.7).
 
 A log line is one JSON object with an event and members of a fixed list. None of them can hold a
 text of a message, of a transcript, of a screen or of an error: those may name the account or show

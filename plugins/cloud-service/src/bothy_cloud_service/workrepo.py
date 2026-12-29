@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The work repository: what a cloud session gets and what comes back (28-cloud-agents.md 16).
+"""The work repository: what a cloud session gets and what comes back (28-cloud-agents.md 18).
 
 Interface for the service around it, all of it repeatable after a crash:
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Git on the host for the work repository (docs/spec/28-cloud-agents.md section 16).
+"""Git on the host for the work repository (docs/spec/28-cloud-agents.md section 18).
 
 Every call has an upper bound, an environment built from nothing and no hook: what a cloud
 session returns must not start a program here, and no setting of the user may change a result.

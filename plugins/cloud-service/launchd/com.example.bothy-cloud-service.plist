@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Cloud service (docs/spec/28-cloud-agents.md 17.7): a LaunchAgent of the owner. Copy it to
+<!-- Cloud service (docs/spec/28-cloud-agents.md 20.7): a LaunchAgent of the owner. Copy it to
      ~/Library/LaunchAgents under your own label and replace the label and the example paths.
      launchd starts it again after a crash, and every ThrottleInterval while it cannot start; the
      reason stands in service.log in the state folder. A mistake in the configuration file is only

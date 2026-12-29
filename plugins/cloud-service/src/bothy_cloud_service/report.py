@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The report to the server, and the owner's wishes from its answer (28-cloud-agents.md 17.8).
+"""The report to the server, and the owner's wishes from its answer (28-cloud-agents.md 20.8).
 
 What is to be told stands in the orders themselves: each knows which of its changes the server
 has. So nothing is lost while the server is down or the service is not, and what is sent twice

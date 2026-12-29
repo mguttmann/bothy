@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Setup script of the cloud environment (docs/spec/28-cloud-agents.md 16.2). Paste the whole file
+# Setup script of the cloud environment (docs/spec/28-cloud-agents.md 18.2). Paste the whole file
 # into the field "Setup script". It runs once as root before the client starts, does not see the
 # environment variables and needs no secret.
 #

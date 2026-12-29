@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The wall clock, with a word on whether it can be believed (28-cloud-agents.md 17.4).
+"""The wall clock, with a word on whether it can be believed (28-cloud-agents.md 20.4).
 
 Day counts and durations need the time of day. A clock that is far behind what the service has
 already written, that stands before this program was made, or that jumped ahead of the steady clock

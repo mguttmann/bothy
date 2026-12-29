@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a caller can ask of the service (docs/spec/28-cloud-agents.md 17.2 and 17.3).
+"""What a caller can ask of the service (docs/spec/28-cloud-agents.md 20.2 and 20.3).
 
 The desk checks and stores; it never talks to a cloud session. The loop does the rest.
 """

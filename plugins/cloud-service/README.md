@@ -23,17 +23,17 @@ folder of its own, never in the everyday one.
 | `background` | which background work is still open (7.3) |
 | `platform_tools` | whether the session has the tools of the platform (7.4) |
 | `conversation` | all of it for one session |
-| `workrepo` | the work repository: launch folder, import of results, stop, clean-up (16) |
-| `launchtree`, `_session_order` | the files a session starts from, and the tool that runs there (16.3, 16.4) |
-| `handover` | which commit a session's own transcript names (16.5) |
-| `resultcheck`, `treecount`, `secretscan`, `gitrun` | what a returned commit may hold, how many paths it has, known forms of secrets, and git without settings of the user (16.5) |
-| `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (17.7) |
-| `server`, `desk` | the Unix socket and what is accepted (17.2, 17.3) |
-| `orders`, `engine` | the orders on disk and the loop that carries them through (17.1, 17.4) |
-| `clientslots` | how many clients run at the same time (17.4) |
-| `account`, `usage` | the provider for one account and the reading of its usage (17.5) |
+| `workrepo` | the work repository: launch folder, import of results, stop, clean-up (18) |
+| `launchtree`, `_session_order` | the files a session starts from, and the tool that runs there (18.3, 18.4) |
+| `handover` | which commit a session's own transcript names (18.5) |
+| `resultcheck`, `treecount`, `secretscan`, `gitrun` | what a returned commit may hold, how many paths it has, known forms of secrets, and git without settings of the user (18.5) |
+| `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (20.7) |
+| `server`, `desk` | the Unix socket and what is accepted (20.2, 20.3) |
+| `orders`, `engine` | the orders on disk and the loop that carries them through (20.1, 20.4) |
+| `clientslots` | how many clients run at the same time (20.4) |
+| `account`, `usage` | the provider for one account and the reading of its usage (20.5) |
 | `ports` | the interfaces: check of a run, accounts, work repository |
-| `report`, `wishes`, `serverlink` | the report to the Bothy server and the owner's wishes from its answer (17.8) |
+| `report`, `wishes`, `serverlink` | the report to the Bothy server and the owner's wishes from its answer (20.8) |
 | `states`, `hostclock`, `journal` | sentences for the owner, trust in the clock, the log |
 
 ## Start
@@ -71,7 +71,7 @@ nobody can answer a question of ssh. The token of the sessions is never in this 
 The folder [environment](environment) holds the two blocks that the owner pastes once into a cloud
 environment: `setup.sh` as its setup script and `variables.env` as its variables, with the token of
 the work repository in place of `REPLACE_WITH_THE_TOKEN`. The token is entered there only, never in a
-file of this host (28 section 16.2).
+file of this host (28 section 18.2).
 
 ## Tests
 

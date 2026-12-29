@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The program: one per state folder, with loop, socket, log and health file (17)."""
+"""The program: one per state folder, with loop, socket, log and health file (20)."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The Unix socket of the service, for programs of the same user (28-cloud-agents.md 17.2).
+"""The Unix socket of the service, for programs of the same user (28-cloud-agents.md 20.2).
 
 One connection carries one request and one answer, each a JSON object on one line.
 """

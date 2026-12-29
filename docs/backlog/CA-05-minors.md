@@ -1,7 +1,7 @@
 # CA-05 minors (2026-12-29)
 
 Minors from the reviews of the work repository of the cloud service
-([28-cloud-agents.md](../spec/28-cloud-agents.md) section 16). The next run in this area takes them
+([28-cloud-agents.md](../spec/28-cloud-agents.md) section 18). The next run in this area takes them
 along.
 
 - The size of a fetched result is bounded only by `cloud.git_timeout` and the disk: git has no limit

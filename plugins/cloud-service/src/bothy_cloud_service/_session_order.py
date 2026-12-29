@@ -3,7 +3,7 @@
 
     python3 .bothy/order.py start | guard | stop | save | finish | restore <commit>
 
-`launchtree.py` copies this file into every launch tree (docs/spec/28-cloud-agents.md 16.3), where
+`launchtree.py` copies this file into every launch tree (docs/spec/28-cloud-agents.md 18.3), where
 the first three are hooks and the session calls the others. It runs on the machine of the
 provider with nothing but Python and git, so it uses the standard library only and imports nothing
 of this package. On any other machine it does nothing: the client that starts the session has the

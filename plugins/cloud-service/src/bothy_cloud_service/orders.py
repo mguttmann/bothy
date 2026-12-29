@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The orders on disk: one folder per order (docs/spec/28-cloud-agents.md 17.1).
+"""The orders on disk: one folder per order (docs/spec/28-cloud-agents.md 20.1).
 
 `order.json` is replaced as a whole and is written before each step, so a new process finds the
 step that was under way. An order exists from the moment its file is there.
@@ -388,7 +388,7 @@ def _logged(moment: float, action: str, code: str) -> tuple[str, float, str, str
 
 
 def _to_tell(old: Order, new: Order) -> dict[str, Any]:
-    """What the server must hear of a change beside the present state (17.8)."""
+    """What the server must hear of a change beside the present state (20.8)."""
     owed, said = list(old.owed), []
     ended, begun = new.phase is Phase.DONE, old.phase is Phase.DONE
     if begun and not ended:

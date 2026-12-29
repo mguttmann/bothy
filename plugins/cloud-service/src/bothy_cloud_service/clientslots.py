@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How many clients run at the same time (docs/spec/28-cloud-agents.md 17.4).
+"""How many clients run at the same time (docs/spec/28-cloud-agents.md 20.4).
 
 A client is a short process of some 160 MB. This bounds the processes, never the sessions: a
 session that works needs none until its next read.

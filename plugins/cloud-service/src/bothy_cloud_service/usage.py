@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Read the usage of an account without a model call (docs/spec/28-cloud-agents.md 17.5).
+"""Read the usage of an account without a model call (docs/spec/28-cloud-agents.md 20.5).
 
 The client answers the control request `get_usage`. Its form is internal and not recorded for
 client 2.1.358 (CA-07 does that), so a value that is missing or odd makes the whole reading

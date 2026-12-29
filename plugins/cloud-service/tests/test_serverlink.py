@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The way to the server, and the whole program with it (docs/spec/28-cloud-agents.md 17.8)."""
+"""The way to the server, and the whole program with it (docs/spec/28-cloud-agents.md 20.8)."""
 
 from __future__ import annotations
 

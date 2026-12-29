@@ -58,7 +58,7 @@ reads and takes them along.
   but every session can write a claim, so the service does not follow it.
 - A stop wish for a session that the service no longer has (deleted after `cloud.order_retention`, or a
   new state folder) stays open at the server until its own retention ends.
-- One work repository serves every target of a service. Projects that must not see each other (16.1)
+- One work repository serves every target of a service. Projects that must not see each other (18.1)
   need a service each.
 - An agent of a team (`teammate_spawned`) is not seen as open work: how its end looks is not known.
 - The reports without a status (28 section 7.3) are not recorded from a cloud session yet.

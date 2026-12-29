@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The account interface for one configured account, and the choice among several (17.5).
+"""The account interface for one configured account, and the choice among several (20.5).
 
 A paid turn needs a fresh reading of the usage that says two things: paid usage is off, and the
 windows have room. Without such a reading there is no start and no message.

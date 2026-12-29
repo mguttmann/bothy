@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The files a cloud session starts from (docs/spec/28-cloud-agents.md 16.3).
+"""The files a cloud session starts from (docs/spec/28-cloud-agents.md 18.3).
 
 The session does not start in the target repository but in a small tree of our own: only so its
 rules, permissions and hooks are ours, and an upload stays small. The deny rule and the guard hook
@@ -75,7 +75,7 @@ def is_guarded(folder: Path) -> bool:
     """Whether a session that starts in `folder` cannot reach other sessions.
 
     The rule and the hook of this folder are the only ones that are sure to count: an account with
-    settings of an organisation ignores the managed file of the machine (16.2).
+    settings of an organisation ignores the managed file of the machine (18.2).
     """
     try:
         settings = json.loads((folder / ".claude" / "settings.json").read_bytes())

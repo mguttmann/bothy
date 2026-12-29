@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""CA-T30: every known form of a secret is found (28 section 16.1). All values are invented."""
+"""CA-T30: every known form of a secret is found (28 section 18.1). All values are invented."""
 
 from __future__ import annotations
 

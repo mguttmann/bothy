@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a returned commit may hold (docs/spec/28-cloud-agents.md 16.5).
+"""What a returned commit may hold (docs/spec/28-cloud-agents.md 18.5).
 
 The commit is only read as objects: nothing is checked out, built or run. Every commit since the
 base is looked at, not only the last one, because a pushed branch carries all of them.

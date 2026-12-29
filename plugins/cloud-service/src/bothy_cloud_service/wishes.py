@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the owner wishes, as the server names it (docs/spec/28-cloud-agents.md 17.8)."""
+"""What the owner wishes, as the server names it (docs/spec/28-cloud-agents.md 20.8)."""
 
 from __future__ import annotations
 

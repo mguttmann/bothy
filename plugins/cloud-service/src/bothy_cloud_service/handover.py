@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a session said it handed over (docs/spec/28-cloud-agents.md 16.5).
+"""What a session said it handed over (docs/spec/28-cloud-agents.md 18.5).
 
 Every session can write below `work/`, but not into the transcript of another one. So a commit
 counts only when the output of our tool names it there. The output of any other command is a quote:

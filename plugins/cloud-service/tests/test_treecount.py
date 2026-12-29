@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""CA-T29: the size of a tree is counted without expanding it (28 section 16.5).
+"""CA-T29: the size of a tree is counted without expanding it (28 section 18.5).
 
 The deep trees here would fill any machine when git walked them, so only the counting code sees
 them, and a git call other than `cat-file` fails the test.

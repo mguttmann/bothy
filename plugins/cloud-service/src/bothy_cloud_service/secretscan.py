@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Known forms of secrets in what goes to the cloud and what comes back (28-cloud-agents.md 16).
+"""Known forms of secrets in what goes to the cloud and what comes back (28-cloud-agents.md 18).
 
 A finding names place and kind, never the value: it is logged and shown.
 """

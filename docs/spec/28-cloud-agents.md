@@ -2,8 +2,8 @@
 
 Status: normative, built (CA-03 to CA-06). Normative for work that Bothy runs in a cloud session of
 the owner's own Claude account instead of on the host. Built are the client layer (5), sending (6),
-the transcript copy and the turn state (7), the work repository (16) and the service around them
-(17). Everything else here binds the tickets of section 14. Decision:
+the transcript copy and the turn state (7), the work repository (18) and the service around them
+(20). Everything else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
 [CA-04](../decisions.d/CA-04.md), [CA-05](../decisions.d/CA-05.md),
@@ -36,8 +36,8 @@ All limits are named configuration values. Their default values are only in sect
 | Order | the work one cloud session gets, with its limits |
 | Marker | the random ID that makes one message unique (6.1) |
 | Transcript copy | the entries of a session as the cloud service read them (7.1) |
-| Work repository | a private repository between host and cloud sessions; only transit, never the home of code (16) |
-| Launch folder | the small repository a session starts from instead of the target repository (16.3) |
+| Work repository | a private repository between host and cloud sessions; only transit, never the home of code (18) |
+| Launch folder | the small repository a session starts from instead of the target repository (18.3) |
 
 ## 3. Building blocks
 
@@ -45,9 +45,9 @@ All limits are named configuration values. Their default values are only in sect
 |---|---|---|---|
 | A1 | Client layer | starts the client, always with a clean environment and an upper bound (5) | CA-03 |
 | A2 | Conversation | messages, transcript copy and turn state of one session (6, 7) | CA-04 |
-| A3 | Launch folder and work repository | what goes into the cloud and how results come back (16) | CA-05 |
+| A3 | Launch folder and work repository | what goes into the cloud and how results come back (18) | CA-05 |
 | A4 | Service | orders, places, limits, loop and a Unix socket of the same user | CA-06 |
-| A5 | Account interface | names the account for a new session and says whether a message may go out (17.5); the product ships a provider for one account | CA-06 |
+| A5 | Account interface | names the account for a new session and says whether a message may go out (20.5); the product ships a provider for one account | CA-06 |
 
 The cloud service is a program of its own and no part of the runner: an orderly stop of the runner
 ends its turns ([09](09-agents.md) 18.6), and a cloud session must outlive that.
@@ -61,7 +61,7 @@ Each step is on disk before it is taken.
 | Waiting | no place, no account with room, or starts are paused |
 | Launch | the client starts the session with the first message (5.3); the session ID is stored |
 | Work | new entries are read and stored (7.1); follow-ups go out in their order (6) |
-| End | the turn is over (7.2); the named result is checked and kept for the caller (17.4) |
+| End | the turn is over (7.2); the named result is checked and kept for the caller (20.4) |
 | Next message | the same session on the same account gets it and goes on, also after a long pause; it waits for a place and for the account like a start |
 
 ## 5. The client
@@ -253,17 +253,17 @@ not always; when it is the only thing without one, the two reads of step 5 are
 form that is not known; a reminder and the output of a local command want nothing.
 
 A turn that ends although work is open (step 4) still names that work: **its outcome is not known**,
-and its order stays open, because the work may still run (17.4). When it reports after all, the
+and its order stays open, because the work may still run (20.4). When it reports after all, the
 turn reads as "working" again. Until then every later turn names it too, after work that still
 counts.
 
 A turn that stopped **at a usage limit** is its own case: the last answer is an `assistant` entry
 with `isApiErrorMessage: true` and `error: rate_limit`, and nothing behind it wants another one. The
 form comes from the program text of the client and is not recorded yet (CA-07). What happens then:
-17.4.
+20.4.
 
 A refused model without a stop summary reads as "working". The limits of the order end such a run
-(17.4).
+(20.4).
 
 ### 7.3 Background work
 
@@ -440,8 +440,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
 | `cloud.transcript_page_entries` | Cloud service | `1000` | entries asked for per page (5.5) |
-| `cloud.places_per_account` | Cloud service | `15` | sessions at once on one account that names no number of its own; there is no limit on all together (17.4) |
-| `cloud.orders_per_run` | Cloud service | `200` | all orders of one run; only there to stop a run that orders without end (17.3) |
+| `cloud.places_per_account` | Cloud service | `15` | sessions at once on one account that names no number of its own; there is no limit on all together (20.4) |
+| `cloud.orders_per_run` | Cloud service | `200` | all orders of one run; only there to stop a run that orders without end (20.3) |
 | `cloud.orders_per_day` | Cloud service | `0` | all orders of any 24 hours; 0 is no limit |
 | `cloud.order_max_depth` | Cloud service | `1` | 1: an ordered session cannot order |
 | `cloud.order_wrap_up_after` | Cloud service | `7200s` | then the session is told to commit and finish |
@@ -453,9 +453,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.start_headroom` | Cloud service | `10` | percent that must be free in both windows for a new session |
 | `cloud.usage_max_age` | Cloud service | `600s` | oldest reading of the usage that allows a paid turn |
 | `cloud.usage_timeout` | Cloud service | `60s` | longest reading of the usage |
-| `cloud.read_interval` | Cloud service | `60s` | shortest pause between two reads of a working session, except to check its end (17.4) |
-| `cloud.read_interval_longest` | Cloud service | `300s` | pause for a session without anything new for a long time (17.4) |
-| `cloud.reads_per_minute` | Cloud service | `40` | regular reads of all sessions together; with more sessions the pause grows (17.4) |
+| `cloud.read_interval` | Cloud service | `60s` | shortest pause between two reads of a working session, except to check its end (20.4) |
+| `cloud.read_interval_longest` | Cloud service | `300s` | pause for a session without anything new for a long time (20.4) |
+| `cloud.reads_per_minute` | Cloud service | `40` | regular reads of all sessions together; with more sessions the pause grows (20.4) |
 | `cloud.retry_min` | Cloud service | `15s` | first pause after a failure; it doubles each time |
 | `cloud.retry_max` | Cloud service | `900s` | longest pause after a failure |
 | `cloud.send_start_attempts` | Cloud service | `5` | sendings without a client before the owner is told (6.2) |
@@ -465,7 +465,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.stop_longest` | Cloud service | `3600s` | then a stopped order ends whatever its session does |
 | `cloud.order_retention` | Cloud service | `2592000s` | then an ended order is deleted with its messages and its transcript copy |
 | `cloud.workers` | Cloud service | `8` | steps at the same time; not the number of sessions |
-| `cloud.client_processes` | Cloud service | `4` | clients at the same time, each about 160 MB; not the number of sessions (17.4) |
+| `cloud.client_processes` | Cloud service | `4` | clients at the same time, each about 160 MB; not the number of sessions (20.4) |
 | `cloud.client` | Cloud service | no default, required | absolute path of the client |
 | `cloud.state_dir` | Cloud service | no default, required | private folder of the service with its socket |
 | `cloud.model` | Cloud service | no default, required | model of every session |
@@ -475,27 +475,27 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.account_label` | Cloud service | empty | label of the account of the shipped provider |
 | `cloud.account_login` | Cloud service | empty | its login folder |
 | `cloud.environment` | Cloud service | empty | ID of its cloud environment |
-| `cloud.accounts` | Cloud service | empty | `module:function` of another account provider (17.5) |
-| `cloud.run_check` | Cloud service | empty | `module:function` of the check of a run (17.3); without it every order is refused |
-| `cloud.server_url` | Cloud service | empty | https address of the Bothy server for the report (17.8); without it nothing is reported and no wish of the server is known |
+| `cloud.accounts` | Cloud service | empty | `module:function` of another account provider (20.5) |
+| `cloud.run_check` | Cloud service | empty | `module:function` of the check of a run (20.3); without it every order is refused |
+| `cloud.server_url` | Cloud service | empty | https address of the Bothy server for the report (20.8); without it nothing is reported and no wish of the server is known |
 | `cloud.server_token_file` | Cloud service | empty | private file (mode 0600) with the token of an app whose one scope is `cloud:report` |
 | `cloud.server_interval` | Cloud service | `30s` | longest time between two reports, and so until a wish of the owner arrives |
-| `cloud.work_host_url` | Cloud service | empty | address of the work repository for the host, which may write every branch (16.1); without it no order can be prepared |
+| `cloud.work_host_url` | Cloud service | empty | address of the work repository for the host, which may write every branch (18.1); without it no order can be prepared |
 | `cloud.work_session_url` | Cloud service | empty | its https address for the sessions |
-| `cloud.work_rules_file` | Cloud service | empty | file with the working rules for every launch folder (16.3) |
+| `cloud.work_rules_file` | Cloud service | empty | file with the working rules for every launch folder (18.3) |
 | `cloud.work_ssh_key` | Cloud service | empty | file with the key of the host for an ssh address |
 | `cloud.work_repository` | Cloud service | empty | `module:function` of another work repository, instead of the four above |
-| `cloud.git_timeout` | Cloud service | `600s` | longest git call on the host (16) |
-| `cloud.stop_check_interval` | Cloud service | `60s` | shortest time between two looks of a session at its stop branch (16.4) |
-| `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order or of a result (16.5) |
-| `cloud.result_max_bytes` | Cloud service | `536870912` | all new files of one result together (16.5) |
-| `cloud.result_max_commits` | Cloud service | `500` | commits of one result since its base (16.5) |
-| `cloud.result_max_entries` | Cloud service | `1000000` | files and folders of one commit, which is what a checkout creates; also the entries of all different folders that are read (16.5) |
-| `cloud.result_max_changes` | Cloud service | `200000` | changed files and folders of all commits of one result together (16.5) |
-| `cloud.result_max_trees` | Cloud service | `100000` | different folders that are read for the count (16.5) |
-| `cloud.result_max_tree_bytes` | Cloud service | `33554432` | size of those folders in git together (16.5) |
-| `cloud.result_max_path_bytes` | Cloud service | `33554432` | length of all paths of one commit together, and of all changed paths of all commits of one result together (16.5) |
-| `cloud.result_check_timeout` | Cloud service | `600s` | longest check of a fetched result, git and own work together; also of a base (16.5) |
+| `cloud.git_timeout` | Cloud service | `600s` | longest git call on the host (18) |
+| `cloud.stop_check_interval` | Cloud service | `60s` | shortest time between two looks of a session at its stop branch (18.4) |
+| `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order or of a result (18.5) |
+| `cloud.result_max_bytes` | Cloud service | `536870912` | all new files of one result together (18.5) |
+| `cloud.result_max_commits` | Cloud service | `500` | commits of one result since its base (18.5) |
+| `cloud.result_max_entries` | Cloud service | `1000000` | files and folders of one commit, which is what a checkout creates; also the entries of all different folders that are read (18.5) |
+| `cloud.result_max_changes` | Cloud service | `200000` | changed files and folders of all commits of one result together (18.5) |
+| `cloud.result_max_trees` | Cloud service | `100000` | different folders that are read for the count (18.5) |
+| `cloud.result_max_tree_bytes` | Cloud service | `33554432` | size of those folders in git together (18.5) |
+| `cloud.result_max_path_bytes` | Cloud service | `33554432` | length of all paths of one commit together, and of all changed paths of all commits of one result together (18.5) |
+| `cloud.result_check_timeout` | Cloud service | `600s` | longest check of a fetched result, git and own work together; also of a base (18.5) |
 
 ## 13. Tests
 
@@ -524,8 +524,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T23 | Bad link, oversized file, secret in a file, a name or a commit text, submodule, deceiving name, foreign commit, wrong tree | a named refusal; the commit is not in the local bare repository |
 | CA-T24 | Second claim, lost answer, unreachable work repository, rebuilt machine | one session works; every other one may use no tool; saved work comes back only by the name of its commit |
 | CA-T25 | Stop branch | looked at once per interval; every tool refused, the work saved, liftable; "saved" is said only after it was |
-| CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 16.5 only for a committed result, and read only from the output of its own command |
-| CA-T27 | Clean-up | the branches of 16.6 and nothing of another order |
+| CA-T26 | Unfinished work and result | pushed without touching the session's files; the line of 18.5 only for a committed result, and read only from the output of its own command |
+| CA-T27 | Clean-up | the branches of 18.6 and nothing of another order |
 | CA-T28 | Token | sent to the work repository only; not to hooks of the code; its absence is said |
 | CA-T29 | A tree that names the same folder many times per level, a long chain of folders, many commits | refused before git walks it, also when a mode, a name or an object is not as git writes it; a bounded number of git calls; long names, long paths and the length of all paths too; each folder read once; one deadline |
 | CA-T30 | Secret in the order text, the rules, a file of the order, the base | the first three are not published; the base is named with place and kind |
@@ -565,7 +565,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T95 | Entries of a local command, or an unknown `isMeta` text, after a stop | the turn ends, for the unknown ones after `cloud.report_timeout` |
 | CA-T60 | Login renewed in a new folder, at work, asleep and after a restart; an answer that names another account; accounts that do not answer | the session goes on with the new folder; it never moves; reads go on, messages wait |
 | CA-T100 | Account refused for its limit, in a turn and at a launch | told once per turn; the order goes to another account, or waits with growing pauses |
-| CA-T101 | Report of orders and accounts (17.8) | the form of the server; no title, text, path, login or address; nothing twice |
+| CA-T101 | Report of orders and accounts (20.8) | the form of the server; no title, text, path, login or address; nothing twice |
 | CA-T102 | Server down, wrong token, answer lost or not readable, restart of the service meanwhile | orders go on; growing pauses; afterwards everything once |
 | CA-T103 | Branch, reading, log entry, state or whole report that the server refuses; hundreds of orders | only that part is left out; the wishes arrive |
 | CA-T104 | Pause of all starts and of an account, also between two launches and after a restart; limits; a broken file of the wishes | no new session against a wish; old sessions go on; without the file no start until the server answers |
@@ -583,9 +583,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-03 | client layer | built |
 | CA-04 | sending, reading, transcript copy, turn state | built |
 | CA-05 | launch folder, work repository, import of results | built |
-| CA-06 | service: orders, limits, loop, socket (17) | built, joined with CA-05 |
+| CA-06 | service: orders, limits, loop, socket (20) | built, joined with CA-05 |
 | CA-07 | live proof with recorded screens and transcripts | open |
-| CA-08 | tool of the runner's sessions, check of a run through the server (17.3), result back into the run | open |
+| CA-08 | tool of the runner's sessions, check of a run through the server (20.3), result back into the run | open |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -627,7 +627,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-45 | There is no limit on all sessions together. Bounded are the sessions per account and the clients at the same time. | The owner's number of sessions follows from his accounts; what loads the host are the clients. |
 | R-CA-46 | An order whose background work fell silent is not finished; it waits for a report, a message or its limit of time. | A workflow can report after many hours, and a clean-up would take away what it still needs. |
 
-## 16. Work repository
+## 18. Work repository
 
 The interface for the service is the module `workrepo` of `plugins/cloud-service`: prepare, publish,
 find in a transcript what a session handed over or saved, import it, list unverified work, set or
@@ -638,7 +638,7 @@ form of a secret. The base commit is scanned too: what it holds is named with pl
 with the value, and does not stop the order. **The history before the base goes to the work
 repository as well and is not scanned.**
 
-### 16.1 Branches and rights
+### 18.1 Branches and rights
 
 The work repository is private, has its automation switched off, and holds nothing that is not on its
 way. Projects that must not see each other get a work repository, a cloud environment and a token
@@ -649,7 +649,7 @@ each, because every session can read all of its work repository.
 | `base/<order>` | host | the commit the work starts from, with its history |
 | `input/<order>` | host | the files of the order |
 | `stop/<order>` | host | nothing; that it exists is the stop |
-| `work/<order>/claim` | session | the claim (16.4) |
+| `work/<order>/claim` | session | the claim (18.4) |
 | `work/<order>/wip/<commit>` | session | unfinished work |
 | `work/<order>/result/<commit>` | session | a result |
 
@@ -659,7 +659,7 @@ is refused for overwriting and deleting there and for everything outside, tags i
 checked these rules once on a real repository (2026-12-29). The token of the sessions can read and write the contents of
 this one repository and nothing else.
 
-### 16.2 Cloud environment
+### 18.2 Cloud environment
 
 The owner pastes two blocks once per environment, from `plugins/cloud-service/environment/`:
 
@@ -668,12 +668,12 @@ The owner pastes two blocks once per environment, from `plugins/cloud-service/en
   server into the managed settings of the machine, as an extra on which nothing relies.
 - `variables.env`, the environment variables: the token, in place of the placeholder.
 
-The tool of 16.4 turns the token into an `Authorization` header (`http.<address>.extraHeader`) for
+The tool of 18.4 turns the token into an `Authorization` header (`http.<address>.extraHeader`) for
 the address of the work repository. It is in no file, no argument and no call that does not need the
 network. The session itself can read it, like everything in its environment.
 
 The provider's server `claude-code-remote` starts, changes and messages sessions. **The deny rule in
-the settings of the launch folder (16.3) is the one that counts**; the guard hook of 16.4 is the
+the settings of the launch folder (18.3) is the one that counts**; the guard hook of 18.4 is the
 second barrier. Seen in real sessions of one account whose organization has managed settings of its
 own (2026-12-29, client 2.1.358):
 
@@ -686,17 +686,17 @@ Not measured: whether the rule survives a repository that is added to the sessio
 gains by editing its own settings; a second client that the session starts; the guard hook against a
 real tool of this server; an account without managed settings of an organization.
 
-### 16.3 Launch folder
+### 18.3 Launch folder
 
 A repository with one commit, no history and no address, so that an upload holds nothing else. Its
 files are generated: `CLAUDE.md` with the rules of an order and the working rules of the operator,
 `.claude/settings.json` with the deny rules and three hooks, and in `.bothy/` the order, its
-description and the tool of 16.4. The launch commit is not pushed: the client uploads the folder.
+description and the tool of 18.4. The launch commit is not pushed: the client uploads the folder.
 
 The folder is written anew for every order, from the package, the order and the working rules alone.
 Work of a session is restored below `repo/` and imported as objects, so a returned `.claude/`,
 `.bothy/` or `CLAUDE.md` never becomes a part of it, not even when the next order starts from that
-result; it is named for the owner (16.5).
+result; it is named for the owner (18.5).
 
 The rules tell the session three facts of its machine: Docker is installed but not started, what it
 started may have ended after a pause while its files are kept, and a change to workflow files cannot
@@ -706,7 +706,7 @@ import names for the owner.
 The service starts no session from a folder without the deny rules, the guard before every tool or
 the tool itself: the order then ends `not_prepared` with `unguarded_folder`.
 
-### 16.4 On the machine
+### 18.4 On the machine
 
 | Hook | What it does |
 |---|---|
@@ -714,7 +714,7 @@ the tool itself: the order then ends `not_prepared` with `unguarded_folder`.
 | Before every tool | refuses the tool while the order is not claimed, is held by another session or is stopped, and always for the provider's server; looks at the stop branch at most every `cloud.stop_check_interval`; a failure of the hook refuses too |
 | End of a turn | pushes unfinished work and names its commit, since the machine stops soon and its files can be lost |
 
-The session calls the tool with `finish` (16.5), with `save`, which does the same as the end of a
+The session calls the tool with `finish` (18.5), with `save`, which does the same as the end of a
 turn, and with `restore <commit>`. The first two print a line that the host finds in the transcript.
 
 1. **Claim.** The session creates `work/<order>/claim` with a commit that holds a random value. Only
@@ -723,18 +723,18 @@ turn, and with `restore <commit>`. The first two print a line that the host find
 2. **Rebuilt machine.** It starts at the base and restores nothing by itself: every session can write
    below `work/`, so saved work there can be a foreign one. The service looks up the last commit that
    **this session's own transcript** names and sends the session a message to run
-   `restore <commit>` (17.6). Without such a name the session only lists the saved commits as not
+   `restore <commit>` (20.6). Without such a name the session only lists the saved commits as not
    verified, and the order ends without a result. After a restore that was cut off the tool saves
    and finishes nothing until a restore, of the same or of another commit, has ended.
 3. **Stop.** An unreadable stop branch changes nothing. On a stop the work is pushed first; the
    session is told that it is saved only after that succeeded, and a failed push is tried again at
    the next look. A lifted stop lets the session work again.
 4. The session is root on its machine and can change these files. The hooks hold a session that
-   follows its rules, not one that was taken over; the token, the rights of 16.1 and the import hold
+   follows its rules, not one that was taken over; the token, the rights of 18.1 and the import hold
    that one.
 5. On any other machine the hooks do nothing, because the client has the same folder open on the host.
 
-### 16.5 Result
+### 18.5 Result
 
 `python3 .bothy/order.py finish` pushes the last commit and prints one line:
 
@@ -792,17 +792,17 @@ to a repository with automation only after the owner's explicit word.
 Work that a session saved without finishing passes the same checks and is material for the owner, not
 a result. Unless the session's own transcript names it, any session could have written it.
 
-### 16.6 Clean-up
+### 18.6 Clean-up
 
 When an order ends, its `base/` and `input/` branches and its launch folder are deleted. Its `work/`
 and `stop/` branches, the imported results and the record of the order go when they are no longer
-needed, which is `cloud.order_retention` after the end (17.1). A machine that is rebuilt after the
-first step can go on only once the branches were pushed again, which a follow-up does (17.6).
+needed, which is `cloud.order_retention` after the end (20.1). A machine that is rebuilt after the
+first step can go on only once the branches were pushed again, which a follow-up does (20.6).
 Whether the hosting service still hands out a deleted commit by its ID is not known.
 
-## 17. The service
+## 20. The service
 
-### 17.1 Orders on disk
+### 20.1 Orders on disk
 
 An order is a folder of its own in the state folder: `order.json`, the files it was given, the
 conversation (6, 7), the last text of the session and the report. `order.json` is replaced as a
@@ -819,7 +819,7 @@ message.
 One service holds the lock of the state folder; a second one does not start. Inside the service only
 one step of an order runs at a time. So each conversation has one writer.
 
-### 17.2 Socket
+### 20.2 Socket
 
 `<cloud.state_dir>/service.sock` belongs to the user alone, and the service asks the system for the
 user of the other end and answers nobody else. One connection carries one JSON object on one line
@@ -828,7 +828,7 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 | `op` | Members | Answer |
 |---|---|---|
 | `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths) | the order at once |
-| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 17.6) |
+| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) |
 | `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
@@ -843,7 +843,7 @@ result are material of the session, never the owner's word.
 A member that is not in the table is refused. So nobody chooses account, model, effort or
 environment.
 
-### 17.3 What is accepted
+### 20.3 What is accepted
 
 1. **The owner's run.** `start_agent` and `send` need a run that the Bothy server confirms at that
    moment as running and triggered by the owner. The server has the call: `checkRunLaunch`
@@ -858,17 +858,17 @@ environment.
    size of files.
    They are checked and the order is stored under one lock. The limit per run only stops a run that
    orders without end. The refusal `run_limit` tells the session so, and that the next message of the
-   owner begins a new run; the owner reads it once per run in the log (17.8).
+   owner begins a new run; the owner reads it once per run in the log (20.8).
 4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
    order is taken, since both may change before the launch.
 
-### 17.4 Loop, places and time
+### 20.4 Loop, places and time
 
 - **Places.** An order holds a place on its account from its preparation until its session is idle.
   Free places go to waiting orders, the oldest first, by one thread under one lock. An account has
   `cloud.places_per_account` places or a number of its own. **There is no limit on all sessions
   together**: their number is that of the accounts times their places, 75 with five accounts of 15
-  and 150 with ten. Only the owner can set one (17.8). When the cloud itself refuses a session for lack of room, the
+  and 150 with ten. Only the owner can set one (20.8). When the cloud itself refuses a session for lack of room, the
   order waits for a place again (R-CA-33); the account then counts as full until one of its sessions
   ends or a growing pause is over. The wording of that refusal is not recorded yet (CA-07).
 - **Failures.** A failure belongs to its order: the order is tried again after a pause that grows to
@@ -935,7 +935,7 @@ environment.
   when it is back or when it ran evenly for ten minutes. Ages of a reading and pauses use the steady
   clock, which also counts while the host sleeps.
 
-### 17.5 Accounts
+### 20.5 Accounts
 
 The service asks an interface with six calls and keeps no list of its own, so accounts can be added,
 paused and removed while it runs:
@@ -964,11 +964,11 @@ for something else answers `choose` with the reason `reserved` and the time from
 new orders then wait with `waiting_account`, and sessions that run on such an account go on. While one step reads the usage, others
 do not wait for it, and a reading that failed or holds the account is not repeated for 15 seconds.
 
-### 17.6 Work repository
+### 20.6 Work repository
 
-The service uses section 16 through the interface `WorkRepository`: `prepare` and `publish` before
+The service uses section 18 through the interface `WorkRepository`: `prepare` and `publish` before
 the launch, `import_result` and `read_file` (the report) at the end, `set_stop`, and `cleanup`. It
-takes a result only from the line of 16.5, together with the tree that the line names.
+takes a result only from the line of 18.5, together with the tree that the line names.
 
 - **Follow-up after the end.** The first clean-up took the base and the files of the order. `renew`
   pushes them again before the first message is sent.
@@ -981,13 +981,13 @@ takes a result only from the line of 16.5, together with the tree that the line 
   `not_prepared` with `secret_in_order`.
 - **Work that was only saved** in a piece of work without a result is named as `unchecked_commit`.
 
-### 17.7 Operation
+### 20.7 Operation
 
 - `bothy-cloud-service run --config <file>` and `check-config`. The file is TOML with the table
   `[cloud]` (section 12, times in seconds) and the table `[repositories]` (name = local path). Only
   the user may be able to change it. A template for launchd lies beside the program in
   `plugins/cloud-service/launchd/`.
-- An orderly stop finishes the steps under way; a hard one is what 17.1 is made for.
+- An orderly stop finishes the steps under way; a hard one is what 20.1 is made for.
 - `health.json` in the state folder: time, version, process, whether the clock is believed, orders per
   state, places taken, failing steps, the account data of section 9, and with a server the time of the
   last report and the failures since. An old time means a dead service. After a failed start it says `running: false` with the reason.
@@ -998,7 +998,7 @@ takes a result only from the line of 16.5, together with the tree that the line 
   service on the same folder, which would write into the log of the first: those are on the standard
   error.
 
-### 17.8 Report to the server
+### 20.8 Report to the server
 
 With `cloud.server_url` the service reports to the Bothy server with `submitCloudReport` and reads the
 wishes of the owner from the answer. The form and the rules of the server stand in its API
@@ -1037,8 +1037,8 @@ server; when that file is broken, nothing new starts until the server answers.
 | most sessions | places taken over all accounts; absent is no limit |
 | sessions per account | instead of `cloud.places_per_account`; an account with a lower number of its own keeps that |
 | orders per run, per day | instead of `cloud.orders_per_run`, `cloud.orders_per_day` |
-| stop a session | as `cancel` (17.2) |
-| send again, or not | as `send` with `answer` (17.2) |
+| stop a session | as `cancel` (20.2) |
+| send again, or not | as `send` with `answer` (20.2) |
 
 A stop and an answer stay at the server until it hears that they are done. New work or a new doubt can
 come before that. So the end of the former work, and the answer that was taken, are reported first,
