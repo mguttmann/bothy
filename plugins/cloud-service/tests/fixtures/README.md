@@ -1,6 +1,7 @@
 # Fixtures of the cloud service
 
-The files directly in this folder are constructed, not recorded: the screens were written by hand after the description in
+The files directly in this folder are constructed, not recorded: the screens were written by hand
+after the description in
 [28-cloud-agents.md](../../../../docs/spec/28-cloud-agents.md) section 5. None of them is a recording
 of client 2.1.358 or of any other version; recordings are in `recorded/`. Session IDs,
 paths and titles are invented.
@@ -27,4 +28,5 @@ turn are kept.
 | `agents.jsonl` | two agents, a command, a stopped command, a follow-up while they work, reports after the turn |
 | `hooks.jsonl` | a refused tool, a stop hook that holds the turn up once |
 | `denied.jsonl` | a session whose own settings deny the server of the platform: its tools are missing |
+| `tools.json` | the list of tools of a session that has those of the platform, and of one whose own settings deny them; names only |
 | `push.jsonl` | the answers of GitHub and of the proxy to allowed and refused pushes |

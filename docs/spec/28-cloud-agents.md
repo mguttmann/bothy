@@ -64,9 +64,10 @@ Each step is on disk before it is taken.
 ## 5. The client
 
 The facts of this section were read from the client's help text and program text, version 2.1.358,
-or measured with earlier versions. None is recorded live with 2.1.358 yet; that is the live proof
-CA-07. The tests of CA-03 and CA-04 therefore run against constructed screens and transcripts and
-say so.
+or measured with it or an earlier one. The first part of the live proof CA-07 recorded the launch,
+follow-ups, background work and stop hooks with 2.1.358 (2026-12-29); the tests use these
+recordings. What is not recorded yet, for example a compaction or a second page, is tested against
+constructed entries that say so.
 
 ### 5.1 Environment
 
@@ -88,8 +89,8 @@ system, so it ends when the cloud service died in the meantime.
 
 **Never started** is a proof of its own. The program that sets the alarm and then becomes the client
 writes a random word to the standard error when it could not become the client, or when the limit
-was over before that. The client never sees the word. An exit code proves nothing: a client that handed
-a message over can end with any code, also with 124 or 127.
+was over before that. The client never sees the word. An exit code proves nothing: a client that
+handed a message over can end with any code, also with 124 or 127.
 
 ### 5.3 Launch
 
@@ -100,7 +101,11 @@ The client creates a session only in a terminal, so it runs in a pseudo terminal
 
 1. A value that is empty, starts with a dash or holds a NUL byte is refused before the start.
 2. The one dialog that is answered is the trust in the launch folder. The service moves to "Yes, I
-   trust this folder" and confirms only once the client shows that choice as selected.
+   trust this folder" and confirms only once the client shows that choice as selected. A key in the
+   first moment can get lost, or the client draws the dialog again with "No" selected. So each key
+   follows the newest whole drawing, and the arrow key is pressed again when nothing is drawn after
+   it, at most ten times. The confirming key is never repeated without a new drawing, because it
+   could answer the next dialog.
 3. **Every other dialog ends the launch without a key.** An answer nobody chose could upload, buy
    or allow something. A dialog is recognised by its closing line, compared without spaces and
    case, since the client may draw spaces as cursor moves.
@@ -177,8 +182,10 @@ the client never started (5.2) is it `stored` again at once, with the reason.
 5. The marker is missing, and **a turn of the session ended after the last moment at which the old
    client could deliver** (with one minute for different clocks, and at least one minute before the
    read): the message did not arrive. It is sent again, with the same marker. A missing marker
-   alone proves nothing: a busy session shows a message only when it comes to it, which took
-   minutes in a measurement, and a sleeping one has to start its machine first.
+   alone proves nothing. A message was in the transcript after 1 to 2 seconds, also in a busy
+   session, where the client moves a running command to the background for it, and after 4 seconds
+   in one that had been idle for ten minutes. An earlier client took minutes, and nothing promises
+   a time.
 6. The marker is missing and no turn ended: nothing is sent, and the steps start again later. After
    `cloud.arrival_timeout` since the hand-over **the owner decides**. A message that shows up later
    is still found.
@@ -199,9 +206,9 @@ results, hook texts, summaries and entries of subagents are quotes.
 
 After a compaction the provider returns only the entries it kept. So each page is appended to the
 copy as soon as it is read, also when a later page fails. An entry is known by its `uuid`, or by a
-digest without one, and counts as known only once it is on disk: after a failed write the copy is
-as before, and the next read brings the entry again. The copy only grows; a last line that
-a crash cut off is dropped and read again, any other damage is an error. All files belong to the user alone.
+digest without one, and counts as known only once it is on disk: after a failed write the copy is as
+before, and the next read brings the entry again. The copy only grows; a last line that a crash cut
+off is dropped and read again, any other damage is an error. All files belong to the user alone.
 
 ### 7.2 End of a turn
 
@@ -209,20 +216,28 @@ a crash cut off is dropped and read again, any other damage is an error. All fil
 |---|---|
 | Prompt | `type: user`, text in `message.content` |
 | Prompt during a turn | `type: attachment`, `attachment.type: queued_command`, `commandMode: prompt` |
-| Report of background work | as above with `commandMode: task-notification`; ends the work only with a `<status>` |
+| Report of background work | a prompt, or as above with `commandMode: task-notification`, whose text is `<task-notification>`; ends the work only with a `<status>` |
+| Final text of an agent | `type: user`, `origin.kind: peer`, `origin.handback`, `origin.senderTaskId` |
 | Stop summary | `type: system`, `subtype: stop_hook_summary`, `preventedContinuation` |
 | Compaction | `type: system`, `subtype: compact_boundary` |
 
 The turn of the last message is over when all of this holds:
 
 1. every message is `taken`, and the last one is in the copy, or a compaction after it is;
-2. the last entry is a stop summary with `preventedContinuation` false;
-3. the session answered after the message, and no stop hook spoke after the last answer;
+2. the session answered after the message and stopped after its last answer, and the last stop
+   summary has `preventedContinuation` false;
+3. nothing after the last answer wants another one: no message, text of an agent, stop hook or
+   report of ended work. Whatever else the client writes there does not count;
 4. no background work is open (7.3);
 5. two complete reads, at least `cloud.turn_settle` apart, show the same last entry. A stop hook can
    make the session go on some seconds after a stop summary.
 
-A last entry of any other kind, for example a limit or a refused model, reads as "working". The
+A report whose outcome the session had before wants no answer: that of an agent that handed over its
+final text, or of work that the session stopped. The client writes it even after the last stop
+summary. Any other report mostly gets its answer within seconds, but not always; when it is the only
+thing without one, the two reads of step 5 are `cloud.report_timeout` apart.
+
+A limit or a refused model without a stop summary reads as "working". The
 limits of the order end such a run (CA-06).
 
 ### 7.3 Background work
@@ -234,7 +249,7 @@ result counts. A task has several IDs, and any of them, or the ID of its call, n
 |---|---|---|
 | Starts | result of `Agent` or `Task` with `status: async_launched` and `agentId` | agent |
 | Starts | result of `Workflow` with `status: async_launched` and `taskId` | workflow |
-| Starts | result of `Bash` with `backgroundTaskId`, also when a slow command was moved there | command |
+| Starts | result of `Bash` with `backgroundTaskId`, also when a slow command, or one that a message interrupted, was moved there | command |
 | Starts | result of `Monitor` with `taskId` | watch |
 | Starts | a call of these tools without a result yet, `Bash` only with `run_in_background`; the same with a result that is "not in this copy" | as above |
 | Wakes | result of `SendMessage` with `resumedAgentId`, also with a new ID in `revivedAgentId` | agent |
@@ -246,11 +261,29 @@ result counts. A task has several IDs, and any of them, or the ID of its call, n
 Refused calls, reports of progress, `TaskOutput` of a running task and the entries of subagents
 start and end nothing.
 
-Agents and workflows count across turns, since a follow-up can come while they work. A command or
-watch, or a call without a result, that an **earlier** turn left open does not count, because the
-machine sleeps between turns. Work that never reports keeps the run open until the limits of the
-order end it. So that the owner can see why a run goes on, the turn state names the oldest open
-work: its kind, its start and its age.
+All work counts across turns, since a follow-up can come while it runs, and moves a running command
+to the background itself. Only a call without a result that an **earlier** turn left open does not
+count. The machine went about 7.5 minutes after the end of a turn in the one measurement, and a
+command goes with it without a report. So commands and watches are over when a message comes after
+an idle hour in which nothing was reported and no agent or workflow was open. Work that never
+reports keeps the run open until the limits of the order end it. So that the owner can see why a run
+goes on, the turn state names the oldest open work: its kind, its start and its age.
+
+### 7.4 Tools of the platform
+
+The platform adds its own server `claude-code-remote` to every session. With its tools a session
+could start other sessions or give itself another repository. A rule in the settings of the launch
+folder denies them; a rule in the managed settings has no effect when the organisation of the
+account manages settings itself. The transcript shows whether the rule holds. A tool counts as
+
+- **offered** when the client names it in a list of tools (`attachment` with `tools`, `entries`,
+  `leadingTools`, `addedNames`, `readdedNames`) or in an answer of its tool search
+  (`tool_reference`);
+- **called** when an answer of the model holds a `tool_use` with its name, whatever came of it.
+
+A text that names a tool never counts. The conversation passes on only the name of the tool, the
+use and the ID of the entry. The service must stop an order that shows any (CA-06). The full list
+came with the first tool result in the recordings, so the first call can be over before the signal.
 
 ## 8. Stop
 
@@ -318,6 +351,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.kill_grace` | Cloud service | `10s` | wait for a killed client (5.2) |
 | `cloud.arrival_timeout` | Cloud service | `1800s` | after that the owner decides about a message without a trace (6.2) |
 | `cloud.turn_settle` | Cloud service | `10s` | shortest time between the two reads that end a turn (7.2) |
+| `cloud.report_timeout` | Cloud service | `900s` | the same when a report of ended work has no answer (7.2) |
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
 | `cloud.transcript_page_entries` | Cloud service | `1000` | entries asked for per page (5.5) |
@@ -335,7 +369,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T07 | Transcript unreadable in any way during a repeat | nothing is sent (CA-T18 for the end of the wait) |
 | CA-T08 | Compaction between sending and look-up | the owner decides |
 | CA-T09 | Compaction after a message was read | entries stay in the copy; the turn still ends |
-| CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
+| CA-T10 | End of a turn with hooks, agents, background work and follow-ups, also after every entry of the recordings | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
 | CA-T12 | No trace of a message: it waits in a busy session, a turn ended, none ends, crash after the session ID | waits; repeats only after the turn; the owner decides; never sent into its own launch |
 | CA-T13 | Disk full or half a line written while entries are stored | copy as before; the next read brings them |
@@ -344,6 +378,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T16 | Two messages in one prompt; a text that quotes a marker or a report | both `taken` and the turn ends; the quote is neither |
 | CA-T17 | Client that never started; one that ran and ended with 124 or 127 | `stored` again at once; looked up as in 6.2 |
 | CA-T18 | Transcript that stays unreadable | after `cloud.arrival_timeout` the owner decides |
+| CA-T91 | Tools of the platform listed, found, called, or only named in a text | a signal with the name for the first three; none for the text |
+| CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; no other dialog gets one |
 
 ## 14. Tickets
 

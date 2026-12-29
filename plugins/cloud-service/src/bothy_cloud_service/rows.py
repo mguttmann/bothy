@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
-__all__ = ["Entry", "blocks", "content_of", "text_of", "time_of"]
+__all__ = ["Entry", "blocks", "content_of", "is_stop", "text_of", "time_of"]
 
 Entry = dict[str, Any]
 
@@ -33,6 +33,11 @@ def text_of(content: object) -> str:
     parts = content if isinstance(content, list) else []
     texts = (part.get("text") for part in parts if isinstance(part, dict))
     return "\n".join(text for text in texts if isinstance(text, str))
+
+
+def is_stop(entry: Entry) -> bool:
+    """Whether `entry` is the summary that the client writes when the session stops."""
+    return entry.get("type") == "system" and entry.get("subtype") == "stop_hook_summary"
 
 
 def time_of(entry: Entry) -> float | None:

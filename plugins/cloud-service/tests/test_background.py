@@ -36,6 +36,7 @@ SHELL = [e.calls("Bash", "c1", command="x", run_in_background=True)]
 SLOW = [e.calls("Bash", "c1", command="x")]
 WATCH = [e.calls("Monitor", "c1", command="x")]
 TELL = [e.calls("SendMessage", "c1", to="t1", message="x")]
+MOVED = "Command was moved to the background (ID: t1) so that a message can reach you"
 LATE = "some output\nCommand did not complete within its 2m timeout and was moved to the background"
 WOKEN = {"success": True, "message": "x", "resumedAgentId": "t1"}
 
@@ -63,6 +64,7 @@ STARTS: dict[str, tuple[Rows, str]] = {
         "command",
     ),
     "slow command, text only": ([*SLOW, bare("c1", LATE + " (ID: t1).")], "command"),
+    "moved command, text only": ([*SLOW, bare("c1", MOVED)], "command"),
     "watch": ([*WATCH, e.returns("c1", "x", taskId="t1", persistent=False)], "watch"),
     "watch, text only": ([*WATCH, bare("c1", "Monitor started (task t1, expires in 5m)")], "watch"),
     "woken agent": ([*TELL, e.returns("c1", json.dumps(WOKEN), **WOKEN)], "agent"),
@@ -142,10 +144,9 @@ def test_what_ends_nothing(row: str, start: str) -> None:
 
 
 @pytest.mark.parametrize("start", STARTS)
-def test_what_outlives_its_turn(start: str) -> None:
+def test_all_work_outlives_its_turn(start: str) -> None:
     rows, kind = STARTS[start]
-    left = open_tasks([*rows, e.says("x")], len(rows))
-    assert len(left) == (kind in ("agent", "workflow"))
+    assert [task.kind for task in open_tasks([*rows, e.says("x")], len(rows))] == [kind]
 
 
 @pytest.mark.parametrize(

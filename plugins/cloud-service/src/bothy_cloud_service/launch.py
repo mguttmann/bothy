@@ -44,15 +44,21 @@ _VIEW = re.compile(rf"View:\s*(https://claude\.ai/code/({SESSION_ID.pattern}))(?
 _RESUME = re.compile(rf"--teleport\s*({SESSION_ID.pattern})(?=[^0-9A-Za-z])")
 # Control sequences of a terminal: CSI, OSC, character sets, single functions.
 _CONTROL = re.compile(
-    rb"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[0-~]"
+    rb"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]"
+    rb"|\x1b[0-Z\\^-~]"
 )
 # Marks of a dialog, compared without spaces and case: the client draws spaces as cursor moves.
 _DIALOG = ("entertoconfirm", "entertocontinue", "esctocancel", "(y/n)", "[y/n]")
 _TRUST = "yes,itrustthisfolder"
 # How the client closes that dialog.
 _TRUST_END = "entertoconfirm\u00b7esctocancel"
-_CHOSEN = f"\u276f{_TRUST}"
 _ARROW_DOWN, _ENTER = b"\x1b[B", b"\r"
+# The client can draw the dialog anew with the old choice after a key.
+_ARROW_LIMIT = 10
+# It can also lose a key without drawing anything.
+_KEY_WAIT = 1.0
+# A pause of this length ends a drawing; a key in the middle of one would answer half a screen.
+_QUIET = 0.1
 _ROWS, _COLUMNS = 50, 200
 _SCREEN_BYTES = 262144
 _URL_WAIT = 2.0
@@ -176,13 +182,14 @@ def launch(settings: ClientSettings, order: LaunchOrder, folder: Path) -> Launch
 
 
 class _Screen:
-    """What the client drew so far, and what is new since the last answer."""
+    """What the client drew so far, and what is new since the last key."""
 
     def __init__(self, terminal: int, end: float) -> None:
         self._terminal = terminal
         self._end = end
         self._raw = bytearray()
         self._new = 0
+        self._pressed = 0.0
 
     def read(self, wait: float) -> bool:
         """Wait at most `wait` seconds for output; False once the client closed the terminal."""
@@ -202,18 +209,30 @@ class _Screen:
             self._new = max(0, self._new - over)
         return True
 
+    def draw(self) -> bool:
+        """Read one drawing to its end; False once the client closed the terminal."""
+        end = time.monotonic() + 1.0  # a screen that keeps moving never pauses
+        alive = self.read(0.5)
+        while (
+            alive and time.monotonic() < end and select.select([self._terminal], [], [], _QUIET)[0]
+        ):
+            alive = self.read(0.0)
+        return alive
+
     def expired(self) -> bool:
         """Whether the launch limit is reached."""
         return time.monotonic() >= self._end
 
     def press(self, key: bytes) -> None:
-        """Send one key."""
+        """Send one key; from now on only what is drawn later says what is selected."""
+        self._new = len(self._raw)
+        self._pressed = time.monotonic()
         with contextlib.suppress(OSError):  # a client that is gone shows in the next read
             os.write(self._terminal, key)
 
-    def answered(self) -> None:
-        """Forget the dialog that was answered."""
-        self._new = len(self._raw)
+    def silent(self) -> bool:
+        """Whether the client drew nothing since the last key, although it had time to."""
+        return self._new == len(self._raw) and time.monotonic() - self._pressed >= _KEY_WAIT
 
     def text(self) -> str:
         """All output without control sequences, decoded at once so that no cut shows."""
@@ -239,32 +258,44 @@ class _Screen:
 
 def _drive(screen: _Screen) -> LaunchProblem | None:
     """Read and answer until a session is named; None then, else the problem."""
-    moved = confirmed = False
+    arrows, confirmed = 0, False
     while not screen.expired():
-        if not screen.read(0.5):
+        if not screen.draw():
             return LaunchProblem.CLIENT_ENDED
         if SESSION_ID.search(screen.text()) and _named(screen):
             return None
         dialog = screen.dialog()
-        if confirmed:  # the client may draw the answered dialog once more
-            dialog = dialog.rpartition(_TRUST)[2].removeprefix(_TRUST_END)
-        if _TRUST in dialog:
-            if _chosen(dialog):
-                screen.press(_ENTER)
-                screen.answered()
-                confirmed = True
-            elif not moved and "entertoconfirm" in dialog:
-                screen.press(_ARROW_DOWN)
-                moved = True
-        elif any(mark in dialog for mark in _DIALOG):
+        first = _TRUST in dialog and not arrows and not confirmed
+        if not first and any(mark in _after_trust(dialog) for mark in _DIALOG):
             return LaunchProblem.UNKNOWN_DIALOG
+        chosen = _chosen(dialog)
+        if arrows and not confirmed and screen.silent():
+            chosen = False
+        if chosen and not confirmed:
+            screen.press(_ENTER)
+            confirmed = True
+        elif chosen is False and (not first or "entertoconfirm" in dialog):
+            if arrows == _ARROW_LIMIT:
+                return LaunchProblem.UNKNOWN_DIALOG
+            screen.press(_ARROW_DOWN)
+            arrows, confirmed = arrows + 1, False
     return LaunchProblem.TIMEOUT
 
 
-def _chosen(dialog: str) -> bool:
-    """Whether the newest drawing shows "Yes, I trust this folder" as the selected choice."""
-    chosen = dialog.rfind(_CHOSEN)
-    return chosen >= 0 and chosen == dialog.rfind("\u276f")
+def _after_trust(dialog: str) -> str:
+    """What stands behind the newest drawing of the trust dialog, without the end of that one."""
+    rest = dialog.rpartition(_TRUST)[2]
+    if _TRUST_END.startswith(rest.partition("\x1b")[0]):  # the end itself is still arriving
+        return ""
+    return rest.removeprefix(_TRUST_END)
+
+
+def _chosen(dialog: str) -> bool | None:
+    """Whether "Yes, I trust this folder" is selected; None while no whole drawing shows it."""
+    selected = dialog.rpartition("\u276f")[2] if "\u276f" in dialog else ""
+    if selected.startswith(_TRUST):
+        return True
+    return False if _TRUST in selected else None
 
 
 def _named(screen: _Screen) -> bool:

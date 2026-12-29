@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The launch in a pseudo terminal, against constructed screens (fixtures/README.md).
 
-The screens are constructed and not recorded with client 2.1.358; CA-07 records them.
+The screens are constructed; test_recorded.py has those of client 2.1.358.
 """
 
 from __future__ import annotations
@@ -122,11 +122,25 @@ def test_the_answered_dialog_may_be_drawn_again(world: World, tmp_path: Path) ->
 
 
 def test_trust_is_confirmed_only_when_yes_is_selected(world: World, tmp_path: Path) -> None:
-    """The arrow key moved nothing: Enter would answer "No, exit" or something unknown."""
-    world.plan(launch={"steps": [draw("trust.txt", key="\x1b[B"), {"listen": True}]})
+    """The arrow key moves nothing: Enter would answer "No, exit" or something unknown."""
+    steps = [draw("trust.txt", key="\x1b[B"), {"key": "\x1b[B"}, {"key": "\x1b[B"}]
+    world.plan(launch={"steps": steps})
     result = launch(dataclasses.replace(world.settings, launch_timeout=6.0), ORDER, tmp_path)
     assert result.problem is LaunchProblem.TIMEOUT
-    assert world.keys() == b"\x1b[B"
+    assert world.keys() == b"\x1b[B" * 3
+
+
+# CA-T92
+def test_a_lost_key_is_pressed_again(world: World, tmp_path: Path) -> None:
+    """Seen with the real client: it took no notice of the first arrow key and drew nothing."""
+    steps = [
+        draw("trust.txt", key="\x1b[B"),
+        {"key": "\x1b[B"},
+        draw("chosen.txt", key="\r"),
+        draw("created.txt"),
+    ]
+    world.plan(launch={"steps": steps})
+    assert launch(world.settings, ORDER, tmp_path).session == SESSION
 
 
 # CA-T02

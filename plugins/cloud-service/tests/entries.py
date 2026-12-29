@@ -58,6 +58,11 @@ def notice(call: str, task: str, status: str | None = "completed") -> dict[str, 
     )
 
 
+def handback(agent: str) -> dict[str, Any]:
+    """The member `origin` of the entry in which an agent hands over its final text."""
+    return {"kind": "peer", "from": agent, "senderTaskId": agent, "handback": True}
+
+
 def stop(**members: Any) -> dict[str, Any]:
     return entry(
         "system", subtype="stop_hook_summary", **{"preventedContinuation": False} | members

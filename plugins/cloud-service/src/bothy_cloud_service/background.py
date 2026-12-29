@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from bothy_cloud_service.rows import Entry, blocks, content_of, text_of, time_of
+from bothy_cloud_service.rows import Entry, blocks, content_of, is_stop, text_of, time_of
+from bothy_cloud_service.settings import MACHINE_GONE
 
-__all__ = ["OpenTask", "open_tasks"]
+__all__ = ["Background", "OpenTask", "background_of", "open_tasks"]
 
 _AGENT, _WORKFLOW, _COMMAND, _WATCH = "agent", "workflow", "command", "watch"
 _KINDS = {
@@ -26,8 +27,8 @@ _KINDS = {
     "Bash": _COMMAND,
     "Monitor": _WATCH,
 }
-# These end with the turn that started them, because the machine sleeps between turns.
-_OF_ONE_TURN = frozenset({_COMMAND, _WATCH})
+# These run on the machine of the session alone and end with it.
+_OF_THE_MACHINE = frozenset({_COMMAND, _WATCH})
 _STOP_TOOLS = frozenset({"TaskStop", "KillShell"})
 # The text of their results is JSON with the same members.
 _JSON_TOOLS = _STOP_TOOLS | {"SendMessage"}
@@ -40,7 +41,7 @@ _STARTED = re.compile(
 )
 # This line stands behind what the command had printed until then.
 _SLOW = re.compile(
-    r"^Command did not complete within [^\n]{0,80} moved to the background", re.MULTILINE
+    r"^Command (?:did not complete within [^\n]{0,80} |was )moved to the background", re.MULTILINE
 )
 _NOTICE = re.compile(r"<task-notification>(.*?)(?:<summary>|</task-notification>)", re.DOTALL)
 _NOTICE_IDS = re.compile(r"<(?:tool-use-id|task-id)>([^<]+)<")
@@ -59,28 +60,60 @@ class OpenTask:
         kind: `agent`, `workflow`, `command` or `watch`.
         since: Unix time of its start, or of the message that woke it; None when unknown.
         ids: every ID by which a later entry can name it.
+        handed_over: whether an agent gave its text to the session already.
     """
 
     kind: str
     since: float | None
     ids: frozenset[str]
+    handed_over: bool = False
+
+
+@dataclass(frozen=True)
+class Background:
+    """The background work of a session.
+
+    Attributes:
+        open: the work that still goes on, the oldest first.
+        reports: indexes of the entries that say only how work ended.
+        settled: those of them whose outcome the session had before; it answers none of them.
+    """
+
+    open: list[OpenTask]
+    reports: frozenset[int]
+    settled: frozenset[int]
 
 
 def open_tasks(entries: Sequence[Entry], begin: int) -> list[OpenTask]:
-    """Return the work that is still open after `entries`, the oldest first.
+    """Return the work that is still open after `entries`, the oldest first."""
+    return background_of(entries, begin).open
 
-    Agents and workflows go on across turns. Commands and watches from before `begin`, where the
-    turn starts, and calls that got no result there are over.
+
+def background_of(entries: Sequence[Entry], begin: int) -> Background:
+    """Return the background work of `entries`.
+
+    Work goes on across turns until it ends. Calls from before `begin`, where the turn starts,
+    that got no result there are over. Commands and watches also end with their machine: when a
+    message comes after a long idle time in which no agent worked.
     """
     calls: dict[str, tuple[Entry, float | None]] = {}
     tasks: list[OpenTask] = []
+    over: set[str] = set()
+    reports: set[int] = set()
+    settled: set[int] = set()
+    idle: float | None = None  # when the session stopped, None while something happens
     for index, entry in enumerate(entries):
         if index == begin:
             calls = {}
-            tasks = [task for task in tasks if task.kind not in _OF_ONE_TURN]
         if entry.get("isSidechain"):
             continue
+        if _is_message(entry) and _machine_gone(tasks, idle, time_of(entry)):
+            tasks = []
+        idle = _idle_since(entry, idle)
+        tasks = _handed_over(tasks, entry)
         ended = set(_reported(entry))
+        if ended and _only_reports(entry):
+            (settled if _is_settled(tasks, over, ended) else reports).add(index)
         for call in blocks(entry, "tool_use"):
             calls[str(call.get("id"))] = (call, time_of(entry))
         started = _woken(entry)
@@ -92,11 +125,63 @@ def open_tasks(entries: Sequence[Entry], begin: int) -> list[OpenTask]:
             facts = _facts(call, entry.get("toolUseResult"), text)
             ended |= _stopped(call, facts or {})
             started += _started(call, facts, text, time_of(entry))
+        over |= ended.union(*(task.ids for task in tasks if task.ids & ended))
         tasks = [task for task in tasks if not task.ids & ended] + started
     for name, (call, since) in calls.items():
         if _is_background_call(call):
             tasks.append(OpenTask(_KINDS[str(call.get("name"))], since, frozenset({name})))
-    return sorted(tasks, key=lambda task: task.since or 0.0)
+    return Background(
+        sorted(tasks, key=lambda task: task.since or 0.0),
+        frozenset(reports | settled),
+        frozenset(settled),
+    )
+
+
+def _idle_since(entry: Entry, idle: float | None) -> float | None:
+    """When the session stopped, None once it or its client did something after that."""
+    if is_stop(entry):
+        return time_of(entry)
+    return None if entry.get("type") == "assistant" or "<status>" in _notices(entry) else idle
+
+
+def _is_message(entry: Entry) -> bool:
+    """Whether somebody sent this entry to the session."""
+    return (
+        entry.get("type") == "user"
+        and not entry.get("isMeta")
+        and "<task-notification>" not in _notices(entry)
+        and next(blocks(entry, "tool_result"), None) is None
+    )
+
+
+def _machine_gone(tasks: list[OpenTask], idle: float | None, now: float | None) -> bool:
+    """Whether the machine slept before a message at `now`: nothing but its own work was open."""
+    if idle is None or now is None or now - idle < MACHINE_GONE:
+        return False
+    return all(task.kind in _OF_THE_MACHINE for task in tasks)
+
+
+def _handed_over(tasks: list[OpenTask], entry: Entry) -> list[OpenTask]:
+    """`tasks` after an entry in which an agent may give its final text to the session."""
+    origin = entry.get("origin")
+    if not isinstance(origin, dict) or origin.get("kind") != "peer" or not origin.get("handback"):
+        return tasks
+    agent = origin.get("senderTaskId")
+    return [replace(task, handed_over=True) if agent in task.ids else task for task in tasks]
+
+
+def _only_reports(entry: Entry) -> bool:
+    """Whether `entry` holds nothing but reports of ended work."""
+    text = _notices(entry).strip()
+    whole = text.startswith("<task-notification>") and text.endswith("</task-notification>")
+    return whole and all("<status>" in notice for notice in _NOTICE.findall(text))
+
+
+def _is_settled(tasks: list[OpenTask], over: set[str], ended: set[str]) -> bool:
+    """Whether the session knew the outcome of all work that a report names."""
+    named = [task for task in tasks if task.ids & ended]
+    known = over.union(*(task.ids for task in named if task.handed_over))
+    return all(task.handed_over for task in named) and ended <= known
 
 
 def _facts(call: Entry, details: object, text: str) -> Mapping[str, Any] | None:

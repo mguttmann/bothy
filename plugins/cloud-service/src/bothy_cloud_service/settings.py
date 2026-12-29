@@ -6,10 +6,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-__all__ = ["CLOCK_SKEW", "ClientSettings"]
+__all__ = ["CLOCK_SKEW", "MACHINE_GONE", "ClientSettings"]
 
 CLOCK_SKEW = 60.0
 """Seconds by which the clocks of this host and of the service may differ (section 6)."""
+
+MACHINE_GONE = 3600.0
+"""Seconds of an idle session after which its machine, and any command on it, is gone (7.3).
+
+Measured once: the machine went about 7.5 minutes after the end of the turn."""
 
 
 @dataclass(frozen=True)
@@ -26,6 +31,7 @@ class ClientSettings:
         kill_grace: `cloud.kill_grace` in seconds.
         arrival_timeout: `cloud.arrival_timeout` in seconds.
         turn_settle: `cloud.turn_settle` in seconds.
+        report_timeout: `cloud.report_timeout` in seconds.
         message_max_bytes: `cloud.message_max_bytes`.
         transcript_max_bytes: `cloud.transcript_max_bytes`, for one read.
         transcript_page_entries: `cloud.transcript_page_entries`.
@@ -40,6 +46,7 @@ class ClientSettings:
     kill_grace: float = 10.0
     arrival_timeout: float = 1800.0
     turn_settle: float = 10.0
+    report_timeout: float = 900.0
     message_max_bytes: int = 48000
     transcript_max_bytes: int = 67108864
     transcript_page_entries: int = 1000

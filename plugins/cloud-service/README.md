@@ -21,6 +21,7 @@ folder of its own, never in the everyday one.
 | `marker`, `outbox` | the marker and the messages on disk (6) |
 | `store`, `transcript`, `rows` | the transcript copy and what its entries say (7) |
 | `background` | which background work is still open (7.3) |
+| `platform_tools` | whether the session has the tools of the platform (7.4) |
 | `conversation` | all of it for one session |
 
 A conversation folder has one writer; the service that enforces this comes with CA-06.
@@ -28,5 +29,5 @@ A conversation folder has one writer; the service that enforces this comes with 
 ## Tests
 
 `uv run --locked pytest` needs no network, no login and no Claude Code: a fake client stands in.
-Its screens and transcripts are constructed, not recorded with a real client
-([fixtures](tests/fixtures/README.md)); the live proof CA-07 replaces them.
+Part of its screens and transcripts are recorded with a real client, the others are constructed
+([fixtures](tests/fixtures/README.md)).

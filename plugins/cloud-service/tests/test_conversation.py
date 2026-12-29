@@ -530,6 +530,24 @@ def test_a_stopped_workflow_does_not_keep_later_turns_open(
     assert finish(world, conversation, clock) is Turn.ENDED
 
 
+# CA-T10
+def test_a_report_that_nobody_answers_ends_the_turn_later(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    conversation.queue("go")
+    conversation.deliver()
+    started = e.returns("b", "x", backgroundTaskId="t1")
+    world.add(e.calls("Bash", "b", command="x"), started, e.says("Waiting."), e.stop())
+    world.add(e.notice("b", "t1", "stopped"))
+    assert finish(world, conversation, clock) is Turn.SETTLING
+    clock.now += conversation.settings.report_timeout
+    conversation.refresh()
+    assert conversation.turn().state is Turn.ENDED
+    world.add(e.says("It was stopped."))
+    conversation.refresh()
+    assert conversation.turn().state is Turn.WORKING
+
+
 def test_the_turn_names_its_oldest_open_work(
     world: World, conversation: Conversation, clock: Clock
 ) -> None:

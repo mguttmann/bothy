@@ -28,6 +28,7 @@ from bothy_cloud_service.launch import (
 )
 from bothy_cloud_service.marker import marked
 from bothy_cloud_service.outbox import Message, MessageState, Outbox
+from bothy_cloud_service.platform_tools import PlatformTool, platform_tools
 from bothy_cloud_service.reader import ReadError, read_transcript
 from bothy_cloud_service.sender import NeverStartedError, send
 from bothy_cloud_service.settings import CLOCK_SKEW, ClientSettings
@@ -182,7 +183,7 @@ class Conversation:
         self._loaded = steady()
         self._handed_over: dict[str, float] = {}  # message ID -> steady time, of this process
         self.session = self._stored_session()
-        self._looked_ended: tuple[str, float] | None = None
+        self._looked_ended: tuple[transcript.TurnEnd, float] | None = None
         self._confirmed = False
 
     @property
@@ -382,6 +383,14 @@ class Conversation:
         self._settle()
         return ReadResult(True, len(self.entries) - before)
 
+    def platform_tools(self) -> list[PlatformTool]:
+        """The tools of the platform's own server that the session had or called, ever.
+
+        Anything here means that the rule against that server does not hold (28 section 7.4).
+        It rests on every entry read so far, also those of a read that failed later.
+        """
+        return platform_tools(self.entries)
+
     def turn(self) -> TurnReading:
         """The state of the turn after the last complete read."""
         start = self._turn_start()
@@ -416,8 +425,8 @@ class Conversation:
         # everything after that compaction comes after the message.
         return transcript.compacted_since(self.entries, taken[-1].sent_at + CLOCK_SKEW)
 
-    def _ended(self) -> str | None:
-        """ID of the entry that seems to end the turn; None while anything is open."""
+    def _ended(self) -> transcript.TurnEnd | None:
+        """What seems to end the turn; None while anything is open."""
         start = self._turn_start()
         if start is None or any(m.state is not MessageState.TAKEN for m in self._outbox.messages):
             return None
@@ -430,5 +439,7 @@ class Conversation:
             self._looked_ended, self._confirmed = None, False
         elif self._looked_ended is None or self._looked_ended[0] != ended:
             self._looked_ended, self._confirmed = (ended, now), False
-        elif now - self._looked_ended[1] >= self.settings.turn_settle:
-            self._confirmed = True
+        else:
+            limits = self.settings
+            pause = limits.turn_settle if ended.answered else limits.report_timeout
+            self._confirmed = now - self._looked_ended[1] >= pause
