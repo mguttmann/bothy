@@ -104,10 +104,9 @@ The client creates a session only in a terminal, so it runs in a pseudo terminal
    trust this folder" and confirms only once the client shows that choice as selected. A key in the
    first moment can get lost, or the client draws the dialog again with "No" selected. So each key
    follows the newest whole drawing, and the arrow key is pressed again when nothing is drawn after
-   it, at most ten times. The client erases the dialog about 0.01 s after a confirming key that it
-   took. So when nothing at all is drawn in the 3 s after that key, the same dialog still stands,
-   and the key is pressed again, **once**. After any new output it is not, because it could answer
-   the next dialog.
+   it, at most ten times. The confirming key is never repeated without a new drawing: a client that
+   stalls takes it later, and a second one would answer the next dialog. When it is lost, the
+   launch ends at `cloud.launch_timeout`, and the service of the orders tries again (step 5).
 3. **Every other dialog ends the launch without a key.** An answer nobody chose could upload, buy
    or allow something. A dialog is recognised by its closing line, compared without spaces and
    case, since the client may draw spaces as cursor moves.
@@ -229,7 +228,9 @@ The turn of the last message is over when all of this holds:
 2. the session answered after the message and stopped after its last answer, and the last stop
    summary has `preventedContinuation` false;
 3. nothing after the last answer wants another one: no message, text of an agent, stop hook or
-   report of background work. Whatever else the client writes there does not count;
+   report of background work. An entry of the client with `isMeta` and without `origin`, for
+   example around a local command, does not hold the turn. Whatever else the client writes there
+   does not count;
 4. no background work is open (7.3), or it was silent for longer than its limit;
 5. two complete reads, at least `cloud.turn_settle` apart, show the same last entry. A stop hook can
    make the session go on some seconds after a stop summary.
@@ -238,11 +239,13 @@ A report whose outcome the session had before wants no answer: that of an agent 
 final text, or of work that the session stopped. The client writes it even after the last stop
 summary. Any other report, also one that names no work, mostly gets its answer within seconds, but
 not always; when it is the only thing without one, the two reads of step 5 are
-`cloud.report_timeout` apart.
+`cloud.report_timeout` apart. The same holds for a command by name and for an `isMeta` text of a
+form that is not known; a reminder and the output of a local command want nothing.
 
 A turn that ends although work is open (step 4) still names that work: **its outcome is not known**,
 and CA-06 tells the owner so together with the result. When the work reports later after all, the
-turn reads as "working" again.
+turn reads as "working" again. Until then every later turn names it too, after work that still
+counts.
 
 A limit or a refused model without a stop summary reads as "working". The
 limits of the order end such a run (CA-06).
@@ -406,9 +409,10 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T17 | Client that never started; one that ran and ended with 124 or 127 | `stored` again at once; looked up as in 6.2 |
 | CA-T18 | Transcript that stays unreadable | after `cloud.arrival_timeout` the owner decides |
 | CA-T91 | Tools of the platform listed, found, called, or only named in a text | a signal with the name for the first three; none for the text |
-| CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; Enter is repeated once and only over silence; no other dialog gets one |
+| CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; Enter is never repeated over silence, also when the client stalls; no other dialog gets one |
 | CA-T93 | Watch that reaches its limit, in its own turn and before a follow-up; output that imitates an end; a very large report | both turns end; the work goes on; read in linear time |
-| CA-T94 | Work of each kind that never reports; a late report | the turn ends after the limit of 7.3 and names the work; then it works again |
+| CA-T94 | Work of each kind that never reports; a late report | the turn ends after the limit of 7.3 and names the work, as does the next one; then it works again |
+| CA-T95 | Entries of a local command, or an unknown `isMeta` text, after a stop | the turn ends, for the unknown ones after `cloud.report_timeout` |
 
 ## 14. Tickets
 

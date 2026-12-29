@@ -57,9 +57,6 @@ _ARROW_DOWN, _ENTER = b"\x1b[B", b"\r"
 _ARROW_LIMIT = 10
 # It can also lose a key without drawing anything.
 _KEY_WAIT = 1.0
-# It erased the dialog about 0.01 s after Enter; one that still stands this long later did not
-# get the key. Longer than for the arrow: a key too many could answer the next dialog.
-_ENTER_WAIT = 3.0
 # A pause of this length ends a drawing; a key in the middle of one would answer half a screen.
 _QUIET = 0.1
 _ROWS, _COLUMNS = 50, 200
@@ -233,9 +230,9 @@ class _Screen:
         with contextlib.suppress(OSError):  # a client that is gone shows in the next read
             os.write(self._terminal, key)
 
-    def silent(self, wait: float) -> bool:
-        """Whether the client drew nothing at all in the `wait` seconds since the last key."""
-        return self._new == len(self._raw) and time.monotonic() - self._pressed >= wait
+    def silent(self) -> bool:
+        """Whether the client drew nothing since the last key, although it had time to."""
+        return self._new == len(self._raw) and time.monotonic() - self._pressed >= _KEY_WAIT
 
     def text(self) -> str:
         """All output without control sequences, decoded at once so that no cut shows."""
@@ -261,7 +258,7 @@ class _Screen:
 
 def _drive(screen: _Screen) -> LaunchProblem | None:
     """Read and answer until a session is named; None then, else the problem."""
-    arrows, confirmed, repeated = 0, False, False
+    arrows, confirmed = 0, False
     while not screen.expired():
         if not screen.draw():
             return LaunchProblem.CLIENT_ENDED
@@ -272,10 +269,8 @@ def _drive(screen: _Screen) -> LaunchProblem | None:
         if not first and any(mark in _after_trust(dialog) for mark in _DIALOG):
             return LaunchProblem.UNKNOWN_DIALOG
         chosen = _chosen(dialog)
-        if arrows and not confirmed and screen.silent(_KEY_WAIT):
+        if arrows and not confirmed and screen.silent():
             chosen = False
-        elif confirmed and not repeated and screen.silent(_ENTER_WAIT):
-            confirmed, repeated, chosen = False, True, True
         if chosen and not confirmed:
             screen.press(_ENTER)
             confirmed = True

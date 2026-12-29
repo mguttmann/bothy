@@ -48,6 +48,7 @@ _SLOW = re.compile(
     re.MULTILINE,
 )
 _MOVED_CALL = re.compile(r"MCP tool \"[^\n]* the background as task ([\w-]+)")
+_LONGEST = 10**12  # milliseconds; a time limit above that is none
 _WORD = re.compile(r"[\w-]+")
 
 
@@ -61,6 +62,8 @@ class OpenTask:
         ids: every ID by which a later entry can name it.
         handed_over: whether an agent gave its text to the session already.
         expires: Unix time at which a watch ends by itself, None without a known one.
+        given_up: whether a message came after a silence longer than its limit. It holds no turn
+            any more, but its outcome is still not known.
     """
 
     kind: str
@@ -68,6 +71,7 @@ class OpenTask:
     ids: frozenset[str]
     handed_over: bool = False
     expires: float | None = None
+    given_up: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,7 +79,7 @@ class Background:
     """The background work of a session.
 
     Attributes:
-        open: the work that still goes on, the oldest first.
+        open: the work without an end, the oldest first and given up work last.
         reports: indexes of the entries that only report about background work, and of the late
             results of calls that went there.
         settled: those of them whose outcome the session had before; it answers none of them.
@@ -87,7 +91,7 @@ class Background:
 
 
 def open_tasks(entries: Sequence[Entry], begin: int, limits: Silence = SILENCE) -> list[OpenTask]:
-    """Return the work that is still open after `entries`, the oldest first."""
+    """Return the work without an end after `entries`: oldest first, given up work last."""
     return background_of(entries, begin, limits).open
 
 
@@ -95,7 +99,7 @@ def background_of(entries: Sequence[Entry], begin: int, limits: Silence = SILENC
     """Return the background work of `entries`.
 
     Work goes on across turns until it ends. Calls from before `begin`, where the turn starts,
-    that got no result there are over. Work also ends when a message comes after an idle time
+    that got no result there are over. Work is given up when a message comes after an idle time
     that is longer than its limit.
     """
     walk = _Walk(limits)
@@ -109,23 +113,18 @@ def background_of(entries: Sequence[Entry], begin: int, limits: Silence = SILENC
         for name, (call, since) in walk.calls.items()
         if _is_background_call(call)
     ]
-    tasks = sorted([*walk.tasks, *waiting], key=lambda task: task.since or 0.0)
+    tasks = sorted([*walk.tasks, *waiting], key=lambda task: (task.given_up, task.since or 0.0))
     return Background(tasks, frozenset(walk.reports | walk.settled), frozenset(walk.settled))
 
 
 def silent_too_long(tasks: Sequence[OpenTask], silence: float, limits: Silence) -> bool:
-    """Whether none of `tasks` counts any more after `silence` seconds without a new entry."""
-    return not _still_there(tasks, silence, limits)
-
-
-def _still_there(tasks: Sequence[OpenTask], silence: float, limits: Silence) -> list[OpenTask]:
-    """The tasks that a silence of this length does not end.
+    """Whether none of `tasks` counts any more after `silence` seconds without a new entry.
 
     An agent that still counts keeps the machine, and so the other work, alive.
     """
-    if any(task.kind not in _OF_THE_MACHINE for task in tasks) and silence < limits.agent:
-        return list(tasks)
-    return [] if silence >= limits.command else list(tasks)
+    kinds = {task.kind for task in tasks if not task.given_up}
+    limit = limits.command if kinds <= _OF_THE_MACHINE else limits.agent
+    return not kinds or silence >= limit
 
 
 class _Walk:
@@ -151,8 +150,13 @@ class _Walk:
             self._idle = None
         elif notices and self._idle is not None:
             self._idle = now
-        elif _is_message(entry) and self._idle is not None and now is not None:
-            self.tasks = _still_there(self.tasks, now - self._idle, self._limits)
+        elif (
+            _is_message(entry)
+            and self._idle is not None
+            and now is not None
+            and silent_too_long(self.tasks, now - self._idle, self._limits)
+        ):
+            self.tasks = [replace(task, given_up=True) for task in self.tasks]
         self.tasks = _handed_over(self.tasks, entry)
         if alone:
             self.reports.add(index)
@@ -194,6 +198,11 @@ class _Walk:
             self.tasks = [task for task in self.tasks if task not in known]
             kind = known[0].kind if known else _AGENT
             self.tasks.append(OpenTask(kind, since, ids))
+        else:  # whatever else it says, the work gave a sign of life
+            self.tasks = [
+                replace(task, given_up=False) if task.ids & notice.ids else task
+                for task in self.tasks
+            ]
 
     def _ends(self, notice: Notice, now: float | None) -> bool:
         """Whether the work that `notice` names is over; a time limit counts only once reached."""
@@ -284,7 +293,9 @@ def _started(
 def _expiry(facts: Mapping[str, Any] | None, since: float | None) -> float | None:
     """When a watch ends by itself."""
     limit = facts.get("timeoutMs") if facts and not facts.get("persistent") else None
-    return since + limit / 1000 if since is not None and isinstance(limit, int) else None
+    if since is None or type(limit) is not int or not 0 < limit <= _LONGEST:
+        return None
+    return since + limit / 1000
 
 
 def _stopped(call: Entry, facts: Mapping[str, Any]) -> set[str]:

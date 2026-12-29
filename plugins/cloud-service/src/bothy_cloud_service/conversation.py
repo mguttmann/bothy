@@ -144,8 +144,9 @@ class TurnReading:
     Attributes:
         state: the turn state.
         text: the last text the session wrote in this turn.
-        waits_for: the oldest open background work, None without any. With `ENDED` it is work
-            that was silent for longer than its limit: its outcome is not known.
+        waits_for: the oldest open background work, None without any. Work that was silent for
+            longer than its limit comes last; with `ENDED` it is always such work, and its
+            outcome is not known.
     """
 
     state: Turn

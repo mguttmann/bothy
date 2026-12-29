@@ -218,6 +218,28 @@ def test_a_report_without_an_answer_is_no_sure_end() -> None:
     assert not again.answered  # the text it handed over was that of its first run
 
 
+LOCAL = [
+    e.user("<local-command-caveat>x</local-command-caveat>", isMeta=True),
+    e.user("<command-name>/x</command-name>\n<command-message>x</command-message>"),
+    e.user("<local-command-stdout>x</local-command-stdout>"),
+]
+
+
+# CA-T95
+@pytest.mark.parametrize(
+    ("rows", "answered"),
+    [
+        (LOCAL[:1], True),
+        (LOCAL, False),  # a command by name could be one that the session answers
+        ([e.user("A text of a form that is not known.", isMeta=True)], False),
+    ],
+)
+def test_what_the_client_adds_after_a_stop_holds_no_turn(
+    rows: list[dict[str, Any]], answered: bool
+) -> None:
+    assert t.turn_end([*ENDED, *rows], 0) == t.TurnEnd(rows[-1]["uuid"], answered=answered)
+
+
 def at(row: dict[str, Any], seconds: float) -> dict[str, Any]:
     return row | {"timestamp": e.moment(1_800_000_000 + seconds)}
 
