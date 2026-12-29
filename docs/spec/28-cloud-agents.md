@@ -336,10 +336,10 @@ the server. The server has one more value for this chapter, `retention.cloud` ([
 | CA-T39 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence, no question any more, "Stop" until the end; "went on already" |
 | CA-T40 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
 | CA-T41 | App: an ended session marked as done, alone and with others, one of them changed meanwhile | it needs nobody and keeps its sentence; the changed one stays, and the page says so |
-| CA-T42 | App: the buttons of an account on macOS, Windows, iOS and Android | signing in and adding only on macOS, elsewhere the sentence; "Remove" not for the active account |
+| CA-T42 | App: the buttons of an account on macOS, Windows, iOS and Android | signing in and adding only on macOS, elsewhere the sentence; "Remove" not for an account that is active or is being activated, also when that begins during the question |
 | CA-T43 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | a new account stands once; the host and the service before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
 | CA-T44 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
-| CA-T45 | App: alerts of services, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
+| CA-T45 | App: every alert of 20.9 and an unknown one, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
 | CA-T46 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
 
 ## 14. Tickets
@@ -721,8 +721,9 @@ These need the owner:
 2. an account whose login has expired or expires within `client.cloud_login_warning`, unless a
    session already says it;
 3. an alert of a service (17.9), unless a session or an account already says it. The app has a
-   sentence for `login_expires_soon`; for any other code it says that the service reports a problem,
-   and names the code and the account;
+   sentence for each code of 20.9 with what the owner can do; for any other code it says that the
+   service reports a problem, and names the code and the account. `usage_unreadable` and
+   `limit_unclear` ask nothing of the owner, so they stand only in the monitoring;
 4. paused starts, as one thing, only while an order waits for them.
 
 ### 18.3 Sessions and log
@@ -751,7 +752,7 @@ The owner starts the account tasks of 17.8 here:
 | Button | Where | When |
 |---|---|---|
 | "Make active" | every app | the `local_login` is `available` |
-| "Remove" | every app, after a question | the account is not active on the computers |
+| "Remove" | every app, after a question | the account is not active on the computers and no task to activate it is open; the app reads this again after the question |
 | "Sign in again" | the Mac app | always |
 | "Add account" with a name | the Mac app | always |
 
@@ -760,7 +761,8 @@ sentence, and where a login ends soon it adds "You renew the login on your Mac."
 code ask for the step-up.
 
 Below the account stands what is under way: the newest task of each kind while it is open, and a
-refused one for a day, with the reason in words; for a code this app does not know with the code. A
+refused one for a day, with the reason and what to do in words, for each code of 20.9; for a code
+this app does not know with the code. A
 task that ends while the page is open shows "Done". For a sign-in with a link the Mac app names the
 host of the link, one in punycode as it is, the service that sent it by its name (`service_id`, 17.8)
 and the end of its validity, and offers to open it in the browser of the system, only

@@ -15,7 +15,7 @@ import 'package:l10n/l10n.dart';
 import '../app/providers/ports.dart';
 import '../app/router.dart';
 import 'cloud_api.dart';
-import 'cloud_facts.dart' show cloudServiceSilent;
+import 'cloud_facts.dart' show cloudAlertNeedsOwner, cloudServiceSilent;
 import 'cloud_polled.dart';
 import 'cloud_states.dart';
 import 'cloud_widgets.dart';
@@ -99,7 +99,7 @@ class CloudMonitoringView extends ConsumerWidget {
                 cloudAlertText(l, a, data.accounts),
                 l.cloudSince(times.when(a.since)),
               ].join(' · '),
-              color: colors.warningFg,
+              color: cloudAlertNeedsOwner(a) ? colors.warningFg : null,
             ),
         ],
         if (!s.hasKey)

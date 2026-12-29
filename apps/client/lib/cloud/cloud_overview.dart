@@ -229,7 +229,8 @@ class _OverviewBodyState extends ConsumerState<_OverviewBody> {
                 ),
                 const SizedBox(height: DsSpace.s4),
                 CloudNote(l.cloudSince(times.when(a.since))),
-                if (a.code == cloudAlertLogin) const CloudLoginOnMac(),
+                if (a.code == cloudAlertLogin || a.code == cloudAlertUnusable)
+                  const CloudLoginOnMac(),
               ],
             ),
           ),

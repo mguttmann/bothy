@@ -13562,7 +13562,8 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ein kurzer Name, den du erkennst, nicht die E-Mail-Adresse.';
 
   @override
-  String get cloudAddNameRefused => 'Schreib einen Namen ohne das Zeichen @.';
+  String get cloudAddNameRefused =>
+      'Erlaubt sind die Buchstaben a bis z, Ziffern, Punkt, Bindestrich und Unterstrich.';
 
   @override
   String get cloudAddStart => 'Anmeldung starten';
@@ -13643,13 +13644,55 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get cloudTaskReplaced => 'Eine neuere Anfrage hat sie ersetzt.';
+  String get cloudTaskReplaced =>
+      'Eine neuere Anfrage hat sie ersetzt. Du musst nichts tun.';
 
   @override
   String get cloudTaskExpired => 'Es hat zu lange gedauert. Fang neu an.';
 
   @override
-  String get cloudTaskTooMany => 'Der Code war zu oft falsch. Fang neu an.';
+  String get cloudTaskTooMany =>
+      'Der Code war zu oft falsch. Fang neu an und kopiere den ganzen Code.';
+
+  @override
+  String get cloudTaskActivationUnavailable =>
+      'Bothy kann die Konten noch nicht umschalten. Das macht vorerst weiter der bisherige Rotator auf deinem Rechner. Wechsle das Konto dort.';
+
+  @override
+  String get cloudTaskAccountActive =>
+      'Das Konto ist auf deinen Rechnern aktiv oder wird es gerade. Aktiviere erst ein anderes und entferne dann dieses.';
+
+  @override
+  String get cloudTaskActiveUnknown =>
+      'Es ist gerade nicht sicher, welches Konto auf deinen Rechnern aktiv ist. Deshalb bleibt das Konto da. Versuch es in ein paar Minuten noch einmal. Hilft das nicht, sieh auf dem Rechner nach dem Rotator.';
+
+  @override
+  String get cloudTaskAccountExcluded =>
+      'Dieses Konto ist von der Cloud ausgeschlossen. Nimm ein anderes.';
+
+  @override
+  String get cloudTaskAccountKnown =>
+      'Dieses Konto steht schon in der Liste. Melde dich mit einem anderen an, oder melde das vorhandene neu an.';
+
+  @override
+  String get cloudTaskOtherAccount =>
+      'Du hast dich mit einem anderen Konto angemeldet. Die alte Anmeldung bleibt. Fang neu an und nimm das richtige Konto, am besten in einem privaten Fenster.';
+
+  @override
+  String get cloudTaskLabelForm =>
+      'Der Name geht nicht. Erlaubt sind die Buchstaben a bis z, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 64 Zeichen. Wähle einen anderen.';
+
+  @override
+  String get cloudTaskLabelTaken =>
+      'So heißt schon ein Konto in der Liste. Wähle einen anderen Namen.';
+
+  @override
+  String get cloudTaskNoLink =>
+      'Der Dienst hat keinen Link für die Anmeldung bekommen. Versuch es später noch einmal. Hilft das nicht, sieh auf dem Rechner nach dem Claude-Programm.';
+
+  @override
+  String get cloudTaskFailed =>
+      'Es hat sich nichts geändert, oder die Änderung steht schon in der Liste. Versuch es noch einmal. Hilft das nicht, steht der Grund auf dem Rechner im Protokoll des Dienstes.';
 
   @override
   String cloudTaskOther(String code) {
@@ -13659,6 +13702,35 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get cloudTaskUnknown =>
       'Die Anfrage ist in einem Zustand, den diese App noch nicht kennt.';
+
+  @override
+  String cloudAlertLoginUnusable(String account) {
+    return 'Die Anmeldung von $account gilt nicht mehr, deshalb bekommt es keine Arbeit. Melde das Konto neu an.';
+  }
+
+  @override
+  String get cloudAlertLoginsLocked =>
+      'Der Dienst findet keine Anmeldung, meist nach einem Neustart des Rechners. Melde dich einmal am Rechner an. Dann geht es von selbst weiter.';
+
+  @override
+  String cloudAlertUsageUnreadable(String account) {
+    return 'Der Verbrauch von $account lässt sich nicht lesen, deshalb bekommt es keine Arbeit. Der Dienst versucht es weiter. Du musst nichts tun.';
+  }
+
+  @override
+  String cloudAlertLimitUnclear(String account) {
+    return 'Der Anbieter hat $account abgelehnt, obwohl noch etwas frei ist. Es ruht höchstens einige Stunden. Du musst nichts tun. Kommt das wieder, sieh beim Anbieter nach dem Konto.';
+  }
+
+  @override
+  String cloudAlertPaidUsage(String account) {
+    return 'Bei $account ist bezahlte Zusatznutzung an, deshalb bekommt es keine Arbeit. Schalte sie beim Anbieter aus.';
+  }
+
+  @override
+  String cloudAlertNoEnvironment(String account) {
+    return '$account hat noch keine Cloud-Umgebung und startet deshalb keine Cloud-Sitzung. Lege beim Anbieter eine an und trage sie auf dem Rechner in die Kontenliste ein.';
+  }
 
   @override
   String cloudAlert(String code) {

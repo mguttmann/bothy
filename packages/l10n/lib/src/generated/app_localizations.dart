@@ -21320,10 +21320,10 @@ abstract class AppLocalizations {
   /// **'A short name you recognize, not the email address.'**
   String get cloudAddNameHint;
 
-  /// Error of the name of a new account that looks like an email address.
+  /// Error of the name of a new account with a character the service does not take.
   ///
   /// In en, this message translates to:
-  /// **'Write a name without the sign @.'**
+  /// **'Use only the letters a to z, digits, dots, hyphens and underscores.'**
   String get cloudAddNameRefused;
 
   /// Button of the dialog that adds an account.
@@ -21449,7 +21449,7 @@ abstract class AppLocalizations {
   /// Why a task about an account ended: code replaced.
   ///
   /// In en, this message translates to:
-  /// **'A newer request replaced it.'**
+  /// **'A newer request replaced it. There is nothing to do.'**
   String get cloudTaskReplaced;
 
   /// Why a task about an account ended: code expired.
@@ -21461,8 +21461,68 @@ abstract class AppLocalizations {
   /// Why a sign-in ended: code too_many_answers.
   ///
   /// In en, this message translates to:
-  /// **'The code was wrong too often. Start again.'**
+  /// **'The code was wrong too often. Start again and copy the whole code.'**
   String get cloudTaskTooMany;
+
+  /// Reason of a refused task about an account, code activation_unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Bothy cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.'**
+  String get cloudTaskActivationUnavailable;
+
+  /// Reason of a refused task about an account, code account_active.
+  ///
+  /// In en, this message translates to:
+  /// **'The account is active on your computers, or is just being made active. Make another one active first, then remove this one.'**
+  String get cloudTaskAccountActive;
+
+  /// Reason of a refused task about an account, code active_unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'It is not certain right now which account is active on your computers, so the account stays. Try again in a few minutes. If that does not help, check the rotator on the computer.'**
+  String get cloudTaskActiveUnknown;
+
+  /// Reason of a refused task about an account, code account_excluded.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is excluded from the cloud. Use another one.'**
+  String get cloudTaskAccountExcluded;
+
+  /// Reason of a refused task about an account, code account_known.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is on the list already. Sign in with another one, or sign in again for the one on the list.'**
+  String get cloudTaskAccountKnown;
+
+  /// Reason of a refused task about an account, code other_account.
+  ///
+  /// In en, this message translates to:
+  /// **'You signed in with another account. The old login stays. Start again and use the right account, best in a private window.'**
+  String get cloudTaskOtherAccount;
+
+  /// Reason of a refused task about an account, code label_form.
+  ///
+  /// In en, this message translates to:
+  /// **'The name does not work. It can have the letters a to z, digits, dots, hyphens and underscores, at most 64 characters. Choose another one.'**
+  String get cloudTaskLabelForm;
+
+  /// Reason of a refused task about an account, code label_taken.
+  ///
+  /// In en, this message translates to:
+  /// **'An account on the list has this name already. Choose another name.'**
+  String get cloudTaskLabelTaken;
+
+  /// Reason of a refused task about an account, code no_link.
+  ///
+  /// In en, this message translates to:
+  /// **'The service got no link for the sign-in. Try again later. If that does not help, check the Claude program on the computer.'**
+  String get cloudTaskNoLink;
+
+  /// Reason of a refused task about an account, code failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changed, or the change is on the list already. Try again. If that does not help, the log of the service on the computer has the reason.'**
+  String get cloudTaskFailed;
 
   /// Why a task about an account ended: a code this app does not know.
   ///
@@ -21475,6 +21535,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The request is in a state that this app does not know yet.'**
   String get cloudTaskUnknown;
+
+  /// Alert of a service, code login_unusable.
+  ///
+  /// In en, this message translates to:
+  /// **'The login of {account} no longer works, so it gets no work. Sign in again.'**
+  String cloudAlertLoginUnusable(String account);
+
+  /// Alert of a service, code logins_locked.
+  ///
+  /// In en, this message translates to:
+  /// **'The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself.'**
+  String get cloudAlertLoginsLocked;
+
+  /// Alert of a service, code usage_unreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'The usage of {account} cannot be read, so it gets no work. The service keeps trying. There is nothing to do.'**
+  String cloudAlertUsageUnreadable(String account);
+
+  /// Alert of a service, code limit_unclear.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider refused {account} although there is room left. It rests for some hours at most. There is nothing to do. If it comes back, look at the account at the provider.'**
+  String cloudAlertLimitUnclear(String account);
+
+  /// Alert of a service, code paid_usage_on.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid extra usage is on for {account}, so it gets no work. Switch it off at the provider.'**
+  String cloudAlertPaidUsage(String account);
+
+  /// Alert of a service, code environment_missing.
+  ///
+  /// In en, this message translates to:
+  /// **'{account} has no cloud environment yet, so it takes no cloud session. Make one at the provider and enter it in the account list on the computer.'**
+  String cloudAlertNoEnvironment(String account);
 
   /// An alert of a service with a code this app does not know.
   ///

@@ -61,6 +61,25 @@ List<CloudAccountTask> cloudTasksShown(
   ];
 }
 
+/// Why a task was refused and what the owner can do, for each [code] of 28 20.9; one that this app
+/// does not know is named as it is.
+String cloudRefusalText(AppLocalizations l, String code) => switch (code) {
+  'replaced' => l.cloudTaskReplaced,
+  'expired' => l.cloudTaskExpired,
+  'too_many_answers' => l.cloudTaskTooMany,
+  'activation_unavailable' => l.cloudTaskActivationUnavailable,
+  'account_active' => l.cloudTaskAccountActive,
+  'active_unknown' => l.cloudTaskActiveUnknown,
+  'account_excluded' => l.cloudTaskAccountExcluded,
+  'account_known' => l.cloudTaskAccountKnown,
+  'other_account' => l.cloudTaskOtherAccount,
+  'label_form' => l.cloudTaskLabelForm,
+  'label_taken' => l.cloudTaskLabelTaken,
+  'no_link' => l.cloudTaskNoLink,
+  'failed' => l.cloudTaskFailed,
+  _ => l.cloudTaskOther(code),
+};
+
 /// One task with its state and, for a sign-in on the Mac, what the owner does next.
 class CloudTaskView extends ConsumerStatefulWidget {
   /// Creates the view of [task].
@@ -68,6 +87,7 @@ class CloudTaskView extends ConsumerStatefulWidget {
     super.key,
     required this.port,
     required this.task,
+    required this.read,
     required this.refresh,
   });
 
@@ -76,6 +96,9 @@ class CloudTaskView extends ConsumerStatefulWidget {
 
   /// The task.
   final CloudAccountTask task;
+
+  /// The answer of the server that [task] is from: another object after each read that worked.
+  final Object read;
 
   /// Reads the page again.
   final Future<void> Function() refresh;
@@ -91,6 +114,9 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
 
   /// The link whose code was sent from here.
   String? _sentFor;
+
+  /// What the page had read when the server took that code. Until the next read the code waits.
+  Object? _sentRead;
 
   /// The service that sent the link, with its name, null when it is not in the list any more; null
   /// before the names were read.
@@ -179,7 +205,10 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
         code,
         purpose: l.stepUpPurposeCloudCode,
       );
-      _sentFor = task.link;
+      if (mounted) {
+        _sentFor = task.link;
+        _sentRead = widget.read;
+      }
     } on Object catch (e) {
       final f = apiFailureOrInternal(e);
       failure = switch ((f.code, f.reason)) {
@@ -209,6 +238,9 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
         task.kind == CloudAccountTaskKind.signIn ||
         task.kind == CloudAccountTaskKind.add;
     final failure = _failure;
+    final codeWaits =
+        task.answerReady ||
+        _sentFor == task.link && identical(_sentRead, widget.read);
     final title = switch (task.kind) {
       CloudAccountTaskKind.activate => l.cloudActivate,
       CloudAccountTaskKind.remove => l.cloudRemove,
@@ -219,7 +251,7 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
     final text = switch (task.state) {
       CloudAccountTaskState.waiting => l.cloudTaskWaiting,
       CloudAccountTaskState.link when !mac => l.cloudTaskOnMac,
-      CloudAccountTaskState.link when task.answerReady => l.cloudTaskCodeWaits,
+      CloudAccountTaskState.link when codeWaits => l.cloudTaskCodeWaits,
       CloudAccountTaskState.link when _sentFor == task.link && !_busy =>
         l.cloudTaskCodeLost,
       CloudAccountTaskState.link when _sentFor != null && !_busy =>
@@ -229,14 +261,8 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
       CloudAccountTaskState.done => l.cloudTaskDone(times.when(task.updatedAt)),
       CloudAccountTaskState.refused => [
         l.cloudTaskRefused(times.when(task.updatedAt)),
-        switch (task.code) {
-          null => null,
-          'replaced' => l.cloudTaskReplaced,
-          'expired' => l.cloudTaskExpired,
-          'too_many_answers' => l.cloudTaskTooMany,
-          final code => l.cloudTaskOther(code),
-        },
-      ].nonNulls.join('\n'),
+        if (task.code case final code?) cloudRefusalText(l, code),
+      ].join('\n'),
       _ => l.cloudTaskUnknown,
     };
     return Container(
@@ -269,7 +295,7 @@ class _CloudTaskViewState extends ConsumerState<CloudTaskView> {
           if (task.state == CloudAccountTaskState.link &&
               signsIn &&
               mac &&
-              !task.answerReady)
+              !codeWaits)
             ..._signIn(l, times),
           if (failure != null)
             Semantics(

@@ -178,6 +178,12 @@ void main() {
       expect(v.level, CloudBarLevel.needs);
       expect(v.alerts, [en.cloudAlert('disk_full')]);
       expect(v.tooltip, contains(en.cloudNeedsYouCount(1)));
+      final quiet = viewOf(
+        [active()],
+        alerts: [('usage_unreadable', accountA)],
+      );
+      expect(quiet.level, CloudBarLevel.ok);
+      expect(quiet.alerts, isEmpty);
     });
   });
 

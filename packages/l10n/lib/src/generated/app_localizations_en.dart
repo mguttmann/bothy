@@ -13484,7 +13484,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'A short name you recognize, not the email address.';
 
   @override
-  String get cloudAddNameRefused => 'Write a name without the sign @.';
+  String get cloudAddNameRefused =>
+      'Use only the letters a to z, digits, dots, hyphens and underscores.';
 
   @override
   String get cloudAddStart => 'Start sign-in';
@@ -13565,13 +13566,55 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get cloudTaskReplaced => 'A newer request replaced it.';
+  String get cloudTaskReplaced =>
+      'A newer request replaced it. There is nothing to do.';
 
   @override
   String get cloudTaskExpired => 'It took too long. Start again.';
 
   @override
-  String get cloudTaskTooMany => 'The code was wrong too often. Start again.';
+  String get cloudTaskTooMany =>
+      'The code was wrong too often. Start again and copy the whole code.';
+
+  @override
+  String get cloudTaskActivationUnavailable =>
+      'Bothy cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.';
+
+  @override
+  String get cloudTaskAccountActive =>
+      'The account is active on your computers, or is just being made active. Make another one active first, then remove this one.';
+
+  @override
+  String get cloudTaskActiveUnknown =>
+      'It is not certain right now which account is active on your computers, so the account stays. Try again in a few minutes. If that does not help, check the rotator on the computer.';
+
+  @override
+  String get cloudTaskAccountExcluded =>
+      'This account is excluded from the cloud. Use another one.';
+
+  @override
+  String get cloudTaskAccountKnown =>
+      'This account is on the list already. Sign in with another one, or sign in again for the one on the list.';
+
+  @override
+  String get cloudTaskOtherAccount =>
+      'You signed in with another account. The old login stays. Start again and use the right account, best in a private window.';
+
+  @override
+  String get cloudTaskLabelForm =>
+      'The name does not work. It can have the letters a to z, digits, dots, hyphens and underscores, at most 64 characters. Choose another one.';
+
+  @override
+  String get cloudTaskLabelTaken =>
+      'An account on the list has this name already. Choose another name.';
+
+  @override
+  String get cloudTaskNoLink =>
+      'The service got no link for the sign-in. Try again later. If that does not help, check the Claude program on the computer.';
+
+  @override
+  String get cloudTaskFailed =>
+      'Nothing changed, or the change is on the list already. Try again. If that does not help, the log of the service on the computer has the reason.';
 
   @override
   String cloudTaskOther(String code) {
@@ -13581,6 +13624,35 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cloudTaskUnknown =>
       'The request is in a state that this app does not know yet.';
+
+  @override
+  String cloudAlertLoginUnusable(String account) {
+    return 'The login of $account no longer works, so it gets no work. Sign in again.';
+  }
+
+  @override
+  String get cloudAlertLoginsLocked =>
+      'The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself.';
+
+  @override
+  String cloudAlertUsageUnreadable(String account) {
+    return 'The usage of $account cannot be read, so it gets no work. The service keeps trying. There is nothing to do.';
+  }
+
+  @override
+  String cloudAlertLimitUnclear(String account) {
+    return 'The provider refused $account although there is room left. It rests for some hours at most. There is nothing to do. If it comes back, look at the account at the provider.';
+  }
+
+  @override
+  String cloudAlertPaidUsage(String account) {
+    return 'Paid extra usage is on for $account, so it gets no work. Switch it off at the provider.';
+  }
+
+  @override
+  String cloudAlertNoEnvironment(String account) {
+    return '$account has no cloud environment yet, so it takes no cloud session. Make one at the provider and enter it in the account list on the computer.';
+  }
 
   @override
   String cloudAlert(String code) {

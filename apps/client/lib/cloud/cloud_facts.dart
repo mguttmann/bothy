@@ -115,6 +115,11 @@ CloudNeeds cloudNeeds({
           (a.loginExpiresAt?.isBefore(now.add(loginWarning)) ?? false))
         a,
   ]..sort((a, b) => a.loginExpiresAt!.compareTo(b.loginExpiresAt!));
+  final over = {
+    ...named,
+    for (final a in logins)
+      if (!a.loginExpiresAt!.isAfter(now)) a.id,
+  };
   named.addAll([for (final a in logins) a.id]);
   // Two services may say the same.
   final said = <(String, String?)>{};
@@ -124,7 +129,9 @@ CloudNeeds cloudNeeds({
     alerts: [
       for (final s in services)
         for (final a in s.alerts)
-          if (!(a.code == cloudAlertLogin && named.contains(a.accountId)) &&
+          if (cloudAlertNeedsOwner(a) &&
+              !(a.code == cloudAlertLogin && named.contains(a.accountId)) &&
+              !(a.code == cloudAlertUnusable && over.contains(a.accountId)) &&
               said.add((a.code, a.accountId)))
             a,
     ],
@@ -134,6 +141,14 @@ CloudNeeds cloudNeeds({
 
 /// The alert of a service about a login that ends soon.
 const String cloudAlertLogin = 'login_expires_soon';
+
+/// The alert of a service about a login that no longer works.
+const String cloudAlertUnusable = 'login_unusable';
+
+/// Whether the owner can do something about [alert] (28 20.9). The service goes on by itself after
+/// the others; one that this app does not know counts.
+bool cloudAlertNeedsOwner(CloudAlert alert) =>
+    !const {'usage_unreadable', 'limit_unclear'}.contains(alert.code);
 
 /// Whether [service] should have reported again by [now]: its last report is older than its own
 /// interval and [grace]. Without an interval nobody can tell.

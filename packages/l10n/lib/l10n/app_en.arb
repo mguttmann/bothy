@@ -20013,9 +20013,9 @@
   "@cloudAddNameHint": {
     "description": "Hint of the name of a new account."
   },
-  "cloudAddNameRefused": "Write a name without the sign @.",
+  "cloudAddNameRefused": "Use only the letters a to z, digits, dots, hyphens and underscores.",
   "@cloudAddNameRefused": {
-    "description": "Error of the name of a new account that looks like an email address."
+    "description": "Error of the name of a new account with a character the service does not take."
   },
   "cloudAddStart": "Start sign-in",
   "@cloudAddStart": {
@@ -20133,7 +20133,7 @@
       }
     }
   },
-  "cloudTaskReplaced": "A newer request replaced it.",
+  "cloudTaskReplaced": "A newer request replaced it. There is nothing to do.",
   "@cloudTaskReplaced": {
     "description": "Why a task about an account ended: code replaced."
   },
@@ -20141,9 +20141,49 @@
   "@cloudTaskExpired": {
     "description": "Why a task about an account ended: code expired."
   },
-  "cloudTaskTooMany": "The code was wrong too often. Start again.",
+  "cloudTaskTooMany": "The code was wrong too often. Start again and copy the whole code.",
   "@cloudTaskTooMany": {
     "description": "Why a sign-in ended: code too_many_answers."
+  },
+  "cloudTaskActivationUnavailable": "Bothy cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.",
+  "@cloudTaskActivationUnavailable": {
+    "description": "Reason of a refused task about an account, code activation_unavailable."
+  },
+  "cloudTaskAccountActive": "The account is active on your computers, or is just being made active. Make another one active first, then remove this one.",
+  "@cloudTaskAccountActive": {
+    "description": "Reason of a refused task about an account, code account_active."
+  },
+  "cloudTaskActiveUnknown": "It is not certain right now which account is active on your computers, so the account stays. Try again in a few minutes. If that does not help, check the rotator on the computer.",
+  "@cloudTaskActiveUnknown": {
+    "description": "Reason of a refused task about an account, code active_unknown."
+  },
+  "cloudTaskAccountExcluded": "This account is excluded from the cloud. Use another one.",
+  "@cloudTaskAccountExcluded": {
+    "description": "Reason of a refused task about an account, code account_excluded."
+  },
+  "cloudTaskAccountKnown": "This account is on the list already. Sign in with another one, or sign in again for the one on the list.",
+  "@cloudTaskAccountKnown": {
+    "description": "Reason of a refused task about an account, code account_known."
+  },
+  "cloudTaskOtherAccount": "You signed in with another account. The old login stays. Start again and use the right account, best in a private window.",
+  "@cloudTaskOtherAccount": {
+    "description": "Reason of a refused task about an account, code other_account."
+  },
+  "cloudTaskLabelForm": "The name does not work. It can have the letters a to z, digits, dots, hyphens and underscores, at most 64 characters. Choose another one.",
+  "@cloudTaskLabelForm": {
+    "description": "Reason of a refused task about an account, code label_form."
+  },
+  "cloudTaskLabelTaken": "An account on the list has this name already. Choose another name.",
+  "@cloudTaskLabelTaken": {
+    "description": "Reason of a refused task about an account, code label_taken."
+  },
+  "cloudTaskNoLink": "The service got no link for the sign-in. Try again later. If that does not help, check the Claude program on the computer.",
+  "@cloudTaskNoLink": {
+    "description": "Reason of a refused task about an account, code no_link."
+  },
+  "cloudTaskFailed": "Nothing changed, or the change is on the list already. Try again. If that does not help, the log of the service on the computer has the reason.",
+  "@cloudTaskFailed": {
+    "description": "Reason of a refused task about an account, code failed."
   },
   "cloudTaskOther": "The service names this reason: {code}",
   "@cloudTaskOther": {
@@ -20158,6 +20198,60 @@
   "cloudTaskUnknown": "The request is in a state that this app does not know yet.",
   "@cloudTaskUnknown": {
     "description": "A task about an account in a state of a newer server."
+  },
+  "cloudAlertLoginUnusable": "The login of {account} no longer works, so it gets no work. Sign in again.",
+  "@cloudAlertLoginUnusable": {
+    "description": "Alert of a service, code login_unusable.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertLoginsLocked": "The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself.",
+  "@cloudAlertLoginsLocked": {
+    "description": "Alert of a service, code logins_locked."
+  },
+  "cloudAlertUsageUnreadable": "The usage of {account} cannot be read, so it gets no work. The service keeps trying. There is nothing to do.",
+  "@cloudAlertUsageUnreadable": {
+    "description": "Alert of a service, code usage_unreadable.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertLimitUnclear": "The provider refused {account} although there is room left. It rests for some hours at most. There is nothing to do. If it comes back, look at the account at the provider.",
+  "@cloudAlertLimitUnclear": {
+    "description": "Alert of a service, code limit_unclear.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertPaidUsage": "Paid extra usage is on for {account}, so it gets no work. Switch it off at the provider.",
+  "@cloudAlertPaidUsage": {
+    "description": "Alert of a service, code paid_usage_on.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertNoEnvironment": "{account} has no cloud environment yet, so it takes no cloud session. Make one at the provider and enter it in the account list on the computer.",
+  "@cloudAlertNoEnvironment": {
+    "description": "Alert of a service, code environment_missing.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
   },
   "cloudAlert": "The service reports a problem: {code}",
   "@cloudAlert": {

@@ -168,6 +168,75 @@ void main() {
     expect(cloud.taskList.single.kind, CloudAccountTaskKind.remove);
   });
 
+  testWidgets('an account that is or becomes active is not removed', (
+    tester,
+  ) async {
+    cloud.taskList = [
+      accountTask(
+        3,
+        CloudAccountTaskKind.activate,
+        CloudAccountTaskState.waiting,
+        accountId: accountB,
+      ),
+    ];
+    await pump(tester);
+    expect(of(accountB, 'remove'), findsNothing);
+
+    // It becomes active, or is about to, while the question stands there.
+    final activation = cloud.taskList;
+    for (final byTask in [true, false]) {
+      cloud
+        ..taskList = []
+        ..accountList = [
+          account(accountA, 'Account A', localLogin: CloudLocalLogin.active),
+          account(accountB, 'Account B', localLogin: CloudLocalLogin.available),
+        ];
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester);
+      await tap(tester, of(accountB, 'remove'));
+      if (byTask) {
+        cloud.taskList = activation;
+      } else {
+        cloud.accountList = [
+          account(accountA, 'Account A', localLogin: CloudLocalLogin.available),
+          account(accountB, 'Account B', localLogin: CloudLocalLogin.active),
+        ];
+      }
+      await tap(tester, key('cloud.remove.confirm'));
+      expect(cloud.asked, isEmpty);
+      expect(
+        find.descendant(
+          of: key('cloud.account.$accountB'),
+          matching: find.text(en.cloudTaskAccountActive),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('a new wish takes the old failure away', (tester) async {
+    await pump(tester);
+    cloud.failure = offline();
+    await tap(
+      tester,
+      find.descendant(
+        of: key('cloud.account.$accountB'),
+        matching: key('cloud.account.pause'),
+      ),
+    );
+    final offlineHere = find.descendant(
+      of: key('cloud.account.$accountB'),
+      matching: find.text(en.newProjectErrOffline),
+    );
+    expect(offlineHere, findsOneWidget);
+    cloud
+      ..failure = null
+      ..refused = refusal(404, 'not_found');
+    await tap(tester, of(accountB, 'activate'));
+    expect(offlineHere, findsNothing);
+    expect(find.text(en.problemNotFound), findsOneWidget);
+  });
+
   testWidgets('a refused wish says why at its account', (tester) async {
     cloud.refused = refusal(404, 'not_found');
     await pump(tester);
@@ -191,12 +260,16 @@ void main() {
     await tester.pump();
     expect(find.text(en.cloudAddNameRefused), findsOneWidget);
     expect(start().onPressed, isNull);
-    await tester.enterText(key('cloud.add.name'), ' Account C ');
+    // The service takes no space (28 20.9, `label_form`).
+    await tester.enterText(key('cloud.add.name'), 'Account C');
+    await tester.pump();
+    expect(start().onPressed, isNull);
+    await tester.enterText(key('cloud.add.name'), ' Account-C ');
     await tester.pump();
     await tap(tester, key('cloud.add.start'));
-    expect(cloud.asked, [en.stepUpPurposeCloudAdd('Account C')]);
-    expect(cloud.taskList.single.label, 'Account C');
-    expect(find.text(en.cloudTaskAdd(dsIsolate('Account C'))), findsOneWidget);
+    expect(cloud.asked, [en.stepUpPurposeCloudAdd('Account-C')]);
+    expect(cloud.taskList.single.label, 'Account-C');
+    expect(find.text(en.cloudTaskAdd(dsIsolate('Account-C'))), findsOneWidget);
   });
 
   testWidgets('a new account stands once, also when the service names it', (
@@ -358,6 +431,29 @@ void main() {
     expect(cloud.codes, isEmpty);
   });
 
+  testWidgets('a code that arrived is not called lost before the next read', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, of(accountA, 'signIn'));
+    await toLink(tester, 'https://login.example.com/start');
+    await tester.enterText(key('cloud.task.code'), example);
+    await tester.pump();
+    cloud.failure = offline();
+    await tap(tester, key('cloud.task.send'));
+    expect(cloud.codes, [example]);
+    expect(find.text(en.cloudTaskCodeLost), findsNothing);
+    expect(find.text(en.cloudTaskCodeWaits), findsOneWidget);
+    expect(key('cloud.task.code'), findsNothing);
+    // Read again: now the page knows.
+    cloud
+      ..failure = null
+      ..moveTask((b) => b..answerReady = false);
+    await tap(tester, find.text(en.cloudRefresh));
+    expect(find.text(en.cloudTaskCodeLost), findsOneWidget);
+    expect(key('cloud.task.code'), findsOneWidget);
+  });
+
   testWidgets('leaving the page forgets a code that was not sent', (
     tester,
   ) async {
@@ -410,6 +506,16 @@ void main() {
       ('replaced', en.cloudTaskReplaced),
       ('expired', en.cloudTaskExpired),
       ('too_many_answers', en.cloudTaskTooMany),
+      ('activation_unavailable', en.cloudTaskActivationUnavailable),
+      ('account_active', en.cloudTaskAccountActive),
+      ('active_unknown', en.cloudTaskActiveUnknown),
+      ('account_excluded', en.cloudTaskAccountExcluded),
+      ('account_known', en.cloudTaskAccountKnown),
+      ('other_account', en.cloudTaskOtherAccount),
+      ('label_form', en.cloudTaskLabelForm),
+      ('label_taken', en.cloudTaskLabelTaken),
+      ('no_link', en.cloudTaskNoLink),
+      ('failed', en.cloudTaskFailed),
       ('login_failed', en.cloudTaskOther('login_failed')),
     ]) {
       cloud.taskList = [
@@ -475,6 +581,12 @@ void main() {
     await wish(cloudNow, signIn: true);
     expect(cloud.asked.last, en.stepUpPurposeCloudSignIn('Account B'));
     await poll(tester);
+    expect(cloud.asked, hasLength(2));
+
+    // Signing in is for the Mac alone, whatever asks for it.
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, platform: 'windows');
+    await wish(cloudNow, signIn: true);
     expect(cloud.asked, hasLength(2));
   });
 }

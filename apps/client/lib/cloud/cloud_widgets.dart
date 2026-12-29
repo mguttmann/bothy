@@ -437,8 +437,8 @@ class CloudLoginOnMac extends ConsumerWidget {
       : CloudNote(AppLocalizations.of(context).cloudLoginOnMac);
 }
 
-/// The sentence of [alert] of a service: the server has only a code (28 17.9), so one that this
-/// app does not know is named as it is.
+/// The sentence of [alert] of a service: the server has only a code (28 17.9, 20.9), so one that
+/// this app does not know is named as it is.
 String cloudAlertText(
   AppLocalizations l,
   CloudAlert alert,
@@ -448,10 +448,17 @@ String cloudAlertText(
   for (final a in accounts) {
     if (a.id == alert.accountId) account = dsIsolate(a.label);
   }
-  if (account == null) return l.cloudAlert(alert.code);
-  return alert.code == cloudAlertLogin
-      ? l.cloudAccountLoginExpires(account)
-      : l.cloudAlertAccount(account, alert.code);
+  return switch ((alert.code, account)) {
+    ('logins_locked', _) => l.cloudAlertLoginsLocked,
+    (final code, null) => l.cloudAlert(code),
+    (cloudAlertLogin, final a?) => l.cloudAccountLoginExpires(a),
+    (cloudAlertUnusable, final a?) => l.cloudAlertLoginUnusable(a),
+    ('usage_unreadable', final a?) => l.cloudAlertUsageUnreadable(a),
+    ('limit_unclear', final a?) => l.cloudAlertLimitUnclear(a),
+    ('paid_usage_on', final a?) => l.cloudAlertPaidUsage(a),
+    ('environment_missing', final a?) => l.cloudAlertNoEnvironment(a),
+    (final code, final a?) => l.cloudAlertAccount(a, code),
+  };
 }
 
 /// "Show more" under a list of which the server has another page.

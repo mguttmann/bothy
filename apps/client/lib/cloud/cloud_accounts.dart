@@ -28,6 +28,9 @@ import 'cloud_widgets.dart';
 typedef _Data = ({
   List<CloudAccountInfo> accounts,
   List<CloudAccountTask> tasks,
+
+  /// Tells this read from every other one.
+  Object read,
 });
 
 /// The accounts over [port].
@@ -42,7 +45,7 @@ class CloudAccountsView extends StatelessWidget {
     final accounts = port.accounts();
     final tasks = port.accountTasks();
     await Future.wait<void>([accounts, tasks]);
-    return (accounts: await accounts, tasks: await tasks);
+    return (accounts: await accounts, tasks: await tasks, read: Object());
   }
 
   @override
@@ -73,6 +76,7 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
   /// The tasks that were open while this page showed them.
   final Set<String> _seen = {};
   bool _busy = false;
+  int _starts = 0;
 
   /// Why the last wish failed, and the account it was about; null for a new one.
   ({String? accountId, String text})? _failure;
@@ -104,6 +108,7 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
     final name = account?.label ?? label!;
     setState(() {
       _busy = true;
+      _starts++;
       _failure = null;
     });
     String? failure;
@@ -138,6 +143,8 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
     final wish = ref.read(cloudWishProvider.notifier).take();
     final now = ref.read(appPortsProvider).clock.now();
     if (wish == null || now.difference(wish.at) > _wishAge) return;
+    final mac = ref.read(appPortsProvider).platform == AppPlatform.macos;
+    if (wish.signIn && !mac) return;
     for (final a in widget.data.accounts) {
       if (a.id != wish.accountId) continue;
       unawaited(
@@ -175,8 +182,36 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
         );
       },
     );
-    if ((sure ?? false) && mounted) {
+    if (!(sure ?? false) || !mounted || _busy) return;
+    // The question may have stood there for long, so the server is asked again.
+    final l = AppLocalizations.of(context);
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    String? text;
+    try {
+      final accounts = widget.port.accounts();
+      final tasks = widget.port.accountTasks();
+      await Future.wait<void>([accounts, tasks]);
+      final open = await tasks;
+      if ((await accounts).any(
+        (a) => a.id == account.id && _becomesActive(a, open),
+      )) {
+        text = l.cloudTaskAccountActive;
+      }
+    } on Object catch (e) {
+      text = apiFailureText(l, apiFailureOrInternal(e));
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (text != null) _failure = (accountId: account.id, text: text);
+    });
+    if (text == null) {
       await _start(CloudAccountTaskKind.remove, account: account);
+    } else {
+      await widget.refresh();
     }
   }
 
@@ -209,6 +244,7 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
       key: ValueKey(t.id),
       port: port,
       task: t,
+      read: data.read,
       refresh: refresh,
     );
     return Column(
@@ -245,11 +281,12 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
                 : null,
             // The active one is switched away from first, so the computers keep a login.
             onRemove:
-                a.localLogin == CloudLocalLogin.active ||
+                _becomesActive(a, data.tasks) ||
                     _underWay(tasks, CloudAccountTaskKind.remove, a)
                 ? null
                 : () => unawaited(_remove(a)),
             busy: _busy,
+            starts: _starts,
           ),
         for (final t in tasks)
           if (t.kind == CloudAccountTaskKind.add) task(t),
@@ -273,6 +310,14 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
       ],
     );
   }
+
+  /// Whether [account] is active on the computers of the owner or about to be.
+  static bool _becomesActive(
+    CloudAccountInfo account,
+    List<CloudAccountTask> tasks,
+  ) =>
+      account.localLogin == CloudLocalLogin.active ||
+      _underWay(tasks, CloudAccountTaskKind.activate, account);
 
   static bool _underWay(
     List<CloudAccountTask> tasks,
@@ -307,7 +352,10 @@ class _AddDialogState extends State<_AddDialog> {
     super.dispose();
   }
 
-  bool get _valid => _name.text.trim().isNotEmpty && !_name.text.contains('@');
+  /// What the service takes as a name (28 20.9, `label_form`).
+  static final RegExp _form = RegExp(r'^[A-Za-z0-9._-]+$');
+
+  bool get _valid => _form.hasMatch(_name.text.trim());
 
   void _done() {
     if (_valid) Navigator.of(context).pop(_name.text.trim());
@@ -328,7 +376,9 @@ class _AddDialogState extends State<_AddDialog> {
           labelText: l.cloudAddName,
           helperText: l.cloudAddNameHint,
           helperMaxLines: 3,
-          errorText: _name.text.contains('@') ? l.cloudAddNameRefused : null,
+          errorText: _valid || _name.text.trim().isEmpty
+              ? null
+              : l.cloudAddNameRefused,
           errorMaxLines: 3,
         ),
         onChanged: (_) => setState(() {}),
@@ -363,6 +413,7 @@ class _AccountCard extends ConsumerStatefulWidget {
     required this.onSignIn,
     required this.onRemove,
     required this.busy,
+    required this.starts,
   });
 
   final CloudPort port;
@@ -383,6 +434,9 @@ class _AccountCard extends ConsumerStatefulWidget {
   /// Whether a wish is being sent.
   final bool busy;
 
+  /// Counts the wishes that were sent.
+  final int starts;
+
   @override
   ConsumerState<_AccountCard> createState() => _AccountCardState();
 }
@@ -393,6 +447,13 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
   /// The value the owner chose while its write runs, or null.
   bool? _pending;
   String? _failure;
+
+  @override
+  void didUpdateWidget(_AccountCard old) {
+    super.didUpdateWidget(old);
+    // A new wish about an account starts: what failed before is old.
+    if (widget.starts != old.starts) _failure = null;
+  }
 
   Future<void> _pause(bool paused) async {
     final l = AppLocalizations.of(context);

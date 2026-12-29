@@ -348,6 +348,40 @@ void main() {
         expect(find.text(en.cloudServiceSilent), findsOneWidget);
       });
 
+      testWidgets('every alert has a sentence; the ones that ask nothing of '
+          'the owner stand only in the monitoring', (tester) async {
+        final b = dsIsolate('Account B');
+        for (final (code, about, text) in [
+          (cloudAlertLogin, accountB, en.cloudAccountLoginExpires(b)),
+          ('login_unusable', accountB, en.cloudAlertLoginUnusable(b)),
+          ('logins_locked', null, en.cloudAlertLoginsLocked),
+          ('usage_unreadable', accountB, en.cloudAlertUsageUnreadable(b)),
+          ('limit_unclear', accountB, en.cloudAlertLimitUnclear(b)),
+          ('paid_usage_on', accountB, en.cloudAlertPaidUsage(b)),
+          ('environment_missing', accountB, en.cloudAlertNoEnvironment(b)),
+        ]) {
+          final cloud = busyCloud()
+            ..sessionList = []
+            ..accountList = [account(accountB, 'Account B')]
+            ..stateList = [
+              serviceState(alerts: [(code, about)]),
+            ];
+          await tester.pumpWidget(const SizedBox());
+          await pump(tester, cloud, '/cloud', phone: phone);
+          final asks = !{'usage_unreadable', 'limit_unclear'}.contains(code);
+          expect(find.text(text), asks ? findsOneWidget : findsNothing);
+          expect(
+            find.text(
+              asks ? en.cloudNeedsYouCount(1) : en.cloudNothingNeedsYou,
+            ),
+            findsOneWidget,
+          );
+          router.go('/cloud/monitoring');
+          await tester.pumpAndSettle();
+          expect(find.textContaining(text), findsOneWidget);
+        }
+      });
+
       testWidgets('the pull request opens in the browser, only as https', (
         tester,
       ) async {

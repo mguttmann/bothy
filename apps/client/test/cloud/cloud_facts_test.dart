@@ -81,6 +81,30 @@ void main() {
       expect(n.count, 3);
     });
 
+    test('an alert that asks nothing of the owner does not count, nor one '
+        'about a login that is said to be over', () {
+      final n = needs(
+        accounts: [
+          account(accountA, 'Account A', loginExpiresAt: ago(1)),
+          account(accountB, 'Account B'),
+        ],
+        services: [
+          serviceState(
+            alerts: [
+              ('usage_unreadable', accountB),
+              ('limit_unclear', accountB),
+              ('login_unusable', accountA),
+              ('login_unusable', accountB),
+            ],
+          ),
+        ],
+      );
+      expect(n.count, 2);
+      expect(n.alerts.map((a) => (a.code, a.accountId)), [
+        ('login_unusable', accountB),
+      ]);
+    });
+
     test('open sessions first, then the longest waiting one, each once', () {
       final unclear = session(1, CloudSessionState.messageUnclear, since: 5);
       final expired = session(2, CloudSessionState.loginExpired, since: 9);
