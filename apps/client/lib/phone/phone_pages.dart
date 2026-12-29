@@ -19,6 +19,7 @@ import '../app/providers/session.dart';
 import '../app/providers/target.dart';
 import '../app/router.dart';
 import '../app/target_resolver.dart';
+import '../cloud/cloud_page.dart';
 import '../forum/new_chat_view.dart';
 import '../forum/post_list_column.dart';
 import '../mentions/mentions_view.dart';
@@ -80,6 +81,13 @@ class PhonePageView extends StatelessWidget {
       ),
       PhonePageKind.settingsSection when parsed is SectionLocation =>
         PhoneSettingsSectionPage(segment: parsed.segments.firstOrNull),
+      PhonePageKind.cloud ||
+      PhonePageKind.cloudSection ||
+      PhonePageKind.cloudSession when parsed is CloudLocation => CloudPage(
+        location: parsed,
+        notFound: const PhoneNotFound(),
+        phone: true,
+      ),
       PhonePageKind.status => const AppStatusPage(notFound: PhoneNotFound()),
       PhonePageKind.hosts => const HostsScreen(),
       PhonePageKind.terminal
@@ -252,7 +260,7 @@ const List<SettingsSection> phoneSettingsSections = [
 ];
 
 /// The Me tab: the signed-in person, the settings sections (devices and sessions among them,
-/// M4-25), "Live" (M10, M6-16), the status page (M7-21), "Built-in agents" for an owner with
+/// M4-25), "Live" (M10, M6-16), the status page (M7-21), "Cloud" for an owner ([CloudEntry], M14), "Built-in agents" for an owner with
 /// built-in agents ([BuiltinAgentsEntry], A1-09), "Emergency" for an owner or a manager of a
 /// space ([EmergencyEntry], M5-09) and "Log out" (E7), which asks once ([confirmLogout]).
 class PhoneMePage extends ConsumerWidget {
@@ -339,6 +347,7 @@ class PhoneMePage extends ConsumerWidget {
           ),
           onTap: () => context.go(statusPath),
         ),
+        const CloudEntry(),
         const BuiltinAgentsEntry(),
         const EmergencyEntry(),
         // The gap is padding of the button, not an item of its own: an empty spacer would be

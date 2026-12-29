@@ -420,6 +420,10 @@ List<RouteBase> _phoneRoutes() => [
     '/mentions',
     // "Live" of the sidebar (D12).
     '/live',
+    // The area Cloud of an owner (28 18).
+    '/cloud',
+    '/cloud/:section',
+    '/cloud/:section/:id',
     '/search',
     // The terminal view of a host and the hint without one (01 D11, M4-36).
     '/hosts',
@@ -497,6 +501,10 @@ List<RouteBase> _desktopRoutes(Widget Function(Uri location) shell) {
       '/mentions',
       // "Live" of the sidebar (D12).
       '/live',
+      // The area Cloud of an owner (28 18).
+      '/cloud',
+      '/cloud/:section',
+      '/cloud/:section/:id',
       '/search',
       // The terminal view of a host and the hint without one (01 D11, M4-36).
       '/hosts',

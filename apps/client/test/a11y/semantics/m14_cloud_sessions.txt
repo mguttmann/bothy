@@ -1,0 +1,14 @@
+button, label "Back to Me", action tap
+header, label "Sessions"
+button, selected, label "All", action tap
+button, label "Open", action tap
+button, label "Needs you", action tap
+button, label "Ended", action tap
+button, label "⁨Release notes⁩\nRunning\nThe cloud session works.\nSince: Today, 8:48 AM · ⁨Account A⁩", action tap
+button, label "⁨Printer setup⁩\nYou are needed\nIt is not certain that your message arrived. Say whether to send it again.\nSince: Today, 8:29 AM · ⁨Account B⁩", action tap
+button, label "⁨Printer setup⁩\nWaiting\nWaits until an account has room again.\nSince: Today, 8:57 AM", action tap
+button, label "⁨Release notes⁩\nFinished\nThe cloud session is finished.\nSince: Yesterday, 11:00 PM", action tap
+button, label "Spaces\nTab 1 of 4", action tap
+button, label "Mentions\nTab 2 of 4", action tap
+button, label "Running\nTab 3 of 4", action tap
+button, selected, label "Me\nTab 4 of 4", action tap

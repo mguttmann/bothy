@@ -1,0 +1,17 @@
+button, label "Back to Me", action tap
+header, label "Settings"
+switch off, label "Pause starts\nNo new cloud session starts. Work that is under way goes on.", action tap
+header, label "Default place"
+label "For every channel without its own setting."
+checked isFalse, label "Cloud", action tap
+checked isTrue, label "Local", action tap
+header, label "Limits"
+label "Leave a field empty to let the service decide."
+text field, label "Sessions at the same time", action tap
+text field, label "Sessions at the same time per account", action tap
+text field, label "Orders per run", action tap
+text field, label "Orders per day", action tap
+button, label "Spaces\nTab 1 of 4", action tap
+button, label "Mentions\nTab 2 of 4", action tap
+button, label "Running\nTab 3 of 4", action tap
+button, selected, label "Me\nTab 4 of 4", action tap

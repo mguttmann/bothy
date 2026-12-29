@@ -20101,6 +20101,906 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 file has no copy on this device and was left out} other{{count} files have no copy on this device and were left out}}'**
   String outboxFilesLeftOut(int count);
+
+  /// Name of the area of the cloud agents in the sidebar, under Me and as the page title (28 18).
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get cloudTitle;
+
+  /// Second line of the entry Cloud under Me on the phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions and accounts, and what needs you'**
+  String get cloudEntryHint;
+
+  /// Section of the area Cloud: what needs the owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get cloudSectionOverview;
+
+  /// Section of the area Cloud: the cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get cloudSectionSessions;
+
+  /// Section of the area Cloud: the accounts with their usage.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts'**
+  String get cloudSectionAccounts;
+
+  /// Section of the area Cloud: cloud or local per project.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get cloudSectionProjects;
+
+  /// Section of the area Cloud: service, readings, errors, expiry dates.
+  ///
+  /// In en, this message translates to:
+  /// **'Monitoring'**
+  String get cloudSectionMonitoring;
+
+  /// Section of the area Cloud: pause, default place and limits.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get cloudSectionSettings;
+
+  /// Section of the area Cloud: what Bothy started, changed or stopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Log'**
+  String get cloudSectionLog;
+
+  /// Sentence of the state waiting_place of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for a free place in the cloud.'**
+  String get cloudStateWaitingPlace;
+
+  /// Sentence of the state waiting_account of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Waits until an account has room again.'**
+  String get cloudStateWaitingAccount;
+
+  /// Sentence of the state starts_paused of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Starts are paused. Switch them on to continue.'**
+  String get cloudStateStartsPaused;
+
+  /// Sentence of the state launching of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session is being started.'**
+  String get cloudStateLaunching;
+
+  /// Sentence of the state launch_failed of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session did not start. Look on claude.ai whether one exists, then order again.'**
+  String get cloudStateLaunchFailed;
+
+  /// Sentence of the state unknown_dialog of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The Claude client asks something that Bothy does not answer. Look at the question in the log.'**
+  String get cloudStateUnknownDialog;
+
+  /// Sentence of the state starting of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session has the order and prepares its machine.'**
+  String get cloudStateStarting;
+
+  /// Sentence of the state working of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session works.'**
+  String get cloudStateWorking;
+
+  /// Sentence of the state sending of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Your message is on its way.'**
+  String get cloudStateSending;
+
+  /// Sentence of the state message_unclear of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'It is not certain that your message arrived. Say whether to send it again.'**
+  String get cloudStateMessageUnclear;
+
+  /// Sentence of the state unreadable of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then.'**
+  String get cloudStateUnreadable;
+
+  /// Sentence of the state settling of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session seems to be finished. Bothy checks once more.'**
+  String get cloudStateSettling;
+
+  /// Sentence of the state limit_reached of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The account is at its limit. Work goes on after the reset.'**
+  String get cloudStateLimitReached;
+
+  /// Sentence of the state login_expired of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The login of the account has expired. Sign in again.'**
+  String get cloudStateLoginExpired;
+
+  /// Sentence of the state machine_lost of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The machine is gone. Bothy goes on in a new session.'**
+  String get cloudStateMachineLost;
+
+  /// Sentence of the state finished of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session is finished.'**
+  String get cloudStateFinished;
+
+  /// Sentence of the state finished_without_marker of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session stopped without a final report. This is what it left.'**
+  String get cloudStateFinishedWithoutMarker;
+
+  /// Sentence of the state stopping of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped. The cloud session may still work for a moment.'**
+  String get cloudStateStopping;
+
+  /// Sentence of the state stopped of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped.'**
+  String get cloudStateStopped;
+
+  /// Sentence of the state out_of_time of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The order took too long and was stopped. Decide whether to go on.'**
+  String get cloudStateOutOfTime;
+
+  /// Neutral sentence for a state of a newer server (28 18).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud session is in a state that this app does not know yet.'**
+  String get cloudStateUnknown;
+
+  /// Badge of a cloud session or account that waits for the owner.
+  ///
+  /// In en, this message translates to:
+  /// **'You are needed'**
+  String get cloudTurnOwner;
+
+  /// Short state of a cloud session whose order waits.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get cloudRunQueued;
+
+  /// Short state of a cloud session that works.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get cloudRunRunning;
+
+  /// Short state of a finished cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get cloudRunCompleted;
+
+  /// Short state of a failed cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get cloudRunFailed;
+
+  /// Short state of a stopped cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get cloudRunCancelled;
+
+  /// Short state of a cloud session a newer server reports.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get cloudRunUnknown;
+
+  /// First line of the overview when no session and no account waits for the owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you'**
+  String get cloudNothingNeedsYou;
+
+  /// First line of the overview when something waits for the owner.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 thing needs you} other{{count} things need you}}'**
+  String cloudNeedsYouCount(int count);
+
+  /// Overview before the first report of the service.
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud service has not reported anything yet.'**
+  String get cloudNotReported;
+
+  /// Time of the newest reported session or account.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest report: {when}'**
+  String cloudNewestReport(String when);
+
+  /// Heading of the running cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Running: {count}'**
+  String cloudRunningCount(int count);
+
+  /// Heading of the waiting cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting: {count}'**
+  String cloudWaitingCount(int count);
+
+  /// Overview without a running or waiting session.
+  ///
+  /// In en, this message translates to:
+  /// **'No cloud session is open.'**
+  String get cloudNoneOpen;
+
+  /// Since when a cloud session is in its state.
+  ///
+  /// In en, this message translates to:
+  /// **'Since: {when}'**
+  String cloudSince(String when);
+
+  /// Banner while the owner paused the starts and nothing waits.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts are paused. No new cloud session starts.'**
+  String get cloudPausedBanner;
+
+  /// Banner while the owner paused the starts and orders wait.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Starts are paused. 1 order waits for you to resume them.} other{Starts are paused. {count} orders wait for you to resume them.}}'**
+  String cloudPausedWaiting(int count);
+
+  /// Action of the banner about paused starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume starts'**
+  String get cloudResumeStarts;
+
+  /// An account whose login has expired, in the overview.
+  ///
+  /// In en, this message translates to:
+  /// **'The login of {account} has expired. Sign in again.'**
+  String cloudAccountLoginExpired(String account);
+
+  /// An account whose login expires soon, in the overview.
+  ///
+  /// In en, this message translates to:
+  /// **'The login of {account} expires soon. Sign in again before then.'**
+  String cloudAccountLoginExpires(String account);
+
+  /// Button that reads the data of the area Cloud again.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get cloudRefresh;
+
+  /// Note above data that could not be read again.
+  ///
+  /// In en, this message translates to:
+  /// **'Not up to date. {reason}'**
+  String cloudStale(String reason);
+
+  /// Opens the full list of sessions or accounts from the overview.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get cloudShowAll;
+
+  /// Filter of the cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get cloudFilterAll;
+
+  /// Filter of the cloud sessions: queued or running.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get cloudFilterOpen;
+
+  /// Filter of the cloud sessions: the owner has to act.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get cloudFilterNeedsYou;
+
+  /// Filter of the cloud sessions: ended ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get cloudFilterEnded;
+
+  /// Empty list of cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'No cloud session here.'**
+  String get cloudNoSessions;
+
+  /// Loads the next page of a list of the area Cloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get cloudShowMore;
+
+  /// Title of a cloud session whose chat this device cannot read.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat not available'**
+  String get cloudThreadUnknown;
+
+  /// Title of a cloud session that names no chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Without a chat'**
+  String get cloudThreadNone;
+
+  /// Name of an account that was removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Account no longer reported'**
+  String get cloudAccountUnknown;
+
+  /// Field of a cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get cloudFieldAccount;
+
+  /// Field of a cloud session: the git branch with the result.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch'**
+  String get cloudFieldBranch;
+
+  /// Field of a cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'First report'**
+  String get cloudFieldFirstReport;
+
+  /// Field of a cloud session, an account or a service.
+  ///
+  /// In en, this message translates to:
+  /// **'Last report'**
+  String get cloudFieldLastReport;
+
+  /// Value of a field of a cloud session that is not known yet.
+  ///
+  /// In en, this message translates to:
+  /// **'None yet'**
+  String get cloudNoneYet;
+
+  /// Opens the chat the cloud session works for.
+  ///
+  /// In en, this message translates to:
+  /// **'Open chat'**
+  String get cloudOpenChat;
+
+  /// Opens the cloud session in the browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Open on claude.ai'**
+  String get cloudOpenClaude;
+
+  /// Heading of the history of a cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get cloudHistoryTitle;
+
+  /// Note under a history that was read only in part.
+  ///
+  /// In en, this message translates to:
+  /// **'Older entries are in the log.'**
+  String get cloudHistoryOlder;
+
+  /// Usage window of an account.
+  ///
+  /// In en, this message translates to:
+  /// **'5 hours'**
+  String get cloudWindowFive;
+
+  /// Usage window of an account.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days'**
+  String get cloudWindowSeven;
+
+  /// Value of a usage window without a current reading; never 0.
+  ///
+  /// In en, this message translates to:
+  /// **'no reading'**
+  String get cloudNoReading;
+
+  /// Usage window with its value.
+  ///
+  /// In en, this message translates to:
+  /// **'{window}: {value}'**
+  String cloudWindowOf(String window, String value);
+
+  /// When a usage window starts again.
+  ///
+  /// In en, this message translates to:
+  /// **'Resets: {when}'**
+  String cloudResets(String when);
+
+  /// Time of the usage reading of an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Read: {when}'**
+  String cloudReadAt(String when);
+
+  /// Badge of an account that may take cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get cloudUseCloud;
+
+  /// Note of an account whose login the computers of the owner can switch to.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready on your computers'**
+  String get cloudLocalAvailable;
+
+  /// Badge of the one account the computers of the owner use now.
+  ///
+  /// In en, this message translates to:
+  /// **'Active on your computers'**
+  String get cloudActiveLocal;
+
+  /// Badge of an account that takes no new cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused for the cloud'**
+  String get cloudPaused;
+
+  /// Switch of an account: no new cloud session starts on it.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause {account} for the cloud'**
+  String cloudPauseAccount(String account);
+
+  /// Hint of the switch that pauses an account.
+  ///
+  /// In en, this message translates to:
+  /// **'No new cloud session starts on it. Open ones go on, and the login on your computers stays.'**
+  String get cloudPauseAccountHint;
+
+  /// When the login of an account expires.
+  ///
+  /// In en, this message translates to:
+  /// **'Login expires: {when}'**
+  String cloudLoginExpires(String when);
+
+  /// When the login of an account expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Login expired: {when}'**
+  String cloudLoginExpired(String when);
+
+  /// The service did not report when the login expires.
+  ///
+  /// In en, this message translates to:
+  /// **'Login expiry not known'**
+  String get cloudLoginUnknown;
+
+  /// Opens the usage chart of an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Show last 7 days'**
+  String get cloudChartShow;
+
+  /// Closes the usage chart of an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide last 7 days'**
+  String get cloudChartHide;
+
+  /// Heading of the usage chart of an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage in the last 7 days'**
+  String get cloudChartTitle;
+
+  /// Usage chart without data.
+  ///
+  /// In en, this message translates to:
+  /// **'No reading in the last 7 days.'**
+  String get cloudChartEmpty;
+
+  /// Legend and screen reader text of one line of the usage chart.
+  ///
+  /// In en, this message translates to:
+  /// **'{window}: highest {highest}, last {last}'**
+  String cloudChartLegend(String window, String highest, String last);
+
+  /// Empty list of accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud service has not reported an account yet.'**
+  String get cloudNoAccounts;
+
+  /// Work goes to a cloud session.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get cloudPlaceCloud;
+
+  /// Work stays on the host.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get cloudPlaceLocal;
+
+  /// A place of a newer server.
+  ///
+  /// In en, this message translates to:
+  /// **'Not known'**
+  String get cloudPlaceUnknown;
+
+  /// No own setting: the level above decides.
+  ///
+  /// In en, this message translates to:
+  /// **'Inherited'**
+  String get cloudPlaceInherit;
+
+  /// Hint of the choice Cloud.
+  ///
+  /// In en, this message translates to:
+  /// **'New work goes to a cloud session.'**
+  String get cloudPlaceCloudHint;
+
+  /// Hint of the choice Local.
+  ///
+  /// In en, this message translates to:
+  /// **'New work stays on the host.'**
+  String get cloudPlaceLocalHint;
+
+  /// Hint of the choice Inherited of a channel.
+  ///
+  /// In en, this message translates to:
+  /// **'The default from the settings applies.'**
+  String get cloudPlaceInheritChannelHint;
+
+  /// Hint of the choice Inherited of a chat.
+  ///
+  /// In en, this message translates to:
+  /// **'The setting of the channel applies.'**
+  String get cloudPlaceInheritThreadHint;
+
+  /// Where the place that applies comes from.
+  ///
+  /// In en, this message translates to:
+  /// **'set for this chat'**
+  String get cloudSourceThread;
+
+  /// Where the place that applies comes from.
+  ///
+  /// In en, this message translates to:
+  /// **'set for the channel'**
+  String get cloudSourceChannel;
+
+  /// Where the place that applies comes from.
+  ///
+  /// In en, this message translates to:
+  /// **'from the default'**
+  String get cloudSourceDefault;
+
+  /// The place that applies and its origin.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies now: {place}, {source}'**
+  String cloudPlaceApplies(String place, String source);
+
+  /// The place of a project and its origin in the list.
+  ///
+  /// In en, this message translates to:
+  /// **'{place}, {source}'**
+  String cloudPlaceLine(String place, String source);
+
+  /// Field of the dialog cloud or local.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason (optional)'**
+  String get cloudPlaceReason;
+
+  /// Reason of a setting cloud or local.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason: {reason}'**
+  String cloudPlaceReasonOf(String reason);
+
+  /// Note about when a changed place applies.
+  ///
+  /// In en, this message translates to:
+  /// **'A change applies from the next new session of a chat. Work that is under way stays where it is.'**
+  String get cloudPlaceFromNext;
+
+  /// Entry of the channel and the chat menu for owners.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud or local...'**
+  String get cloudPlaceMenu;
+
+  /// Title of the dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud or local'**
+  String get cloudPlaceTitle;
+
+  /// Saves the place or the settings of the area Cloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get cloudSave;
+
+  /// Closes the dialog cloud or local without a change.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cloudCancel;
+
+  /// The default place above the list of projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Default: {place}'**
+  String cloudDefaultPlace(String place);
+
+  /// Empty list of projects.
+  ///
+  /// In en, this message translates to:
+  /// **'No project on this device yet.'**
+  String get cloudProjectsNone;
+
+  /// Heading of the channels without a project.
+  ///
+  /// In en, this message translates to:
+  /// **'Other channels'**
+  String get cloudOtherChannels;
+
+  /// Heading of the chats with an own place.
+  ///
+  /// In en, this message translates to:
+  /// **'Chats with their own setting'**
+  String get cloudChatsWithPlace;
+
+  /// Name of a channel this device does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel not available'**
+  String get cloudChannelUnknown;
+
+  /// Heading of the reporting services.
+  ///
+  /// In en, this message translates to:
+  /// **'Service'**
+  String get cloudServicesTitle;
+
+  /// No app has the right to report cloud agents.
+  ///
+  /// In en, this message translates to:
+  /// **'No service is connected.'**
+  String get cloudServiceNone;
+
+  /// Last contact of a service with the server, some minutes coarse.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen: {when}'**
+  String cloudServiceSeen(String when);
+
+  /// A service that never used its access key.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected, not seen yet'**
+  String get cloudServiceNeverSeen;
+
+  /// When the access key of a service expires.
+  ///
+  /// In en, this message translates to:
+  /// **'Access key expires: {when}'**
+  String cloudServiceKeyExpires(String when);
+
+  /// When the access key of a service expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Access key expired: {when}'**
+  String cloudServiceKeyExpired(String when);
+
+  /// A service without a usable access key.
+  ///
+  /// In en, this message translates to:
+  /// **'No valid access key'**
+  String get cloudServiceNoKey;
+
+  /// Heading of the last readings per account.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage readings'**
+  String get cloudReadingsTitle;
+
+  /// Heading of the login expiry dates.
+  ///
+  /// In en, this message translates to:
+  /// **'Logins'**
+  String get cloudExpiryTitle;
+
+  /// Heading of the failed cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed sessions'**
+  String get cloudErrorsTitle;
+
+  /// No failed cloud session in the pages read.
+  ///
+  /// In en, this message translates to:
+  /// **'No failed session among the newest.'**
+  String get cloudErrorsNone;
+
+  /// Switch of the settings of the area Cloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause starts'**
+  String get cloudSetPause;
+
+  /// Hint of the switch Pause starts.
+  ///
+  /// In en, this message translates to:
+  /// **'No new cloud session starts. Work that is under way goes on.'**
+  String get cloudSetPauseHint;
+
+  /// Heading of the default place.
+  ///
+  /// In en, this message translates to:
+  /// **'Default place'**
+  String get cloudSetDefault;
+
+  /// Hint of the default place.
+  ///
+  /// In en, this message translates to:
+  /// **'For every channel without its own setting.'**
+  String get cloudSetDefaultHint;
+
+  /// Heading of the limits.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits'**
+  String get cloudSetLimits;
+
+  /// Hint of the limits.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave a field empty to let the service decide.'**
+  String get cloudSetLimitsHint;
+
+  /// Limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions at the same time'**
+  String get cloudSetMaxSessions;
+
+  /// Limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions at the same time per account'**
+  String get cloudSetMaxPerAccount;
+
+  /// Limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders per run'**
+  String get cloudSetMaxPerRun;
+
+  /// Limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders per day'**
+  String get cloudSetMaxPerDay;
+
+  /// Error of a limit field.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number from {min} to {max}.'**
+  String cloudSetInvalid(String min, String max);
+
+  /// Confirmation after saving the settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get cloudSetSaved;
+
+  /// Message after a version conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The settings changed elsewhere in the meantime. Your entries are still here. Save again to apply them.'**
+  String get cloudSetConflict;
+
+  /// Empty log.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing logged yet.'**
+  String get cloudNoLog;
+
+  /// One line of the log.
+  ///
+  /// In en, this message translates to:
+  /// **'{action}: {subject}'**
+  String cloudLogLine(String action, String subject);
+
+  /// Action of a log entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Started'**
+  String get cloudLogStarted;
+
+  /// Action of a log entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed'**
+  String get cloudLogChanged;
+
+  /// Action of a log entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get cloudLogStopped;
+
+  /// Action or subject of a log entry of a newer server.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get cloudLogOther;
+
+  /// Subject of a log entry.
+  ///
+  /// In en, this message translates to:
+  /// **'cloud session'**
+  String get cloudLogSession;
+
+  /// Subject of a log entry.
+  ///
+  /// In en, this message translates to:
+  /// **'account'**
+  String get cloudLogAccount;
+
+  /// Subject of a log entry.
+  ///
+  /// In en, this message translates to:
+  /// **'service'**
+  String get cloudLogService;
 }
 
 class _AppLocalizationsDelegate

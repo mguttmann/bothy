@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// CA-19, CA-20: the pages of the area Cloud on the desktop and on the phone (28 18): the
+// overview says at one glance whether something needs the owner, a missing percentage is never
+// 0, and the settings keep the entries when somebody else was faster.
+
+import 'package:api_client/api_client.dart';
+import 'package:client/app/router.dart';
+import 'package:client/cloud/cloud_api.dart';
+import 'package:client/cloud/cloud_page.dart';
+import 'package:design_system/design_system.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import '../support/fakes.dart' show RecordingBrowser;
+import '../support/structure.dart' show uuid;
+import '../support/widgets.dart';
+import 'support.dart';
+
+final Map<bool, String> forms = {false: 'desktop', true: 'phone'};
+
+/// The time zone of the scenes is UTC; the format writes a no-break space before AM and PM.
+String clock(String time) => 'Today, ${time.replaceFirst(' ', '\u00a0')}';
+
+void main() {
+  late RecordingBrowser browser;
+  late GoRouter router;
+
+  setUp(() => browser = RecordingBrowser());
+
+  Future<void> pump(
+    WidgetTester tester,
+    MemoryCloud cloud,
+    String path, {
+    bool phone = false,
+    bool available = true,
+    Locale locale = const Locale('en'),
+  }) async {
+    tester.view
+      ..physicalSize = phone ? const Size(390, 844) : const Size(1000, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    router = GoRouter(
+      initialLocation: path,
+      routes: [
+        GoRoute(
+          path: '/:rest(.*)',
+          builder: (context, state) => switch (parseLocation(state.uri)) {
+            final CloudLocation at => Scaffold(
+              body: CloudPage(
+                // A page of the phone is a page of its own.
+                key: phone ? ValueKey(state.uri) : null,
+                location: at,
+                notFound: const Text('not found'),
+                phone: phone,
+              ),
+            ),
+            _ => Text('elsewhere ${state.uri}'),
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: cloudOverrides(
+          cloud,
+          available: available,
+          platform: phone ? 'ios' : 'macos',
+          browser: browser,
+        ),
+        child: hostRouter(
+          router,
+          locale: locale,
+          density: phone ? DsDensityMode.touch : DsDensityMode.comfortable,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  String at() => router.routeInformationProvider.value.uri.toString();
+
+  Future<void> tap(WidgetTester tester, String key) async {
+    final target = find.byKey(ValueKey(key));
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  Finder inKey(String key, Finder what) =>
+      find.descendant(of: find.byKey(ValueKey(key)), matching: what);
+
+  for (final MapEntry(key: phone, value: form) in forms.entries) {
+    group(form, () {
+      testWidgets('the overview names what needs the owner first', (
+        tester,
+      ) async {
+        await pump(tester, busyCloud(), '/cloud', phone: phone);
+        expect(
+          inKey('cloud.verdict', find.text(en.cloudNeedsYouCount(1))),
+          findsOneWidget,
+        );
+        expect(
+          inKey(
+            'cloud.verdict',
+            find.text(en.cloudNewestReport(clock('8:59 AM'))),
+          ),
+          findsOneWidget,
+        );
+        final needy = 'cloud.overview.session.${uuid(0xc02)}';
+        expect(
+          inKey(needy, find.text(dsIsolate('Printer setup'))),
+          findsOneWidget,
+        );
+        expect(
+          inKey(needy, find.text(en.cloudStateMessageUnclear)),
+          findsOneWidget,
+        );
+        expect(inKey(needy, find.text(en.cloudTurnOwner)), findsOneWidget);
+        expect(
+          inKey(needy, find.textContaining(en.cloudSince(clock('8:29 AM')))),
+          findsOneWidget,
+        );
+        // Above everything that runs by itself.
+        expect(
+          tester.getTopLeft(find.byKey(ValueKey(needy))).dy,
+          lessThan(tester.getTopLeft(find.text(en.cloudRunningCount(1))).dy),
+        );
+        expect(find.text(en.cloudWaitingCount(1)), findsOneWidget);
+        expect(find.byKey(const ValueKey('cloud.paused')), findsNothing);
+        await tap(tester, needy);
+        expect(at(), '/cloud/sessions/${uuid(0xc02)}');
+      });
+
+      testWidgets('nothing needs the owner', (tester) async {
+        final cloud = busyCloud()
+          ..sessionList = [
+            session(1, CloudSessionState.working, thread: chatA),
+          ];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(find.text(en.cloudNothingNeedsYou), findsOneWidget);
+        expect(find.text(en.cloudTurnOwner), findsNothing);
+      });
+
+      testWidgets('paused starts show the banner, and Resume keeps the rest', (
+        tester,
+      ) async {
+        final cloud = MemoryCloud()
+          ..current = wishes(
+            paused: true,
+            place: CloudPlaceValue.cloud,
+            maxSessions: 4,
+          )
+          ..sessionList = [
+            session(1, CloudSessionState.startsPaused, thread: chatA),
+            session(2, CloudSessionState.startsPaused, thread: chatB),
+          ];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(find.text(en.cloudNeedsYouCount(1)), findsOneWidget);
+        expect(find.text(en.cloudPausedWaiting(2)), findsOneWidget);
+        // Somebody changes the settings in between: the switch alone is written again.
+        cloud.beforePut = () =>
+            cloud.current = cloud.current.rebuild((b) => b..version = 7);
+        await tester.tap(find.bySemanticsLabel(en.cloudResumeStarts));
+        await tester.pumpAndSettle();
+        expect(cloud.current.startsPaused, isFalse);
+        expect(cloud.current.defaultPlace, CloudPlaceValue.cloud);
+        expect(cloud.current.maxSessions, 4);
+        expect(find.byKey(const ValueKey('cloud.paused')), findsNothing);
+        expect(find.text(en.cloudNothingNeedsYou), findsOneWidget);
+      });
+
+      testWidgets('before the first report it says so', (tester) async {
+        await pump(tester, MemoryCloud(), '/cloud', phone: phone);
+        expect(find.text(en.cloudNotReported), findsOneWidget);
+        expect(find.text(en.cloudNoneOpen), findsOneWidget);
+      });
+
+      testWidgets('the sections are one tap away', (tester) async {
+        for (final section in CloudSection.values.skip(1)) {
+          await pump(tester, busyCloud(), '/cloud', phone: phone);
+          await tap(tester, 'cloud.section.${section.name}');
+          expect(at(), '/cloud/${section.name}');
+          expect(
+            find.byKey(ValueKey('cloud.page.${section.name}')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('cloud.failure')), findsNothing);
+        }
+      });
+
+      testWidgets('the page of a session: state, branch, history and links', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          busyCloud(),
+          '/cloud/sessions/${uuid(0xc01)}',
+          phone: phone,
+        );
+        expect(find.text(dsIsolate('Release notes')), findsOneWidget);
+        expect(find.text(en.cloudStateWorking), findsOneWidget);
+        expect(find.textContaining('Account A'), findsOneWidget);
+        expect(find.textContaining('feat/release-notes'), findsOneWidget);
+        expect(find.textContaining('session_launched'), findsOneWidget);
+        // The entry about the account belongs to the log alone.
+        expect(find.textContaining('account_switched'), findsNothing);
+        await tap(tester, 'cloud.session.claude');
+        expect(browser.opened, [
+          Uri.parse('https://claude.ai/code/session_example'),
+        ]);
+        await tap(tester, 'cloud.session.chat');
+        expect(at(), '/t/$chatA');
+      });
+
+      testWidgets('a session that is gone is not found', (tester) async {
+        await pump(
+          tester,
+          busyCloud(),
+          '/cloud/sessions/${uuid(0xcff)}',
+          phone: phone,
+        );
+        expect(find.text('not found'), findsOneWidget);
+      });
+
+      testWidgets('accounts: a missing reading is never 0', (tester) async {
+        final cloud = busyCloud()
+          ..accountList = [
+            account(
+              accountA,
+              'Account A',
+              five: 100,
+              seven: 81,
+              fiveResets: ago(1),
+            ),
+            account(accountB, 'Account B', loginExpiresAt: ago(60)),
+          ];
+        await pump(tester, cloud, '/cloud/accounts', phone: phone);
+        final a = 'cloud.account.$accountA';
+        final b = 'cloud.account.$accountB';
+        // Reset since the reading: the old number says nothing about now.
+        expect(inKey(a, find.text('5 hours: no reading')), findsOneWidget);
+        expect(inKey(a, find.text('7 days: 81%')), findsOneWidget);
+        expect(
+          inKey(a, find.text(en.cloudResets('Oct 20, 2026, 9:00\u00a0AM'))),
+          findsOneWidget,
+        );
+        expect(inKey(b, find.text('5 hours: no reading')), findsOneWidget);
+        expect(inKey(b, find.text('7 days: no reading')), findsOneWidget);
+        expect(find.textContaining('0%'), findsNothing);
+        expect(
+          inKey(b, find.text(en.cloudLoginExpired(clock('8:00 AM')))),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('accounts: one tile says cloud and the computers apart', (
+        tester,
+      ) async {
+        final cloud = busyCloud()
+          ..accountList = [
+            account(
+              accountA,
+              'Account A',
+              localLogin: CloudLocalLogin.active,
+              paused: true,
+            ),
+            account(
+              accountB,
+              'Account B',
+              cloudEnabled: false,
+              localLogin: CloudLocalLogin.available,
+            ),
+          ];
+        await pump(tester, cloud, '/cloud/accounts', phone: phone);
+        final a = 'cloud.account.$accountA';
+        final b = 'cloud.account.$accountB';
+        expect(inKey(a, find.text(en.cloudActiveLocal)), findsOneWidget);
+        expect(inKey(a, find.text(en.cloudPaused)), findsOneWidget);
+        expect(inKey(a, find.byType(Switch)), findsOneWidget);
+        expect(inKey(b, find.text(en.cloudActiveLocal)), findsNothing);
+        expect(inKey(b, find.text(en.cloudLocalAvailable)), findsOneWidget);
+        expect(inKey(b, find.text(en.cloudUseCloud)), findsNothing);
+        // The pause is about cloud sessions alone.
+        expect(inKey(b, find.byType(Switch)), findsNothing);
+      });
+
+      testWidgets('accounts: pause and the chart', (tester) async {
+        final cloud = busyCloud();
+        await pump(tester, cloud, '/cloud/accounts', phone: phone);
+        final card = find.byKey(ValueKey('cloud.account.$accountB'));
+        Finder part(String key) =>
+            find.descendant(of: card, matching: find.byKey(ValueKey(key)));
+        await tester.ensureVisible(part('cloud.account.pause'));
+        await tester.tap(part('cloud.account.pause'));
+        await tester.pumpAndSettle();
+        expect(cloud.accountList.last.paused, isTrue);
+        expect(cloud.accountList.first.paused, isFalse);
+        expect(
+          find.descendant(of: card, matching: find.text(en.cloudPaused)),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(part('cloud.account.chart'));
+        await tester.tap(part('cloud.account.chart'));
+        await tester.pumpAndSettle();
+        expect(part('cloud.chart'), findsOneWidget);
+        expect(
+          tester.getSemantics(part('cloud.chart')).label,
+          contains('5 hours: highest 80%'),
+        );
+      });
+
+      testWidgets('settings: the limits save with their version', (
+        tester,
+      ) async {
+        final cloud = busyCloud()..current = wishes(maxSessions: 4);
+        await pump(tester, cloud, '/cloud/settings', phone: phone);
+        Finder limit(String name) => find.byKey(ValueKey('cloud.limit.$name'));
+        DsButton save() =>
+            tester.widget(find.byKey(const ValueKey('cloud.settings.save')));
+        expect(save().onPressed, isNull);
+        await tester.enterText(limit('perDay'), '0');
+        await tester.pump();
+        expect(find.text(en.cloudSetInvalid('1', '10,000')), findsOneWidget);
+        expect(save().onPressed, isNull);
+        await tester.enterText(limit('perDay'), '20');
+        await tester.enterText(limit('sessions'), '');
+        await tester.pump();
+        await tap(tester, 'cloud.default.cloud');
+        await tap(tester, 'cloud.settings.save');
+        expect(cloud.current.maxOrdersPerDay, 20);
+        expect(cloud.current.maxSessions, isNull);
+        expect(cloud.current.defaultPlace, CloudPlaceValue.cloud);
+        expect(find.text(en.cloudSetSaved), findsOneWidget);
+      });
+
+      testWidgets('settings: a conflict keeps the entries for a second save', (
+        tester,
+      ) async {
+        final cloud = busyCloud();
+        await pump(tester, cloud, '/cloud/settings', phone: phone);
+        await tester.enterText(
+          find.byKey(const ValueKey('cloud.limit.perRun')),
+          '3',
+        );
+        await tester.pump();
+        cloud.beforePut = () =>
+            cloud.current = wishes(version: 5, paused: true, maxSessions: 9);
+        await tap(tester, 'cloud.settings.save');
+        expect(find.text(en.cloudSetConflict), findsOneWidget);
+        expect(cloud.current.version, 5);
+        expect(find.text('3'), findsOneWidget);
+        await tap(tester, 'cloud.settings.save');
+        expect(cloud.current.version, 6);
+        expect(cloud.current.maxOrdersPerRun, 3);
+        // The pause somebody else set stays.
+        expect(cloud.current.startsPaused, isTrue);
+      });
+
+      testWidgets('settings: the pause applies at once and keeps the entries', (
+        tester,
+      ) async {
+        final cloud = busyCloud();
+        await pump(tester, cloud, '/cloud/settings', phone: phone);
+        await tester.enterText(
+          find.byKey(const ValueKey('cloud.limit.perRun')),
+          '3',
+        );
+        await tester.pump();
+        await tap(tester, 'cloud.settings.pause');
+        expect(cloud.current.startsPaused, isTrue);
+        expect(cloud.current.maxOrdersPerRun, isNull);
+        await tap(tester, 'cloud.settings.save');
+        expect(
+          find.byKey(const ValueKey('cloud.settings.failure')),
+          findsNothing,
+        );
+        expect(cloud.current.maxOrdersPerRun, 3);
+        expect(cloud.current.startsPaused, isTrue);
+      });
+
+      testWidgets('monitoring shows only what the server has', (tester) async {
+        final cloud = busyCloud()
+          ..sessionList = [
+            session(1, CloudSessionState.launchFailed, thread: chatA),
+            session(2, CloudSessionState.finished, thread: chatB),
+          ];
+        await pump(tester, cloud, '/cloud/monitoring', phone: phone);
+        expect(find.text(dsIsolate('Cloud service')), findsOneWidget);
+        expect(
+          find.text(en.cloudServiceSeen(clock('8:57 AM'))),
+          findsOneWidget,
+        );
+        expect(find.byKey(ValueKey('cloud.failed.${uuid(0xc01)}')), findsOne);
+        expect(
+          find.byKey(ValueKey('cloud.failed.${uuid(0xc02)}')),
+          findsNothing,
+        );
+        cloud.serviceList = [];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        await pump(tester, cloud, '/cloud/monitoring', phone: phone);
+        expect(find.text(en.cloudServiceNone), findsOneWidget);
+      });
+
+      testWidgets('a person the area is not for reads nothing', (tester) async {
+        final cloud = busyCloud();
+        await pump(tester, cloud, '/cloud', phone: phone, available: false);
+        expect(find.text('not found'), findsOneWidget);
+        expect(cloud.reads, isEmpty);
+      });
+    });
+  }
+
+  testWidgets('sessions: filters and further pages', (tester) async {
+    final cloud = busyCloud()..pageSize = 3;
+    await pump(tester, cloud, '/cloud/sessions');
+    Finder row(int n) =>
+        find.byKey(ValueKey('cloud.session.${uuid(0xc00 + n)}'));
+    expect(row(3), findsOneWidget);
+    expect(row(4), findsNothing);
+    await tap(tester, 'cloud.more');
+    expect(row(4), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud.more')), findsNothing);
+    await tap(tester, 'cloud.filter.ended');
+    expect(row(4), findsOneWidget);
+    expect(row(1), findsNothing);
+    await tap(tester, 'cloud.filter.needsYou');
+    expect(row(2), findsOneWidget);
+    expect(row(1), findsNothing);
+  });
+
+  testWidgets('German: the overview and a session in plain words', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      busyCloud(),
+      '/cloud',
+      phone: true,
+      locale: const Locale('de'),
+    );
+    expect(find.text('1 Sache braucht dich'), findsOneWidget);
+    expect(find.text('7 Tage: 81\u00a0%'), findsOneWidget);
+    expect(find.text('5 Stunden: keine Messung'), findsOneWidget);
+  });
+}

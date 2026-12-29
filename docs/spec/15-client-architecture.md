@@ -1110,6 +1110,7 @@ messages:
 | `/t/{thread_id}?m={message_id}` | Thread, optionally at a message |
 | `/running`, `/mentions`, `/search?q=` | Cross-cutting views |
 | `/running/{run_id}?t={thread_id}` | Run graph D14 of a run (addendum of 2026-10-24, M4-39); `&from=thread` when opened from the live box, so "back" returns to the thread |
+| `/cloud`, `/cloud/{section}`, `/cloud/sessions/{session_id}` | The area Cloud of an owner (28 section 18): the overview, `sessions`, `accounts`, `projects`, `monitoring`, `settings` or `log`, and one session; on the phone in the tab Me |
 | `/status` | Status page of 16 12 (M7-21); on the phone in the tab Me |
 | `/admin/...` | Administration |
 
@@ -1585,6 +1586,9 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.voice.limit_notice_lead` | `30s` | how long before `voice.max_duration` the phone shows and announces that a recording ends; the recording stops by itself shortly before the limit |
 | `client.metrics.flush_interval` | `5m` | the client sends metrics this often, and when it moves to the background or quits |
 | `client.status_poll_interval` | `30s` | the web console and the open status page of the apps read the status page again this often (the apps also follow `status.updated`, which a change of agent components alone does not send) |
+| `client.cloud_poll_interval` | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 18) |
+| `client.cloud_poll_backoff_max` | `5m` | longest pause between two reads of the area Cloud while they fail; the pause doubles from `client.cloud_poll_interval` |
+| `client.cloud_login_warning` | `7d` | the login of an account and the access key of a service count as "needs you" or are marked from this long before they expire |
 | `client.perf.cold_start_p95` | `2500ms` | target for cold start |
 | `client.perf.thread_open_p95` | `300ms` | target for opening a thread from the cache |
 | `client.perf.send_local_echo_p95` | `50ms` | target for the local display on sending |

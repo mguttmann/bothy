@@ -1,14 +1,16 @@
 # 28 Cloud agents
 
-Status: normative, built (CA-03, CA-04, CA-17, CA-18), planned (CA-05, CA-06). Normative for work that Bothy
+Status: normative, built (CA-03, CA-04, CA-17 to CA-20), planned (CA-05, CA-06). Normative for work that Bothy
 runs in a cloud session of the owner's own Claude account instead of on the host. Built is the
 layer below the service: the client layer (5), sending (6), the transcript copy and the turn state
-(7), and the server side: the switch cloud or local (16) and what the owner sees and wishes (17).
+(7), the server side: the switch cloud or local (16) and what the owner sees and wishes (17), and
+the area Cloud of the apps (18).
 Everything else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
 [CA-04](../decisions.d/CA-04.md), [CA-17](../decisions.d/CA-17.md),
-[CA-18](../decisions.d/CA-18.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
+[CA-18](../decisions.d/CA-18.md), [CA-19](../decisions.d/CA-19.md),
+[CA-20](../decisions.d/CA-20.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
 [09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
 
 All limits are named configuration values. Their default values are only in section 12.
@@ -292,6 +294,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T17 | Report: empty, repeated, late, with an unknown state, thread or member | wishes; no double; no step back; refused as a whole |
 | CA-T18 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T19 | Retention of history, sessions and log | only rows before the cutoff go |
+| CA-T20 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
+| CA-T21 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
+| CA-T22 | App: no reading, a reading from before the reset | "no reading", never 0 |
+| CA-T23 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
+| CA-T24 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
 
 ## 14. Tickets
 
@@ -305,6 +312,8 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-07 | live proof with recorded screens and transcripts | open |
 | CA-17 | the switch cloud or local (16) | built |
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
+| CA-19 | area Cloud in the apps: overview, sessions, the switch (18.1 to 18.3, 18.5) | built |
+| CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (18.3 to 18.7) | built |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -425,3 +434,83 @@ wishes and the IDs of the paused accounts.
 
 History, sessions without a report and log entries are deleted after `retention.cloud`
 ([20](20-privacy.md) 4.1).
+
+## 18. The area Cloud in the apps
+
+One area for owners on macOS, Windows, iOS and Android, outside the administration. The desktop
+opens it from the group "Live and statistics" of the sidebar in the content column (D16), the
+phone from "Cloud" under Me (M14). Code: `apps/client/lib/cloud/`.
+
+The area shows when the signed-in person is an active owner and the server answers
+`getCloudSettings`. Everybody else sends no request for it. A server from before these routes
+answers `404`, and the area stays away without an error; the app asks again after the next
+connection. A link to a hidden area shows "Not found or no access".
+
+### 18.1 States
+
+One table in the app (`cloud_states.dart`) maps every state to its run state, its actor and one
+sentence in both languages; it follows section 10, and a test fails for a state without a row. For
+a state the app does not know it shows the neutral sentence "The cloud session is in a state that
+this app does not know yet." with the run state and actor of the server.
+
+### 18.2 Overview
+
+The first line answers whether anything needs the owner: "Nothing needs you" or how many things do,
+with the time of the newest report. Below it stand, in this order: the banner while starts are
+paused, with "Resume" and how many orders wait; what needs the owner, each with its sentence, since
+when and a link; the running sessions; the waiting ones; the accounts.
+
+These need the owner:
+
+1. a session whose state has the actor `owner`. An ended one drops out once its thread has a newer
+   session, because the owner has ordered again;
+2. an account whose login has expired or expires within `client.cloud_login_warning`, unless a
+   session already says it;
+3. paused starts, as one thing, only while an order waits for them.
+
+### 18.3 Sessions and log
+
+The list has the filters all, open, needs you and ended. The page of a session shows its chat, the
+sentence of its state, since when, account, branch, first and last report, its history and two
+links: the chat, and the session on claude.ai (only `https`, in the browser of the system). The
+history are the entries about this session on the newest pages of the log; the page says when older
+entries may exist. The log shows time, action, subject and the code of the service.
+
+### 18.4 Accounts
+
+One tile per account with two independent facts as badges: "Cloud" where it may take cloud
+sessions, and "Active on your computers" for the login in use there. Each window shows its used
+percent and its reset. It shows "no reading" and never 0 when the server has none, when the window
+was reset since the reading or when the reading is older than the window. The history of seven days
+shows the highest used share per hour, with gaps where no reading exists. The pause applies to new
+cloud sessions only; it leaves open ones and the login on the computers alone, and the switch is
+missing where an account takes no cloud sessions.
+
+### 18.5 The switch and the projects
+
+The menu of a channel and of a chat has the entry "Cloud or local..." for an owner. The dialog
+offers inherit, cloud and local with an optional reason, and says what applies now and where it
+comes from (16.2). A direct message has no entry. The page Projects lists the channels with a
+project, the chats with a switch of their own and the other channels, each with place, origin and
+reason; a tap opens the dialog.
+
+### 18.6 Monitoring
+
+Only what the server has: per reporting app when one of its access keys was last used and when they
+expire, the failed ones among the newest sessions, and per account the time of the reading and the
+login expiry. "Last seen" is as coarse as `identity.last_active_granularity`. The server knows no
+version, no load and no error text of a service, so the page shows none.
+
+### 18.7 Settings
+
+The pause of the starts applies at once and changes nothing else. The default place and the four
+limits are saved together with `If-Match`; an empty limit is the own value of the service. When the
+settings changed in between, the page says so and keeps the entries, and the next save applies them
+to the new version.
+
+### 18.8 Reading
+
+A page reads when it becomes visible and then every `client.cloud_poll_interval`. It does not read
+while another page covers it or the app is hidden. While reads fail the pause doubles up to
+`client.cloud_poll_backoff_max`, and the last data stays with a note. Nothing is stored on the
+device.

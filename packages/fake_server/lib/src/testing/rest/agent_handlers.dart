@@ -588,6 +588,10 @@ void registerAgentHandlers(
     })
     ..handle('listTokens', (r) {
       owner(r);
+      // The access keys of an app that reports cloud agents (28 17.5).
+      if (world.cloud.serviceTokens[r.param('principal_id')] case final keys?) {
+        return FakeResponse(200, {'items': keys});
+      }
       final a = tokenOwner(r);
       return FakeResponse(200, {
         'items': a.tokens.values.toList().reversed.toList(),

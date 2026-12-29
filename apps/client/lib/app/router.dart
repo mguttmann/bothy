@@ -175,6 +175,52 @@ final class HostLocation extends AppLocation {
   final HostId? hostId;
 }
 
+/// One section of the area Cloud ([CloudLocation]); [name] is its path segment, the overview has
+/// none.
+enum CloudSection {
+  /// Whether anything needs the owner, `/cloud`.
+  overview,
+
+  /// The cloud sessions, `/cloud/sessions` and `/cloud/sessions/{cloud_session_id}`.
+  sessions,
+
+  /// The accounts, `/cloud/accounts`.
+  accounts,
+
+  /// Cloud or local per project, `/cloud/projects`.
+  projects,
+
+  /// Services, readings, errors and expiry dates, `/cloud/monitoring`.
+  monitoring,
+
+  /// Pause, default place and limits, `/cloud/settings`.
+  settings,
+
+  /// What Bothy started, changed or stopped, `/cloud/log`.
+  log,
+}
+
+/// The path of the area Cloud.
+const String cloudPath = '/cloud';
+
+/// `/cloud`, `/cloud/{section}` and `/cloud/sessions/{cloud_session_id}`: the area Cloud of an
+/// owner (28 18).
+final class CloudLocation extends AppLocation {
+  /// Creates the location.
+  const CloudLocation(this.section, [this.sessionId]);
+
+  /// The section.
+  final CloudSection section;
+
+  /// The open cloud session of [CloudSection.sessions], or null for the list.
+  final String? sessionId;
+
+  /// The path of the location.
+  String get path => section == CloudSection.overview
+      ? cloudPath
+      : '$cloudPath/${section.name}${sessionId == null ? '' : '/$sessionId'}';
+}
+
 /// The area of a [SectionLocation]; [name] is its first path segment.
 enum SectionArea {
   /// The administration, `/admin/...`.
@@ -277,6 +323,16 @@ AppLocation parseLocation(Uri location) {
     case 'hosts' when rest.length == 1:
       final host = id(HostId.parse, rest.single);
       if (host != null) return HostLocation(host);
+    case 'cloud' when rest.isEmpty:
+      return const CloudLocation(CloudSection.overview);
+    case 'cloud' when rest.length == 1:
+      for (final section in CloudSection.values.skip(1)) {
+        if (section.name == rest.single) return CloudLocation(section);
+      }
+    case 'cloud' when rest.length == 2 && rest.first == 'sessions':
+      if (_uuid.hasMatch(rest.last)) {
+        return CloudLocation(CloudSection.sessions, rest.last);
+      }
     case 'status' when rest.isEmpty:
       return const SectionLocation(SectionArea.status, []);
     case 'admin' || 'settings':

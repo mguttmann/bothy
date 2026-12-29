@@ -26,6 +26,7 @@ const Map<String, String> exceptions = {
   'sessionAgentRuns': 'German plural of the term Run',
   // The German plural of the term Channel changes its vowel (M4-18).
   'shellColumnSidebar': 'German plural of the term Channel',
+  'cloudOtherChannels': 'German plural of the term Channel',
   // The German plural of the term Post changes its vowel (M4-19, INT-W40/5).
   'postListLoadFailed': 'German plural of the term Post',
   // "All posts" of the sidebar: the same plural (M4-40).

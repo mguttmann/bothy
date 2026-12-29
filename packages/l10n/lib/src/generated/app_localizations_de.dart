@@ -12800,4 +12800,544 @@ class AppLocalizationsDe extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get cloudTitle => 'Cloud';
+
+  @override
+  String get cloudEntryHint =>
+      'Cloud-Sitzungen und Konten, und was dich braucht';
+
+  @override
+  String get cloudSectionOverview => 'Übersicht';
+
+  @override
+  String get cloudSectionSessions => 'Sitzungen';
+
+  @override
+  String get cloudSectionAccounts => 'Konten';
+
+  @override
+  String get cloudSectionProjects => 'Projekte';
+
+  @override
+  String get cloudSectionMonitoring => 'Überwachung';
+
+  @override
+  String get cloudSectionSettings => 'Einstellungen';
+
+  @override
+  String get cloudSectionLog => 'Protokoll';
+
+  @override
+  String get cloudStateWaitingPlace =>
+      'Wartet auf einen freien Platz in der Cloud.';
+
+  @override
+  String get cloudStateWaitingAccount =>
+      'Wartet, bis ein Konto wieder Luft hat.';
+
+  @override
+  String get cloudStateStartsPaused =>
+      'Starts sind angehalten. Schalte sie ein, damit es weitergeht.';
+
+  @override
+  String get cloudStateLaunching => 'Die Cloud-Sitzung wird gestartet.';
+
+  @override
+  String get cloudStateLaunchFailed =>
+      'Die Cloud-Sitzung ist nicht gestartet. Sieh auf claude.ai nach, ob es sie gibt, und beauftrage sie dann neu.';
+
+  @override
+  String get cloudStateUnknownDialog =>
+      'Der Claude-Client fragt etwas, das Bothy nicht beantwortet. Sieh dir die Frage im Protokoll an.';
+
+  @override
+  String get cloudStateStarting =>
+      'Die Cloud-Sitzung hat den Auftrag und richtet ihre Maschine ein.';
+
+  @override
+  String get cloudStateWorking => 'Die Cloud-Sitzung arbeitet.';
+
+  @override
+  String get cloudStateSending => 'Deine Nachricht ist unterwegs.';
+
+  @override
+  String get cloudStateMessageUnclear =>
+      'Es ist nicht sicher, dass deine Nachricht angekommen ist. Sag, ob sie noch einmal gesendet werden soll.';
+
+  @override
+  String get cloudStateUnreadable =>
+      'Die Cloud-Sitzung lässt sich gerade nicht lesen. Bothy versucht es weiter und sendet bis dahin nichts.';
+
+  @override
+  String get cloudStateSettling =>
+      'Die Cloud-Sitzung scheint fertig zu sein. Bothy prüft noch einmal.';
+
+  @override
+  String get cloudStateLimitReached =>
+      'Das Konto ist am Limit. Nach dem Zurücksetzen geht es weiter.';
+
+  @override
+  String get cloudStateLoginExpired =>
+      'Die Anmeldung des Kontos ist abgelaufen. Melde es neu an.';
+
+  @override
+  String get cloudStateMachineLost =>
+      'Die Maschine ist weg. Bothy macht in einer neuen Sitzung weiter.';
+
+  @override
+  String get cloudStateFinished => 'Die Cloud-Sitzung ist fertig.';
+
+  @override
+  String get cloudStateFinishedWithoutMarker =>
+      'Die Cloud-Sitzung hat ohne Abschlussbericht aufgehört. Das hat sie hinterlassen.';
+
+  @override
+  String get cloudStateStopping =>
+      'Gestoppt. Die Cloud-Sitzung arbeitet vielleicht noch einen Moment.';
+
+  @override
+  String get cloudStateStopped => 'Gestoppt.';
+
+  @override
+  String get cloudStateOutOfTime =>
+      'Der Auftrag hat zu lange gedauert und wurde gestoppt. Entscheide, ob es weitergeht.';
+
+  @override
+  String get cloudStateUnknown =>
+      'Die Cloud-Sitzung ist in einem Zustand, den diese App noch nicht kennt.';
+
+  @override
+  String get cloudTurnOwner => 'Du wirst gebraucht';
+
+  @override
+  String get cloudRunQueued => 'Wartet';
+
+  @override
+  String get cloudRunRunning => 'Läuft';
+
+  @override
+  String get cloudRunCompleted => 'Fertig';
+
+  @override
+  String get cloudRunFailed => 'Fehlgeschlagen';
+
+  @override
+  String get cloudRunCancelled => 'Gestoppt';
+
+  @override
+  String get cloudRunUnknown => 'Unbekannt';
+
+  @override
+  String get cloudNothingNeedsYou => 'Nichts braucht dich';
+
+  @override
+  String cloudNeedsYouCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Sachen brauchen dich',
+      one: '1 Sache braucht dich',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cloudNotReported => 'Der Cloud-Dienst hat noch nichts gemeldet.';
+
+  @override
+  String cloudNewestReport(String when) {
+    return 'Neueste Meldung: $when';
+  }
+
+  @override
+  String cloudRunningCount(int count) {
+    return 'Laufen: $count';
+  }
+
+  @override
+  String cloudWaitingCount(int count) {
+    return 'Warten: $count';
+  }
+
+  @override
+  String get cloudNoneOpen => 'Keine Cloud-Sitzung ist offen.';
+
+  @override
+  String cloudSince(String when) {
+    return 'Seit: $when';
+  }
+
+  @override
+  String get cloudPausedBanner =>
+      'Starts sind angehalten. Es startet keine neue Cloud-Sitzung.';
+
+  @override
+  String cloudPausedWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Starts sind angehalten. $count Aufträge warten, bis du sie fortsetzt.',
+      one: 'Starts sind angehalten. 1 Auftrag wartet, bis du sie fortsetzt.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cloudResumeStarts => 'Starts fortsetzen';
+
+  @override
+  String cloudAccountLoginExpired(String account) {
+    return 'Die Anmeldung von $account ist abgelaufen. Melde das Konto neu an.';
+  }
+
+  @override
+  String cloudAccountLoginExpires(String account) {
+    return 'Die Anmeldung von $account läuft bald ab. Melde das Konto vorher neu an.';
+  }
+
+  @override
+  String get cloudRefresh => 'Aktualisieren';
+
+  @override
+  String cloudStale(String reason) {
+    return 'Nicht aktuell. $reason';
+  }
+
+  @override
+  String get cloudShowAll => 'Alle anzeigen';
+
+  @override
+  String get cloudFilterAll => 'Alle';
+
+  @override
+  String get cloudFilterOpen => 'Offen';
+
+  @override
+  String get cloudFilterNeedsYou => 'Braucht dich';
+
+  @override
+  String get cloudFilterEnded => 'Beendet';
+
+  @override
+  String get cloudNoSessions => 'Hier ist keine Cloud-Sitzung.';
+
+  @override
+  String get cloudShowMore => 'Mehr anzeigen';
+
+  @override
+  String get cloudThreadUnknown => 'Chat nicht verfügbar';
+
+  @override
+  String get cloudThreadNone => 'Ohne Chat';
+
+  @override
+  String get cloudAccountUnknown => 'Konto nicht mehr gemeldet';
+
+  @override
+  String get cloudFieldAccount => 'Konto';
+
+  @override
+  String get cloudFieldBranch => 'Branch';
+
+  @override
+  String get cloudFieldFirstReport => 'Erste Meldung';
+
+  @override
+  String get cloudFieldLastReport => 'Letzte Meldung';
+
+  @override
+  String get cloudNoneYet => 'Noch keiner';
+
+  @override
+  String get cloudOpenChat => 'Chat öffnen';
+
+  @override
+  String get cloudOpenClaude => 'Auf claude.ai öffnen';
+
+  @override
+  String get cloudHistoryTitle => 'Verlauf';
+
+  @override
+  String get cloudHistoryOlder => 'Ältere Einträge stehen im Protokoll.';
+
+  @override
+  String get cloudWindowFive => '5 Stunden';
+
+  @override
+  String get cloudWindowSeven => '7 Tage';
+
+  @override
+  String get cloudNoReading => 'keine Messung';
+
+  @override
+  String cloudWindowOf(String window, String value) {
+    return '$window: $value';
+  }
+
+  @override
+  String cloudResets(String when) {
+    return 'Neu ab: $when';
+  }
+
+  @override
+  String cloudReadAt(String when) {
+    return 'Gemessen: $when';
+  }
+
+  @override
+  String get cloudUseCloud => 'Cloud';
+
+  @override
+  String get cloudLocalAvailable => 'Auf deinen Rechnern bereit';
+
+  @override
+  String get cloudActiveLocal => 'Auf deinen Rechnern aktiv';
+
+  @override
+  String get cloudPaused => 'Für die Cloud angehalten';
+
+  @override
+  String cloudPauseAccount(String account) {
+    return '$account für die Cloud anhalten';
+  }
+
+  @override
+  String get cloudPauseAccountHint =>
+      'Darauf startet keine neue Cloud-Sitzung. Offene laufen weiter, und die Anmeldung auf deinen Rechnern bleibt.';
+
+  @override
+  String cloudLoginExpires(String when) {
+    return 'Anmeldung läuft ab: $when';
+  }
+
+  @override
+  String cloudLoginExpired(String when) {
+    return 'Anmeldung abgelaufen: $when';
+  }
+
+  @override
+  String get cloudLoginUnknown => 'Ablauf der Anmeldung nicht bekannt';
+
+  @override
+  String get cloudChartShow => 'Letzte 7 Tage anzeigen';
+
+  @override
+  String get cloudChartHide => 'Letzte 7 Tage ausblenden';
+
+  @override
+  String get cloudChartTitle => 'Nutzung der letzten 7 Tage';
+
+  @override
+  String get cloudChartEmpty => 'Keine Messung in den letzten 7 Tagen.';
+
+  @override
+  String cloudChartLegend(String window, String highest, String last) {
+    return '$window: höchstens $highest, zuletzt $last';
+  }
+
+  @override
+  String get cloudNoAccounts =>
+      'Der Cloud-Dienst hat noch kein Konto gemeldet.';
+
+  @override
+  String get cloudPlaceCloud => 'Cloud';
+
+  @override
+  String get cloudPlaceLocal => 'Lokal';
+
+  @override
+  String get cloudPlaceUnknown => 'Nicht bekannt';
+
+  @override
+  String get cloudPlaceInherit => 'Geerbt';
+
+  @override
+  String get cloudPlaceCloudHint => 'Neue Arbeit geht in eine Cloud-Sitzung.';
+
+  @override
+  String get cloudPlaceLocalHint => 'Neue Arbeit bleibt auf dem Rechner.';
+
+  @override
+  String get cloudPlaceInheritChannelHint =>
+      'Es gilt der Standard aus den Einstellungen.';
+
+  @override
+  String get cloudPlaceInheritThreadHint =>
+      'Es gilt die Einstellung des Kanals.';
+
+  @override
+  String get cloudSourceThread => 'für diesen Chat eingestellt';
+
+  @override
+  String get cloudSourceChannel => 'für den Kanal eingestellt';
+
+  @override
+  String get cloudSourceDefault => 'aus dem Standard';
+
+  @override
+  String cloudPlaceApplies(String place, String source) {
+    return 'Gilt jetzt: $place, $source';
+  }
+
+  @override
+  String cloudPlaceLine(String place, String source) {
+    return '$place, $source';
+  }
+
+  @override
+  String get cloudPlaceReason => 'Grund (freiwillig)';
+
+  @override
+  String cloudPlaceReasonOf(String reason) {
+    return 'Grund: $reason';
+  }
+
+  @override
+  String get cloudPlaceFromNext =>
+      'Eine Änderung gilt ab der nächsten neuen Sitzung eines Chats. Laufende Arbeit bleibt, wo sie ist.';
+
+  @override
+  String get cloudPlaceMenu => 'Cloud oder lokal...';
+
+  @override
+  String get cloudPlaceTitle => 'Cloud oder lokal';
+
+  @override
+  String get cloudSave => 'Speichern';
+
+  @override
+  String get cloudCancel => 'Abbrechen';
+
+  @override
+  String cloudDefaultPlace(String place) {
+    return 'Standard: $place';
+  }
+
+  @override
+  String get cloudProjectsNone => 'Noch kein Projekt auf diesem Gerät.';
+
+  @override
+  String get cloudOtherChannels => 'Andere Kanäle';
+
+  @override
+  String get cloudChatsWithPlace => 'Chats mit eigener Einstellung';
+
+  @override
+  String get cloudChannelUnknown => 'Kanal nicht verfügbar';
+
+  @override
+  String get cloudServicesTitle => 'Dienst';
+
+  @override
+  String get cloudServiceNone => 'Kein Dienst ist verbunden.';
+
+  @override
+  String cloudServiceSeen(String when) {
+    return 'Zuletzt gesehen: $when';
+  }
+
+  @override
+  String get cloudServiceNeverSeen => 'Verbunden, noch nie gesehen';
+
+  @override
+  String cloudServiceKeyExpires(String when) {
+    return 'Zugangsschlüssel läuft ab: $when';
+  }
+
+  @override
+  String cloudServiceKeyExpired(String when) {
+    return 'Zugangsschlüssel abgelaufen: $when';
+  }
+
+  @override
+  String get cloudServiceNoKey => 'Kein gültiger Zugangsschlüssel';
+
+  @override
+  String get cloudReadingsTitle => 'Nutzungsmessungen';
+
+  @override
+  String get cloudExpiryTitle => 'Anmeldungen';
+
+  @override
+  String get cloudErrorsTitle => 'Fehlgeschlagene Sitzungen';
+
+  @override
+  String get cloudErrorsNone =>
+      'Keine fehlgeschlagene Sitzung unter den neuesten.';
+
+  @override
+  String get cloudSetPause => 'Starts anhalten';
+
+  @override
+  String get cloudSetPauseHint =>
+      'Es startet keine neue Cloud-Sitzung. Laufende Arbeit geht weiter.';
+
+  @override
+  String get cloudSetDefault => 'Standardort';
+
+  @override
+  String get cloudSetDefaultHint => 'Für jeden Kanal ohne eigene Einstellung.';
+
+  @override
+  String get cloudSetLimits => 'Grenzen';
+
+  @override
+  String get cloudSetLimitsHint =>
+      'Lass ein Feld leer, dann entscheidet der Dienst.';
+
+  @override
+  String get cloudSetMaxSessions => 'Sitzungen gleichzeitig';
+
+  @override
+  String get cloudSetMaxPerAccount => 'Sitzungen gleichzeitig je Konto';
+
+  @override
+  String get cloudSetMaxPerRun => 'Aufträge je Lauf';
+
+  @override
+  String get cloudSetMaxPerDay => 'Aufträge je Tag';
+
+  @override
+  String cloudSetInvalid(String min, String max) {
+    return 'Gib eine ganze Zahl von $min bis $max ein.';
+  }
+
+  @override
+  String get cloudSetSaved => 'Gespeichert';
+
+  @override
+  String get cloudSetConflict =>
+      'Die Einstellungen wurden inzwischen woanders geändert. Deine Eingaben sind noch da. Speichere noch einmal, um sie zu übernehmen.';
+
+  @override
+  String get cloudNoLog => 'Noch nichts protokolliert.';
+
+  @override
+  String cloudLogLine(String action, String subject) {
+    return '$action: $subject';
+  }
+
+  @override
+  String get cloudLogStarted => 'Gestartet';
+
+  @override
+  String get cloudLogChanged => 'Geändert';
+
+  @override
+  String get cloudLogStopped => 'Gestoppt';
+
+  @override
+  String get cloudLogOther => 'Anderes';
+
+  @override
+  String get cloudLogSession => 'Cloud-Sitzung';
+
+  @override
+  String get cloudLogAccount => 'Konto';
+
+  @override
+  String get cloudLogService => 'Dienst';
 }

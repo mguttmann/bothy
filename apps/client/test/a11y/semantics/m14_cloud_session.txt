@@ -1,0 +1,22 @@
+button, label "Back to Me", action tap
+header, label "⁨Release notes⁩"
+label "Running"
+label "The cloud session works."
+label "Since: Today, 8:48 AM"
+button, label "Open chat", action tap
+button, label "Open on claude.ai", action tap
+label "Account"
+label "⁨Account A⁩"
+label "Branch"
+label "feat/release-notes"
+label "First report"
+label "Today, 7:30 AM"
+label "Last report"
+label "Today, 8:59 AM"
+header, label "History"
+label "Started: cloud session"
+label "Today, 7:30 AM · session_launched"
+button, label "Spaces\nTab 1 of 4", action tap
+button, label "Mentions\nTab 2 of 4", action tap
+button, label "Running\nTab 3 of 4", action tap
+button, selected, label "Me\nTab 4 of 4", action tap
