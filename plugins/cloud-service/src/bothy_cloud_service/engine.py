@@ -40,7 +40,7 @@ from bothy_cloud_service.ports import (
 )
 from bothy_cloud_service.settings import CLOCK_SKEW
 from bothy_cloud_service.store import StoreError, write_private
-from bothy_cloud_service.workrepo import Finding, SecretFoundError, UnusableBaseError
+from bothy_cloud_service.workrepo import Finding, SecretFoundError, UnusableBaseError, WorkRepoError
 
 __all__ = ["ASK_FOR_RESULT", "GO_ON", "RESTORE", "STOP", "WRAP_UP", "Engine"]
 
@@ -62,6 +62,7 @@ RESTORE = (
 )
 _SECRETS_NAMED = 100
 _TOOLS_NAMED = 10
+_SAID_MAX = 500
 _REASON = re.compile(r"[a-z0-9_-]{1,60}")
 _WAITING = dict.fromkeys((Hold.LIMIT, Hold.USAGE_UNKNOWN, Hold.RESERVED), "waiting_account")
 _RUNNING = {
@@ -358,6 +359,12 @@ class Engine:
                 pause = self._end(name, "records_broken", None)
             except _ToolsSeenError:
                 pause = 0.0
+            except WorkRepoError as error:
+                # Tried again until the time of the step is over; the owner then reads this.
+                if order.phase in (Phase.PREPARING, Phase.IMPORTING):
+                    said = str(error)[:_SAID_MAX]
+                    self._orders.change(name, lambda _: {"explanation": said})
+                raise
         after = self._orders.get(name)
         if after is not None and (after.phase, after.state) != (order.phase, order.state):
             note("order", order=name, phase=after.phase, state=after.state, code=_code(after))
@@ -384,7 +391,7 @@ class Engine:
             return self._end(order.id, "not_prepared", None, detail=code, explanation=said)
         self._work.publish(prepared)
         folder, secrets = str(prepared.folder), _places("base", prepared.secrets)
-        ready = {"phase": Phase.LAUNCHING, "folder": folder, "secrets": secrets}
+        ready = {"phase": Phase.LAUNCHING, "folder": folder, "secrets": secrets, "explanation": ""}
         self._orders.change(order.id, lambda _: ready)
         return 0.0
 
@@ -862,6 +869,8 @@ class Engine:
             return self._end(order.id, "stopped", None)
         had = len(self._conversation(order).messages) - 1
         got = self._work.import_result(order.id, order.commit, order.tree)
+        if order.explanation:  # of an earlier try
+            self._orders.change(order.id, lambda _: {"explanation": ""})
         if isinstance(got, RefusedResult):
             code, said = _named(got.reason), got.detail
             return self._end(order.id, "result_refused", had, detail=code, explanation=said)

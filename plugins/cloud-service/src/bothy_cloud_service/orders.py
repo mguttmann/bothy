@@ -117,8 +117,9 @@ class Order:
         review: changed paths that the owner must see.
         secrets: what looks like a secret in the base or, known from there, in the result: `base`
             or `result`, path and kind.
-        explanation: what the work repository said when it refused the order or its result, or which
-            tools of the provider's server the session had.
+        explanation: what the work repository said when it refused the order or its result, or at
+            the last failed try of preparing or importing; or which tools of the provider's server
+            the session had.
         report: whether the folder holds `report.md`.
         ended_at: Unix time.
         cleaned: whether nothing of the ended work is left to be tidied up.

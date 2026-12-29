@@ -774,7 +774,7 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 | `op` | Members | Answer |
 |---|---|---|
 | `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths) | the order at once |
-| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, or which tools of the provider's server the session had) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 17.6) |
+| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 17.6) |
 | `list` | optional `run` | `orders`, newest first, at most 200 |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
@@ -817,6 +817,9 @@ environment.
   `cloud.retry_max`, and the others go on. The usage of an account is read once per round of
   placing. A deletion is a step of its own order. Stored messages or a transcript copy that cannot be
   read end the order at once as `records_broken`; an error of the system may pass and is tried again.
+  A result that git itself does not hand out looks like such an error every time: its import is tried
+  again after growing pauses until the time of the step is over, then the order ends `import_failed`,
+  the place is free and `explanation` holds the last word of the work repository.
 - **Workers.** A step runs one client at a time and ends it. Between two steps no client runs, and a
   sleeping session costs nothing. At most `cloud.workers` steps run at once, launches in at most half
   of them. A session that cannot be read is asked less and less often.

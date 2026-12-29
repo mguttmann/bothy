@@ -18,6 +18,7 @@ from bothy_cloud_service.engine import GO_ON, STOP
 from bothy_cloud_service.orders import Phase
 from bothy_cloud_service.ports import Grant, Hold, Wait
 from bothy_cloud_service.sender import NeverStartedError
+from bothy_cloud_service.workrepo import WorkRepoError
 
 HOUR = 3600.0
 
@@ -286,6 +287,46 @@ def test_a_step_that_never_works_ends_and_frees_the_place(
     assert result["commit"] is None
     assert result["unchecked_commit"] == (COMMIT if call == "import_result" else None)
     assert not service.orders.running()
+
+
+def test_an_import_that_git_refuses_every_time_ends_with_its_reason(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tries = []
+
+    def refuses(*args: Any) -> None:
+        tries.append(args)
+        raise WorkRepoError("the commit cannot be fetched: " + "x" * 1000)
+
+    monkeypatch.setattr(service.work, "import_result", refuses)
+    order = service.start()
+    service.finish(order)
+    result = service.desk.handle({"op": "result", "order": order})
+    assert (result["state"], result["detail"]) == ("import_failed", "importing_time")
+    assert (result["actor"], result["unchecked_commit"]) == ("owner", COMMIT)
+    assert result["explanation"].startswith("the commit cannot be fetched: x")
+    assert len(result["explanation"]) == 500
+    assert 5 < len(tries) < 40
+    assert not service.orders.running()
+
+
+@pytest.mark.parametrize("call", ["prepare", "import_result"])
+def test_the_reason_of_a_failed_try_goes_when_a_later_one_works(
+    service: Service, monkeypatch: pytest.MonkeyPatch, call: str
+) -> None:
+    works_now, failed = getattr(service.work, call), []
+
+    def once(*args: Any) -> Any:
+        if not failed:
+            failed.append(call)
+            raise WorkRepoError("no answer")
+        return works_now(*args)
+
+    monkeypatch.setattr(service.work, call, once)
+    order = service.start()
+    service.until(lambda: service.order(order).explanation == "no answer")
+    service.finish(order)
+    assert (service.state(order), service.order(order).explanation) == ("finished", "")
 
 
 def test_an_open_order_with_broken_records_ends(service: Service) -> None:
