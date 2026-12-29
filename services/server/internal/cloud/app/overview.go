@@ -26,6 +26,9 @@ func (s *Service) Settings(ctx context.Context) (cloud.Settings, error) {
 
 // PutSettings implements cloud.Overview.
 func (s *Service) PutSettings(ctx context.Context, w cloud.Wishes, version int64, ok bool) (cloud.Settings, error) {
+	if w.MaxSessionsPerAccount == 0 {
+		w.MaxSessionsPerAccount = cloud.DefaultSessionsPerAccount
+	}
 	var out cloud.Settings
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		if err := s.check(ctx, authorize.ActionCloudSettingsSet, instance); err != nil {

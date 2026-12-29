@@ -10184,7 +10184,7 @@ type CloudReport struct {
 	// RemovedAccountIds Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.
 	RemovedAccountIds *[]Uuid `json:"removed_account_ids,omitempty"`
 
-	// Sessions Cloud sessions to create or replace.
+	// Sessions Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
 	Sessions *[]CloudSessionReport `json:"sessions,omitempty"`
 }
 
@@ -10316,7 +10316,7 @@ type CloudSessionReport struct {
 // CloudSessionState State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.
 type CloudSessionState string
 
-// CloudSettings The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service.
+// CloudSettings The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service.
 type CloudSettings struct {
 	// DefaultPlace Place of a channel without an own switch.
 	DefaultPlace CloudPlaceValue `json:"default_place"`
@@ -10327,11 +10327,11 @@ type CloudSettings struct {
 	// MaxOrdersPerRun Most orders of one run.
 	MaxOrdersPerRun *int `json:"max_orders_per_run,omitempty"`
 
-	// MaxSessions Most cloud sessions at the same time.
+	// MaxSessions Most cloud sessions at the same time on all accounts together. Absent: no total limit.
 	MaxSessions *int `json:"max_sessions,omitempty"`
 
-	// MaxSessionsPerAccount Most cloud sessions at the same time on one account.
-	MaxSessionsPerAccount *int `json:"max_sessions_per_account,omitempty"`
+	// MaxSessionsPerAccount Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
+	MaxSessionsPerAccount int `json:"max_sessions_per_account"`
 
 	// StartsPaused No new cloud session starts while true.
 	StartsPaused bool `json:"starts_paused"`
@@ -10343,7 +10343,7 @@ type CloudSettings struct {
 	Version int64 `json:"version"`
 }
 
-// CloudSettingsPut Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service.
+// CloudSettingsPut Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service.
 type CloudSettingsPut struct {
 	// DefaultPlace Place of a channel without an own switch.
 	DefaultPlace CloudPlaceValue `json:"default_place"`
@@ -10354,10 +10354,10 @@ type CloudSettingsPut struct {
 	// MaxOrdersPerRun Most orders of one run.
 	MaxOrdersPerRun *int `json:"max_orders_per_run,omitempty"`
 
-	// MaxSessions Most cloud sessions at the same time.
+	// MaxSessions Most cloud sessions at the same time on all accounts together. Absent: no total limit.
 	MaxSessions *int `json:"max_sessions,omitempty"`
 
-	// MaxSessionsPerAccount Most cloud sessions at the same time on one account.
+	// MaxSessionsPerAccount Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
 	MaxSessionsPerAccount *int `json:"max_sessions_per_account,omitempty"`
 
 	// StartsPaused No new cloud session starts while true.

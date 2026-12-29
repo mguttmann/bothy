@@ -14,7 +14,7 @@ CREATE TABLE cloud_settings (
     starts_paused            boolean     NOT NULL DEFAULT false,
     default_place            text        NOT NULL DEFAULT 'local',
     max_sessions             integer,
-    max_sessions_per_account integer,
+    max_sessions_per_account integer     NOT NULL DEFAULT 15,
     max_orders_per_run       integer,
     max_orders_per_day       integer,
     version                  bigint      NOT NULL DEFAULT 1,

@@ -17,7 +17,7 @@ part 'cloud_report.g.dart';
 /// Properties:
 /// * [accounts] - Accounts to create or replace. At most one is `active`; it ends the active login of every other account.
 /// * [removedAccountIds] - Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.
-/// * [sessions] - Cloud sessions to create or replace.
+/// * [sessions] - Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
 /// * [log] - New log entries.
 @BuiltValue()
 abstract class CloudReport implements Built<CloudReport, CloudReportBuilder> {
@@ -29,7 +29,7 @@ abstract class CloudReport implements Built<CloudReport, CloudReportBuilder> {
   @BuiltValueField(wireName: r'removed_account_ids')
   BuiltList<String>? get removedAccountIds;
 
-  /// Cloud sessions to create or replace.
+  /// Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
   @BuiltValueField(wireName: r'sessions')
   BuiltList<CloudSessionReport>? get sessions;
 

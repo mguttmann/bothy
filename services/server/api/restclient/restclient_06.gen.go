@@ -13,6 +13,34 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// CreateWebhookSubscriptionWithResponse Subscribe a URL to events
+//
+// The host and port must be in `webhook.allowed_hosts`; otherwise 400 `webhook_host_not_allowed`. With `enable_hmac` the response carries the `v1` secret once; it is a one-time secret, so a replay with the same `Idempotency-Key` answers 409 `conflict` with `reason` `one_time_secret`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /apps/{app_id}/webhooks (the `CreateWebhookSubscription` operationId).
+func (c *ClientWithResponses) CreateWebhookSubscriptionWithResponse(ctx context.Context, appId AppIdPath, params *CreateWebhookSubscriptionParams, body CreateWebhookSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWebhookSubscriptionResponse, error) {
+	rsp, err := c.CreateWebhookSubscription(ctx, appId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWebhookSubscriptionResponse(rsp)
+}
+
+// ListAuditEventsWithResponse Query the audit log
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /audit/events (the `ListAuditEvents` operationId).
+func (c *ClientWithResponses) ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error) {
+	rsp, err := c.ListAuditEvents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditEventsResponse(rsp)
+}
+
 // ExportAuditEventsWithResponse Export the audit log
 //
 // Streams one `AuditEvent` per line in ascending `seq`, with hashes for offline verification. The stream is the contiguous `seq` span from the smallest to the largest `seq` whose `occurred_at` lies in [`from`, `to`), so every line links the line before by `prev_hash`; a row inside the span whose `occurred_at` lies outside the range (an aggregated denial keeps the time of its first denial) is part of it. A gap inside the stream breaks the hash links (`prev_hash`); an error after the first line aborts the transfer instead of ending it, so a client sees a broken response, not a shorter complete one.
@@ -1813,7 +1841,7 @@ func (c *ClientWithResponses) GetCloudSettingsWithResponse(ctx context.Context, 
 
 // PutCloudSettingsWithBodyWithResponse Set the wishes for cloud sessions
 //
-// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+// Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1828,7 +1856,7 @@ func (c *ClientWithResponses) PutCloudSettingsWithBodyWithResponse(ctx context.C
 
 // PutCloudSettingsWithResponse Set the wishes for cloud sessions
 //
-// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+// Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

@@ -158,7 +158,11 @@ type RunCheck struct {
 	Active bool
 }
 
-// Wishes are the values the owner sets; a limit of 0 means the own value of the cloud service.
+// DefaultSessionsPerAccount applies while the owner sets no limit per account (28 section 17.4).
+const DefaultSessionsPerAccount = 15
+
+// Wishes are the values the owner sets. MaxSessions 0 means no total limit, MaxSessionsPerAccount 0
+// the default, and a limit of orders of 0 the own value of the cloud service.
 type Wishes struct {
 	StartsPaused                                                         bool
 	DefaultPlace                                                         string

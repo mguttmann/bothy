@@ -9,6 +9,49 @@ import (
 	"net/http"
 )
 
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBrandingLogoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UploadBrandingLogoResponse200Headers the declared response headers of an HTTP 200 response for UploadBrandingLogo
+type UploadBrandingLogoResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// UploadBrandingLogoResponse400Headers the declared response headers of an HTTP 400 response for UploadBrandingLogo
+type UploadBrandingLogoResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// UploadBrandingLogoResponse401Headers the declared response headers of an HTTP 401 response for UploadBrandingLogo
+type UploadBrandingLogoResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// UploadBrandingLogoResponse403Headers the declared response headers of an HTTP 403 response for UploadBrandingLogo
+type UploadBrandingLogoResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// UploadBrandingLogoResponse413Headers the declared response headers of an HTTP 413 response for UploadBrandingLogo
+type UploadBrandingLogoResponse413Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// UploadBrandingLogoResponse415Headers the declared response headers of an HTTP 415 response for UploadBrandingLogo
+type UploadBrandingLogoResponse415Headers struct {
+	CorrelationId *CorrelationId
+}
+
 // UploadBrandingLogoResponse429Headers the declared response headers of an HTTP 429 response for UploadBrandingLogo
 type UploadBrandingLogoResponse429Headers struct {
 	CorrelationId   *CorrelationId
@@ -25300,32 +25343,4 @@ func (c *ClientWithResponses) CreateWebhookSubscriptionWithBodyWithResponse(ctx 
 		return nil, err
 	}
 	return ParseCreateWebhookSubscriptionResponse(rsp)
-}
-
-// CreateWebhookSubscriptionWithResponse Subscribe a URL to events
-//
-// The host and port must be in `webhook.allowed_hosts`; otherwise 400 `webhook_host_not_allowed`. With `enable_hmac` the response carries the `v1` secret once; it is a one-time secret, so a replay with the same `Idempotency-Key` answers 409 `conflict` with `reason` `one_time_secret`.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /apps/{app_id}/webhooks (the `CreateWebhookSubscription` operationId).
-func (c *ClientWithResponses) CreateWebhookSubscriptionWithResponse(ctx context.Context, appId AppIdPath, params *CreateWebhookSubscriptionParams, body CreateWebhookSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWebhookSubscriptionResponse, error) {
-	rsp, err := c.CreateWebhookSubscription(ctx, appId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateWebhookSubscriptionResponse(rsp)
-}
-
-// ListAuditEventsWithResponse Query the audit log
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /audit/events (the `ListAuditEvents` operationId).
-func (c *ClientWithResponses) ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error) {
-	rsp, err := c.ListAuditEvents(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListAuditEventsResponse(rsp)
 }

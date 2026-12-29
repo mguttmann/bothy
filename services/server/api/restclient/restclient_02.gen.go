@@ -1515,7 +1515,7 @@ type ClientInterface interface {
 
 	// PutCloudSettingsWithBody Set the wishes for cloud sessions
 	//
-	// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+	// Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1524,7 +1524,7 @@ type ClientInterface interface {
 
 	// PutCloudSettings Set the wishes for cloud sessions
 	//
-	// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+	// Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -7905,7 +7905,7 @@ func (c *Client) GetCloudSettings(ctx context.Context, reqEditors ...RequestEdit
 
 // PutCloudSettingsWithBody Set the wishes for cloud sessions
 //
-// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+// Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
 //
 // Takes any type of body and a specified content type.
 //
@@ -7924,7 +7924,7 @@ func (c *Client) PutCloudSettingsWithBody(ctx context.Context, params *PutCloudS
 
 // PutCloudSettings Set the wishes for cloud sessions
 //
-// Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+// Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
 //
 // Takes a body of the `application/json` content type.
 //

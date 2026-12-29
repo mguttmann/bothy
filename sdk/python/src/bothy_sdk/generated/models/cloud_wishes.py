@@ -21,8 +21,8 @@ class CloudWishes:
     """What the services have to respect.
 
     Attributes:
-        settings (CloudSettings): The wishes of the owner for cloud sessions. An absent limit means the own value of the
-            cloud service.
+        settings (CloudSettings): The wishes of the owner for cloud sessions. An absent limit of orders means the own
+            value of the cloud service.
         paused_account_ids (list[UUID]): Accounts the owner paused.
         stop_session_ids (list[UUID]): Sessions the owner wants to end; each stays in the list until the service reports
             a state in which the session ended.

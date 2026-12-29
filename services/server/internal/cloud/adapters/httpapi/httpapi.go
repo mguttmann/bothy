@@ -310,7 +310,7 @@ func targetREST(t cloud.Target) (channel, thread *rest.Uuid) {
 
 func settingsREST(s cloud.Settings) rest.CloudSettings {
 	return rest.CloudSettings{StartsPaused: s.StartsPaused, DefaultPlace: rest.CloudPlaceValue(s.DefaultPlace), MaxSessions: optional(s.MaxSessions),
-		MaxSessionsPerAccount: optional(s.MaxSessionsPerAccount), MaxOrdersPerRun: optional(s.MaxOrdersPerRun),
+		MaxSessionsPerAccount: s.MaxSessionsPerAccount, MaxOrdersPerRun: optional(s.MaxOrdersPerRun),
 		MaxOrdersPerDay: optional(s.MaxOrdersPerDay), Version: s.Version, UpdatedAt: timestamp(s.UpdatedAt)}
 }
 

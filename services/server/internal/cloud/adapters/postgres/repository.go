@@ -90,7 +90,7 @@ func (r *Repository) Settings(ctx context.Context) (cloud.Settings, error) {
 		return cloud.Settings{}, mapError(err, "reading the wishes")
 	}
 	return cloud.Settings{Wishes: cloud.Wishes{StartsPaused: s.StartsPaused, DefaultPlace: s.DefaultPlace, MaxSessions: int(s.MaxSessions.Int32),
-		MaxSessionsPerAccount: int(s.MaxSessionsPerAccount.Int32), MaxOrdersPerRun: int(s.MaxOrdersPerRun.Int32),
+		MaxSessionsPerAccount: int(s.MaxSessionsPerAccount), MaxOrdersPerRun: int(s.MaxOrdersPerRun.Int32),
 		MaxOrdersPerDay: int(s.MaxOrdersPerDay.Int32)}, Version: s.Version, UpdatedAt: pg.TimeOf(s.UpdatedAt)}, nil
 }
 
@@ -106,7 +106,7 @@ func (r *Repository) LockSettings(ctx context.Context) error {
 func (r *Repository) PutSettings(ctx context.Context, w cloud.Wishes, at time.Time) error {
 	return r.write(ctx, "storing the wishes", func(q *sqlcgen.Queries) error {
 		return q.UpdateSettings(ctx, sqlcgen.UpdateSettingsParams{StartsPaused: w.StartsPaused, DefaultPlace: w.DefaultPlace,
-			MaxSessions: limitOf(w.MaxSessions), MaxSessionsPerAccount: limitOf(w.MaxSessionsPerAccount),
+			MaxSessions: limitOf(w.MaxSessions), MaxSessionsPerAccount: pg.Limit(w.MaxSessionsPerAccount),
 			MaxOrdersPerRun: limitOf(w.MaxOrdersPerRun), MaxOrdersPerDay: limitOf(w.MaxOrdersPerDay), UpdatedAt: pg.Timestamptz(at)})
 	})
 }

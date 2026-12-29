@@ -936,6 +936,39 @@ func TestReport_ForeignIDs(t *testing.T) {
 	}
 }
 
+// TestReport_ManySessions (CA-T24): one report holds 200 sessions; a longer one stores nothing, the
+// rest goes into a second one, and its answer still names the wishes about the sessions of the first.
+func TestReport_ManySessions(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	var all []any
+	for range 201 {
+		all = append(all, map[string]any{"id": ids.New().String(), "state": "working", "changed_at": stamp(time.Now()),
+			"branch": "work/example", "session_ref": "session_EXAMPLE0001"})
+	}
+	stored := func(want int) {
+		t.Helper()
+		if n := e.count("SELECT count(*) FROM cloud_sessions"); n != want {
+			t.Fatalf("%d sessions stored, want %d", n, want)
+		}
+	}
+	if got := e.report(service, map[string]any{"sessions": all}); got.Status != http.StatusBadRequest {
+		t.Errorf("201 sessions: %d, want 400", got.Status)
+	}
+	stored(0)
+	if got := e.object(e.report(service, map[string]any{"sessions": all[:200]})); len(pointers(got)) != 0 {
+		t.Errorf("200 sessions: skipped %v", pointers(got))
+	}
+	stored(200)
+	first := all[0].(map[string]any)["id"].(string)
+	e.must(e.owner, http.MethodPost, "/cloud/sessions/"+first+"/stop", nil, http.StatusOK)
+	if got := e.object(e.report(service, map[string]any{"sessions": all[200:]})); !reflect.DeepEqual(got["stop_session_ids"], []any{first}) {
+		t.Errorf("the answer to the rest %v, want the wish about the first", got["stop_session_ids"])
+	}
+	stored(201)
+}
+
 // TestReport_StoresAndAnswersWishes (CA-T17) walks through the life of a report: an empty one reads the
 // wishes, a full one is what the owner sees, an older or repeated one changes nothing, a wrong one
 // is refused as a whole, and the owner's pause survives the next report.
@@ -951,7 +984,8 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 		t.Fatalf("empty report: %d %s", empty.Status, empty.Body)
 	}
 	if got := e.object(empty); !reflect.DeepEqual(got["paused_account_ids"], []any{}) ||
-		got["settings"].(map[string]any)["default_place"] != "local" || got["settings"].(map[string]any)["starts_paused"] != false {
+		got["settings"].(map[string]any)["default_place"] != "local" || got["settings"].(map[string]any)["starts_paused"] != false ||
+		got["settings"].(map[string]any)["max_sessions_per_account"] != float64(15) || got["settings"].(map[string]any)["max_sessions"] != nil {
 		t.Errorf("wishes %v", got)
 	}
 
@@ -1065,8 +1099,8 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 	}
 }
 
-// TestSettings_VersionAndLimits: a wish needs the version it is based on; an absent limit is the
-// service's own value again.
+// TestSettings_VersionAndLimits (CA-T24): a wish needs the version it is based on; without limits
+// there is no total one, and 15 sessions per account.
 func TestSettings_VersionAndLimits(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -1082,7 +1116,8 @@ func TestSettings_VersionAndLimits(t *testing.T) {
 	if first.Status != http.StatusOK || first.Header.Get("ETag") != `"2"` {
 		t.Fatalf("first: %d %s", first.Status, first.Body)
 	}
-	if got, want := e.object(first, "updated_at"), (map[string]any{"starts_paused": true, "default_place": "cloud", "max_sessions": float64(4), "version": float64(2)}); !reflect.DeepEqual(got, want) {
+	if got, want := e.object(first, "updated_at"), (map[string]any{"starts_paused": true, "default_place": "cloud", "max_sessions": float64(4),
+		"max_sessions_per_account": float64(15), "version": float64(2)}); !reflect.DeepEqual(got, want) {
 		t.Errorf("settings %v, want %v", got, want)
 	}
 	stale := put(`"1"`, wish)
@@ -1095,7 +1130,7 @@ func TestSettings_VersionAndLimits(t *testing.T) {
 	if r := put(`"2"`, map[string]any{"starts_paused": false, "default_place": "local", "max_sessions": 0}); r.Status != http.StatusBadRequest {
 		t.Errorf("a limit of 0: %d", r.Status)
 	}
-	if got := e.object(put(`"2"`, map[string]any{"starts_paused": false, "default_place": "local"})); got["max_sessions"] != nil {
+	if got := e.object(put(`"2"`, map[string]any{"starts_paused": false, "default_place": "local"})); got["max_sessions"] != nil || got["max_sessions_per_account"] != float64(15) {
 		t.Errorf("the limit stayed: %v", got)
 	}
 }

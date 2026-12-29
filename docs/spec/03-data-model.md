@@ -3054,9 +3054,9 @@ Purpose: the owner's wishes, exactly one row, which the migration inserts. Modul
 | `id` | `smallint` | no | `1` | `CHECK (id = 1)` |
 | `starts_paused` | `boolean` | no | `false` | no new cloud session |
 | `default_place` | `text` | no | `'local'` | `CHECK (default_place IN ('cloud','local'))` |
-| `max_sessions` | `integer` | yes | | at least 1; NULL = own value of the service, also below |
-| `max_sessions_per_account` | `integer` | yes | | at least 1 |
-| `max_orders_per_run` | `integer` | yes | | at least 1 |
+| `max_sessions` | `integer` | yes | | at least 1, for all accounts together; NULL = no total limit |
+| `max_sessions_per_account` | `integer` | no | `15` | at least 1 |
+| `max_orders_per_run` | `integer` | yes | | at least 1; NULL = own value of the service, also below |
 | `max_orders_per_day` | `integer` | yes | | at least 1 |
 | `version` | `bigint` | no | `1` | `If-Match` |
 | `updated_at` | `timestamptz` | no | `now()` | |

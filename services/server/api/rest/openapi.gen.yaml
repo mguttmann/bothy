@@ -21978,7 +21978,7 @@ paths:
                   value:
                     starts_paused: false
                     default_place: local
-                    max_sessions: 4
+                    max_sessions_per_account: 15
                     version: 2
                     updated_at: '2026-12-29T09:30:00.000Z'
         '401':
@@ -21994,7 +21994,7 @@ paths:
       summary: Set the wishes for cloud sessions
       tags: [Cloud]
       description: |-
-        Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+        Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
       x-authz-action: cloud.settings.set
       x-rate-limit-class: rl.write
       parameters:
@@ -22011,7 +22011,7 @@ paths:
                 value:
                   starts_paused: false
                   default_place: local
-                  max_sessions: 4
+                  max_sessions_per_account: 15
       responses:
         '200':
           description: OK.
@@ -22034,7 +22034,7 @@ paths:
                   value:
                     starts_paused: false
                     default_place: local
-                    max_sessions: 4
+                    max_sessions_per_account: 15
                     version: 2
                     updated_at: '2026-12-29T09:30:00.000Z'
         '400':
@@ -22644,7 +22644,7 @@ paths:
                     settings:
                       starts_paused: false
                       default_place: local
-                      max_sessions: 4
+                      max_sessions_per_account: 15
                       version: 2
                       updated_at: '2026-12-29T09:30:00.000Z'
                     paused_account_ids: []
@@ -37667,7 +37667,7 @@ components:
           description: 'What decided.'
           $ref: '#/components/schemas/CloudRunPlaceSource'
     CloudSettingsPut:
-      description: 'Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service.'
+      description: 'Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service.'
       type: object
       additionalProperties: false
       required: [starts_paused, default_place]
@@ -37679,15 +37679,16 @@ components:
           description: 'Place of a channel without an own switch.'
           $ref: '#/components/schemas/CloudPlaceValue'
         max_sessions:
-          description: 'Most cloud sessions at the same time.'
+          description: 'Most cloud sessions at the same time on all accounts together. Absent: no total limit.'
           type: integer
           minimum: 1
           maximum: 10000
         max_sessions_per_account:
-          description: 'Most cloud sessions at the same time on one account.'
+          description: 'Most cloud sessions at the same time on one account; 15 when the owner sets nothing.'
           type: integer
           minimum: 1
           maximum: 10000
+          default: 15
         max_orders_per_run:
           description: 'Most orders of one run.'
           type: integer
@@ -37699,9 +37700,9 @@ components:
           minimum: 1
           maximum: 10000
     CloudSettings:
-      description: 'The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service.'
+      description: 'The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service.'
       type: object
-      required: [starts_paused, default_place, version, updated_at]
+      required: [starts_paused, default_place, max_sessions_per_account, version, updated_at]
       properties:
         starts_paused:
           description: 'No new cloud session starts while true.'
@@ -37710,12 +37711,12 @@ components:
           description: 'Place of a channel without an own switch.'
           $ref: '#/components/schemas/CloudPlaceValue'
         max_sessions:
-          description: 'Most cloud sessions at the same time.'
+          description: 'Most cloud sessions at the same time on all accounts together. Absent: no total limit.'
           type: integer
           minimum: 1
           maximum: 10000
         max_sessions_per_account:
-          description: 'Most cloud sessions at the same time on one account.'
+          description: 'Most cloud sessions at the same time on one account; 15 when the owner sets nothing.'
           type: integer
           minimum: 1
           maximum: 10000
@@ -38032,7 +38033,7 @@ components:
           items:
             $ref: '#/components/schemas/Uuid'
         sessions:
-          description: 'Cloud sessions to create or replace.'
+          description: 'Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.'
           type: array
           maxItems: 200
           items:

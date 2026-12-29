@@ -312,6 +312,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T21 | A follow-up and an interaction of another person and of the owner in a cloud run | `local` and `cloud`; the follow-up not passed on becomes a local run |
 | CA-T22 | Stop, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
 | CA-T23 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
+| CA-T24 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
 
 ## 14. Tickets
 
@@ -486,8 +487,13 @@ free text. What an owner changed is in the audit log.
 ### 17.4 Wishes
 
 `getCloudSettings` and `putCloudSettings` (with `If-Match`): no new starts, the default place, and
-four limits: sessions at the same time, sessions per account, orders per run and orders per day. An
-absent limit means the own value of the service.
+four limits:
+
+| Limit | Without a value |
+|---|---|
+| sessions at the same time on one account | 15, and the service always gets a number, so its own smaller default never applies |
+| sessions at the same time on all accounts together | no total limit |
+| orders per run, orders per day | the own value of the service |
 
 ### 17.5 Report
 
@@ -517,7 +523,12 @@ the parts it skipped.
    older than the stored one (`changed_at`) and an older reading (`read_at`) are skipped, and so is a
    log entry with a known ID. A time ahead of the server's clock counts as the time of arrival.
    Reports at the same time are stored one after the other.
-5. **Order of updates.** The server is updated before the services: it refuses members it does not
+5. **Size.** One report takes 200 sessions, 200 log entries and 50 accounts, which holds the sessions
+   of ten accounts at the default limit with room to spare. A longer list is refused as a whole with
+   `400`, and nothing of it is stored. A service with more sends the rest in its next report at once:
+   what a report does not name stays as it is, so two reports do the same as one. The wishes in the
+   answer always cover all sessions and accounts, however many the report named.
+6. **Order of updates.** The server is updated before the services: it refuses members it does not
    know (06 section 2). An older service that knows less than the server keeps working.
 
 ### 17.6 Check of a run

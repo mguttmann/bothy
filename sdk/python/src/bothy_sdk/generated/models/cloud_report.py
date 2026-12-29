@@ -26,7 +26,8 @@ class CloudReport:
             active login of every other account.
         removed_account_ids (list[UUID] | Unset): Accounts to remove with their usage history; one that stands in
             `accounts` too is not removed. A pause holds again when the account comes back.
-        sessions (list[CloudSessionReport] | Unset): Cloud sessions to create or replace.
+        sessions (list[CloudSessionReport] | Unset): Cloud sessions to create or replace. More than 200 in one report
+            are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
         log (list[CloudLogEntry] | Unset): New log entries.
     """
 

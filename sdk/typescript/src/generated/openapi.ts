@@ -6041,7 +6041,7 @@ export interface paths {
         get: operations["getCloudSettings"];
         /**
          * Set the wishes for cloud sessions
-         * @description Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+         * @description Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
          */
         put: operations["putCloudSettings"];
         post?: never;
@@ -13936,31 +13936,34 @@ export interface components {
             /** @description What decided. */
             source: components["schemas"]["CloudRunPlaceSource"];
         };
-        /** @description Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service. */
+        /** @description Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service. */
         CloudSettingsPut: {
             /** @description No new cloud session starts while true. */
             starts_paused: boolean;
             /** @description Place of a channel without an own switch. */
             default_place: components["schemas"]["CloudPlaceValue"];
-            /** @description Most cloud sessions at the same time. */
+            /** @description Most cloud sessions at the same time on all accounts together. Absent: no total limit. */
             max_sessions?: number;
-            /** @description Most cloud sessions at the same time on one account. */
-            max_sessions_per_account?: number;
+            /**
+             * @description Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
+             * @default 15
+             */
+            max_sessions_per_account: number;
             /** @description Most orders of one run. */
             max_orders_per_run?: number;
             /** @description Most orders of one day. */
             max_orders_per_day?: number;
         };
-        /** @description The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service. */
+        /** @description The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service. */
         CloudSettings: {
             /** @description No new cloud session starts while true. */
             starts_paused: boolean;
             /** @description Place of a channel without an own switch. */
             default_place: components["schemas"]["CloudPlaceValue"];
-            /** @description Most cloud sessions at the same time. */
+            /** @description Most cloud sessions at the same time on all accounts together. Absent: no total limit. */
             max_sessions?: number;
-            /** @description Most cloud sessions at the same time on one account. */
-            max_sessions_per_account?: number;
+            /** @description Most cloud sessions at the same time on one account; 15 when the owner sets nothing. */
+            max_sessions_per_account: number;
             /** @description Most orders of one run. */
             max_orders_per_run?: number;
             /** @description Most orders of one day. */
@@ -14139,7 +14142,7 @@ export interface components {
             accounts?: components["schemas"]["CloudAccountReport"][];
             /** @description Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back. */
             removed_account_ids?: components["schemas"]["Uuid"][];
-            /** @description Cloud sessions to create or replace. */
+            /** @description Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is. */
             sessions?: components["schemas"]["CloudSessionReport"][];
             /** @description New log entries. */
             log?: components["schemas"]["CloudLogEntry"][];
