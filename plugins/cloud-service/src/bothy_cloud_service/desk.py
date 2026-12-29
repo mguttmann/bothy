@@ -212,6 +212,8 @@ class Desk:
                 raise RequestRefusedError("no_session", "This order has no cloud session.")
             if now.phase is not Phase.DONE and now.stop:
                 raise RequestRefusedError("stopping", "This order is being stopped.")
+            if now.stop == "tools":
+                raise RequestRefusedError("platform_tools", STATES["platform_tools"].sentence)
             more = {"messages": (*now.messages, FollowUp(text, key))}
             if now.phase is not Phase.DONE:
                 return more

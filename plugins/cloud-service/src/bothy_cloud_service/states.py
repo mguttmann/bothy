@@ -117,6 +117,12 @@ STATES = {
         "cancelled", "nobody", "Stopped. The cloud session may still work for a moment."
     ),
     "stopped": State("cancelled", "nobody", "Stopped."),
+    "platform_tools": State(
+        "failed",
+        "owner",
+        "The session had tools that can start other sessions, so it was stopped. "
+        "Look at the reason and at your sessions on claude.ai, then order again.",
+    ),
     "out_of_time": State(
         "failed", "owner", "The order took too long and was stopped. Decide whether to go on."
     ),

@@ -28,6 +28,7 @@ from bothy_cloud_service.launch import (
 )
 from bothy_cloud_service.marker import marked
 from bothy_cloud_service.outbox import OPEN, Message, MessageState, Outbox
+from bothy_cloud_service.platform_tools import PlatformTool, platform_tools
 from bothy_cloud_service.reader import ReadError, read_transcript
 from bothy_cloud_service.rows import time_of
 from bothy_cloud_service.sender import NeverStartedError, send
@@ -431,6 +432,14 @@ class Conversation:
         self._unread = 0
         self._settle()
         return ReadResult(True, len(self.entries) - before)
+
+    def platform_tools(self) -> list[PlatformTool]:
+        """The tools of the platform's own server that the session had or called, ever.
+
+        Anything here means that the rule against that server does not hold (28 section 7.4).
+        It rests on every entry read so far, also those of a read that failed later.
+        """
+        return platform_tools(self.entries)
 
     def turn(self) -> TurnReading:
         """The state of the turn after the last complete read."""

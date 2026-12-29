@@ -282,6 +282,14 @@ under way is looked for once its client is gone; without a trace it stays in dou
 withdrawn, so it does not meet the next message. The work repository gets a stop mark that the
 session looks at while it works.
 
+**Tools of the provider's server.** When the transcript shows that the session has or called a tool
+of `claude-code-remote` (16.2), the deny rule did not hold. The service then stops the order by itself
+in the same way: the stop mark lets the session push its work first, the last commit it named stays
+with the order as unchecked, and no result is taken over. The order ends `platform_tools`,
+`explanation` names the tools, and `send` refuses every further message to that session. A session
+whose turn already looks over is not woken for the stop: it gets the stop mark only. The signal can
+come after the first call, so the owner is asked to look at the sessions of the account.
+
 ## 9. Account data
 
 Of an account the owner, and only the owner, may see: a label the owner chose, the used share of
@@ -328,6 +336,7 @@ may be added without both.
 | `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the reason. |
 | `stopping` | `cancelled` | `nobody` | Stopped. The cloud session may still work for a moment. |
 | `stopped` | `cancelled` | `nobody` | Stopped. |
+| `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again. |
 | `out_of_time` | `failed` | `owner` | The order took too long and was stopped. Decide whether to go on. |
 
 `machine_lost` is not recognised yet: no transcript of a lost machine was seen (CA-07). With
@@ -476,6 +485,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T56 | A follow-up on a rebuilt machine, also after the clean-up | the message names the commit; the work goes on from it |
 | CA-T57 | The service dies at every step of such an order | the same result, one claim, no message twice |
 | CA-T58 | Secret in the order or in the base; refusals of a base and of a result | named with place and kind, never the value |
+| CA-T59 | Tools of the provider's server offered or called: at work, before a follow-up, after the end of the turn, during another stop, and with a death at every point | `platform_tools` with the names of the tools; nothing but one stop is sent; the saved commit is named; a further message is refused |
 
 ## 14. Tickets
 
@@ -524,6 +534,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-40 | A limit of time is applied only after a look at the session or a try of the step. | Time passes while the service is down, and finished work must not be thrown away. |
 | R-CA-41 | Every message to a session names the commit to go back to, in case its machine was rebuilt. | The host cannot see a rebuilt machine for certain, and a message of its own would be a further paid turn. |
 | R-CA-42 | A follow-up to an order that was cleaned up pushes its base and files again before it is sent. | A rebuilt machine could not lay out the code else. |
+| R-CA-43 | An order whose session has tools of the provider's server is stopped, and its session is not used again. | They can start sessions outside every limit; the deny rule that failed once is no protection for the next message. |
 
 ## 16. Work repository
 
@@ -726,7 +737,7 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 | `op` | Members | Answer |
 |---|---|---|
 | `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths) | the order at once |
-| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 17.6) |
+| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, or which tools of the provider's server the session had) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 17.6) |
 | `list` | optional `run` | `orders`, newest first, at most 200 |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |

@@ -106,7 +106,7 @@ class Order:
         first: number of the message in the conversation with which this piece of work begins.
         wrapped_up: whether the session was told to commit and finish.
         asked: whether the session was asked for the result line.
-        stop: `owner` or `time` once the order shall stop.
+        stop: `owner`, `time` or `tools` (of the provider's server) once the order shall stop.
         stopped_at: Unix time of that wish.
         stop_sent: whether the stop message is among `messages`.
         stop_marked: whether the work repository has the stop mark.
@@ -117,7 +117,8 @@ class Order:
         review: changed paths that the owner must see.
         secrets: what looks like a secret in the base or, known from there, in the result: `base`
             or `result`, path and kind.
-        explanation: what the work repository said when it refused the order or its result.
+        explanation: what the work repository said when it refused the order or its result, or which
+            tools of the provider's server the session had.
         report: whether the folder holds `report.md`.
         ended_at: Unix time.
         cleaned: whether nothing of the ended work is left to be tidied up.

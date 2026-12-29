@@ -27,6 +27,7 @@ from bothy_cloud_service.launch import LaunchOrder, LaunchProblem
 from bothy_cloud_service.launchtree import REPORT_FILE, is_guarded
 from bothy_cloud_service.orders import NEW_WORK, FollowUp, Order, Orders, Phase
 from bothy_cloud_service.outbox import MessageState, Outbox
+from bothy_cloud_service.platform_tools import PLATFORM_SERVER, PlatformTool, ToolUse
 from bothy_cloud_service.ports import (
     Accounts,
     AccountState,
@@ -60,6 +61,7 @@ RESTORE = (
     "a command of its own. Else ignore this note.)"
 )
 _SECRETS_NAMED = 100
+_TOOLS_NAMED = 10
 _REASON = re.compile(r"[a-z0-9_-]{1,60}")
 _WAITING = dict.fromkeys((Hold.LIMIT, Hold.USAGE_UNKNOWN, Hold.RESERVED), "waiting_account")
 _RUNNING = {
@@ -83,6 +85,10 @@ class _NotNowError(Exception):
 
 class _BrokenError(Exception):
     """The stored conversation of an order cannot be read and never will be."""
+
+
+class _ToolsSeenError(Exception):
+    """The session has tools of the provider's server; its order was stopped for that."""
 
 
 class Engine:
@@ -350,6 +356,8 @@ class Engine:
                 pause = steps[order.phase](order)
             except _BrokenError:
                 pause = self._end(name, "records_broken", None)
+            except _ToolsSeenError:
+                pause = 0.0
         after = self._orders.get(name)
         if after is not None and (after.phase, after.state) != (order.phase, order.state):
             note("order", order=name, phase=after.phase, state=after.state, code=_code(after))
@@ -459,6 +467,7 @@ class Engine:
 
     def _follow(self, order: Order) -> float | None:
         conversation = self._conversation(order)
+        self._check_tools(order, conversation)  # what a step that failed had read
         due = self._time_up(order)
         if due:
             pause = self._look(order, conversation, due)
@@ -480,6 +489,7 @@ class Engine:
         turn = conversation.turn()
         if turn.text:
             write_private(self._orders.folder(order.id) / "text.json", turn.text)
+        self._check_tools(order, conversation)
         if order.stop:
             return self._stopping(order, conversation, read.new, turn)
         if not read.complete:
@@ -498,7 +508,9 @@ class Engine:
         goes_on = conversation.waiting(GO_ON)
         if not renews and not goes_on:
             return
-        if not conversation.refresh().complete:
+        complete = conversation.refresh().complete
+        self._check_tools(order, conversation)
+        if not complete:
             self._state(order.id, "unreadable")
             raise _NotNowError("unreadable")
         if goes_on and not conversation.turn().limited:
@@ -506,6 +518,38 @@ class Engine:
         if renews:
             self._work.renew(order.id)
             self._orders.change(order.id, lambda _: {"unpublished": False})
+
+    def _check_tools(self, order: Order, conversation: Conversation) -> None:
+        """Stop an order whose session has tools of the provider's server.
+
+        With them it could start other sessions, so nothing but the stop is sent to it any more. A
+        session whose turn is over gets not even that. A stop of the owner stays his.
+
+        Raises:
+            _ToolsSeenError: the stop is stored now, and the next step carries it out.
+        """
+        if order.stop and order.explanation:
+            return  # said before
+        tools = conversation.platform_tools()
+        if not tools:
+            return
+        begins = {"stopped_at": self._clock.now(), "detail": "", "until": 0.0, "since": 0.0}
+
+        def stop(o: Order) -> dict[str, Any]:
+            said = {"explanation": _tools_named(tools)}
+            if o.stop == "owner":
+                return said
+            return said | {"stop": "tools", "state": "platform_tools"} | ({} if o.stop else begins)
+
+        stopped = self._orders.change(order.id, stop)
+        note("platform_tools", order=order.id, code=min(tool.use for tool in tools))
+        if order.stop:
+            return
+        closed = conversation.withdraw(wait=True) <= 0  # else a client may still deliver one
+        if closed and conversation.turn().state in (Turn.SETTLING, Turn.ENDED):
+            self._mark(stopped)  # the message would wake it, and the mark holds it as well
+            self._end(order.id, "platform_tools", None)
+        raise _ToolsSeenError
 
     def _working(self, order: Order, conversation: Conversation, turn: TurnReading) -> float | None:
         """Every message arrived: see how far the session is."""
@@ -631,6 +675,7 @@ class Engine:
             if not self._blind_for_long(order, conversation):
                 raise
             complete = False
+        self._check_tools(order, conversation)
         turn = conversation.turn()
         settling = turn.state is Turn.SETTLING
         if (not complete or settling) and self._blind_for_long(order, conversation):
@@ -860,8 +905,9 @@ class Engine:
                     "messages": _without_own(now, had),
                     "first": new + 1,
                 }
-            ends = {"": state, "owner": "stopped", "time": "out_of_time"}[now.stop]
-            over = {"phase": Phase.DONE, "state": ends, "ended_at": self._clock.now()}
+            ends = {"": state, "owner": "stopped", "time": "out_of_time"}
+            ends |= {"tools": "platform_tools"}
+            over = {"phase": Phase.DONE, "state": ends[now.stop], "ended_at": self._clock.now()}
             over |= {"detail": "", "until": 0.0, "launched_at": 0.0, "limited_at": 0.0}
             return over | {"commit": now.commit or named} | _left_behind(now, outbox) | more
 
@@ -1032,6 +1078,19 @@ def _places(origin: str, found: Sequence[Finding]) -> tuple[tuple[str, str, str]
     if len(found) > _SECRETS_NAMED:
         places.append((origin, "", f"{len(found) - _SECRETS_NAMED} more"))
     return tuple(places)
+
+
+def _tools_named(tools: Sequence[PlatformTool]) -> str:
+    """The names of the tools, those that the session called before those that it only had."""
+    called = [tool.tool for tool in tools if tool.use is ToolUse.CALLED]
+    offered = [tool.tool for tool in tools if tool.tool not in called]
+    parts = []
+    for use, names in (("called", called), ("offered", offered)):
+        if names:
+            more = len(names) - _TOOLS_NAMED
+            rest = f" and {more} more" if more > 0 else ""
+            parts.append(f"{use}: {', '.join(names[:_TOOLS_NAMED])}{rest}")
+    return f"tools of the server {PLATFORM_SERVER} in the session; {'; '.join(parts)}"
 
 
 def _named(reason: str) -> str:
