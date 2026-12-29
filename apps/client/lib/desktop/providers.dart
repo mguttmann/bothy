@@ -39,7 +39,7 @@ WindowBehavior windowBehavior(Ref ref) {
 
 /// The tray of the desktop app, or null where the app has none: on Windows the icon with Open
 /// and Quit stays (15 10.3); on macOS the icon shows only while a computer session of the owner
-/// is live (D-CU-07-4, which narrows D-M4-30-5).
+/// is live (D-CU-07-4) or the accounts are in the menu bar (D-CA-25-2); both narrow D-M4-30-5.
 @Riverpod(keepAlive: true)
 DesktopTray? desktopTray(Ref ref) {
   final ports = ref.watch(appPortsProvider);
@@ -62,6 +62,10 @@ AppLocalizations _trayTexts(String? userLocale) => lookupAppLocalizations(
     systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
   ),
 );
+
+/// The texts for what the app shows outside its window: the menu and the accounts of the tray.
+AppLocalizations desktopTexts(Ref ref) =>
+    _trayTexts(ref.read(profileControllerProvider).value?.locale);
 
 /// Starts the window behavior and the tray: on Windows the tray icon with Open and Quit, on
 /// macOS the texts of the icon that shows during computer use; the app widget watches it once.
@@ -88,7 +92,13 @@ Future<void> desktopShell(Ref ref) async {
     final userLocale = now.value?.locale;
     if (userLocale != before?.value?.locale) unawaited(label(userLocale));
   });
-  await label(ref.read(profileControllerProvider).value?.locale);
+  try {
+    await label(ref.read(profileControllerProvider).value?.locale);
+  } on Object {
+    // Started without a window and without the icon nothing would bring the app up.
+    await behavior.open();
+    rethrow;
+  }
   // Hide on close only once the tray icon exists: a failed tray start leaves the window
   // closing normally instead of hiding it where nothing can bring it back.
   await behavior.start();
@@ -103,14 +113,13 @@ ComputerTray? computerTray(Ref ref) {
   return ComputerTray(
     tray: tray,
     ref: ref,
-    label: (desktops) =>
-        _trayTexts(ref.read(profileControllerProvider).value?.locale)
-            .trayComputerStop(desktops),
+    label: (desktops) => desktopTexts(ref).trayComputerStop(desktops),
   );
 }
 
-/// The state of "Start at login": whether the system offers it and whether it is on.
-typedef StartAtLoginState = ({bool supported, bool enabled});
+/// The state of "Start at login": whether the system offers it, whether it is on, and whether
+/// the app then starts without its window.
+typedef StartAtLoginState = ({bool supported, bool enabled, bool hidden});
 
 /// "Start at login", read from and written to the system (D-M4-30-4); off until the person
 /// turns it on.
@@ -122,17 +131,28 @@ class StartAtLoginSetting extends _$StartAtLoginSetting {
   Future<StartAtLoginState> build() async {
     final login = await ref.watch(appPortsProvider).startAtLogin();
     _login = login;
-    return (supported: login.supported, enabled: await login.isEnabled());
+    return _read(login);
   }
+
+  static Future<StartAtLoginState> _read(StartAtLogin login) async => (
+    supported: login.supported,
+    enabled: await login.isEnabled(),
+    hidden: await login.isHidden(),
+  );
 
   /// Turns the login start [on] or off and reads the system's value back; an error of the
   /// system becomes the error state.
-  Future<void> set(bool on) async {
+  Future<void> set(bool on) => _write((login) => login.setEnabled(on));
+
+  /// Starts without the window, or with it again (D-CA-25-12).
+  Future<void> setHidden(bool on) => _write((login) => login.setHidden(on));
+
+  Future<void> _write(Future<void> Function(StartAtLogin login) write) async {
     final login = _login;
     if (login == null || !login.supported) return;
     state = await AsyncValue.guard(() async {
-      await login.setEnabled(on);
-      return (supported: true, enabled: await login.isEnabled());
+      await write(login);
+      return _read(login);
     });
   }
 }

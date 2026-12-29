@@ -11451,6 +11451,14 @@
   "@settingsStartAtLogin": {
     "description": "Switch in the Notifications settings: start the app when the person signs in to the computer; a device setting (15 section 10.3)."
   },
+  "settingsStartHidden": "Start without a window",
+  "@settingsStartHidden": {
+    "description": "Switch below Start at login: the app then starts without showing its window."
+  },
+  "settingsStartHiddenHint": "The app starts in the background. Its icon opens the window.",
+  "@settingsStartHiddenHint": {
+    "description": "Hint of the switch Start without a window; the icon is the one in the Dock, the menu bar or the notification area."
+  },
   "settingsStartAtLoginUnavailable": "This system does not offer starting at login for the app.",
   "@settingsStartAtLoginUnavailable": {
     "description": "Shown instead of the switch Start at login where the system offers no login start (15 section 10.3)."
@@ -18952,5 +18960,1389 @@
         "example": "1"
       }
     }
+  },
+  "cloudTitle": "Cloud",
+  "@cloudTitle": {
+    "description": "Name of the area of the cloud agents in the sidebar, under Me and as the page title (28 18)."
+  },
+  "cloudEntryHint": "Cloud sessions and accounts, and what needs you",
+  "@cloudEntryHint": {
+    "description": "Second line of the entry Cloud under Me on the phone."
+  },
+  "cloudSectionOverview": "Overview",
+  "@cloudSectionOverview": {
+    "description": "Section of the area Cloud: what needs the owner."
+  },
+  "cloudSectionSessions": "Sessions",
+  "@cloudSectionSessions": {
+    "description": "Section of the area Cloud: the cloud sessions."
+  },
+  "cloudSectionAccounts": "Accounts",
+  "@cloudSectionAccounts": {
+    "description": "Section of the area Cloud: the accounts with their usage."
+  },
+  "cloudSectionProjects": "Projects",
+  "@cloudSectionProjects": {
+    "description": "Section of the area Cloud: cloud or local per project."
+  },
+  "cloudSectionMonitoring": "Monitoring",
+  "@cloudSectionMonitoring": {
+    "description": "Section of the area Cloud: service, readings, errors, expiry dates."
+  },
+  "cloudSectionSettings": "Settings",
+  "@cloudSectionSettings": {
+    "description": "Section of the area Cloud: pause, default place and limits."
+  },
+  "cloudSectionLog": "Log",
+  "@cloudSectionLog": {
+    "description": "Section of the area Cloud: what Bothy started, changed or stopped."
+  },
+  "cloudStateWaitingPlace": "Waits for a free place in the cloud.",
+  "@cloudStateWaitingPlace": {
+    "description": "Sentence of the state waiting_place of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateWaitingAccount": "Waits until an account has room again.",
+  "@cloudStateWaitingAccount": {
+    "description": "Sentence of the state waiting_account of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateAccountBlocked": "The account cannot be used. Sign in again, or switch paid usage off.",
+  "@cloudStateAccountBlocked": {
+    "description": "Sentence of the state account_blocked of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateClockUnknown": "The clock of the host is wrong. Set it right to continue.",
+  "@cloudStateClockUnknown": {
+    "description": "Sentence of the state clock_unknown of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateStartsPaused": "Starts are paused. Switch them on to continue.",
+  "@cloudStateStartsPaused": {
+    "description": "Sentence of the state starts_paused of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateNotPrepared": "The order could not be prepared. Check the order, then order again.",
+  "@cloudStateNotPrepared": {
+    "description": "Sentence of the state not_prepared of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateLaunching": "The cloud session is being started.",
+  "@cloudStateLaunching": {
+    "description": "Sentence of the state launching of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateLaunchFailed": "The cloud session did not start. Look on claude.ai whether one exists, then order again.",
+  "@cloudStateLaunchFailed": {
+    "description": "Sentence of the state launch_failed of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateUnknownDialog": "The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order.",
+  "@cloudStateUnknownDialog": {
+    "description": "Sentence of the state unknown_dialog of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateStarting": "The cloud session has the order and prepares its machine.",
+  "@cloudStateStarting": {
+    "description": "Sentence of the state starting of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateWorking": "The cloud session works.",
+  "@cloudStateWorking": {
+    "description": "Sentence of the state working of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateSending": "Your message is on its way.",
+  "@cloudStateSending": {
+    "description": "Sentence of the state sending of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateMessageUnclear": "It is not certain that your message arrived. Say whether to send it again.",
+  "@cloudStateMessageUnclear": {
+    "description": "Sentence of the state message_unclear of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateUnreadable": "The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then.",
+  "@cloudStateUnreadable": {
+    "description": "Sentence of the state unreadable of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateSettling": "The cloud session seems to be finished. Bothy checks once more.",
+  "@cloudStateSettling": {
+    "description": "Sentence of the state settling of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateImporting": "The result is being fetched and checked.",
+  "@cloudStateImporting": {
+    "description": "Sentence of the state importing of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateWaitingAgent": "Something that the session started in the background has not reported for a long time.",
+  "@cloudStateWaitingAgent": {
+    "description": "Sentence of the state waiting_agent of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateClientMissing": "The Claude client cannot be started on the host. Set it right there; your message is kept and goes out afterwards.",
+  "@cloudStateClientMissing": {
+    "description": "Sentence of the state client_missing of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateLimitReached": "The account is at its limit. Work goes on after the reset.",
+  "@cloudStateLimitReached": {
+    "description": "Sentence of the state limit_reached of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateLoginExpired": "The login of the account has expired. Sign in again.",
+  "@cloudStateLoginExpired": {
+    "description": "Sentence of the state login_expired of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStatePaidUsageOn": "Paid usage is on for the account. Switch it off to continue.",
+  "@cloudStatePaidUsageOn": {
+    "description": "Sentence of the state paid_usage_on of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateMachineLost": "The machine is gone. Bothy goes on in a new session.",
+  "@cloudStateMachineLost": {
+    "description": "Sentence of the state machine_lost of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateFinished": "The cloud session is finished.",
+  "@cloudStateFinished": {
+    "description": "Sentence of the state finished of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateFinishedWithoutMarker": "The cloud session stopped without a final report. This is what it left.",
+  "@cloudStateFinishedWithoutMarker": {
+    "description": "Sentence of the state finished_without_marker of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateImportFailed": "The result could not be fetched in time. The commit is named and not checked.",
+  "@cloudStateImportFailed": {
+    "description": "Sentence of the state import_failed of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateLimitTooLong": "The account stayed at its limit for too long. Send a new message to go on.",
+  "@cloudStateLimitTooLong": {
+    "description": "Sentence of the state limit_too_long of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateRecordsBroken": "What the host stored of this session cannot be read. Look at the session on claude.ai.",
+  "@cloudStateRecordsBroken": {
+    "description": "Sentence of the state records_broken of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateResultRefused": "The result did not pass the checks. Look at the session on claude.ai.",
+  "@cloudStateResultRefused": {
+    "description": "Sentence of the state result_refused of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateStopping": "Stopped. The cloud session may still work for a moment.",
+  "@cloudStateStopping": {
+    "description": "Sentence of the state stopping of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateStopped": "Stopped.",
+  "@cloudStateStopped": {
+    "description": "Sentence of the state stopped of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStatePlatformTools": "The session had tools that can start other sessions, so it was stopped. Look at your sessions on claude.ai, then order again.",
+  "@cloudStatePlatformTools": {
+    "description": "Sentence of the state platform_tools of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateOutOfTime": "The order took too long and was stopped. Decide whether to go on.",
+  "@cloudStateOutOfTime": {
+    "description": "Sentence of the state out_of_time of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateUnknown": "The cloud session is in a state that this app does not know yet.",
+  "@cloudStateUnknown": {
+    "description": "Neutral sentence for a state of a newer server (28 18)."
+  },
+  "cloudStateServiceUnknown": "The cloud service reports a state that this version of Bothy does not know.",
+  "@cloudStateServiceUnknown": {
+    "description": "Sentence when the server does not know the state the service reported (28 section 10)."
+  },
+  "cloudStopAsked": "You asked to stop it. The cloud session ends in a moment.",
+  "@cloudStopAsked": {
+    "description": "Sentence of an open cloud session after the owner pressed Stop, until the service reports the end."
+  },
+  "cloudAnswerSend": "Your message is sent again in a moment.",
+  "@cloudAnswerSend": {
+    "description": "Sentence of a cloud session after the owner chose to send the uncertain message again."
+  },
+  "cloudAnswerLeave": "Your message is not sent again.",
+  "@cloudAnswerLeave": {
+    "description": "Sentence of a cloud session after the owner chose not to send the uncertain message again."
+  },
+  "cloudTurnOwner": "You are needed",
+  "@cloudTurnOwner": {
+    "description": "Badge of a cloud session or account that waits for the owner."
+  },
+  "cloudRunQueued": "Waiting",
+  "@cloudRunQueued": {
+    "description": "Short state of a cloud session whose order waits."
+  },
+  "cloudRunRunning": "Running",
+  "@cloudRunRunning": {
+    "description": "Short state of a cloud session that works."
+  },
+  "cloudRunCompleted": "Finished",
+  "@cloudRunCompleted": {
+    "description": "Short state of a finished cloud session."
+  },
+  "cloudRunFailed": "Failed",
+  "@cloudRunFailed": {
+    "description": "Short state of a failed cloud session."
+  },
+  "cloudRunCancelled": "Stopped",
+  "@cloudRunCancelled": {
+    "description": "Short state of a stopped cloud session."
+  },
+  "cloudRunUnknown": "Unknown",
+  "@cloudRunUnknown": {
+    "description": "Short state of a cloud session a newer server reports."
+  },
+  "cloudNothingNeedsYou": "Nothing needs you",
+  "@cloudNothingNeedsYou": {
+    "description": "First line of the overview when no session and no account waits for the owner."
+  },
+  "cloudNeedsYouCount": "{count, plural, =1{1 thing needs you} other{{count} things need you}}",
+  "@cloudNeedsYouCount": {
+    "description": "First line of the overview when something waits for the owner.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "cloudNotReported": "The cloud service has not reported anything yet.",
+  "@cloudNotReported": {
+    "description": "Overview before the first report of the service."
+  },
+  "cloudNewestReport": "Newest report: {when}",
+  "@cloudNewestReport": {
+    "description": "Time of the newest reported session or account.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudRunningCount": "Running: {count}",
+  "@cloudRunningCount": {
+    "description": "Heading of the running cloud sessions.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "cloudWaitingCount": "Waiting: {count}",
+  "@cloudWaitingCount": {
+    "description": "Heading of the waiting cloud sessions.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "cloudNoneOpen": "No cloud session is open.",
+  "@cloudNoneOpen": {
+    "description": "Overview without a running or waiting session."
+  },
+  "cloudSince": "Since: {when}",
+  "@cloudSince": {
+    "description": "Since when a cloud session is in its state.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudPausedBanner": "Starts are paused. No new cloud session starts.",
+  "@cloudPausedBanner": {
+    "description": "Banner while the owner paused the starts and nothing waits."
+  },
+  "cloudPausedWaiting": "{count, plural, =1{Starts are paused. 1 order waits for you to resume them.} other{Starts are paused. {count} orders wait for you to resume them.}}",
+  "@cloudPausedWaiting": {
+    "description": "Banner while the owner paused the starts and orders wait.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "cloudResumeStarts": "Resume starts",
+  "@cloudResumeStarts": {
+    "description": "Action of the banner about paused starts."
+  },
+  "cloudAccountLoginExpired": "The login of {account} has expired. Sign in again.",
+  "@cloudAccountLoginExpired": {
+    "description": "An account whose login has expired, in the overview.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAccountLoginExpires": "The login of {account} expires soon. Sign in again before then.",
+  "@cloudAccountLoginExpires": {
+    "description": "An account whose login expires soon, in the overview.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudRefresh": "Refresh",
+  "@cloudRefresh": {
+    "description": "Button that reads the data of the area Cloud again."
+  },
+  "cloudStale": "Not up to date. {reason}",
+  "@cloudStale": {
+    "description": "Note above data that could not be read again.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "The server cannot be reached."
+      }
+    }
+  },
+  "cloudFilterAll": "All",
+  "@cloudFilterAll": {
+    "description": "Filter of the cloud sessions."
+  },
+  "cloudFilterOpen": "Open",
+  "@cloudFilterOpen": {
+    "description": "Filter of the cloud sessions: queued or running."
+  },
+  "cloudFilterNeedsYou": "Needs you",
+  "@cloudFilterNeedsYou": {
+    "description": "Filter of the cloud sessions: the owner has to act."
+  },
+  "cloudFilterEnded": "Ended",
+  "@cloudFilterEnded": {
+    "description": "Filter of the cloud sessions: ended ones."
+  },
+  "cloudNoSessions": "No cloud session here.",
+  "@cloudNoSessions": {
+    "description": "Empty list of cloud sessions."
+  },
+  "cloudShowMore": "Show more",
+  "@cloudShowMore": {
+    "description": "Loads the next page of a list of the area Cloud."
+  },
+  "cloudThreadUnknown": "Chat not available",
+  "@cloudThreadUnknown": {
+    "description": "Title of a cloud session whose chat this device cannot read."
+  },
+  "cloudThreadNone": "Without a chat",
+  "@cloudThreadNone": {
+    "description": "Title of a cloud session that names no chat."
+  },
+  "cloudAccountUnknown": "Account no longer reported",
+  "@cloudAccountUnknown": {
+    "description": "Name of an account that was removed."
+  },
+  "cloudFieldAccount": "Account",
+  "@cloudFieldAccount": {
+    "description": "Field of a cloud session."
+  },
+  "cloudFieldBranch": "Branch",
+  "@cloudFieldBranch": {
+    "description": "Field of a cloud session: the git branch with the result."
+  },
+  "cloudFieldFirstReport": "First report",
+  "@cloudFieldFirstReport": {
+    "description": "Field of a cloud session."
+  },
+  "cloudFieldLastReport": "Last report",
+  "@cloudFieldLastReport": {
+    "description": "Field of a cloud session, an account or a service."
+  },
+  "cloudNoneYet": "None yet",
+  "@cloudNoneYet": {
+    "description": "Value of a field of a cloud session that is not known yet."
+  },
+  "cloudOpenChat": "Open chat",
+  "@cloudOpenChat": {
+    "description": "Opens the chat the cloud session works for."
+  },
+  "cloudOpenClaude": "Open on claude.ai",
+  "@cloudOpenClaude": {
+    "description": "Opens the cloud session in the browser."
+  },
+  "cloudStop": "Stop",
+  "@cloudStop": {
+    "description": "Button on the page of an open cloud session: the service ends it."
+  },
+  "cloudSendAgain": "Send again",
+  "@cloudSendAgain": {
+    "description": "Button of a cloud session with an uncertain message."
+  },
+  "cloudSendNot": "Do not send",
+  "@cloudSendNot": {
+    "description": "Button of a cloud session with an uncertain message: leave it."
+  },
+  "cloudAnswerLate": "The session went on already. No answer is needed any more.",
+  "@cloudAnswerLate": {
+    "description": "The server refused the answer because the session no longer waits for it."
+  },
+  "cloudHistoryTitle": "History",
+  "@cloudHistoryTitle": {
+    "description": "Heading of the history of a cloud session."
+  },
+  "cloudHistoryOlder": "Older entries are in the log.",
+  "@cloudHistoryOlder": {
+    "description": "Note under a history that was read only in part."
+  },
+  "cloudWindowFive": "5 hours",
+  "@cloudWindowFive": {
+    "description": "Usage window of an account."
+  },
+  "cloudWindowSeven": "7 days",
+  "@cloudWindowSeven": {
+    "description": "Usage window of an account."
+  },
+  "cloudNoReading": "no reading",
+  "@cloudNoReading": {
+    "description": "Value of a usage window without a current reading; never 0."
+  },
+  "cloudWindowOf": "{window}: {value}",
+  "@cloudWindowOf": {
+    "description": "Usage window with its value.",
+    "placeholders": {
+      "window": {
+        "type": "String",
+        "example": "5 hours"
+      },
+      "value": {
+        "type": "String",
+        "example": "42%"
+      }
+    }
+  },
+  "cloudResets": "Resets: {when}",
+  "@cloudResets": {
+    "description": "When a usage window starts again.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudReadAt": "Read: {when}",
+  "@cloudReadAt": {
+    "description": "Time of the usage reading of an account.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudUseCloud": "Cloud",
+  "@cloudUseCloud": {
+    "description": "Badge of an account that may take cloud sessions."
+  },
+  "cloudLocalOnly": "Local only",
+  "@cloudLocalOnly": {
+    "description": "Badge of an account that takes no cloud sessions."
+  },
+  "cloudLocalAvailable": "Ready on your computers",
+  "@cloudLocalAvailable": {
+    "description": "Note of an account whose login the computers of the owner can switch to."
+  },
+  "cloudActiveLocal": "Active on your computers",
+  "@cloudActiveLocal": {
+    "description": "Badge of the one account the computers of the owner use now."
+  },
+  "cloudPaused": "Paused for the cloud",
+  "@cloudPaused": {
+    "description": "Badge of an account that takes no new cloud session."
+  },
+  "cloudPauseAccount": "Pause {account} for the cloud",
+  "@cloudPauseAccount": {
+    "description": "Switch of an account: no new cloud session starts on it.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudPauseAccountHint": "No new cloud session starts on it. Open ones go on, and the login on your computers stays.",
+  "@cloudPauseAccountHint": {
+    "description": "Hint of the switch that pauses an account."
+  },
+  "cloudLoginExpires": "Login expires: {when}",
+  "@cloudLoginExpires": {
+    "description": "When the login of an account expires.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "7 Jan 2027, 14:05"
+      }
+    }
+  },
+  "cloudLoginExpired": "Login expired: {when}",
+  "@cloudLoginExpired": {
+    "description": "When the login of an account expired.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudLoginUnknown": "Login expiry not known",
+  "@cloudLoginUnknown": {
+    "description": "The service did not report when the login expires."
+  },
+  "cloudLoginOnMac": "You renew the login on your Mac.",
+  "@cloudLoginOnMac": {
+    "description": "On the phone, below an account login that has expired or expires soon."
+  },
+  "cloudChartShow": "Show last 7 days",
+  "@cloudChartShow": {
+    "description": "Opens the usage chart of an account."
+  },
+  "cloudChartHide": "Hide last 7 days",
+  "@cloudChartHide": {
+    "description": "Closes the usage chart of an account."
+  },
+  "cloudChartTitle": "Usage in the last 7 days",
+  "@cloudChartTitle": {
+    "description": "Heading of the usage chart of an account."
+  },
+  "cloudChartEmpty": "No reading in the last 7 days.",
+  "@cloudChartEmpty": {
+    "description": "Usage chart without data."
+  },
+  "cloudChartLegend": "{window}: highest {highest}, last {last}",
+  "@cloudChartLegend": {
+    "description": "Legend and screen reader text of one line of the usage chart.",
+    "placeholders": {
+      "window": {
+        "type": "String",
+        "example": "5 hours"
+      },
+      "highest": {
+        "type": "String",
+        "example": "80%"
+      },
+      "last": {
+        "type": "String",
+        "example": "42%"
+      }
+    }
+  },
+  "cloudNoAccounts": "The cloud service has not reported an account yet.",
+  "@cloudNoAccounts": {
+    "description": "Empty list of accounts."
+  },
+  "cloudPlaceCloud": "Cloud",
+  "@cloudPlaceCloud": {
+    "description": "Work goes to a cloud session."
+  },
+  "cloudPlaceLocal": "Local",
+  "@cloudPlaceLocal": {
+    "description": "Work stays on the host."
+  },
+  "cloudPlaceUnknown": "Not known",
+  "@cloudPlaceUnknown": {
+    "description": "A place of a newer server."
+  },
+  "cloudPlaceInherit": "Inherited",
+  "@cloudPlaceInherit": {
+    "description": "No own setting: the level above decides."
+  },
+  "cloudPlaceCloudHint": "New work goes to a cloud session.",
+  "@cloudPlaceCloudHint": {
+    "description": "Hint of the choice Cloud."
+  },
+  "cloudPlaceLocalHint": "New work stays on the host.",
+  "@cloudPlaceLocalHint": {
+    "description": "Hint of the choice Local."
+  },
+  "cloudPlaceInheritChannelHint": "The default from the settings applies.",
+  "@cloudPlaceInheritChannelHint": {
+    "description": "Hint of the choice Inherited of a channel."
+  },
+  "cloudPlaceInheritThreadHint": "The setting of the channel applies.",
+  "@cloudPlaceInheritThreadHint": {
+    "description": "Hint of the choice Inherited of a chat."
+  },
+  "cloudSourceThread": "set for this chat",
+  "@cloudSourceThread": {
+    "description": "Where the place that applies comes from."
+  },
+  "cloudSourceChannel": "set for the channel",
+  "@cloudSourceChannel": {
+    "description": "Where the place that applies comes from."
+  },
+  "cloudSourceDefault": "from the default",
+  "@cloudSourceDefault": {
+    "description": "Where the place that applies comes from."
+  },
+  "cloudPlaceApplies": "Applies now: {place}, {source}",
+  "@cloudPlaceApplies": {
+    "description": "The place that applies and its origin.",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Cloud"
+      },
+      "source": {
+        "type": "String",
+        "example": "from the default"
+      }
+    }
+  },
+  "cloudPlaceLine": "{place}, {source}",
+  "@cloudPlaceLine": {
+    "description": "The place of a project and its origin in the list.",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Cloud"
+      },
+      "source": {
+        "type": "String",
+        "example": "from the default"
+      }
+    }
+  },
+  "cloudPlaceReason": "Reason (optional)",
+  "@cloudPlaceReason": {
+    "description": "Field of the dialog cloud or local."
+  },
+  "cloudPlaceReasonRefused": "The server refused the reason. Write one line without passwords or access keys.",
+  "@cloudPlaceReasonRefused": {
+    "description": "The server answered that the reason is not valid: control characters or a text like an access key."
+  },
+  "cloudPlaceReasonOf": "Reason: {reason}",
+  "@cloudPlaceReasonOf": {
+    "description": "Reason of a setting cloud or local.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "Needs the local network"
+      }
+    }
+  },
+  "cloudPlaceFromNext": "A change applies from the next new session of a chat. Work that is under way stays where it is.",
+  "@cloudPlaceFromNext": {
+    "description": "Note about when a changed place applies."
+  },
+  "cloudPlaceMenu": "Cloud or local...",
+  "@cloudPlaceMenu": {
+    "description": "Entry of the channel and the chat menu for owners."
+  },
+  "cloudPlaceTitle": "Cloud or local",
+  "@cloudPlaceTitle": {
+    "description": "Title of the dialog."
+  },
+  "cloudSave": "Save",
+  "@cloudSave": {
+    "description": "Saves the place or the settings of the area Cloud."
+  },
+  "cloudCancel": "Cancel",
+  "@cloudCancel": {
+    "description": "Closes the dialog cloud or local without a change."
+  },
+  "cloudDefaultPlace": "Default: {place}",
+  "@cloudDefaultPlace": {
+    "description": "The default place above the list of projects.",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Local"
+      }
+    }
+  },
+  "cloudProjectsNone": "No project on this device yet.",
+  "@cloudProjectsNone": {
+    "description": "Empty list of projects."
+  },
+  "cloudOtherChannels": "Other channels",
+  "@cloudOtherChannels": {
+    "description": "Heading of the channels without a project."
+  },
+  "cloudChatsWithPlace": "Chats with their own setting",
+  "@cloudChatsWithPlace": {
+    "description": "Heading of the chats with an own place."
+  },
+  "cloudChannelUnknown": "Channel not available",
+  "@cloudChannelUnknown": {
+    "description": "Name of a channel this device does not know."
+  },
+  "cloudServicesTitle": "Service",
+  "@cloudServicesTitle": {
+    "description": "Heading of the reporting services."
+  },
+  "cloudServiceNone": "No service is connected.",
+  "@cloudServiceNone": {
+    "description": "No app has the right to report cloud agents."
+  },
+  "cloudServiceSeen": "Last seen: {when}",
+  "@cloudServiceSeen": {
+    "description": "Last contact of a service with the server, some minutes coarse.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudServiceNeverSeen": "Connected, not seen yet",
+  "@cloudServiceNeverSeen": {
+    "description": "A service that never used its access key."
+  },
+  "cloudServiceKeyExpires": "Access key expires: {when}",
+  "@cloudServiceKeyExpires": {
+    "description": "When the access key of a service expires.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "7 Jan 2027, 14:05"
+      }
+    }
+  },
+  "cloudServiceKeyExpired": "Access key expired: {when}",
+  "@cloudServiceKeyExpired": {
+    "description": "When the access key of a service expired.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudServiceNoKey": "No valid access key",
+  "@cloudServiceNoKey": {
+    "description": "A service without a usable access key."
+  },
+  "cloudErrorsTitle": "Failed sessions",
+  "@cloudErrorsTitle": {
+    "description": "Heading of the failed cloud sessions."
+  },
+  "cloudErrorsNone": "No failed session among the newest.",
+  "@cloudErrorsNone": {
+    "description": "No failed cloud session in the pages read."
+  },
+  "cloudSetPause": "Pause starts",
+  "@cloudSetPause": {
+    "description": "Switch of the settings of the area Cloud."
+  },
+  "cloudSetPauseHint": "No new cloud session starts. Work that is under way goes on.",
+  "@cloudSetPauseHint": {
+    "description": "Hint of the switch Pause starts."
+  },
+  "cloudSetDefault": "Default place",
+  "@cloudSetDefault": {
+    "description": "Heading of the default place."
+  },
+  "cloudSetDefaultHint": "For every channel without its own setting.",
+  "@cloudSetDefaultHint": {
+    "description": "Hint of the default place."
+  },
+  "cloudSetLimits": "Limits",
+  "@cloudSetLimits": {
+    "description": "Heading of the limits."
+  },
+  "cloudSetLimitsHint": "Empty means: 15 sessions per account, no limit for all accounts together. For orders the service decides.",
+  "@cloudSetLimitsHint": {
+    "description": "Hint of the limits."
+  },
+  "cloudSetMaxSessions": "Sessions at the same time, all accounts",
+  "@cloudSetMaxSessions": {
+    "description": "Limit."
+  },
+  "cloudSetMaxPerAccount": "Sessions at the same time per account",
+  "@cloudSetMaxPerAccount": {
+    "description": "Limit."
+  },
+  "cloudSetMaxPerRun": "Orders per run",
+  "@cloudSetMaxPerRun": {
+    "description": "Limit."
+  },
+  "cloudSetMaxPerDay": "Orders per day",
+  "@cloudSetMaxPerDay": {
+    "description": "Limit."
+  },
+  "cloudSetInvalid": "Enter a whole number from {min} to {max}.",
+  "@cloudSetInvalid": {
+    "description": "Error of a limit field.",
+    "placeholders": {
+      "min": {
+        "type": "String",
+        "example": "1"
+      },
+      "max": {
+        "type": "String",
+        "example": "10,000"
+      }
+    }
+  },
+  "cloudSetSaved": "Saved",
+  "@cloudSetSaved": {
+    "description": "Confirmation after saving the settings."
+  },
+  "cloudSetConflict": "The settings changed elsewhere in the meantime. Your entries are still here. Save again to apply them.",
+  "@cloudSetConflict": {
+    "description": "Message after a version conflict."
+  },
+  "cloudNoLog": "Nothing logged yet.",
+  "@cloudNoLog": {
+    "description": "Empty log."
+  },
+  "cloudLogLine": "{action}: {subject}",
+  "@cloudLogLine": {
+    "description": "One line of the log.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "Started"
+      },
+      "subject": {
+        "type": "String",
+        "example": "cloud session"
+      }
+    }
+  },
+  "cloudLogStarted": "Started",
+  "@cloudLogStarted": {
+    "description": "Action of a log entry."
+  },
+  "cloudLogChanged": "Changed",
+  "@cloudLogChanged": {
+    "description": "Action of a log entry."
+  },
+  "cloudLogStopped": "Stopped",
+  "@cloudLogStopped": {
+    "description": "Action of a log entry."
+  },
+  "cloudLogOther": "Other",
+  "@cloudLogOther": {
+    "description": "Action or subject of a log entry of a newer server."
+  },
+  "cloudLogSession": "cloud session",
+  "@cloudLogSession": {
+    "description": "Subject of a log entry."
+  },
+  "cloudLogAccount": "account",
+  "@cloudLogAccount": {
+    "description": "Subject of a log entry."
+  },
+  "cloudLogService": "service",
+  "@cloudLogService": {
+    "description": "Subject of a log entry."
+  },
+  "cloudBarNoData": "No data from the server yet.",
+  "@cloudBarNoData": {
+    "description": "Hint of the icon in the menu bar before the first answer of the server."
+  },
+  "cloudBarNoActive": "No account is active on your computers.",
+  "@cloudBarNoActive": {
+    "description": "Panel and hint of the icon in the menu bar without an active account."
+  },
+  "cloudBarActive": "Active",
+  "@cloudBarActive": {
+    "description": "Badge of the account that is active on the computers of the owner, in the panel of the menu bar."
+  },
+  "cloudBarNext": "Next",
+  "@cloudBarNext": {
+    "description": "Badge of the account that the account service takes next."
+  },
+  "cloudBarPause": "Pause",
+  "@cloudBarPause": {
+    "description": "Button of an account in the panel of the menu bar: no new cloud session on it."
+  },
+  "cloudBarResume": "Resume",
+  "@cloudBarResume": {
+    "description": "Button of a paused account in the panel of the menu bar."
+  },
+  "cloudBarOpenCloud": "Open Cloud",
+  "@cloudBarOpenCloud": {
+    "description": "Button of the panel and entry of the menu of the icon in the menu bar: shows the area Cloud."
+  },
+  "cloudBarReset": "new in {left} ({when})",
+  "@cloudBarReset": {
+    "description": "When a usage window starts anew, with the remaining time.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 16:00"
+      },
+      "left": {
+        "type": "String",
+        "example": "2 h 14 min"
+      }
+    }
+  },
+  "cloudBarDaysHours": "{days, plural, =1{1 day} other{{days} days}}{hours, plural, =0{} other{ {hours} h}}",
+  "@cloudBarDaysHours": {
+    "description": "Remaining time from one day on, after the word in.",
+    "placeholders": {
+      "days": {
+        "type": "int",
+        "example": "3"
+      },
+      "hours": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "cloudBarTrend": "{change} in {hours} h",
+  "@cloudBarTrend": {
+    "description": "How the used share of the 7 days moved.",
+    "placeholders": {
+      "change": {
+        "type": "String",
+        "example": "+6%"
+      },
+      "hours": {
+        "type": "int",
+        "example": "24"
+      }
+    }
+  },
+  "cloudBarTrendFlat": "unchanged in {hours} h",
+  "@cloudBarTrendFlat": {
+    "description": "The used share of the 7 days did not move.",
+    "placeholders": {
+      "hours": {
+        "type": "int",
+        "example": "24"
+      }
+    }
+  },
+  "cloudBarTimes": "{count} times: {text}",
+  "@cloudBarTimes": {
+    "description": "The same sentence for several cloud sessions.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "text": {
+        "type": "String",
+        "example": "The cloud session did not start."
+      }
+    }
+  },
+  "cloudBarOld": "{read}. The number is old.",
+  "@cloudBarOld": {
+    "description": "Time of a usage reading that is long ago.",
+    "placeholders": {
+      "read": {
+        "type": "String",
+        "example": "Read: Today, 14:05"
+      }
+    }
+  },
+  "cloudSetMenuBar": "Accounts in the menu bar",
+  "@cloudSetMenuBar": {
+    "description": "Switch of the settings of the area Cloud on macOS."
+  },
+  "cloudSetMenuBarHint": "The active account and its usage stay visible. The app keeps running when you close its window. To start it with your Mac, turn on Start at login under Notifications.",
+  "@cloudSetMenuBarHint": {
+    "description": "Hint of the switch Accounts in the menu bar."
+  },
+  "cloudSetNotificationArea": "Accounts in the notification area",
+  "@cloudSetNotificationArea": {
+    "description": "Switch of the settings of the area Cloud on Windows."
+  },
+  "cloudSetNotificationAreaHint": "The icon next to the clock shows the 5-hour usage of the active account. A click shows all accounts.",
+  "@cloudSetNotificationAreaHint": {
+    "description": "Hint of the switch Accounts in the notification area."
+  },
+  "cloudSetBarFailed": "That did not work. Try again.",
+  "@cloudSetBarFailed": {
+    "description": "The switch for the menu bar could not be stored."
+  },
+  "cloudDone": "Done",
+  "@cloudDone": {
+    "description": "Button of an ended cloud session that needs the owner: nothing is left to do about it."
+  },
+  "cloudDoneAll": "Mark all {count} as done",
+  "@cloudDoneAll": {
+    "description": "Button below the ended cloud sessions that need the owner.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "cloudDoneLate": "The session has changed in the meantime. Look at it again.",
+  "@cloudDoneLate": {
+    "description": "The server did not mark the session as done, because it is in another state by now."
+  },
+  "cloudDoneSome": "{count, plural, =1{1 session has changed in the meantime and stays here.} other{{count} sessions have changed in the meantime and stay here.}}",
+  "@cloudDoneSome": {
+    "description": "The server left out some of the sessions that were marked as done together.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "cloudOpenPullRequest": "Open pull request",
+  "@cloudOpenPullRequest": {
+    "description": "Opens the pull or merge request with the result of a cloud session in the browser."
+  },
+  "cloudActivate": "Make active",
+  "@cloudActivate": {
+    "description": "Button of an account: the computers of the owner use it from now on."
+  },
+  "cloudSignIn": "Sign in again",
+  "@cloudSignIn": {
+    "description": "Button of an account and heading of the task: a new login of the account."
+  },
+  "cloudRemove": "Remove",
+  "@cloudRemove": {
+    "description": "Button of an account and of the question before it is removed."
+  },
+  "cloudRemoveTitle": "Remove {account}?",
+  "@cloudRemoveTitle": {
+    "description": "Question before an account is removed.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudRemoveBody": "The service forgets the account and its login. To use it again, add it anew on your Mac.",
+  "@cloudRemoveBody": {
+    "description": "What happens when an account is removed."
+  },
+  "cloudAdd": "Add account",
+  "@cloudAdd": {
+    "description": "Button below the accounts and title of its dialog, in the Mac app."
+  },
+  "cloudAddName": "Name",
+  "@cloudAddName": {
+    "description": "Field of the dialog that adds an account."
+  },
+  "cloudAddNameHint": "A short name you recognize, not the email address.",
+  "@cloudAddNameHint": {
+    "description": "Hint of the name of a new account."
+  },
+  "cloudAddNameRefused": "Use only the letters a to z, digits, dots, hyphens and underscores.",
+  "@cloudAddNameRefused": {
+    "description": "Error of the name of a new account with a character the service does not take."
+  },
+  "cloudAddStart": "Start sign-in",
+  "@cloudAddStart": {
+    "description": "Button of the dialog that adds an account."
+  },
+  "cloudSignInOnMac": "You sign in again and add accounts in the Bothy app on your Mac.",
+  "@cloudSignInOnMac": {
+    "description": "On every device but the Mac, on the page of the accounts."
+  },
+  "cloudTaskAdd": "New account: {account}",
+  "@cloudTaskAdd": {
+    "description": "Heading of the task that adds an account.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account C"
+      }
+    }
+  },
+  "cloudTaskWaiting": "Waiting for the service on your computer.",
+  "@cloudTaskWaiting": {
+    "description": "State of a task about an account: no service has done anything yet."
+  },
+  "cloudTaskOnMac": "Go on in the Bothy app on your Mac.",
+  "@cloudTaskOnMac": {
+    "description": "A sign-in that is under way, on every device but the Mac."
+  },
+  "cloudTaskLink": "The link leads to {address}. Open it only if you know this address. Sign in there and copy the code.",
+  "@cloudTaskLink": {
+    "description": "Step of a sign-in, with the host of the link before it is opened.",
+    "placeholders": {
+      "address": {
+        "type": "String",
+        "example": "login.example.com"
+      }
+    }
+  },
+  "cloudTaskFrom": "The link comes from the service: {name}",
+  "@cloudTaskFrom": {
+    "description": "Below the host of the link of a sign-in: the service that sent it.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Cloud service"
+      }
+    }
+  },
+  "cloudTaskFromUnknown": "The link comes from a service that Bothy no longer knows.",
+  "@cloudTaskFromUnknown": {
+    "description": "Below the host of the link of a sign-in when its service is not in the list any more."
+  },
+  "cloudTaskLinkUntil": "The link is valid until: {when}",
+  "@cloudTaskLinkUntil": {
+    "description": "End of the validity of the link of a sign-in.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudTaskLinkOver": "The link is no longer valid. Start again.",
+  "@cloudTaskLinkOver": {
+    "description": "The link of a sign-in has expired."
+  },
+  "cloudTaskOpenLink": "Open in the browser",
+  "@cloudTaskOpenLink": {
+    "description": "Opens the link of a sign-in."
+  },
+  "cloudTaskCode": "One-time code",
+  "@cloudTaskCode": {
+    "description": "Field for the code of a sign-in."
+  },
+  "cloudTaskSend": "Send code",
+  "@cloudTaskSend": {
+    "description": "Sends the code of a sign-in."
+  },
+  "cloudTaskCodeRefused": "This is not a valid code. Copy it from the page again.",
+  "@cloudTaskCodeRefused": {
+    "description": "The server refused the form of the code."
+  },
+  "cloudTaskCodeLost": "The code did not get through. Enter it again.",
+  "@cloudTaskCodeLost": {
+    "description": "The server no longer has the code, for example after a restart."
+  },
+  "cloudTaskCodeWrong": "The code did not work. Open the new link and enter the new code.",
+  "@cloudTaskCodeWrong": {
+    "description": "The service sent another link after a code."
+  },
+  "cloudTaskCodeWaits": "The code is there. The service picks it up in a moment.",
+  "@cloudTaskCodeWaits": {
+    "description": "State of a sign-in after the code was entered."
+  },
+  "cloudTaskChecking": "The code is being checked.",
+  "@cloudTaskChecking": {
+    "description": "State of a sign-in after the service took the code."
+  },
+  "cloudTaskDone": "Done: {when}",
+  "@cloudTaskDone": {
+    "description": "A task about an account that worked.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudTaskRefused": "Did not work: {when}",
+  "@cloudTaskRefused": {
+    "description": "A task about an account that failed.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudTaskReplaced": "A newer request replaced it. There is nothing to do.",
+  "@cloudTaskReplaced": {
+    "description": "Why a task about an account ended: code replaced."
+  },
+  "cloudTaskExpired": "It took too long. Start again.",
+  "@cloudTaskExpired": {
+    "description": "Why a task about an account ended: code expired."
+  },
+  "cloudTaskTooMany": "The code was wrong too often. Start again and copy the whole code.",
+  "@cloudTaskTooMany": {
+    "description": "Why a sign-in ended: code too_many_answers."
+  },
+  "cloudTaskActivationUnavailable": "Bothy cannot switch the accounts yet. For now the old rotator on your computer still does that. Switch the account there.",
+  "@cloudTaskActivationUnavailable": {
+    "description": "Reason of a refused task about an account, code activation_unavailable."
+  },
+  "cloudTaskAccountActive": "The account is active on your computers, or is just being made active. Make another one active first, then remove this one.",
+  "@cloudTaskAccountActive": {
+    "description": "Reason of a refused task about an account, code account_active."
+  },
+  "cloudTaskActiveUnknown": "It is not certain right now which account is active on your computers, so the account stays. Try again in a few minutes. If that does not help, check the rotator on the computer.",
+  "@cloudTaskActiveUnknown": {
+    "description": "Reason of a refused task about an account, code active_unknown."
+  },
+  "cloudTaskAccountExcluded": "This account or this name is excluded from the cloud. Use another account or another name.",
+  "@cloudTaskAccountExcluded": {
+    "description": "Reason of a refused task about an account, code account_excluded."
+  },
+  "cloudTaskAccountKnown": "This account is on the list already. Sign in with another one, or sign in again for the one on the list.",
+  "@cloudTaskAccountKnown": {
+    "description": "Reason of a refused task about an account, code account_known."
+  },
+  "cloudTaskOtherAccount": "You signed in with another account. The old login stays. Start again and use the right account, best in a private window.",
+  "@cloudTaskOtherAccount": {
+    "description": "Reason of a refused task about an account, code other_account."
+  },
+  "cloudTaskLabelForm": "The name does not work. It can have the letters a to z, digits, dots, hyphens and underscores, at most 64 characters. Choose another one.",
+  "@cloudTaskLabelForm": {
+    "description": "Reason of a refused task about an account, code label_form."
+  },
+  "cloudTaskLabelTaken": "An account on the list has this name already. Choose another name.",
+  "@cloudTaskLabelTaken": {
+    "description": "Reason of a refused task about an account, code label_taken."
+  },
+  "cloudTaskNoLink": "The service got no link for the sign-in. Try again later. If that does not help, check the Claude program on the computer.",
+  "@cloudTaskNoLink": {
+    "description": "Reason of a refused task about an account, code no_link."
+  },
+  "cloudTaskFailed": "Nothing changed, or the change is on the list already. Try again. If that does not help, the log of the service on the computer has the reason.",
+  "@cloudTaskFailed": {
+    "description": "Reason of a refused task about an account, code failed."
+  },
+  "cloudTaskOther": "The service names this reason: {code}",
+  "@cloudTaskOther": {
+    "description": "Why a task about an account ended: a code this app does not know.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "login_failed"
+      }
+    }
+  },
+  "cloudTaskUnknown": "The request is in a state that this app does not know yet.",
+  "@cloudTaskUnknown": {
+    "description": "A task about an account in a state of a newer server."
+  },
+  "cloudAlertLoginUnusable": "The login of {account} no longer works, so it gets no work. Sign in again.",
+  "@cloudAlertLoginUnusable": {
+    "description": "Alert of a service, code login_unusable.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertLoginsLocked": "The service finds no login, mostly after a restart of the computer. Log in to the computer once. Then work goes on by itself. If that does not help, sign in to the accounts again.",
+  "@cloudAlertLoginsLocked": {
+    "description": "Alert of a service, code logins_locked."
+  },
+  "cloudAlertUsageUnreadable": "The usage of {account} cannot be read, so it gets no work. The service keeps trying. There is nothing to do.",
+  "@cloudAlertUsageUnreadable": {
+    "description": "Alert of a service, code usage_unreadable.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertLimitUnclear": "The provider refused {account} although there is room left. It rests for some hours at most. There is nothing to do. If it comes back, look at the account at the provider.",
+  "@cloudAlertLimitUnclear": {
+    "description": "Alert of a service, code limit_unclear.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertPaidUsage": "Paid extra usage is on for {account}, so it gets no work. Switch it off at the provider.",
+  "@cloudAlertPaidUsage": {
+    "description": "Alert of a service, code paid_usage_on.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlertNoEnvironment": "{account} has no cloud environment yet, so it takes no cloud session. Make one at the provider and enter it in the account list on the computer.",
+  "@cloudAlertNoEnvironment": {
+    "description": "Alert of a service, code environment_missing.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "cloudAlert": "The service reports a problem: {code}",
+  "@cloudAlert": {
+    "description": "An alert of a service with a code this app does not know.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "disk_full"
+      }
+    }
+  },
+  "cloudAlertAccount": "The service reports a problem with {account}: {code}",
+  "@cloudAlertAccount": {
+    "description": "An alert of a service about an account with a code this app does not know.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Account A"
+      },
+      "code": {
+        "type": "String",
+        "example": "login_failed"
+      }
+    }
+  },
+  "cloudServiceVersion": "Version: {version}",
+  "@cloudServiceVersion": {
+    "description": "Version of a reporting service.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.4.0"
+      }
+    }
+  },
+  "cloudServiceReported": "Last report: {when}",
+  "@cloudServiceReported": {
+    "description": "Time of the last report of a service.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Today, 14:05"
+      }
+    }
+  },
+  "cloudServiceSilent": "The service is silent. It should have reported by now.",
+  "@cloudServiceSilent": {
+    "description": "The last report of a service is older than it should be."
+  },
+  "stepUpPurposeCloudActivate": "Switch your computers to the account {name}",
+  "@stepUpPurposeCloudActivate": {
+    "description": "Purpose of the confirmation before the active account is switched.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "stepUpPurposeCloudRemove": "Remove the account {name}",
+  "@stepUpPurposeCloudRemove": {
+    "description": "Purpose of the confirmation before an account is removed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "stepUpPurposeCloudSignIn": "Sign the account {name} in again",
+  "@stepUpPurposeCloudSignIn": {
+    "description": "Purpose of the confirmation before a new login of an account.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account A"
+      }
+    }
+  },
+  "stepUpPurposeCloudAdd": "Add the account {name}",
+  "@stepUpPurposeCloudAdd": {
+    "description": "Purpose of the confirmation before an account is added.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Account C"
+      }
+    }
+  },
+  "stepUpPurposeCloudCode": "Send the code of the sign-in",
+  "@stepUpPurposeCloudCode": {
+    "description": "Purpose of the confirmation before the code of a sign-in is sent."
   }
 }

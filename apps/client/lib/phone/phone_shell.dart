@@ -21,6 +21,7 @@ import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../app/router.dart';
 import '../app/update/update_notice.dart';
+import '../cloud/cloud_page.dart' show cloudSectionLabel;
 import '../onboarding/device_proof.dart';
 import '../running/providers.dart' show activeRunCountProvider;
 import '../settings/settings_shell.dart' show SettingsSection;
@@ -348,6 +349,9 @@ String? phonePageName(WidgetRef ref, AppLocalizations l, PhonePage page) {
       SettingsSection.of(parsed.segments.firstOrNull)?.label(l),
     PhonePageKind.emergency => l.emergencyTitle,
     PhonePageKind.builtinAgents => l.builtinAgentsEntry,
+    PhonePageKind.cloud => l.cloudTitle,
+    PhonePageKind.cloudSection when parsed is CloudLocation =>
+      cloudSectionLabel(l, parsed.section),
     PhonePageKind.status => l.statusTitle,
     PhonePageKind.hosts => l.hostsGroupTitle,
     _ => null,

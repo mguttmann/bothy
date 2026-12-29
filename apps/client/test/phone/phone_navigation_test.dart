@@ -102,6 +102,26 @@ void main() {
     ]);
   });
 
+  test('Cloud lies under Me: overview, section, session', () {
+    const session = '0193f2a7-0000-7000-8000-0000000000f1';
+    for (final current in PhoneTab.values) {
+      expect(tabOf(at('/cloud/sessions/$session'), current), PhoneTab.me);
+    }
+    expect(phoneStack(PhoneTab.me, Uri.parse('/cloud')), const [
+      PhonePage(PhonePageKind.me, '/settings'),
+      PhonePage(PhonePageKind.cloud, '/cloud'),
+    ]);
+    expect(
+      phoneStack(PhoneTab.me, Uri.parse('/cloud/sessions/$session')),
+      const [
+        PhonePage(PhonePageKind.me, '/settings'),
+        PhonePage(PhonePageKind.cloud, '/cloud'),
+        PhonePage(PhonePageKind.cloudSection, '/cloud/sessions'),
+        PhonePage(PhonePageKind.cloudSession, '/cloud/sessions/$session'),
+      ],
+    );
+  });
+
   test('channels, search, settings and unknown paths', () {
     expect(phoneStack(PhoneTab.spaces, Uri.parse('/')), const [
       PhonePage(PhonePageKind.spaces, '/'),

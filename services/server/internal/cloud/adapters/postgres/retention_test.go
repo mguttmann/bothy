@@ -33,6 +33,8 @@ func TestPurgeOnlyExpired(t *testing.T) {
 		exec(`INSERT INTO cloud_account_usage (id, account_id, hour, five_hour_percent) VALUES ($1, $2, $3, 1)`, ids.New(), account, at)
 		exec(`INSERT INTO cloud_sessions (id, state, state_since, changed_at, updated_at) VALUES ($1, 'finished', $2, $2, $2)`, ids.New(), at)
 		exec(`INSERT INTO cloud_log_entries (id, occurred_at, action, subject, code) VALUES ($1, $2, 'changed', 'service', 'service_ready')`, ids.New(), at)
+		exec(`INSERT INTO cloud_account_tasks (id, kind, account_id, created_at, expires_at, updated_at) VALUES ($1, 'remove', $2, $3, $3, $3)`, ids.New(), account, at)
+		exec(`INSERT INTO cloud_services (id, updated_at) VALUES ($1, $2)`, ids.New(), at)
 	}
 	p, total := postgres.NewRetention(app), 0
 	for more := true; more; {
@@ -43,8 +45,8 @@ func TestPurgeOnlyExpired(t *testing.T) {
 		}
 		total += n
 	}
-	if total != 6 {
-		t.Errorf("%d rows purged, want 6", total)
+	if total != 10 {
+		t.Errorf("%d rows purged, want 10", total)
 	}
 	for _, table := range append(p.Tables(), "cloud_accounts") {
 		var n int

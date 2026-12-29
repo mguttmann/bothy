@@ -17,7 +17,8 @@ import 'package:go_router/go_router.dart';
 import '../admin/admin_route.dart' show adminPathOf;
 import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/session.dart';
-import '../app/router.dart' show NewChatLocation;
+import '../app/router.dart' show NewChatLocation, cloudPath;
+import '../cloud/providers.dart' show cloudAvailableProvider;
 import '../forum/new_chat_view.dart' show openNewChat;
 import '../new_agent/new_agent_entry.dart'
     show newAgentOfferProvider, openNewAgent;
@@ -65,6 +66,7 @@ class SidebarView extends StatelessWidget {
     this.onRunningNow,
     this.runningCount = 0,
     this.onLive,
+    this.onCloud,
     this.onStatistics,
     this.showFooter = true,
     this.hosts,
@@ -118,6 +120,9 @@ class SidebarView extends StatelessWidget {
   /// Opens "Live" (D12); with [onStatistics] it shows the group "Live and statistics", null
   /// hides it (the phone).
   final VoidCallback? onLive;
+
+  /// Opens the area Cloud, or null for a person it is not for (28 18).
+  final VoidCallback? onCloud;
 
   /// Opens "Statistics" (A7).
   final VoidCallback? onStatistics;
@@ -180,7 +185,11 @@ class SidebarView extends StatelessWidget {
         runningCount: runningCount,
       ),
       if (onLive != null && onStatistics != null)
-        SidebarLiveGroup(onLive: onLive!, onStatistics: onStatistics!),
+        SidebarLiveGroup(
+          onLive: onLive!,
+          onStatistics: onStatistics!,
+          onCloud: onCloud,
+        ),
       Expanded(
         child: SpaceTree(
           nodes: nodes,
@@ -644,6 +653,9 @@ class _SidebarColumnState extends ConsumerState<SidebarColumn> {
       onRunningNow: () => context.go('/running'),
       runningCount: ref.watch(activeRunCountProvider),
       onLive: phone ? null : () => context.go(livePath),
+      onCloud: !phone && (ref.watch(cloudAvailableProvider).value ?? false)
+          ? () => context.go(cloudPath)
+          : null,
       onStatistics: phone
           ? null
           : () => context.go(

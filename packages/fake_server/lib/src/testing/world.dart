@@ -23,6 +23,7 @@ import 'package:domain/domain.dart' show EventCatalog, FractionalIndex;
 import 'fake_agent.dart';
 import 'fake_host.dart';
 
+part 'world_cloud.dart';
 part 'world_deletion.dart';
 part 'world_files.dart';
 part 'world_notify.dart';
@@ -806,6 +807,9 @@ final class FakeWorld {
 
   /// The wake-ups by ID (API `RunWake`, 09 5.8; stage AR), see [WakesWorld].
   final Map<String, JsonMap> wakes = {};
+
+  /// The cloud agents (stage CA, 28).
+  late final FakeCloud cloud = FakeCloud(this);
 
   /// Forum tags by ID (API `ForumTag`).
   final Map<String, JsonMap> forumTags = {};

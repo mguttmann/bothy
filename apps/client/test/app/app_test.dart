@@ -13,6 +13,8 @@ import 'package:client/app/providers/session.dart';
 import 'package:client/app/providers/target.dart';
 import 'package:client/app/rich_clipboard.dart';
 import 'package:client/app/target_resolver.dart';
+import 'package:client/cloud/cloud_bar.dart' show cloudBarOpenedProvider;
+import 'package:client/cloud/cloud_page.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:client/phone/providers.dart' show outboxWaitingProvider;
 import 'package:client/telemetry/client_metrics.dart';
@@ -184,6 +186,21 @@ void main() {
     expect(find.byKey(const ValueKey('column.sidebar')), findsOneWidget);
     expect(find.byKey(const ValueKey('target.notFound')), findsOneWidget);
     expect(find.text(en.accessNotFoundOrNoAccess), findsOneWidget);
+  });
+
+  testWidgets('"Open Cloud" of the menu bar shows the area (CA-25)', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      initial: const OnboardingState(step: OnboardingStep.signedIn),
+    );
+    expect(find.byType(CloudPage), findsNothing);
+    ProviderScope.containerOf(tester.element(find.byType(ClientApp)))
+        .read(cloudBarOpenedProvider.notifier)
+        .press();
+    await tester.pumpAndSettle();
+    expect(find.byType(CloudPage), findsOneWidget);
   });
 
   testWidgets(

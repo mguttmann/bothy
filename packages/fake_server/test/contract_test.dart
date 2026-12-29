@@ -92,6 +92,7 @@ void main() {
       'deletion and undo',
       'built-in agents',
       'computer use',
+      'cloud agents',
     ];
 
     void walk(
@@ -1338,6 +1339,207 @@ void main() {
       await computer.disableComputerDevice(hostId: desk.id);
       await refused(
         computer.stopComputerSession(sessionId: world.nextId()),
+        404,
+        'not_found',
+      );
+    });
+
+    walk('cloud agents', (alex, api) async {
+      final world = h.server.world;
+      final account = world.cloud.addAccount(
+        label: 'Account A',
+        fiveHour: 42,
+        sevenDay: 100,
+        loginExpiresAt: world.now().add(const Duration(days: 30)),
+      );
+      world.cloud.usage[account] = [
+        {'hour': '2026-10-10T09:00:00.000Z', 'five_hour_percent': 42},
+      ];
+      final session = world.cloud.addSession(
+        state: 'working',
+        runState: 'running',
+        threadId: h.seed.releaseNotes,
+        accountId: account,
+        branch: 'feat/example',
+        sessionRef: 'session_example',
+      );
+      world.cloud
+        ..addLog(
+          action: 'started',
+          subject: 'session',
+          code: 'session_launched',
+          subjectId: session,
+        )
+        ..addService(name: 'Cloud service', lastSeen: world.now());
+      final cloud = api.getCloudApi();
+      final settings = (await cloud.getCloudSettings()).data!;
+      final put = CloudSettingsPut(
+        (b) => b
+          ..startsPaused = true
+          ..defaultPlace = CloudPlaceValue.cloud
+          ..maxSessions = 4,
+      );
+      await cloud.putCloudSettings(
+        ifMatch: '"${settings.version}"',
+        cloudSettingsPut: put,
+      );
+      await refused(
+        cloud.putCloudSettings(
+          ifMatch: '"${settings.version}"',
+          cloudSettingsPut: put,
+        ),
+        412,
+        'version_conflict',
+      );
+      await cloud.listCloudAccounts();
+      await cloud.setCloudAccountPause(
+        accountId: account,
+        cloudAccountPausePut: CloudAccountPausePut((b) => b..paused = true),
+      );
+      await cloud.listCloudAccountUsage(
+        accountId: account,
+        from: world.now().subtract(const Duration(days: 7)),
+        to: world.now(),
+      );
+      await cloud.listCloudSessions(open: true, actor: CloudActor.nobody);
+      await cloud.getCloudSession(cloudSessionId: session);
+      const message = '0123456789abcdef0123456789abcdef';
+      final unclear = world.cloud.addSession(
+        state: 'message_unclear',
+        runState: 'running',
+        actor: 'owner',
+        unclearMessageId: message,
+      );
+      Future<Object?> answer(String messageId) => cloud.answerCloudSession(
+        cloudSessionId: unclear,
+        cloudSessionAnswer: CloudSessionAnswer(
+          (b) => b
+            ..messageId = messageId
+            ..sendAgain = true,
+        ),
+      );
+      await answer(message);
+      await refused(answer('f' * 32), 409, 'conflict');
+      await cloud.stopCloudSession(cloudSessionId: unclear);
+      await cloud.listCloudLog(subjectId: session);
+      final failed = world.cloud.addSession(
+        state: 'out_of_time',
+        runState: 'failed',
+        actor: 'owner',
+        pullRequestUrl: 'https://git.example.com/pulls/1',
+      );
+      final seen = (await cloud.getCloudSession(cloudSessionId: failed))
+          .data!
+          .stateSince;
+      Future<Object?> dismiss(String id, DateTime since) =>
+          cloud.dismissCloudSession(
+            cloudSessionId: id,
+            cloudSessionDismissal: CloudSessionDismissal(
+              (b) => b..stateSince = since,
+            ),
+            idempotencyKey: world.nextId(),
+          );
+      await refused(dismiss(session, seen), 409, 'conflict');
+      await refused(
+        dismiss(failed, seen.subtract(const Duration(minutes: 1))),
+        409,
+        'conflict',
+      );
+      await dismiss(failed, seen);
+      final together = await cloud.dismissCloudSessions(
+        idempotencyKey: world.nextId(),
+        cloudSessionsDismissal: CloudSessionsDismissal(
+          (b) => b.sessions.addAll([
+            for (final id in [failed, session])
+              CloudSeenSession(
+                (b) => b
+                  ..id = id
+                  ..stateSince = seen,
+              ),
+          ]),
+        ),
+      );
+      expect(together.data!.items.single.dismissedAt, isNotNull);
+      await cloud.activateCloudAccount(
+        accountId: account,
+        idempotencyKey: world.nextId(),
+      );
+      await cloud.removeCloudAccount(
+        accountId: account,
+        idempotencyKey: world.nextId(),
+      );
+      await cloud.signInCloudAccount(
+        accountId: account,
+        idempotencyKey: world.nextId(),
+      );
+      final added = (await cloud.addCloudAccount(
+        cloudAccountAdd: CloudAccountAdd((b) => b..label = 'Account C'),
+        idempotencyKey: world.nextId(),
+      )).data!;
+      Future<Object?> code() => cloud.answerCloudAccountTask(
+        accountTaskId: added.id,
+        cloudAccountTaskAnswer: CloudAccountTaskAnswer(
+          (b) => b..answer = 'example-code',
+        ),
+      );
+      await refused(code(), 409, 'conflict');
+      world.cloud.accountTasks[added.id]!
+        ..['state'] = 'link'
+        ..['link'] = 'https://login.example.com/start'
+        ..['link_expires_at'] = world.stamp(
+          world.now().add(const Duration(minutes: 10)),
+        );
+      await code();
+      await refused(code(), 409, 'conflict');
+      expect((await cloud.listCloudAccountTasks()).data!.items, hasLength(4));
+      world.cloud.reportService(
+        world.cloud.services.keys.single,
+        version: '1.4.0',
+        alerts: [('login_expires_soon', account)],
+      );
+      expect(
+        (await cloud.listCloudServices()).data!.items.single.alerts,
+        hasLength(1),
+      );
+      final thread = h.seed.releaseNotes;
+      final channel = world.threads[thread]!['channel_id']! as String;
+      final local = CloudPlacePut(
+        (b) => b
+          ..place = CloudPlaceChoice.local
+          ..reason = 'Needs the local network',
+      );
+      await cloud.setChannelCloudPlace(
+        channelId: channel,
+        cloudPlacePut: local,
+      );
+      final inherited = (await cloud.getThreadCloudPlace(threadId: thread))
+          .data!;
+      expect(inherited.effective, CloudPlaceValue.local);
+      expect(inherited.source_, CloudPlaceSource.channel);
+      await cloud.setThreadCloudPlace(threadId: thread, cloudPlacePut: local);
+      await cloud.getChannelCloudPlace(channelId: channel);
+      expect((await cloud.listCloudPlaces()).data!.items, hasLength(2));
+      await refused(
+        cloud.setThreadCloudPlace(
+          threadId: thread,
+          cloudPlacePut: local.rebuild(
+            (b) => b..reason = 'bothy_app_EXAMPLE0123456789',
+          ),
+        ),
+        400,
+        'validation_failed',
+      );
+      final app = (await api.getAppsApi().listApps()).data!.items.single;
+      expect(
+        (await api.getTokensApi().listTokens(principalId: app.id))
+            .data!
+            .items
+            .single
+            .lastUsedAt,
+        isNotNull,
+      );
+      await refused(
+        cloud.getCloudSession(cloudSessionId: world.nextId()),
         404,
         'not_found',
       );

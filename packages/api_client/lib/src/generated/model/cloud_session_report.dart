@@ -13,11 +13,12 @@ part 'cloud_session_report.g.dart';
 /// Properties:
 /// * [id] - ID that the cloud service chose: a UUID of any version, the same one in every report.
 /// * [state] - A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
-/// * [changedAt] - When this entry last changed at the service; an older entry than the stored one is skipped.
+/// * [changedAt] - When this entry last changed at the service; an older entry than the stored one is skipped. Repeat it as it is while nothing changed: in a state that ended or in which the owner has to act, a newer one asks the owner again.
 /// * [threadId] - Thread the session works for.
 /// * [accountId] - Account the session runs on.
 /// * [branch] - Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\\`, and not `/`, `.` or `-` as the first.
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
+/// * [pullRequestUrl] - Address of the pull or merge request with the result: `https`, ends in `/pull/` or `/merge_requests/` and the number, without a query. Another form is skipped.
 /// * [unclearMessageId] - With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.
 @BuiltValue()
 abstract class CloudSessionReport
@@ -30,7 +31,7 @@ abstract class CloudSessionReport
   @BuiltValueField(wireName: r'state')
   String get state;
 
-  /// When this entry last changed at the service; an older entry than the stored one is skipped.
+  /// When this entry last changed at the service; an older entry than the stored one is skipped. Repeat it as it is while nothing changed: in a state that ended or in which the owner has to act, a newer one asks the owner again.
   @BuiltValueField(wireName: r'changed_at')
   DateTime get changedAt;
 
@@ -49,6 +50,10 @@ abstract class CloudSessionReport
   /// ID of the session at the provider; absent until it is known.
   @BuiltValueField(wireName: r'session_ref')
   String? get sessionRef;
+
+  /// Address of the pull or merge request with the result: `https`, ends in `/pull/` or `/merge_requests/` and the number, without a query. Another form is skipped.
+  @BuiltValueField(wireName: r'pull_request_url')
+  String? get pullRequestUrl;
 
   /// With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.
   @BuiltValueField(wireName: r'unclear_message_id')
@@ -120,6 +125,13 @@ class _$CloudSessionReportSerializer
       yield r'session_ref';
       yield serializers.serialize(
         object.sessionRef,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.pullRequestUrl != null) {
+      yield r'pull_request_url';
+      yield serializers.serialize(
+        object.pullRequestUrl,
         specifiedType: const FullType(String),
       );
     }
@@ -209,6 +221,14 @@ class _$CloudSessionReportSerializer
           ) as String?;
           if (valueDes == null) continue;
           result.sessionRef = valueDes;
+          break;
+        case r'pull_request_url':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.pullRequestUrl = valueDes;
           break;
         case r'unclear_message_id':
           final valueDes = serializers.deserialize(

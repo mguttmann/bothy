@@ -24,6 +24,9 @@ const List<String> knownPaths = [
   '/running/$_id?t=$_other',
   '/mentions',
   '/live',
+  '/cloud',
+  '/cloud/accounts',
+  '/cloud/sessions/$_id',
   '/search?q=deploy',
   '/hosts',
   '/hosts/$_id',
@@ -85,6 +88,8 @@ void main() {
       '/t/$_id?m=$_other',
       '/s/$_id',
       '/live',
+      '/cloud',
+      '/cloud/sessions/$_id',
       '/hosts/$_id',
       '/',
     ]) {

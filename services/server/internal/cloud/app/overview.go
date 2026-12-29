@@ -3,9 +3,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/cloud"
@@ -118,7 +120,11 @@ func (s *Service) Sessions(ctx context.Context, f cloud.SessionFilter, p cloud.P
 		return cloud.SessionPage{}, err
 	}
 	limit := s.pageSize(p.Limit)
-	items, err := s.d.Repo.Sessions(ctx, domain.StatesWhere(f.Open, f.Actor), f.ThreadID, pos, limit+1)
+	dismissed := []string{}
+	if f.Actor != domain.ActorOwner {
+		dismissed = domain.StatesWhere(f.Open, "")
+	}
+	items, err := s.d.Repo.Sessions(ctx, domain.StatesWhere(f.Open, f.Actor), dismissed, f.ThreadID, pos, limit+1)
 	if err != nil {
 		return cloud.SessionPage{}, err
 	}
@@ -158,6 +164,68 @@ func (s *Service) StopSession(ctx context.Context, id ids.ID) (cloud.Session, er
 	})
 }
 
+// DismissSession implements cloud.Overview.
+func (s *Service) DismissSession(ctx context.Context, seen cloud.SeenSession) (cloud.Session, error) {
+	return s.wish(ctx, authorize.ActionCloudSessionDismiss, seen.ID, nil, func(ctx context.Context) error {
+		done, err := s.dismiss(ctx, seen)
+		if err != nil || done {
+			return err
+		}
+		cur, _, err := s.d.Repo.Session(ctx, seen.ID)
+		if err != nil {
+			return err
+		}
+		if st, _ := domain.StateOf(cur.State); st.Open() {
+			return conflict(cloud.ReasonSessionOpen, "the session has not ended")
+		}
+		return conflict(cloud.ReasonStateChanged, "the session changed since the owner saw it")
+	})
+}
+
+// DismissSessions implements cloud.Overview.
+func (s *Service) DismissSessions(ctx context.Context, seen []cloud.SeenSession) ([]cloud.Session, error) {
+	var out []cloud.Session
+	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
+		if err := s.check(ctx, authorize.ActionCloudSessionDismiss, instance); err != nil {
+			return err
+		}
+		// The lock that a report takes first too: both change many sessions, each in its own order.
+		if err := s.d.Repo.LockSettings(ctx); err != nil {
+			return err
+		}
+		seen = slices.Compact(slices.SortedFunc(slices.Values(seen), func(a, b cloud.SeenSession) int { return bytes.Compare(a.ID[:], b.ID[:]) }))
+		for _, one := range seen {
+			cur, done, err := s.dismissSeen(ctx, one)
+			if err != nil {
+				return err
+			}
+			if done {
+				out = append(out, cur)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// dismissSeen dismisses one of several sessions and audits it; done is false for one that does not fit.
+func (s *Service) dismissSeen(ctx context.Context, seen cloud.SeenSession) (out cloud.Session, done bool, err error) {
+	if done, err = s.dismiss(ctx, seen); err != nil || !done {
+		return cloud.Session{}, false, err
+	}
+	if out, _, err = s.d.Repo.Session(ctx, seen.ID); err != nil {
+		return cloud.Session{}, false, err
+	}
+	withState(&out)
+	return out, true, s.record(ctx, authorize.ActionCloudSessionDismiss, instance, auditing.Attrs{attrSession: auditing.ID(seen.ID)})
+}
+
+// dismiss marks a session that ended and did not change since the owner saw it.
+func (s *Service) dismiss(ctx context.Context, seen cloud.SeenSession) (bool, error) {
+	open := false
+	return s.d.Repo.DismissSession(ctx, seen, domain.StatesWhere(&open, ""), s.d.Clock.Now())
+}
+
 // AnswerMessage implements cloud.Overview.
 func (s *Service) AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (cloud.Session, error) {
 	attrs := auditing.Attrs{"send_again": auditing.Bool(a.SendAgain)}
@@ -170,11 +238,15 @@ func (s *Service) AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (clo
 	})
 }
 
-// wish stores a wish of the owner about a session that exists, audits it and returns the session.
+// wish stores a wish of the owner about a session that exists, behind the lock that a report takes
+// first, audits it and returns the session.
 func (s *Service) wish(ctx context.Context, act authorize.Action, id ids.ID, attrs auditing.Attrs,
 	store func(context.Context) error) (out cloud.Session, err error) {
 	err = s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		if err := s.check(ctx, act, instance); err != nil {
+			return err
+		}
+		if err := s.d.Repo.LockSettings(ctx); err != nil {
 			return err
 		}
 		if _, found, err := s.d.Repo.Session(ctx, id); err != nil || !found {
@@ -190,7 +262,7 @@ func (s *Service) wish(ctx context.Context, act authorize.Action, id ids.ID, att
 			return err
 		}
 		withState(&out)
-		all := auditing.Attrs{"cloud_session_id": auditing.ID(id)}
+		all := auditing.Attrs{attrSession: auditing.ID(id)}
 		maps.Copy(all, attrs)
 		return s.record(ctx, act, instance, all)
 	})
@@ -198,16 +270,16 @@ func (s *Service) wish(ctx context.Context, act authorize.Action, id ids.ID, att
 }
 
 // Log implements cloud.Overview.
-func (s *Service) Log(ctx context.Context, p cloud.Page) (cloud.LogPage, error) {
+func (s *Service) Log(ctx context.Context, subject ids.ID, p cloud.Page) (cloud.LogPage, error) {
 	if err := s.check(ctx, authorize.ActionCloudLogRead, instance); err != nil {
 		return cloud.LogPage{}, err
 	}
-	pos, err := s.position(ctx, listLog, "", p.Cursor)
+	pos, err := s.position(ctx, listLog, subject.String(), p.Cursor)
 	if err != nil {
 		return cloud.LogPage{}, err
 	}
 	limit := s.pageSize(p.Limit)
-	items, err := s.d.Repo.Log(ctx, pos, limit+1)
+	items, err := s.d.Repo.Log(ctx, subject, pos, limit+1)
 	if err != nil {
 		return cloud.LogPage{}, err
 	}
@@ -215,13 +287,16 @@ func (s *Service) Log(ctx context.Context, p cloud.Page) (cloud.LogPage, error) 
 	if len(items) > limit {
 		out.Items = items[:limit]
 		last := out.Items[limit-1]
-		out.NextCursor, err = s.next(ctx, listLog, "", Position{At: last.OccurredAt, ID: last.ID})
+		out.NextCursor, err = s.next(ctx, listLog, subject.String(), Position{At: last.OccurredAt, ID: last.ID})
 	}
 	return out, err
 }
 
-// withState fills what follows from the state; the database holds only known states.
+// withState fills what follows from the state and the mark of the owner; the database holds only known states.
 func withState(s *cloud.Session) {
 	st, _ := domain.StateOf(s.State)
 	s.RunState, s.Actor = st.RunState, st.Actor
+	if !s.DismissedAt.IsZero() {
+		s.Actor = domain.ActorNobody
+	}
 }

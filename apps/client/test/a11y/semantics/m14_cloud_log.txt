@@ -1,0 +1,9 @@
+button, label "Back to Me", action tap
+header, label "Log"
+button, label "Started: cloud session\nToday, 7:30 AM · session_launched", action tap
+label "Changed: ⁨Account A⁩"
+label "Today, 5:40 AM · account_switched"
+button, label "Spaces\nTab 1 of 4", action tap
+button, label "Mentions\nTab 2 of 4", action tap
+button, label "Running\nTab 3 of 4", action tap
+button, selected, label "Me\nTab 4 of 4", action tap

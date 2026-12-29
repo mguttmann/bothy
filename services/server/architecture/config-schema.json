@@ -1526,6 +1526,42 @@
       "doc": "App version below which the app shows an update note on this platform; empty means none."
     },
     {
+      "name": "cloud.account_task_answer_max_age",
+      "env": "BOTHY_CLOUD__ACCOUNT_TASK_ANSWER_MAX_AGE",
+      "kind": "duration",
+      "default": "5m",
+      "required": false,
+      "enum": [],
+      "min": "10s",
+      "max": "",
+      "chapter": "28-cloud-agents.md",
+      "doc": "How long the code of a sign-in stays in memory for the service that takes it."
+    },
+    {
+      "name": "cloud.account_task_answers",
+      "env": "BOTHY_CLOUD__ACCOUNT_TASK_ANSWERS",
+      "kind": "int",
+      "default": "5",
+      "required": false,
+      "enum": [],
+      "min": "1",
+      "max": "",
+      "chapter": "28-cloud-agents.md",
+      "doc": "Most codes for one sign-in; a new link after the last one ends the task."
+    },
+    {
+      "name": "cloud.account_task_max_age",
+      "env": "BOTHY_CLOUD__ACCOUNT_TASK_MAX_AGE",
+      "kind": "duration",
+      "default": "15m",
+      "required": false,
+      "enum": [],
+      "min": "1m",
+      "max": "",
+      "chapter": "28-cloud-agents.md",
+      "doc": "How long an account task stays open; then it ends as refused with the code expired."
+    },
+    {
       "name": "cluster.mode",
       "env": "BOTHY_CLUSTER__MODE",
       "kind": "enum",

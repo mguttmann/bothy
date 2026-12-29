@@ -1064,6 +1064,11 @@ MSIX, otherwise `cancel` and `getActiveNotifications` do not work
 login is a setting (default off). An app that has quit gets no notifications; the
 settings say so.
 
+An owner can turn on the accounts of the cloud agents in the same icon, and on macOS in the menu bar;
+closing the window then hides it on macOS as well ([28](28-cloud-agents.md) 18.9,
+docs/decisions.d/CA-25.md). The panel under the icon is a second Flutter engine with the entry point
+`trayPanelMain`, connected over the channel `bothy/tray_panel`.
+
 **Without package identity (until the MSIX of M7).** The Windows app is unpackaged until M7. Local
 toasts work with an app user model ID (the bundle identifier of the build branding) and an
 activation GUID derived from it; a click reaches the running app through the activation callback
@@ -1078,6 +1083,9 @@ https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registr
 as a login item", macOS 13.0 and later,
 https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp, retrieved
 2026-10-23 [verified]), kept only by the system and off until the person turns it on (D-M4-30-4).
+While it is on, "Start without a window" starts the app in the background (D-CA-25-12): on Windows
+the value ends with `--start-hidden`, on macOS the user default `StartHidden` holds it. The icon of
+the app, a link or a second start shows the window.
 
 **Read threads (01 10.3).** A connected desktop app, Windows or macOS, removes the local
 notification of a thread when the person has read it, on this device or on another one
@@ -1110,6 +1118,7 @@ messages:
 | `/t/{thread_id}?m={message_id}` | Thread, optionally at a message |
 | `/running`, `/mentions`, `/search?q=` | Cross-cutting views |
 | `/running/{run_id}?t={thread_id}` | Run graph D14 of a run (addendum of 2026-10-24, M4-39); `&from=thread` when opened from the live box, so "back" returns to the thread |
+| `/cloud`, `/cloud/{section}`, `/cloud/sessions/{session_id}` | The area Cloud of an owner (28 section 18): the overview, `sessions`, `accounts`, `projects`, `monitoring`, `settings` or `log`, and one session; on the phone in the tab Me |
 | `/status` | Status page of 16 12 (M7-21); on the phone in the tab Me |
 | `/admin/...` | Administration |
 
@@ -1585,6 +1594,12 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.voice.limit_notice_lead` | `30s` | how long before `voice.max_duration` the phone shows and announces that a recording ends; the recording stops by itself shortly before the limit |
 | `client.metrics.flush_interval` | `5m` | the client sends metrics this often, and when it moves to the background or quits |
 | `client.status_poll_interval` | `30s` | the web console and the open status page of the apps read the status page again this often (the apps also follow `status.updated`, which a change of agent components alone does not send) |
+| `client.cloud_poll_interval` | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 18) |
+| `client.cloud_task_poll_interval` | `5s` | the page of the accounts reads again this often while something the owner asked for about an account is under way (28 18.8) |
+| `client.cloud_poll_backoff_max` | `5m` | longest pause between two reads of the area Cloud while they fail; the pause doubles from `client.cloud_poll_interval` |
+| `client.cloud_login_warning` | `7d` | the login of an account and the access key of a service count as "needs you" or are marked from this long before they expire |
+| `client.cloud_usage_near` | `80` | from this used percent on a usage window of an account counts as close to its limit in the menu bar and the notification area |
+| `client.cloud_reading_old` | `10m` | a usage reading older than this is marked as old in the menu bar and the notification area |
 | `client.perf.cold_start_p95` | `2500ms` | target for cold start |
 | `client.perf.thread_open_p95` | `300ms` | target for opening a thread from the cache |
 | `client.perf.send_local_echo_p95` | `50ms` | target for the local display on sending |

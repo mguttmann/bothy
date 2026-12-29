@@ -13,19 +13,22 @@
 #include <vector>
 
 #include "desktop_shell.h"
+#include "tray_panel.h"
 #include "win32_window.h"
 
 // A window that hosts a Flutter view, forwards deep links to Dart over the channel
 // `bothy/deep_links` (deep_link.h) and serves the clipboard of block copies over the channel
 // `bothy/clipboard` (rich_clipboard.h), passkeys over Windows Hello over the channel
 // `bothy/webauthn` (webauthn_bridge.h) and the window in the notification area over the
-// channels `bothy/desktop_window` and `bothy/tray` (desktop_shell.h).
+// channels `bothy/desktop_window` and `bothy/tray` (desktop_shell.h) with its panel
+// (tray_panel.h).
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|; |link| is the deep
-  // link the app was started with, kept until Dart asks for it.
+  // link the app was started with, kept until Dart asks for it. With |hidden| the window stays
+  // hidden until Dart or a second start shows it (start_hidden.h).
   FlutterWindow(const flutter::DartProject& project,
-                std::optional<std::string> link);
+                std::optional<std::string> link, bool hidden);
   virtual ~FlutterWindow();
 
  protected:
@@ -38,6 +41,7 @@ class FlutterWindow : public Win32Window {
  private:
   // The project to run.
   flutter::DartProject project_;
+  const bool hidden_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
@@ -54,6 +58,9 @@ class FlutterWindow : public Win32Window {
 
   // The window and its icon in the notification area.
   std::unique_ptr<DesktopShell> desktop_;
+
+  // The panel of that icon.
+  std::unique_ptr<TrayPanel> tray_panel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

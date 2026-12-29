@@ -3,7 +3,10 @@
 package domain
 
 import (
+	"net/netip"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -32,6 +35,54 @@ func ValidMessageID(s string) bool { return messageForm.MatchString(s) }
 
 // ValidCode reports whether s is a code of a service.
 func ValidCode(s string) bool { return codeForm.MatchString(s) }
+
+var (
+	versionForm = regexp.MustCompile(`^[0-9A-Za-z.+_-]{1,64}$`)
+	pullForm    = regexp.MustCompile(`^https://([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?/[A-Za-z0-9._/-]{1,400}/(pull|merge_requests)/[0-9]{1,9}$`)
+	linkForm    = regexp.MustCompile(`^https://([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?(?:[/?][!-~]*)?$`)
+	labelForm   = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+)
+
+// maxLink is the longest link of a sign-in in bytes.
+const maxLink = 2048
+
+// ValidVersion reports whether s can be the version of a service.
+func ValidVersion(s string) bool { return versionForm.MatchString(s) }
+
+// ValidPullRequestURL reports whether s is the address of a pull or merge request and nothing else.
+func ValidPullRequestURL(s string) bool { return validOrigin(pullForm.FindStringSubmatch(s)) }
+
+// ValidLink reports whether s is an https address without a user name, in printable ASCII.
+func ValidLink(s string) bool {
+	return len(s) <= maxLink && validOrigin(linkForm.FindStringSubmatch(s))
+}
+
+// validOrigin checks the host and the port that a form found: a name of labels or an IPv4 address in
+// its usual form, not the device that opens the address, and a port in range.
+func validOrigin(found []string) bool {
+	if found == nil {
+		return false
+	}
+	labels := strings.Split(strings.ToLower(found[1]), ".")
+	for _, l := range labels {
+		if !labelForm.MatchString(l) {
+			return false
+		}
+	}
+	last := labels[len(labels)-1]
+	if last == "localhost" {
+		return false
+	}
+	// A browser takes a host that ends with a number for an address, whatever its form: 127.1, 0x7f000001.
+	if strings.HasPrefix(last, "0x") || strings.Trim(last, "0123456789") == "" {
+		a, err := netip.ParseAddr(found[1])
+		if err != nil || a.IsLoopback() || a.IsUnspecified() {
+			return false
+		}
+	}
+	port, err := strconv.Atoi(found[2])
+	return found[2] == "" || (err == nil && port >= 1 && port <= 65535)
+}
 
 // farthest is how far ahead a reset or an expiry may lie.
 const farthest = 10 * 365 * 24 * time.Hour

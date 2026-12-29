@@ -62,21 +62,21 @@ String _$windowBehaviorHash() => r'f15b71fb37a8e1e85b0e8b076f3efb129e503a64';
 
 /// The tray of the desktop app, or null where the app has none: on Windows the icon with Open
 /// and Quit stays (15 10.3); on macOS the icon shows only while a computer session of the owner
-/// is live (D-CU-07-4, which narrows D-M4-30-5).
+/// is live (D-CU-07-4) or the accounts are in the menu bar (D-CA-25-2); both narrow D-M4-30-5.
 
 @ProviderFor(desktopTray)
 final desktopTrayProvider = DesktopTrayProvider._();
 
 /// The tray of the desktop app, or null where the app has none: on Windows the icon with Open
 /// and Quit stays (15 10.3); on macOS the icon shows only while a computer session of the owner
-/// is live (D-CU-07-4, which narrows D-M4-30-5).
+/// is live (D-CU-07-4) or the accounts are in the menu bar (D-CA-25-2); both narrow D-M4-30-5.
 
 final class DesktopTrayProvider
     extends $FunctionalProvider<DesktopTray?, DesktopTray?, DesktopTray?>
     with $Provider<DesktopTray?> {
   /// The tray of the desktop app, or null where the app has none: on Windows the icon with Open
   /// and Quit stays (15 10.3); on macOS the icon shows only while a computer session of the owner
-  /// is live (D-CU-07-4, which narrows D-M4-30-5).
+  /// is live (D-CU-07-4) or the accounts are in the menu bar (D-CA-25-2); both narrow D-M4-30-5.
   DesktopTrayProvider._()
     : super(
         from: null,
@@ -151,7 +151,7 @@ final class DesktopShellProvider
   }
 }
 
-String _$desktopShellHash() => r'dfc3a95a05d3023c72a177f3621d40e1e23f27ae';
+String _$desktopShellHash() => r'b8ab029693b26ff952d6fa3871d25749a15e9dcd';
 
 /// The computer entry of the tray (27 11 item 4; brief CU-07): follows the owner's live
 /// computer sessions; null where the app has no tray.
@@ -200,7 +200,7 @@ final class ComputerTrayProvider
   }
 }
 
-String _$computerTrayHash() => r'5ba86fa2db4d0630c8213db60db222ef9ab4f6aa';
+String _$computerTrayHash() => r'56ef4606a8712c48a2cd2dc9bb817fce14688d0d';
 
 /// "Start at login", read from and written to the system (D-M4-30-4); off until the person
 /// turns it on.
@@ -234,7 +234,7 @@ final class StartAtLoginSettingProvider
 }
 
 String _$startAtLoginSettingHash() =>
-    r'f6b50a4694b5be8f3e34cd14cf92d73b7b8598f4';
+    r'f05ea7f1d6913e5efd5e683e6e7ebd5b749f0286';
 
 /// "Start at login", read from and written to the system (D-M4-30-4); off until the person
 /// turns it on.

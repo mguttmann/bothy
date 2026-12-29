@@ -22,6 +22,7 @@ import '../app/providers/settings.dart';
 import '../app/providers/target.dart';
 import '../app/router.dart';
 import '../app/target_resolver.dart';
+import '../cloud/cloud_page.dart';
 import '../forum/providers.dart' show channelColumnHiddenProvider;
 import '../mentions/mentions_view.dart';
 import '../running/run_graph_screen.dart';
@@ -62,16 +63,15 @@ class _HistoryAreaState extends ConsumerState<HistoryArea> {
   Widget build(BuildContext context) {
     final location = widget.location;
     final status = ref.watch(targetStatusProvider(location.toString())).value;
-    if (status == TargetStatus.notFound) {
-      return Center(
-        child: Text(
-          AppLocalizations.of(context).accessNotFoundOrNoAccess,
-          key: const ValueKey('target.notFound'),
-          style: dsTextStyle(DsType.body)
-              .copyWith(color: context.dsColors.textSecondary),
-        ),
-      );
-    }
+    final notFound = Center(
+      child: Text(
+        AppLocalizations.of(context).accessNotFoundOrNoAccess,
+        key: const ValueKey('target.notFound'),
+        style: dsTextStyle(DsType.body)
+            .copyWith(color: context.dsColors.textSecondary),
+      ),
+    );
+    if (status == TargetStatus.notFound) return notFound;
     Widget history(
       ThreadId thread, {
       MessageId? jumpTo,
@@ -128,6 +128,9 @@ class _HistoryAreaState extends ConsumerState<HistoryArea> {
       case ViewLocation(view: AppView.live):
         // D12: the views of `bothy_viz` with TV mode (brief M6-16).
         return const LivePage();
+      case final CloudLocation location:
+        // D16: the area Cloud of an owner (28 18).
+        return CloudPage(location: location, notFound: notFound);
       case final RunGraphLocation location:
         return RunGraphScreen(
           key: ValueKey('runGraph.${location.runId.value}'),

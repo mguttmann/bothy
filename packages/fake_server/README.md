@@ -354,6 +354,11 @@ the server; the form covers REST requests and durable events, not gateway frames
   `FakeWorld.openComputerSession` and report the helper with `reportComputer`. The engine turns
   `computer_session.changed` into `ComputerSessionChanged` on the host event hub, without a
   table.
+- Cloud agents (CA-19, CA-20, `rest/cloud_handlers.dart`, `world_cloud.dart`; 28 16, 17): every
+  operation an owner's app calls, for owners only; a test puts accounts, sessions, log entries
+  and reporting apps into `world.cloud`, and `world.cloud.offered = false` plays a server before
+  stage CA. `listApps` answers the reporting apps alone. Not served: `submitCloudReport` and
+  `getRunCloudPlace`.
 - Terminal (M4-36, `rest/terminal_handlers.dart`, `terminal_stream_fake.dart`,
   `world_terminal.dart`): `listTerminalSessions`, `getTerminalSession`, `openTerminalSession`
   (a grant `terminal`, the assignee, an own session user the host reports, a known profile and

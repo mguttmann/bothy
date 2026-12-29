@@ -27,6 +27,9 @@ func (s *Service) Report(ctx context.Context, r cloud.Report) (cloud.Answer, err
 		if out.Skipped, err = s.store(ctx, r); err != nil {
 			return err
 		}
+		if out.AccountTasks, err = s.openTasks(ctx); err != nil {
+			return err
+		}
 		if out.Settings, err = s.d.Repo.Settings(ctx); err != nil {
 			return err
 		}
@@ -88,10 +91,10 @@ func (k *skipped) name(err error) bool {
 // name the same rows in another order, or move the active login, would lock each other out
 // otherwise.
 func (s *Service) store(ctx context.Context, r cloud.Report) ([]errs.FieldError, error) {
-	if len(r.Accounts)+len(r.RemovedAccounts)+len(r.Sessions)+len(r.Log) == 0 {
-		return nil, nil
-	}
 	now := s.d.Clock.Now()
+	if len(r.Accounts)+len(r.RemovedAccounts)+len(r.Sessions)+len(r.Log)+len(r.AccountTasks) == 0 {
+		return s.storeService(ctx, r, now, nil)
+	}
 	if err := s.d.Repo.LockSettings(ctx); err != nil {
 		return nil, err
 	}
@@ -109,12 +112,40 @@ func (s *Service) store(ctx context.Context, r cloud.Report) ([]errs.FieldError,
 			return nil, err
 		}
 	}
-	return bad, nil
+	for i, t := range r.AccountTasks {
+		if err := bad.take(s.reportTask(ctx, fmt.Sprintf("/account_tasks/%d", i), t, now)); err != nil {
+			return nil, err
+		}
+	}
+	return s.storeService(ctx, r, now, bad)
 }
 
-// storeAccounts removes and stores accounts. One that the report also names as present stays, and
-// of two active logins the first counts.
-func (s *Service) storeAccounts(ctx context.Context, r cloud.Report, now time.Time, bad *skipped) error {
+// storeService stores what the service says about itself and adds the parts it refused to bad.
+func (s *Service) storeService(ctx context.Context, r cloud.Report, now time.Time, bad skipped) ([]errs.FieldError, error) {
+	if r.Version != "" && !domain.ValidVersion(r.Version) {
+		bad.name(invalid("/service/version", "no version"))
+		r.Version = ""
+	}
+	if r.ReportInterval < 0 || r.ReportInterval > maxInterval {
+		bad.name(invalid("/service/report_interval_seconds", "1 second to one day"))
+		r.ReportInterval = 0
+	}
+	if r.Alerts != nil {
+		kept := []cloud.Alert{}
+		for i, a := range r.Alerts {
+			if bad.name(checkAlert(fmt.Sprintf("/alerts/%d", i), a)) {
+				continue
+			}
+			a.Since = notAfter(a.Since, now)
+			kept = append(kept, a)
+		}
+		r.Alerts = kept
+	}
+	return bad, s.d.Repo.PutService(ctx, caller(ctx).ID, r, now)
+}
+
+// removeAccounts removes accounts. One that the report also names as present stays.
+func (s *Service) removeAccounts(ctx context.Context, r cloud.Report, now time.Time, bad *skipped) error {
 	present := map[ids.ID]bool{}
 	for _, a := range r.Accounts {
 		present[a.ID] = true
@@ -128,15 +159,28 @@ func (s *Service) storeAccounts(ctx context.Context, r cloud.Report, now time.Ti
 			return err
 		}
 	}
-	active := false
+	return nil
+}
+
+// storeAccounts removes and stores accounts. Of two active logins or next accounts the first counts.
+func (s *Service) storeAccounts(ctx context.Context, r cloud.Report, now time.Time, bad *skipped) error {
+	if err := s.removeAccounts(ctx, r, now, bad); err != nil {
+		return err
+	}
+	active, next := false, false
 	for i, a := range r.Accounts {
 		at := fmt.Sprintf("/accounts/%d", i)
 		isActive := cleanLogin(at, &a, active, bad)
+		isNext := a.Next != nil && *a.Next
+		if isNext && next {
+			bad.name(invalid(at+"/next", "only one account can be the next one"))
+			a.Next = nil
+		}
 		stored, err := s.reportAccount(ctx, at, a, now, bad)
 		if err != nil {
 			return err
 		}
-		active = active || (stored && isActive)
+		active, next = active || (stored && isActive), next || (stored && isNext)
 	}
 	return nil
 }
@@ -166,6 +210,11 @@ func (s *Service) reportAccount(ctx context.Context, at string, a cloud.Account,
 	}
 	if err := s.moveLogin(ctx, &a, known); err != nil {
 		return false, err
+	}
+	if a.Next != nil && *a.Next {
+		if err := s.d.Repo.EndNextAccount(ctx, a.ID); err != nil {
+			return false, err
+		}
 	}
 	if err := s.d.Repo.PutAccount(ctx, a); err != nil {
 		return false, err
@@ -225,7 +274,7 @@ func (s *Service) reportSession(ctx context.Context, at string, c cloud.SessionR
 		}
 	}
 	c.ChangedAt = notAfter(c.ChangedAt, now)
-	return s.d.Repo.PutSession(ctx, c, known && !st.Open(), now)
+	return s.d.Repo.PutSession(ctx, c, known && !st.Open(), st.Actor == domain.ActorOwner, now)
 }
 
 func (s *Service) reportLog(ctx context.Context, at string, e cloud.LogEntry, now time.Time) error {

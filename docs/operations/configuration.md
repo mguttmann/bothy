@@ -784,6 +784,12 @@ Source: [15-client-architecture.md](../spec/15-client-architecture.md), section 
 | `client.voice.limit_notice_lead` |  | App |  | `30s` | how long before `voice.max_duration` the phone shows and announces that a recording ends; the recording stops by itself shortly before the limit |  |
 | `client.metrics.flush_interval` |  | App |  | `5m` | the client sends metrics this often, and when it moves to the background or quits |  |
 | `client.status_poll_interval` |  | App |  | `30s` | the web console and the open status page of the apps read the status page again this often (the apps also follow `status.updated`, which a change of agent components alone does not send) |  |
+| `client.cloud_poll_interval` |  | App |  | `30s` | the open area Cloud reads its data again this often; there is no event for it (28 section 18) |  |
+| `client.cloud_task_poll_interval` |  | App |  | `5s` | the page of the accounts reads again this often while something the owner asked for about an account is under way (28 18.8) |  |
+| `client.cloud_poll_backoff_max` |  | App |  | `5m` | longest pause between two reads of the area Cloud while they fail; the pause doubles from `client.cloud_poll_interval` |  |
+| `client.cloud_login_warning` |  | App |  | `7d` | the login of an account and the access key of a service count as "needs you" or are marked from this long before they expire |  |
+| `client.cloud_usage_near` |  | App |  | `80` | from this used percent on a usage window of an account counts as close to its limit in the menu bar and the notification area |  |
+| `client.cloud_reading_old` |  | App |  | `10m` | a usage reading older than this is marked as old in the menu bar and the notification area |  |
 | `client.perf.cold_start_p95` |  | App |  | `2500ms` | target for cold start |  |
 | `client.perf.thread_open_p95` |  | App |  | `300ms` | target for opening a thread from the cache |  |
 | `client.perf.send_local_echo_p95` |  | App |  | `50ms` | target for the local display on sending |  |
@@ -1212,6 +1218,9 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `runner.cloud_guard` |  | Runner |  | `log` | stage of the hook on local agents: `log`, `prefer` or `always` (19.4) |  |
 | `runner.cloud_poll_interval` |  | Runner |  | `15s` | pause between two looks at the orders of a run, and at results of ended runs (19.2) |  |
 | `runner.cloud_service_wait` |  | Runner |  | `15m` | how long an open order keeps a run open while the service does not answer (19.2) |  |
+| `cloud.account_task_max_age` | `BOTHY_CLOUD__ACCOUNT_TASK_MAX_AGE` | Server | duration | `15m` | how long an account task stays open (17.8) | active |
+| `cloud.account_task_answer_max_age` | `BOTHY_CLOUD__ACCOUNT_TASK_ANSWER_MAX_AGE` | Server | duration | `5m` | how long the code of a sign-in stays in memory (17.8) | active |
+| `cloud.account_task_answers` | `BOTHY_CLOUD__ACCOUNT_TASK_ANSWERS` | Server | int | `5` | most codes for one sign-in (17.8) | active |
 <!-- config-reference:end -->
 
 ## 5. Secrets

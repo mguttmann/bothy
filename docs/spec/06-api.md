@@ -385,6 +385,8 @@ all texts of the YAML files (R-API-15); every response component names its statu
    | `listComputerDesktops` | none named; the desktops of the run's owner (27 4 item 3) |
    | `listComputerSessions` | `api.page_size_max`; the newest computer sessions of the caller (27 12.2, D-CU-04-13) |
    | `listCloudAccounts` | none named; the accounts of the owner ([28-cloud-agents.md](28-cloud-agents.md) 17.1) |
+   | `listCloudAccountTasks` | `api.page_size_max`; the newest tasks |
+   | `listCloudServices` | none named; one row per app that reports |
    | `listCloudAccountUsage` | the requested range, at most 31 days with one entry per hour |
 7. Three page forms are built. A generic page iterator of the SDKs (section 14 item 2) follows
    only the first; the event poll of each SDK has its own loop.
@@ -452,6 +454,7 @@ all texts of the YAML files (R-API-15); every response component names its statu
 | `createExtensionSession` | POST | `/api/v1/me/sessions/extensions` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `pairHost` | POST | `/api/v1/hosts/pair` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `openComputerSession` | POST | `/api/v1/computer/sessions` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
+| `answerCloudAccountTask` | POST | `/api/v1/cloud/account-tasks/{account_task_id}/answer` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `openTerminalSession` | POST | `/api/v1/hosts/{host_id}/terminal/sessions` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `attachTerminalSession` | POST | `/api/v1/terminal/sessions/{session_id}/attach` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `previewGrant` | POST | `/api/v1/grants/preview` | reads only, changes no durable state |
@@ -475,6 +478,7 @@ all texts of the YAML files (R-API-15); every response component names its statu
 | `checkRunWake` | POST | `/api/v1/wakes/{wake_id}/check` | agent runtime: monotonic or compare-and-swap |
 | `fireRunWake` | POST | `/api/v1/wakes/{wake_id}/fire` | agent runtime: monotonic or compare-and-swap |
 | `answerAutocomplete` | POST | `/api/v1/command-autocompletions/{request_id}/answer` | agent runtime: monotonic or compare-and-swap |
+| `takeCloudAccountTaskAnswer` | POST | `/api/v1/cloud/account-tasks/{account_task_id}/take-answer` | agent runtime: monotonic or compare-and-swap |
 | `postIncomingWebhookWithBearer` | POST | `/api/v1/hooks/{webhook_id}` | client ID in the body (table above) |
 | `postIncomingWebhook` | POST | `/api/v1/hooks/{webhook_id}/{token}` | client ID in the body (table above) |
 | `createMessage` | POST | `/api/v1/threads/{thread_id}/messages` | client ID in the body (table above) |
@@ -1365,12 +1369,22 @@ Generated from openapi.yaml.
 | GET | `/api/v1/cloud/settings` | `getCloudSettings` | `cloud.settings.read` | Read the wishes for cloud sessions |
 | PUT | `/api/v1/cloud/settings` | `putCloudSettings` | `cloud.settings.set` | Set the wishes for cloud sessions |
 | GET | `/api/v1/cloud/accounts` | `listCloudAccounts` | `cloud.account.read` | List the accounts |
+| POST | `/api/v1/cloud/accounts` | `addCloudAccount` | `cloud.account.sign_in` | Ask to add an account |
+| POST | `/api/v1/cloud/accounts/{account_id}/activate` | `activateCloudAccount` | `cloud.account.activate` | Ask to switch the local machines to an account |
+| POST | `/api/v1/cloud/accounts/{account_id}/remove` | `removeCloudAccount` | `cloud.account.remove` | Ask to remove an account |
+| POST | `/api/v1/cloud/accounts/{account_id}/sign-in` | `signInCloudAccount` | `cloud.account.sign_in` | Ask to sign an account in again |
 | PUT | `/api/v1/cloud/accounts/{account_id}/pause` | `setCloudAccountPause` | `cloud.account.pause` | Pause an account or end its pause |
 | GET | `/api/v1/cloud/accounts/{account_id}/usage` | `listCloudAccountUsage` | `cloud.account.read` | Usage history of an account |
 | GET | `/api/v1/cloud/sessions` | `listCloudSessions` | `cloud.session.read` | List the cloud sessions |
 | GET | `/api/v1/cloud/sessions/{cloud_session_id}` | `getCloudSession` | `cloud.session.read` | Read a cloud session |
 | POST | `/api/v1/cloud/sessions/{cloud_session_id}/stop` | `stopCloudSession` | `cloud.session.stop` | Ask to stop a cloud session |
+| POST | `/api/v1/cloud/sessions/{cloud_session_id}/dismiss` | `dismissCloudSession` | `cloud.session.dismiss` | Mark an ended cloud session as settled |
+| POST | `/api/v1/cloud/sessions/dismiss` | `dismissCloudSessions` | `cloud.session.dismiss` | Mark several ended cloud sessions as settled |
 | POST | `/api/v1/cloud/sessions/{cloud_session_id}/answer` | `answerCloudSession` | `cloud.session.answer` | Say whether a message in doubt is sent again |
+| GET | `/api/v1/cloud/account-tasks` | `listCloudAccountTasks` | `cloud.account.read` | List the account tasks |
+| POST | `/api/v1/cloud/account-tasks/{account_task_id}/answer` | `answerCloudAccountTask` | `cloud.account_task.answer` | Enter the code of a sign-in |
+| POST | `/api/v1/cloud/account-tasks/{account_task_id}/take-answer` | `takeCloudAccountTaskAnswer` | `cloud.account_task.take` | Take the code of a sign-in once |
+| GET | `/api/v1/cloud/services` | `listCloudServices` | `cloud.account.read` | List the reporting services |
 | GET | `/api/v1/cloud/log` | `listCloudLog` | `cloud.log.read` | List what Bothy started, changed or stopped |
 | GET | `/api/v1/cloud/runs/{run_id}` | `checkCloudRun` | `cloud.run.read` | Check the run an order names |
 | POST | `/api/v1/cloud/reports` | `submitCloudReport` | `cloud.report.submit` | Report accounts, cloud sessions and log entries |

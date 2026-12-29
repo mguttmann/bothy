@@ -5,6 +5,9 @@
 // ignore_for_file: unused_element
 import 'package:built_collection/built_collection.dart';
 import 'package:api_client/src/generated/model/cloud_log_report.dart';
+import 'package:api_client/src/generated/model/cloud_service_report.dart';
+import 'package:api_client/src/generated/model/cloud_alert_report.dart';
+import 'package:api_client/src/generated/model/cloud_account_task_report.dart';
 import 'package:api_client/src/generated/model/cloud_account_report.dart';
 import 'package:api_client/src/generated/model/cloud_session_report.dart';
 import 'package:built_value/built_value.dart';
@@ -19,6 +22,9 @@ part 'cloud_report.g.dart';
 /// * [removedAccountIds] - Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.
 /// * [sessions] - Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
 /// * [log] - New log entries.
+/// * [accountTasks] - News of account tasks. The first one binds the task to this service.
+/// * [service] - The service itself; absent keeps what is stored.
+/// * [alerts] - Everything this service warns about now; it replaces its former list. Absent keeps it, an empty list ends all.
 @BuiltValue()
 abstract class CloudReport implements Built<CloudReport, CloudReportBuilder> {
   /// Accounts to create or replace. At most one is `active`; it ends the active login of every other account.
@@ -36,6 +42,18 @@ abstract class CloudReport implements Built<CloudReport, CloudReportBuilder> {
   /// New log entries.
   @BuiltValueField(wireName: r'log')
   BuiltList<CloudLogReport>? get log;
+
+  /// News of account tasks. The first one binds the task to this service.
+  @BuiltValueField(wireName: r'account_tasks')
+  BuiltList<CloudAccountTaskReport>? get accountTasks;
+
+  /// The service itself; absent keeps what is stored.
+  @BuiltValueField(wireName: r'service')
+  CloudServiceReport? get service;
+
+  /// Everything this service warns about now; it replaces its former list. Absent keeps it, an empty list ends all.
+  @BuiltValueField(wireName: r'alerts')
+  BuiltList<CloudAlertReport>? get alerts;
 
   CloudReport._();
 
@@ -90,6 +108,29 @@ class _$CloudReportSerializer implements PrimitiveSerializer<CloudReport> {
       yield serializers.serialize(
         object.log,
         specifiedType: const FullType(BuiltList, [FullType(CloudLogReport)]),
+      );
+    }
+    if (object.accountTasks != null) {
+      yield r'account_tasks';
+      yield serializers.serialize(
+        object.accountTasks,
+        specifiedType: const FullType(BuiltList, [
+          FullType(CloudAccountTaskReport),
+        ]),
+      );
+    }
+    if (object.service != null) {
+      yield r'service';
+      yield serializers.serialize(
+        object.service,
+        specifiedType: const FullType(CloudServiceReport),
+      );
+    }
+    if (object.alerts != null) {
+      yield r'alerts';
+      yield serializers.serialize(
+        object.alerts,
+        specifiedType: const FullType(BuiltList, [FullType(CloudAlertReport)]),
       );
     }
   }
@@ -158,6 +199,34 @@ class _$CloudReportSerializer implements PrimitiveSerializer<CloudReport> {
           ) as BuiltList<CloudLogReport>?;
           if (valueDes == null) continue;
           result.log.replace(valueDes);
+          break;
+        case r'account_tasks':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(BuiltList, [
+              FullType(CloudAccountTaskReport),
+            ]),
+          ) as BuiltList<CloudAccountTaskReport>?;
+          if (valueDes == null) continue;
+          result.accountTasks.replace(valueDes);
+          break;
+        case r'service':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(CloudServiceReport),
+          ) as CloudServiceReport?;
+          if (valueDes == null) continue;
+          result.service.replace(valueDes);
+          break;
+        case r'alerts':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(BuiltList, [
+              FullType(CloudAlertReport),
+            ]),
+          ) as BuiltList<CloudAlertReport>?;
+          if (valueDes == null) continue;
+          result.alerts.replace(valueDes);
           break;
         default:
           unhandled.add(key);

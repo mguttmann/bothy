@@ -243,8 +243,9 @@ func TestRetention_DPT05(t *testing.T) {
 		// AUD-PKG-Q12-server-gateway-notify-terminal: idle agent consumer cursors follow
 		// retention.security.
 		"agent_consumer_cursors",
-		// CA-18: usage history, sessions and log of the cloud follow retention.cloud.
-		"cloud_account_usage", "cloud_sessions", "cloud_log_entries"}
+		// CA-18: usage history, sessions, log, account tasks and services of the cloud follow
+		// retention.cloud.
+		"cloud_account_usage", "cloud_sessions", "cloud_log_entries", "cloud_account_tasks", "cloud_services"}
 	for _, tb := range want {
 		if !tables[tb] {
 			t.Errorf("the server registers no participant for %s", tb)

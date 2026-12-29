@@ -69,6 +69,8 @@ final class TargetResolver {
           OnboardingLocation() ||
           ViewLocation() ||
           SectionLocation() ||
+          // The area and a cloud session say themselves what is not there.
+          CloudLocation() ||
           HostLocation():
         return TargetStatus.visible;
     }
