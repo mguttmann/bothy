@@ -152,7 +152,7 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (CloudAccount,
 }
 
 const getAccountTask = `-- name: GetAccountTask :one
-SELECT id, kind, account_id, label, state, code, service_id, link, link_expires_at, answers, created_at, expires_at, updated_at FROM cloud_account_tasks WHERE id = $1
+SELECT id, kind, account_id, label, state, code, service_id, link, link_expires_at, answers, used_links, created_at, expires_at, updated_at FROM cloud_account_tasks WHERE id = $1
 `
 
 func (q *Queries) GetAccountTask(ctx context.Context, id pgtype.UUID) (CloudAccountTask, error) {
@@ -169,6 +169,7 @@ func (q *Queries) GetAccountTask(ctx context.Context, id pgtype.UUID) (CloudAcco
 		&i.Link,
 		&i.LinkExpiresAt,
 		&i.Answers,
+		&i.UsedLinks,
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.UpdatedAt,
@@ -274,7 +275,7 @@ func (q *Queries) KeepPauseOfAccount(ctx context.Context, arg KeepPauseOfAccount
 }
 
 const listAccountTasks = `-- name: ListAccountTasks :many
-SELECT id, kind, account_id, label, state, code, service_id, link, link_expires_at, answers, created_at, expires_at, updated_at FROM cloud_account_tasks ORDER BY created_at DESC, id DESC LIMIT $1
+SELECT id, kind, account_id, label, state, code, service_id, link, link_expires_at, answers, used_links, created_at, expires_at, updated_at FROM cloud_account_tasks ORDER BY created_at DESC, id DESC LIMIT $1
 `
 
 func (q *Queries) ListAccountTasks(ctx context.Context, rowLimit int32) ([]CloudAccountTask, error) {
@@ -297,6 +298,7 @@ func (q *Queries) ListAccountTasks(ctx context.Context, rowLimit int32) ([]Cloud
 			&i.Link,
 			&i.LinkExpiresAt,
 			&i.Answers,
+			&i.UsedLinks,
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.UpdatedAt,
@@ -432,7 +434,7 @@ func (q *Queries) ListMessageAnswers(ctx context.Context) ([]ListMessageAnswersR
 }
 
 const listOpenAccountTasks = `-- name: ListOpenAccountTasks :many
-SELECT id, kind, account_id, label, state, code, service_id, link, link_expires_at, answers, created_at, expires_at, updated_at FROM cloud_account_tasks
+SELECT id, kind, account_id, label, state, code, service_id, link, link_expires_at, answers, used_links, created_at, expires_at, updated_at FROM cloud_account_tasks
 WHERE state IN ('waiting', 'link', 'checking') AND expires_at > $1 AND (service_id IS NULL OR service_id = $2::uuid)
 ORDER BY created_at, id
 `
@@ -462,6 +464,7 @@ func (q *Queries) ListOpenAccountTasks(ctx context.Context, arg ListOpenAccountT
 			&i.Link,
 			&i.LinkExpiresAt,
 			&i.Answers,
+			&i.UsedLinks,
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.UpdatedAt,
@@ -660,7 +663,7 @@ func (q *Queries) PausedAccountIDs(ctx context.Context) ([]pgtype.UUID, error) {
 
 const replaceAccountTask = `-- name: ReplaceAccountTask :exec
 UPDATE cloud_account_tasks SET state = 'refused', code = 'replaced', link = NULL, link_expires_at = NULL, updated_at = $1
-WHERE state IN ('waiting', 'link', 'checking') AND kind = $2
+WHERE state IN ('waiting', 'link', 'checking') AND expires_at > $1 AND kind = $2
   AND (kind IN ('activate', 'add') OR account_id = $3::uuid)
 `
 
@@ -671,7 +674,7 @@ type ReplaceAccountTaskParams struct {
 }
 
 // A new task ends the open one it takes the place of: one switch and one new account at a time, and
-// one removal and one sign-in per account.
+// one removal and one sign-in per account. One past its time is over already.
 func (q *Queries) ReplaceAccountTask(ctx context.Context, arg ReplaceAccountTaskParams) error {
 	_, err := q.db.Exec(ctx, replaceAccountTask, arg.At, arg.Kind, arg.AccountID)
 	return err
@@ -727,8 +730,8 @@ func (q *Queries) StopSession(ctx context.Context, arg StopSessionParams) error 
 
 const updateAccountTask = `-- name: UpdateAccountTask :exec
 UPDATE cloud_account_tasks SET state = $1, code = $2, link = $3, link_expires_at = $4,
-    service_id = $5, account_id = $6, answers = $7, updated_at = $8
-WHERE id = $9
+    service_id = $5, account_id = $6, answers = $7, used_links = $8::bytea[], updated_at = $9
+WHERE id = $10
 `
 
 type UpdateAccountTaskParams struct {
@@ -739,6 +742,7 @@ type UpdateAccountTaskParams struct {
 	ServiceID     pgtype.UUID
 	AccountID     pgtype.UUID
 	Answers       int32
+	UsedLinks     [][]byte
 	UpdatedAt     pgtype.Timestamptz
 	ID            pgtype.UUID
 }
@@ -752,6 +756,7 @@ func (q *Queries) UpdateAccountTask(ctx context.Context, arg UpdateAccountTaskPa
 		arg.ServiceID,
 		arg.AccountID,
 		arg.Answers,
+		arg.UsedLinks,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -845,12 +850,12 @@ INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, 
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $3,
     $10, $10)
 ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
-    state_since = CASE WHEN s.state = EXCLUDED.state THEN s.state_since ELSE EXCLUDED.state_since END,
+    state_since = CASE WHEN s.state = EXCLUDED.state AND (s.changed_at = EXCLUDED.changed_at OR NOT ($11::boolean OR $12::boolean)) THEN s.state_since ELSE EXCLUDED.state_since END,
     thread_id = EXCLUDED.thread_id, account_id = EXCLUDED.account_id, branch = EXCLUDED.branch,
     send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
     unclear_message_id = EXCLUDED.unclear_message_id,
     stop_requested_at = CASE WHEN $11::boolean AND s.stop_requested_at <= EXCLUDED.changed_at THEN NULL ELSE s.stop_requested_at END,
-    dismissed_at = CASE WHEN s.state = EXCLUDED.state THEN s.dismissed_at END,
+    dismissed_at = CASE WHEN s.state = EXCLUDED.state AND s.changed_at = EXCLUDED.changed_at THEN s.dismissed_at END,
     session_ref = EXCLUDED.session_ref, pull_request_url = EXCLUDED.pull_request_url, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at
 `
@@ -867,11 +872,14 @@ type UpsertSessionParams struct {
 	UnclearMessageID pgtype.Text
 	Now              pgtype.Timestamptz
 	Ended            bool
+	OwnerActs        bool
 }
 
-// An entry that is older than the stored one is skipped; state_since moves only with the state. An
+// An entry that is older than the stored one is skipped. state_since moves with the state, and in a
+// state that ended or waits for the owner with every later change too: the service reports only the last
+// state, so the same name can be a new end or a new need. An
 // answer holds only for its message. An end takes a stop away unless the stop is newer: that one means
-// work of after the end. The mark that the owner put an end away holds for the state it was set on.
+// work of after the end. The mark that the owner put an end away holds for that end only.
 func (q *Queries) UpsertSession(ctx context.Context, arg UpsertSessionParams) error {
 	_, err := q.db.Exec(ctx, upsertSession,
 		arg.ID,
@@ -885,6 +893,7 @@ func (q *Queries) UpsertSession(ctx context.Context, arg UpsertSessionParams) er
 		arg.UnclearMessageID,
 		arg.Now,
 		arg.Ended,
+		arg.OwnerActs,
 	)
 	return err
 }

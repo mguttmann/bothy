@@ -106,6 +106,13 @@ func TestLinks(t *testing.T) {
 		"http://login.example.com/": false, "javascript:alert(1)": false, "https://alex@login.example.com/": false,
 		"https://login.example.com@evil.example/": false, "https://login.example.com/a b": false, "https://login.example.com/\n": false,
 		"https:///authorize": false, "": false, "https://login.example.com/" + strings.Repeat("a", 2048): false,
+		"https://xn--lgin-example-1pb.example:8443/": true, "https://192.0.2.7/": true,
+		"https://localhost/": false, "https://LocalHost:8443/": false, "https://login.localhost/": false,
+		"https://127.0.0.1/": false, "https://127.8.8.8/": false, "https://127.1/": false, "https://2130706433/": false, "https://0x7f000001/": false,
+		"https://0x7f.0.0.1/": false, "https://0177.0.0.1/": false, "https://0.0.0.0/": false,
+		"https://./": false, "https://.../x": false, "https://.example.com/": false, "https://login..example.com/": false, "https://login.example.com./": false,
+		"https://-login.example.com/": false, "https://" + strings.Repeat("a", 64) + ".example.com/": false,
+		"https://login.example.com:0/": false, "https://login.example.com:65536/": false, "https://login.example.com:65535/": true,
 	} {
 		if got := ValidLink(link); got != want {
 			t.Errorf("ValidLink(%.60q) = %v", link, got)
@@ -114,6 +121,7 @@ func TestLinks(t *testing.T) {
 	for link, want := range map[string]bool{
 		"https://git.example.com/team/app/pull/12": true, "https://git.example.com/team/app/-/merge_requests/3": true,
 		"https://git.example.com/team/app/pull/12?x=1": false, "https://git.example.com/team/app": false, "http://git.example.com/team/app/pull/12": false,
+		"https://localhost/team/app/pull/12": false, "https://git..example.com/team/app/pull/12": false, "https://git.example.com:99999/team/app/pull/12": false,
 	} {
 		if got := ValidPullRequestURL(link); got != want {
 			t.Errorf("ValidPullRequestURL(%q) = %v", link, got)

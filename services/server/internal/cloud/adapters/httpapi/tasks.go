@@ -95,7 +95,7 @@ func (h *Cloud) ListCloudServices(ctx context.Context, _ rest.ListCloudServicesR
 
 func taskREST(t cloud.AccountTask) rest.CloudAccountTask {
 	return rest.CloudAccountTask{Id: rest.Uuid(t.ID), Kind: rest.CloudAccountTaskKind(t.Kind), AccountId: optional(rest.Uuid(t.AccountID)),
-		Label: optional(t.Label), State: rest.CloudAccountTaskState(t.State), Code: optional(t.Code), Link: optional(t.Link),
+		Label: optional(t.Label), State: rest.CloudAccountTaskState(t.State), Code: optional(t.Code), ServiceId: optional(rest.Uuid(t.ServiceID)), Link: optional(t.Link),
 		LinkExpiresAt: optionalTime(t.LinkExpiresAt), AnswerReady: t.AnswerReady, CreatedAt: timestamp(t.CreatedAt),
 		ExpiresAt: timestamp(t.ExpiresAt), UpdatedAt: timestamp(t.UpdatedAt)}
 }

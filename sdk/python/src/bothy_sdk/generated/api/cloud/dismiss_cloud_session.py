@@ -106,10 +106,10 @@ def sync_detailed(
     """Mark an ended cloud session as settled
 
      The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor`
-    becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition
-    changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and
-    `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a
-    session (07 2.16).
+    becomes `nobody` until the service reports a later change, which is a new end also under the same
+    name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason`
+    `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the
+    one the owner saw. Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -147,10 +147,10 @@ def sync(
     """Mark an ended cloud session as settled
 
      The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor`
-    becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition
-    changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and
-    `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a
-    session (07 2.16).
+    becomes `nobody` until the service reports a later change, which is a new end also under the same
+    name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason`
+    `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the
+    one the owner saw. Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -183,10 +183,10 @@ async def asyncio_detailed(
     """Mark an ended cloud session as settled
 
      The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor`
-    becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition
-    changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and
-    `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a
-    session (07 2.16).
+    becomes `nobody` until the service reports a later change, which is a new end also under the same
+    name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason`
+    `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the
+    one the owner saw. Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -222,10 +222,10 @@ async def asyncio(
     """Mark an ended cloud session as settled
 
      The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor`
-    becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition
-    changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and
-    `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a
-    session (07 2.16).
+    becomes `nobody` until the service reports a later change, which is a new end also under the same
+    name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason`
+    `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the
+    one the owner saw. Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

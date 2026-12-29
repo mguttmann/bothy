@@ -121,7 +121,7 @@ type Overview interface {
 	// not_found.
 	StopSession(ctx context.Context, id ids.ID) (Session, error)
 	// DismissSession marks an ended session as settled, so nobody has to act about it, until the
-	// service reports another state. A repetition changes nothing. Audited. Errors: forbidden,
+	// service reports a later change. A repetition changes nothing. Audited. Errors: forbidden,
 	// not_found, conflict with ReasonSessionOpen or ReasonStateChanged.
 	DismissSession(ctx context.Context, s SeenSession) (Session, error)
 	// DismissSessions does the same with several and returns those that are dismissed now; an
@@ -289,7 +289,7 @@ type Session struct {
 	PullRequestURL string
 	// StopRequestedAt is zero without the wish of the owner to stop.
 	StopRequestedAt time.Time
-	// DismissedAt is zero unless the owner dismissed the present state; Actor is nobody then.
+	// DismissedAt is zero unless the owner dismissed the present end; Actor is nobody then.
 	DismissedAt time.Time
 	// UnclearMessageID is the message the owner decides about, "" for none; SendAgain is the
 	// answer, nil before it.
@@ -391,7 +391,9 @@ type AccountTask struct {
 	// ServiceID is the service that does the task, zero before its first report.
 	ServiceID ids.ID
 	// Answers counts the answers of the owner.
-	Answers                         int
+	Answers int
+	// UsedLinks are the SHA-256 of the links whose code the service took.
+	UsedLinks                       [][]byte
 	CreatedAt, ExpiresAt, UpdatedAt time.Time
 }
 

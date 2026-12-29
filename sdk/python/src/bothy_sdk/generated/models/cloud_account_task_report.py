@@ -20,7 +20,9 @@ class CloudAccountTaskReport:
         id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
         state (str): `link` with a new link, `done`, or `refused` with a code. Another one is skipped.
         code (str | Unset): Why it was refused: lower case, digits and `_`, at most 64 characters; never free text.
-        link (str | Unset): Where the owner signs in: https, without a user name, at most 2048 characters.
+        link (str | Unset): Where the owner signs in: https, without a user name, at most 2048 characters, with a valid
+            host and port and not this device (`localhost`, loopback). Each link once: one whose code was taken changes
+            nothing.
         link_expires_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
             `Z`.
         account_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.

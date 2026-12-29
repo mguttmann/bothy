@@ -14,7 +14,7 @@ part 'cloud_account_task_report.g.dart';
 /// * [id] - The task.
 /// * [state] - `link` with a new link, `done`, or `refused` with a code. Another one is skipped.
 /// * [code] - Why it was refused: lower case, digits and `_`, at most 64 characters; never free text.
-/// * [link] - Where the owner signs in: https, without a user name, at most 2048 characters.
+/// * [link] - Where the owner signs in: https, without a user name, at most 2048 characters, with a valid host and port and not this device (`localhost`, loopback). Each link once: one whose code was taken changes nothing.
 /// * [linkExpiresAt] - End of the validity of the link; required with it.
 /// * [accountId] - With `done` of `add`: the new account.
 @BuiltValue()
@@ -32,7 +32,7 @@ abstract class CloudAccountTaskReport
   @BuiltValueField(wireName: r'code')
   String? get code;
 
-  /// Where the owner signs in: https, without a user name, at most 2048 characters.
+  /// Where the owner signs in: https, without a user name, at most 2048 characters, with a valid host and port and not this device (`localhost`, loopback). Each link once: one whose code was taken changes nothing.
   @BuiltValueField(wireName: r'link')
   String? get link;
 

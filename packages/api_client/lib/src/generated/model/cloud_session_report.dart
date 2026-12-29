@@ -13,7 +13,7 @@ part 'cloud_session_report.g.dart';
 /// Properties:
 /// * [id] - ID that the cloud service chose: a UUID of any version, the same one in every report.
 /// * [state] - A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.
-/// * [changedAt] - When this entry last changed at the service; an older entry than the stored one is skipped.
+/// * [changedAt] - When this entry last changed at the service; an older entry than the stored one is skipped. Repeat it as it is while nothing changed: in a state that ended or in which the owner has to act, a newer one asks the owner again.
 /// * [threadId] - Thread the session works for.
 /// * [accountId] - Account the session runs on.
 /// * [branch] - Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\\`, and not `/`, `.` or `-` as the first.
@@ -31,7 +31,7 @@ abstract class CloudSessionReport
   @BuiltValueField(wireName: r'state')
   String get state;
 
-  /// When this entry last changed at the service; an older entry than the stored one is skipped.
+  /// When this entry last changed at the service; an older entry than the stored one is skipped. Repeat it as it is while nothing changed: in a state that ended or in which the owner has to act, a newer one asks the owner again.
   @BuiltValueField(wireName: r'changed_at')
   DateTime get changedAt;
 

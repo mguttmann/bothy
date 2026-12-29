@@ -18,8 +18,9 @@ part 'cloud_account_task.g.dart';
 /// * [accountId] - The account; for `add` the new one, once the service named it.
 /// * [label] - Name for the new account; only for `add`.
 /// * [state] - State.
+/// * [serviceId] - The service that does the task, an `id` of `listCloudServices`; absent before its first report about it.
 /// * [code] - Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of the server. Only with `refused`.
-/// * [link] - Where the owner signs in, https. Only with the state `link` and only for the owner.
+/// * [link] - Where the owner signs in, https. Only with the state `link` and only for the owner. The server cannot judge the address: the app shows its host before it opens it, and a host in punycode (`xn--`) as it stands here, not translated.
 /// * [linkExpiresAt] - End of the validity of the link.
 /// * [answerReady] - A code waits for the service. False again when the service took it, when it became too old and after a restart of the server; the owner can then enter it again.
 /// * [createdAt] - When the owner started it.
@@ -50,11 +51,15 @@ abstract class CloudAccountTask
   CloudAccountTaskState get state;
   // enum stateEnum {  waiting,  link,  checking,  done,  refused,  };
 
+  /// The service that does the task, an `id` of `listCloudServices`; absent before its first report about it.
+  @BuiltValueField(wireName: r'service_id')
+  String? get serviceId;
+
   /// Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of the server. Only with `refused`.
   @BuiltValueField(wireName: r'code')
   String? get code;
 
-  /// Where the owner signs in, https. Only with the state `link` and only for the owner.
+  /// Where the owner signs in, https. Only with the state `link` and only for the owner. The server cannot judge the address: the app shows its host before it opens it, and a host in punycode (`xn--`) as it stands here, not translated.
   @BuiltValueField(wireName: r'link')
   String? get link;
 
@@ -133,6 +138,13 @@ class _$CloudAccountTaskSerializer
       object.state,
       specifiedType: const FullType(CloudAccountTaskState),
     );
+    if (object.serviceId != null) {
+      yield r'service_id';
+      yield serializers.serialize(
+        object.serviceId,
+        specifiedType: const FullType(String),
+      );
+    }
     if (object.code != null) {
       yield r'code';
       yield serializers.serialize(
@@ -237,6 +249,14 @@ class _$CloudAccountTaskSerializer
             specifiedType: const FullType(CloudAccountTaskState),
           ) as CloudAccountTaskState;
           result.state = valueDes;
+          break;
+        case r'service_id':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.serviceId = valueDes;
           break;
         case r'code':
           final valueDes = serializers.deserialize(

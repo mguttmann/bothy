@@ -568,7 +568,7 @@ class CloudApi {
   }
 
   /// Mark an ended cloud session as settled
-  /// The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): &#x60;actor&#x60; becomes &#x60;nobody&#x60; until the service reports another state. Nothing reaches the service. A repetition changes nothing. 409 &#x60;conflict&#x60; with &#x60;reason&#x60; &#x60;session_open&#x60; for a session that has not ended, and &#x60;state_changed&#x60; when it is no longer in the state the owner saw. Audited. Only an active owner in a session (07 2.16).
+  /// The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): &#x60;actor&#x60; becomes &#x60;nobody&#x60; until the service reports a later change, which is a new end also under the same name. Nothing reaches the service. A repetition changes nothing. 409 &#x60;conflict&#x60; with &#x60;reason&#x60; &#x60;session_open&#x60; for a session that has not ended, and &#x60;state_changed&#x60; when &#x60;state_since&#x60; is not the one the owner saw. Audited. Only an active owner in a session (07 2.16).
   ///
   /// Parameters:
   /// * [cloudSessionId]
@@ -686,7 +686,7 @@ class CloudApi {
   }
 
   /// Mark several ended cloud sessions as settled
-  /// What &#x60;dismissCloudSession&#x60; does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that is in another state by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+  /// What &#x60;dismissCloudSession&#x60; does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with another &#x60;state_since&#x60; by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
   ///
   /// Parameters:
   /// * [cloudSessionsDismissal]

@@ -47,7 +47,13 @@ func newEnv(t *testing.T) *env {
 // newEnvLog is newEnv with a reader of the server's log.
 func newEnvLog(t *testing.T, log io.Writer) *env {
 	t.Helper()
-	s := harness.Start(t, harness.Options{Config: harness.RaisedRateLimits(), EgressDenyAll: true, LogWriter: log})
+	return newEnvWith(t, harness.Options{LogWriter: log})
+}
+
+func newEnvWith(t *testing.T, o harness.Options) *env {
+	t.Helper()
+	o.Config, o.EgressDenyAll = harness.RaisedRateLimits(), true
+	s := harness.Start(t, o)
 	w := harness.BuildMatrixWorld(t, s)
 	e := &env{T: t, s: s, w: w, owner: w.Owner, alex: w.People["Alex"], runner: w.Agents["Runner"], lotse: w.Agents["Lotse"], other: w.Agents["Texter"]}
 	e.events(e.runner)
@@ -1026,8 +1032,23 @@ func TestSession_Dismiss(t *testing.T) {
 	}
 	wantFound("several dismissed", "actor=owner", open, changed)
 
-	send("result_refused", one)
-	wantFound("the same state again", "actor=owner", open, changed)
+	// The same report again changes nothing. A newer change is a new end, also when nothing was
+	// heard of the work between (A), and an old view does not dismiss it (B).
+	repeat := func(state, since string, id string) {
+		t.Helper()
+		e.report(service, map[string]any{"sessions": []any{map[string]any{"id": id, "state": state, "changed_at": since}}})
+	}
+	repeat("result_refused", since, one)
+	wantFound("the same report again", "actor=owner", open, changed)
+	fresh := send("result_refused", one)
+	wantFound("refused again", "actor=owner", one, open, changed)
+	e.wantConflict(dismiss(one, since), "state_changed")
+	if got := e.object(dismiss(one, fresh)); got["actor"] != "nobody" || got["state_since"] != fresh {
+		t.Errorf("the new end dismissed: %v", got)
+	}
+	again := send("import_failed", changed)
+	e.wantConflict(dismiss(changed, later), "state_changed")
+	later = again
 	send("working", one)
 	if s := e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions/"+one, nil, http.StatusOK)); s["dismissed_at"] != nil {
 		t.Errorf("the mark outlived its state: %v", s)
@@ -1038,9 +1059,79 @@ func TestSession_Dismiss(t *testing.T) {
 	if got := dismiss(changed, later); got.Status != http.StatusOK {
 		t.Errorf("the end the owner saw: %d %s", got.Status, got.Body)
 	}
-	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = 'cloud.session.dismiss' AND decision = 'allow'`); n != 4 {
-		t.Errorf("%d audit entries, want 4", n)
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = 'cloud.session.dismiss' AND decision = 'allow'`); n != 5 {
+		t.Errorf("%d audit entries, want 5", n)
 	}
+}
+
+// TestSession_NewNeed (CA-T30): a state that waits for the owner is a new need when the service
+// reports a later change under the same name, so a stop of before does not cover it; a state that
+// needs nobody keeps the time it began.
+func TestSession_NewNeed(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	id, start := ids.New().String(), time.Now().Add(-time.Hour)
+	since := func(state string, at time.Duration) string {
+		t.Helper()
+		e.report(service, map[string]any{"sessions": []any{map[string]any{"id": id, "state": state, "changed_at": stamp(start.Add(at))}}})
+		s := e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions/"+id, nil, http.StatusOK))["state_since"].(string)
+		got, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stamp(got)
+	}
+	for _, step := range []struct {
+		state    string
+		at, want time.Duration
+	}{
+		{"working", 0, 0}, {"working", time.Second, 0}, // the branch or the account changed
+		{"client_missing", 2 * time.Second, 2 * time.Second}, {"client_missing", 2 * time.Second, 2 * time.Second},
+		{"client_missing", 3 * time.Second, 3 * time.Second}, {"client_missing", 2 * time.Second, 3 * time.Second}, // the last one is late
+		{"finished", 4 * time.Second, 4 * time.Second}, {"finished", 5 * time.Second, 5 * time.Second},
+	} {
+		if got, want := since(step.state, step.at), stamp(start.Add(step.want)); got != want {
+			t.Errorf("%s reported with %v: since %s, want %s", step.state, step.at, got, want)
+		}
+	}
+}
+
+// TestSession_WishesDuringReports (CA-T29): wishes about many sessions and reports that name them in
+// another order do not lock each other out.
+func TestSession_WishesDuringReports(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	since := stamp(time.Now().Add(-time.Hour))
+	var reported, seen []any
+	for range 100 {
+		id := ids.New().String()
+		reported = append(reported, map[string]any{"id": id, "state": "result_refused", "changed_at": since})
+		seen = append(seen, map[string]any{"id": id, "state_since": since})
+	}
+	slices.Reverse(reported) // the IDs ascend, and the bulk goes through them in that order
+	e.report(service, map[string]any{"sessions": reported})
+	one := seen[50].(map[string]any)["id"].(string)
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			if got := e.report(service, map[string]any{"sessions": reported}); got.Status != http.StatusOK {
+				t.Errorf("report: %d %s", got.Status, got.Body)
+			}
+		})
+		wg.Go(func() {
+			if got := e.owner.Do(t.Context(), harness.Request{Method: http.MethodPost, Path: "/cloud/sessions/dismiss", Body: map[string]any{"sessions": seen}}); got.Status != http.StatusOK {
+				t.Errorf("several: %d %s", got.Status, got.Body)
+			}
+		})
+		wg.Go(func() {
+			if got := e.owner.Do(t.Context(), harness.Request{Method: http.MethodPost, Path: "/cloud/sessions/" + one + "/dismiss", Body: map[string]any{"state_since": since}}); got.Status != http.StatusOK {
+				t.Errorf("one: %d %s", got.Status, got.Body)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // TestReport_IdempotencyReplay (CA-T17): the same key answers with the first answer, and another

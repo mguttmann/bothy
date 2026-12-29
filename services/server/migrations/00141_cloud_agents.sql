@@ -164,6 +164,8 @@ CREATE TABLE cloud_account_tasks (
     link            text,
     link_expires_at timestamptz,
     answers         integer     NOT NULL DEFAULT 0,
+    -- SHA-256 of the links whose code was taken; none of them asks the owner again.
+    used_links      bytea[]     NOT NULL DEFAULT '{}',
     created_at      timestamptz NOT NULL,
     expires_at      timestamptz NOT NULL,
     updated_at      timestamptz NOT NULL,

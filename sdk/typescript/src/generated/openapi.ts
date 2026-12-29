@@ -6246,7 +6246,7 @@ export interface paths {
         put?: never;
         /**
          * Mark an ended cloud session as settled
-         * @description The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a session (07 2.16).
+         * @description The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports a later change, which is a new end also under the same name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the one the owner saw. Audited. Only an active owner in a session (07 2.16).
          */
         post: operations["dismissCloudSession"];
         delete?: never;
@@ -6266,7 +6266,7 @@ export interface paths {
         put?: never;
         /**
          * Mark several ended cloud sessions as settled
-         * @description What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that is in another state by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+         * @description What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with another `state_since` by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
          */
         post: operations["dismissCloudSessions"];
         delete?: never;
@@ -14231,7 +14231,7 @@ export interface components {
             run_state: components["schemas"]["CloudRunState"];
             /** @description Who has to act. */
             actor: components["schemas"]["CloudActor"];
-            /** @description When the session entered the state. */
+            /** @description Since when the state holds. In a state that ended or in which the owner has to act it is the last change the service reported, also under the same name: a newer one than the owner saw is a new end or a new need. */
             state_since: components["schemas"]["Timestamp"];
             /** @description Thread the session works for. */
             thread_id?: components["schemas"]["Uuid"];
@@ -14248,7 +14248,7 @@ export interface components {
             pull_request_url?: string;
             /** @description When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended. */
             stop_requested_at?: components["schemas"]["Timestamp"];
-            /** @description When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state. */
+            /** @description When the owner marked this end as settled; `actor` is `nobody` then. Absent without it and after a later change that the service reports. */
             dismissed_at?: components["schemas"]["Timestamp"];
             /** @description The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`. */
             unclear_message_id?: string;
@@ -14318,7 +14318,7 @@ export interface components {
             id: components["schemas"]["Uuid"];
             /** @description A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`. */
             state: string;
-            /** @description When this entry last changed at the service; an older entry than the stored one is skipped. */
+            /** @description When this entry last changed at the service; an older entry than the stored one is skipped. Repeat it as it is while nothing changed: in a state that ended or in which the owner has to act, a newer one asks the owner again. */
             changed_at: components["schemas"]["Timestamp"];
             /** @description Thread the session works for. */
             thread_id?: components["schemas"]["Uuid"];
@@ -14446,11 +14446,13 @@ export interface components {
             label?: string;
             /** @description State. */
             state: components["schemas"]["CloudAccountTaskState"];
+            /** @description The service that does the task, an `id` of `listCloudServices`; absent before its first report about it. */
+            service_id?: components["schemas"]["Uuid"];
             /** @description Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of the server. Only with `refused`. */
             code?: string;
             /**
              * Format: uri
-             * @description Where the owner signs in, https. Only with the state `link` and only for the owner.
+             * @description Where the owner signs in, https. Only with the state `link` and only for the owner. The server cannot judge the address: the app shows its host before it opens it, and a host in punycode (`xn--`) as it stands here, not translated.
              */
             link?: string;
             /** @description End of the validity of the link. */
@@ -14492,7 +14494,7 @@ export interface components {
             state: string;
             /** @description Why it was refused: lower case, digits and `_`, at most 64 characters; never free text. */
             code?: string;
-            /** @description Where the owner signs in: https, without a user name, at most 2048 characters. */
+            /** @description Where the owner signs in: https, without a user name, at most 2048 characters, with a valid host and port and not this device (`localhost`, loopback). Each link once: one whose code was taken changes nothing. */
             link?: string;
             /** @description End of the validity of the link; required with it. */
             link_expires_at?: components["schemas"]["Timestamp"];

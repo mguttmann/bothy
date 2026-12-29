@@ -3,7 +3,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"slices"
 	"strings"
 	"time"
@@ -147,6 +149,7 @@ func (s *Service) TakeAnswer(ctx context.Context, id ids.ID) (string, error) {
 			return conflict(cloud.ReasonNoAnswer, "no answer waits")
 		}
 		code = held
+		t.UsedLinks = append(t.UsedLinks, linkHash(t.Link))
 		t.State, t.Link, t.LinkExpiresAt, t.UpdatedAt = cloud.TaskChecking, "", time.Time{}, now
 		if err := s.d.Repo.PutAccountTask(ctx, t); err != nil {
 			return err
@@ -213,7 +216,7 @@ func (s *Service) reportTask(ctx context.Context, at string, r cloud.AccountTask
 	return s.d.Repo.PutAccountTask(ctx, t)
 }
 
-// linkTask stores a new link of a sign-in. One after the last allowed code ends the task.
+// linkTask stores a new link of a sign-in. One whose code was taken changes nothing, one after the last allowed code ends the task.
 func (s *Service) linkTask(ctx context.Context, at string, t cloud.AccountTask, r cloud.AccountTaskReport, now time.Time) error {
 	if t.Kind != cloud.TaskSignIn && t.Kind != cloud.TaskAdd {
 		return invalid(at+"/state", "this task has no link")
@@ -221,11 +224,20 @@ func (s *Service) linkTask(ctx context.Context, at string, t cloud.AccountTask, 
 	if s.present(&t, now); t.State == cloud.TaskDone || t.State == cloud.TaskRefused {
 		return invalid(at+"/state", "the task is over")
 	}
+	if slices.ContainsFunc(t.UsedLinks, func(h []byte) bool { return bytes.Equal(h, linkHash(r.Link)) }) {
+		return nil
+	}
 	t.State, t.Link, t.LinkExpiresAt = cloud.TaskLink, r.Link, r.LinkExpiresAt
 	if t.Answers >= s.cfg.TaskAnswers {
 		t.State, t.Code, t.Link, t.LinkExpiresAt = cloud.TaskRefused, cloud.CodeTooManyAnswers, "", time.Time{}
 	}
 	return s.d.Repo.PutAccountTask(ctx, t)
+}
+
+// linkHash stands for a link that is used up; the link itself is deleted.
+func linkHash(link string) []byte {
+	h := sha256.Sum256([]byte(link))
+	return h[:]
 }
 
 // lockedTask reads a task as it is now, behind the lock of the wishes, which every change of a task

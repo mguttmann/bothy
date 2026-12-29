@@ -51,7 +51,7 @@ func (r *Repository) PutAccountTask(ctx context.Context, t cloud.AccountTask) er
 	return r.write(ctx, "changing an account task", func(q *sqlcgen.Queries) error {
 		return q.UpdateAccountTask(ctx, sqlcgen.UpdateAccountTaskParams{ID: pg.UUID(t.ID), State: t.State, Code: text(t.Code), Link: text(t.Link),
 			LinkExpiresAt: optionalTime(t.LinkExpiresAt), ServiceID: pg.NullableUUID(t.ServiceID), AccountID: pg.NullableUUID(t.AccountID),
-			Answers: pg.Limit(t.Answers), UpdatedAt: pg.Timestamptz(t.UpdatedAt)})
+			Answers: pg.Limit(t.Answers), UsedLinks: append([][]byte{}, t.UsedLinks...), UpdatedAt: pg.Timestamptz(t.UpdatedAt)})
 	})
 }
 
@@ -110,5 +110,5 @@ func (r *Repository) Services(ctx context.Context) ([]cloud.ServiceState, error)
 func toAccountTask(t sqlcgen.CloudAccountTask) cloud.AccountTask {
 	return cloud.AccountTask{ID: pg.IDOf(t.ID), Kind: t.Kind, AccountID: pg.IDOf(t.AccountID), Label: t.Label.String, State: t.State,
 		Code: t.Code.String, Link: t.Link.String, LinkExpiresAt: pg.TimeOf(t.LinkExpiresAt), ServiceID: pg.IDOf(t.ServiceID),
-		Answers: int(t.Answers), CreatedAt: pg.TimeOf(t.CreatedAt), ExpiresAt: pg.TimeOf(t.ExpiresAt), UpdatedAt: pg.TimeOf(t.UpdatedAt)}
+		Answers: int(t.Answers), UsedLinks: t.UsedLinks, CreatedAt: pg.TimeOf(t.CreatedAt), ExpiresAt: pg.TimeOf(t.ExpiresAt), UpdatedAt: pg.TimeOf(t.UpdatedAt)}
 }

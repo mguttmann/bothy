@@ -91,8 +91,8 @@ def sync_detailed(
     """Mark several ended cloud sessions as settled
 
      What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are
-    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that
-    is in another state by now are left out and stay as they are. Audited per session. Only an active
+    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with
+    another `state_since` by now are left out and stay as they are. Audited per session. Only an active
     owner in a session (07 2.16).
 
     Args:
@@ -128,8 +128,8 @@ def sync(
     """Mark several ended cloud sessions as settled
 
      What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are
-    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that
-    is in another state by now are left out and stay as they are. Audited per session. Only an active
+    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with
+    another `state_since` by now are left out and stay as they are. Audited per session. Only an active
     owner in a session (07 2.16).
 
     Args:
@@ -160,8 +160,8 @@ async def asyncio_detailed(
     """Mark several ended cloud sessions as settled
 
      What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are
-    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that
-    is in another state by now are left out and stay as they are. Audited per session. Only an active
+    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with
+    another `state_since` by now are left out and stay as they are. Audited per session. Only an active
     owner in a session (07 2.16).
 
     Args:
@@ -195,8 +195,8 @@ async def asyncio(
     """Mark several ended cloud sessions as settled
 
      What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are
-    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that
-    is in another state by now are left out and stay as they are. Audited per session. Only an active
+    dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with
+    another `state_since` by now are left out and stay as they are. Audited per session. Only an active
     owner in a session (07 2.16).
 
     Args:
