@@ -15,6 +15,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from bothy_cloud_service.gitrun import Git, GitError, OutputError, TimeUpError
+from bothy_cloud_service.launchtree import PATCH_FILE
 from bothy_cloud_service.secretscan import SECRETS_MAX, Finding, secrets_in
 from bothy_cloud_service.treecount import (
     NAME_BYTES,
@@ -35,10 +36,11 @@ _NAME = "a file name"
 _GIT_FOLDER = re.compile(r"\.git|git~[0-9]+")
 
 # Paths that steer agents, hooks or automation: shown for the review, not refused.
-_REVIEW_FOLDERS = {".github", ".claude", ".githooks", ".husky", "hooks"}
+_REVIEW_FOLDERS = {".github", ".bothy", ".claude", ".githooks", ".husky", "hooks"}
 _REVIEW_NAMES = {
     *("claude.md", "claude.local.md", "agents.md", ".mcp.json"),
     *(".gitmodules", ".gitattributes", ".pre-commit-config.yaml", "lefthook.yml"),
+    PATCH_FILE,
 }
 
 

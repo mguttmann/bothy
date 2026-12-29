@@ -5,8 +5,9 @@
 # into the field "Setup script". It runs once as root before the client starts, does not see the
 # environment variables and needs no secret.
 #
-# It denies the provider's server that starts and messages sessions for the whole machine: the
-# same rule in the launch tree no longer counts once a repository is added to the session.
+# It also denies the provider's server that starts and messages sessions for the whole machine. That
+# is an extra and nothing counts on it: for an account whose organization sets its own managed
+# settings the client ignores this file. The rule that counts is the one in the launch folder.
 set -eu
 
 # Older versions take no settings from the environment, which is how the token is passed.

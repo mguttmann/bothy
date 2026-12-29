@@ -296,7 +296,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T09 | Compaction after a message was read | entries stay in the copy; the turn still ends |
 | CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
-| CA-T21 | Launch folder | one commit, no address, the deny rules and the three hooks; the same order gives the same commit |
+| CA-T21 | Launch folder | one commit, no address, the deny rules and the three hooks; the same order gives the same commit; no file that a session returned |
 | CA-T22 | Import of a good result | the commit lies in the local bare repository, not checked out; paths that steer agents and secrets known from the base are named |
 | CA-T23 | Bad link, oversized file, secret in a file, a name or a commit text, submodule, deceiving name, foreign commit, wrong tree | a named refusal; the commit is not in the local bare repository |
 | CA-T24 | Second claim, lost answer, unreachable work repository, rebuilt machine | one session works; every other one may use no tool; saved work comes back only by the name of its commit |
@@ -378,15 +378,28 @@ this one repository and nothing else.
 
 The owner pastes two blocks once per environment, from `plugins/cloud-service/environment/`:
 
-- `setup.sh`, the setup script. It denies the provider's server `claude-code-remote`, which starts,
-  changes and messages sessions, for the whole machine. The same rule in the launch folder stops
-  counting once a repository is added to the session. It fails when git is older than 2.31, which
-  cannot take the token from the environment, or Python older than 3.11.
+- `setup.sh`, the setup script. It fails when git is older than 2.31, which cannot take the token
+  from the environment, or Python older than 3.11. It also writes a deny rule for the provider's
+  server into the managed settings of the machine, as an extra on which nothing relies.
 - `variables.env`, the environment variables: the token, in place of the placeholder.
 
 The tool of 16.4 turns the token into an `Authorization` header (`http.<address>.extraHeader`) for
 the address of the work repository. It is in no file, no argument and no call that does not need the
 network. The session itself can read it, like everything in its environment.
+
+The provider's server `claude-code-remote` starts, changes and messages sessions. **The deny rule in
+the settings of the launch folder (16.3) is the one that counts**; the guard hook of 16.4 is the
+second barrier. Seen in real sessions of one account whose organization has managed settings of its
+own (2026-12-29, client 2.1.358):
+
+| State | Result |
+|---|---|
+| Rule in the managed settings of the machine only, four sessions | no effect: 37 tools of the server offered, one that only reads answered |
+| Rule in the launch folder, one session | none of its tools offered |
+
+Not measured: whether the rule survives a repository that is added to the session; what a session
+gains by editing its own settings; a second client that the session starts; the guard hook against a
+real tool of this server; an account without managed settings of an organization.
 
 ### 16.3 Launch folder
 
@@ -394,6 +407,15 @@ A repository with one commit, no history and no address, so that an upload holds
 files are generated: `CLAUDE.md` with the rules of an order and the working rules of the operator,
 `.claude/settings.json` with the deny rules and three hooks, and in `.bothy/` the order, its
 description and the tool of 16.4. The launch commit is not pushed: the client uploads the folder.
+
+The folder is written anew for every order, from the package, the order and the working rules alone.
+Work of a session is restored below `repo/` and imported as objects, so a returned `.claude/`,
+`.bothy/` or `CLAUDE.md` never becomes a part of it, not even when the next order starts from that
+result; it is named for the owner (16.5).
+
+The rules tell the session two facts of its machine: Docker is installed but not started, and a
+change to workflow files cannot be pushed with its token. Such a change comes back as a patch in
+`bothy-workflows.patch`, which the import names for the owner.
 
 ### 16.4 On the machine
 
