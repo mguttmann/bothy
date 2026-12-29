@@ -287,9 +287,11 @@ modules:
     adapter_vendors: [otel, pgx]
   # The switches, wishes, accounts, sessions and log of the cloud agents (28 sections 16 and 17).
   cloud:
-    tables: [cloud_settings, cloud_places, cloud_accounts, cloud_account_usage, cloud_sessions, cloud_log_entries]
+    tables: [cloud_settings, cloud_places, cloud_accounts, cloud_account_usage, cloud_sessions, cloud_log_entries,
+             cloud_account_tasks, cloud_services]
     actions: [cloud.place.read, cloud.place.set, cloud.run_place.read, cloud.settings.read, cloud.settings.set,
-              cloud.account.read, cloud.account.pause, cloud.session.read, cloud.session.stop,
+              cloud.account.read, cloud.account.pause, cloud.account.activate, cloud.account.remove,
+              cloud.account.sign_in, cloud.account_task.answer, cloud.account_task.take, cloud.session.read, cloud.session.stop,
               cloud.session.answer, cloud.log.read, cloud.report.submit, cloud.run.read]
     events: []
     ephemeral_events: []

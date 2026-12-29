@@ -41,7 +41,13 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	s := harness.Start(t, harness.Options{Config: harness.RaisedRateLimits(), EgressDenyAll: true})
+	return newEnvLog(t, nil)
+}
+
+// newEnvLog is newEnv with a reader of the server's log.
+func newEnvLog(t *testing.T, log io.Writer) *env {
+	t.Helper()
+	s := harness.Start(t, harness.Options{Config: harness.RaisedRateLimits(), EgressDenyAll: true, LogWriter: log})
 	w := harness.BuildMatrixWorld(t, s)
 	e := &env{T: t, s: s, w: w, owner: w.Owner, alex: w.People["Alex"], runner: w.Agents["Runner"], lotse: w.Agents["Lotse"], other: w.Agents["Texter"]}
 	e.events(e.runner)
@@ -349,7 +355,20 @@ func (e *env) ownerRoutes(thread, account, session string) []route {
 		{http.MethodGet, "/cloud/sessions/" + session, nil},
 		{http.MethodPost, "/cloud/sessions/" + session + "/answer", map[string]any{"message_id": unclear, "send_again": true}},
 		{http.MethodPost, "/cloud/sessions/" + session + "/stop", nil},
-		{http.MethodGet, "/cloud/log", nil},
+		{http.MethodGet, "/cloud/log?subject_id=" + session, nil},
+		{http.MethodGet, "/cloud/account-tasks", nil},
+		{http.MethodGet, "/cloud/services", nil},
+	}
+}
+
+// stepUpRoutes are the owner routes that need a step-up.
+func stepUpRoutes(account string) []route {
+	return []route{
+		{http.MethodPost, "/cloud/accounts", map[string]any{"label": "New account"}},
+		{http.MethodPost, "/cloud/accounts/" + account + "/sign-in", nil},
+		{http.MethodPost, "/cloud/accounts/" + account + "/activate", nil},
+		{http.MethodPost, "/cloud/accounts/" + account + "/remove", nil},
+		{http.MethodPost, "/cloud/account-tasks/" + ids.New().String() + "/answer", map[string]any{"answer": "EXAMPLE"}},
 	}
 }
 
@@ -381,7 +400,8 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 		t.Fatalf("report: %d %s", got.Status, got.Body)
 	}
 	routes := e.ownerRoutes(thread, account, session)
-	for _, r := range routes {
+	guarded := stepUpRoutes(account)
+	for _, r := range append(slices.Clone(routes), guarded...) {
 		if got := e.status(personal, r.method, r.path, r.body); got != http.StatusForbidden {
 			t.Errorf("a personal token of the owner: %s %s: %d, want 403", r.method, r.path, got)
 		}
@@ -396,7 +416,7 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 	}
 	if n := e.count(`SELECT (SELECT count(*) FROM cloud_places) + (SELECT count(*) FROM cloud_accounts WHERE paused)
 		+ (SELECT count(*) FROM cloud_sessions WHERE stop_requested_at IS NOT NULL OR send_again IS NOT NULL)
-		+ (SELECT version FROM cloud_settings) - 1`); n != 0 {
+		+ (SELECT count(*) FROM cloud_account_tasks) + (SELECT version FROM cloud_settings) - 1`); n != 0 {
 		t.Errorf("%d changes by refused requests", n)
 	}
 	for _, r := range routes {
@@ -404,9 +424,19 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 			t.Errorf("the owner: %s %s: %d, want 200", r.method, r.path, got)
 		}
 	}
+	e.exec(`UPDATE auth_sessions SET step_up_at = NULL, step_up_method = NULL`)
+	for _, r := range guarded { // CA-T27
+		if got := e.owner.Do(e.Context(), harness.Request{Method: r.method, Path: r.path, Body: r.body}); got.Status != http.StatusUnauthorized || !strings.Contains(string(got.Body), "step_up_required") {
+			t.Errorf("the owner without a step-up: %s %s: %d %s", r.method, r.path, got.Status, got.Body)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM cloud_account_tasks`); n != 0 {
+		t.Errorf("%d tasks without a step-up", n)
+	}
 	strangers["the owner"], strangers["a personal token"] = e.owner, personal
 	foreign := e.installApp("costs:reconcile")
-	for _, r := range []route{{http.MethodPost, "/cloud/reports", map[string]any{}}, {http.MethodGet, "/cloud/runs/" + run, nil}} {
+	for _, r := range []route{{http.MethodPost, "/cloud/reports", map[string]any{}}, {http.MethodGet, "/cloud/runs/" + run, nil},
+		{http.MethodPost, "/cloud/account-tasks/" + ids.New().String() + "/take-answer", nil}} {
 		for name, c := range strangers {
 			if got := e.status(c, r.method, r.path, r.body); got != http.StatusForbidden {
 				t.Errorf("%s: %s %s: %d, want 403", name, r.method, r.path, got)
@@ -1244,7 +1274,12 @@ func (e *env) items(path string) []map[string]any {
 // installApp installs an app with one scope as the owner and returns its token.
 func (e *env) installApp(scope string) string {
 	e.Helper()
-	slug := strings.ReplaceAll(scope, ":", "-")
+	return e.installNamed(strings.ReplaceAll(scope, ":", "-"), scope)
+}
+
+// installNamed is installApp with a chosen name.
+func (e *env) installNamed(slug, scope string) string {
+	e.Helper()
 	var app struct {
 		App struct {
 			ID string `json:"id"`

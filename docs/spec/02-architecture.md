@@ -177,7 +177,7 @@ Diagram: [c4-3-server-components.svg](../architecture/c4-3-server-components.svg
 | `privacy` | privacy requests, export and deletion through the participants of all modules, deletion journal | `gdpr_requests`, `deletion_journal_state` | 20 |
 | `status` | status page, components, incidents, automatic checks, backup runs | `status_components`, `status_component_probe`, `status_incidents`, `status_incident_updates`, `status_incident_components`, `backup_runs` | 16, 17 |
 | `terminal` | hosts and pairing, declaration of the LLM login (I6), session users per person (T12), terminal sessions, terminal session tokens, control connections of the host services, relay of the streams; computer sessions with their attach tokens and the enablement mirror (stage CU) | `hosts`, `host_session_users`, `terminal_sessions`, `computer_sessions` | 24, 27 |
-| `cloud` | cloud agents: the switch cloud or local with its inheritance, the owner's wishes, accounts with usage history, cloud sessions, the log and the report of the local services | `cloud_settings`, `cloud_places`, `cloud_accounts`, `cloud_account_usage`, `cloud_sessions`, `cloud_log_entries` | 28 |
+| `cloud` | cloud agents: the switch cloud or local with its inheritance, the owner's wishes, accounts with usage history and account tasks, cloud sessions, the log and the report of the local services | `cloud_settings`, `cloud_places`, `cloud_accounts`, `cloud_account_usage`, `cloud_sessions`, `cloud_log_entries`, `cloud_account_tasks`, `cloud_services` | 28 |
 
 Technical tables outside the modules ([03-data-model.md](03-data-model.md), section
 4.13): River creates its own tables with the prefix `river_` (among others `river_migration`, `river_job`,
@@ -321,7 +321,7 @@ table with the catalogue (section 7.3).
 | `privacy` | `gdpr.request.create`, `gdpr.request.read`, `gdpr.request.decide`, `gdpr.export.download` |
 | `status` | `status.public.read`, `status.read`, `status.manage` |
 | `terminal` | `host.read`, `host.manage`, `host.pair`, `host.connect`, `terminal.open`, `terminal.attach`, `terminal.stream`, `terminal.read_own`, `terminal.close`, `terminal.terminate`, `computer.desktops.list`, `computer.open`, `computer.attach`, `computer.session.read`, `computer.stop`, `computer.device.disable`, `computer.terminate` |
-| `cloud` | `cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.session.read`, `cloud.session.stop`, `cloud.session.answer`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read` |
+| `cloud` | `cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.account.activate`, `cloud.account.remove`, `cloud.account.sign_in`, `cloud.account_task.answer`, `cloud.account_task.take`, `cloud.session.read`, `cloud.session.stop`, `cloud.session.answer`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read` |
 
 Rationale for borderline cases:
 

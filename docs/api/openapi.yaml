@@ -22085,6 +22085,7 @@ paths:
                       cloud_enabled: true
                       local_login: available
                       paused: false
+                      next: false
                       usage:
                         read_at: '2026-12-29T09:30:00.000Z'
                         five_hour:
@@ -22099,6 +22100,232 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addCloudAccount
+      summary: Ask to add an account
+      tags: [Cloud]
+      description: |-
+        Starts an account task (docs/spec/28-cloud-agents.md 17.8) that runs like a new sign-in. The new account appears in the list with the next report of the service. It takes the place of an open addition. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.sign_in
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudAccountAdd'
+            examples:
+              default:
+                summary: Request
+                value:
+                  label: Example account
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountTask'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d55-8a07-5b6c7d8e9f07
+                    kind: add
+                    label: Example account
+                    state: waiting
+                    answer_ready: false
+                    created_at: '2026-12-29T09:30:00.000Z'
+                    expires_at: '2026-12-29T09:45:00.000Z'
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/accounts/{account_id}/activate:
+    post:
+      operationId: activateCloudAccount
+      summary: Ask to switch the local machines to an account
+      tags: [Cloud]
+      description: |-
+        Starts an account task (docs/spec/28-cloud-agents.md 17.8): the seat service makes this account the login of the local machines and reports `done` or `refused`. It takes the place of an open switch. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.activate
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/CloudAccountIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountTask'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d55-8a07-5b6c7d8e9f07
+                    kind: activate
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    state: waiting
+                    answer_ready: false
+                    created_at: '2026-12-29T09:30:00.000Z'
+                    expires_at: '2026-12-29T09:45:00.000Z'
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/accounts/{account_id}/remove:
+    post:
+      operationId: removeCloudAccount
+      summary: Ask to remove an account
+      tags: [Cloud]
+      description: |-
+        Starts an account task (docs/spec/28-cloud-agents.md 17.8): the services forget the account with its login and report `done` or `refused`; the account leaves the list with `removed_account_ids`. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.remove
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/CloudAccountIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountTask'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d55-8a07-5b6c7d8e9f07
+                    kind: remove
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    state: waiting
+                    answer_ready: false
+                    created_at: '2026-12-29T09:30:00.000Z'
+                    expires_at: '2026-12-29T09:45:00.000Z'
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/accounts/{account_id}/sign-in:
+    post:
+      operationId: signInCloudAccount
+      summary: Ask to sign an account in again
+      tags: [Cloud]
+      description: |-
+        Starts an account task (docs/spec/28-cloud-agents.md 17.8): a service opens the sign-in and reports a link, the owner signs in there and enters the code with `answerCloudAccountTask`. It takes the place of an open sign-in of this account. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.sign_in
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/CloudAccountIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountTask'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d55-8a07-5b6c7d8e9f07
+                    kind: sign_in
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    state: waiting
+                    answer_ready: false
+                    created_at: '2026-12-29T09:30:00.000Z'
+                    expires_at: '2026-12-29T09:45:00.000Z'
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         default:
@@ -22149,6 +22376,7 @@ paths:
                     cloud_enabled: true
                     local_login: available
                     paused: true
+                    next: false
                     usage:
                       read_at: '2026-12-29T09:30:00.000Z'
                       five_hour:
@@ -22482,18 +22710,227 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /cloud/account-tasks:
+    get:
+      operationId: listCloudAccountTasks
+      summary: List the account tasks
+      tags: [Cloud]
+      description: |-
+        The newest tasks with their state, and with the link while the owner can sign in there (docs/spec/28-cloud-agents.md 17.8). Never the code the owner entered. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.read
+      x-rate-limit-class: rl.read
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountTaskList'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    items:
+                    - id: 0192f4a0-7b1c-7d55-8a07-5b6c7d8e9f07
+                      kind: sign_in
+                      account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                      state: link
+                      link: https://login.example.com/authorize?state=example
+                      link_expires_at: '2026-12-29T09:40:00.000Z'
+                      answer_ready: false
+                      created_at: '2026-12-29T09:30:00.000Z'
+                      expires_at: '2026-12-29T09:45:00.000Z'
+                      updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/account-tasks/{account_task_id}/answer:
+    post:
+      operationId: answerCloudAccountTask
+      summary: Enter the code of a sign-in
+      tags: [Cloud]
+      description: |-
+        The code the provider showed behind the link (docs/spec/28-cloud-agents.md 17.8). The server keeps it only in memory, for a short time, and hands it out once, to the service that sent the link; it is never stored, logged or returned to a person. 409 `conflict` with `reason` `no_link` without a valid link and `answer_given` while a code waits. No `Idempotency-Key`, so nothing of the request is kept. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account_task.answer
+      x-rate-limit-class: rl.write
+      x-idempotency-exempt: auth_flow
+      parameters:
+      - $ref: '#/components/parameters/CloudAccountTaskIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudAccountTaskAnswer'
+            examples:
+              default:
+                summary: Request
+                value:
+                  answer: EXAMPLE-CODE
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountTask'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d55-8a07-5b6c7d8e9f07
+                    kind: sign_in
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    state: link
+                    link: https://login.example.com/authorize?state=example
+                    link_expires_at: '2026-12-29T09:40:00.000Z'
+                    answer_ready: true
+                    created_at: '2026-12-29T09:30:00.000Z'
+                    expires_at: '2026-12-29T09:45:00.000Z'
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/account-tasks/{account_task_id}/take-answer:
+    post:
+      operationId: takeCloudAccountTaskAnswer
+      summary: Take the code of a sign-in once
+      tags: [Cloud]
+      description: |-
+        For the service that reported the link, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.8). The code comes once and is gone from the server afterwards; the task becomes `checking`. 404 for a task of another service, 409 `conflict` with `reason` `no_answer` when no code waits. Audited without the code.
+      x-authz-action: cloud.account_task.take
+      x-rate-limit-class: rl.write
+      x-idempotency-exempt: agent_runtime
+      parameters:
+      - $ref: '#/components/parameters/CloudAccountTaskIdPath'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountTaskCode'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    answer: EXAMPLE-CODE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/services:
+    get:
+      operationId: listCloudServices
+      summary: List the reporting services
+      tags: [Cloud]
+      description: |-
+        Per service its version, its report interval, its last report and what it warns about (docs/spec/28-cloud-agents.md 17.9). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.read
+      x-rate-limit-class: rl.read
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudServiceList'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    items:
+                    - id: 0192f4a0-7b1c-7d66-8a08-5b6c7d8e9f08
+                      version: 1.4.0
+                      report_interval_seconds: 30
+                      reported_at: '2026-12-29T09:30:01.000Z'
+                      alerts:
+                      - code: login_expires_soon
+                        account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                        since: '2026-12-29T08:00:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
   /cloud/log:
     get:
       operationId: listCloudLog
       summary: List what Bothy started, changed or stopped
       tags: [Cloud]
       description: |-
-        Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. Only an active owner in a session (07 2.16).
+        Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. `subject_id` narrows it to one session or account. Only an active owner in a session (07 2.16).
       x-authz-action: cloud.log.read
       x-rate-limit-class: rl.read
       parameters:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/CloudLogSubjectQuery'
       responses:
         '200':
           description: OK.
@@ -22582,7 +23019,7 @@ paths:
       summary: Report accounts, cloud sessions and log entries
       tags: [Cloud]
       description: |-
-        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry, an alert or news of an account task with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list above its length.
       x-authz-action: cloud.report.submit
       x-rate-limit-class: rl.write
       parameters:
@@ -22651,6 +23088,7 @@ paths:
                     stop_session_ids: []
                     stop_requests: []
                     message_answers: []
+                    account_tasks: []
                     skipped: []
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -25327,6 +25765,18 @@ components:
       name: cloud_session_id
       in: path
       required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    CloudAccountTaskIdPath:
+      name: account_task_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    CloudLogSubjectQuery:
+      name: subject_id
+      in: query
+      description: Only entries about this session or account; without it, all.
       schema:
         $ref: '#/components/schemas/Uuid'
     ConsumerPath:
@@ -37770,7 +38220,7 @@ components:
     CloudAccount:
       description: 'An account of the owner. Never an email address, an organization, an ID of the provider or anything of a login.'
       type: object
-      required: [id, label, cloud_enabled, local_login, paused, reported_at]
+      required: [id, label, cloud_enabled, local_login, paused, next, reported_at]
       properties:
         id:
           description: 'ID that the local service chose: a UUID of any version, never an ID of the provider.'
@@ -37789,6 +38239,9 @@ components:
           $ref: '#/components/schemas/CloudLocalLogin'
         paused:
           description: 'The owner paused the account for new cloud sessions. It does not move the local login.'
+          type: boolean
+        next:
+          description: 'The account the seat service would switch to next; true for at most one.'
           type: boolean
         usage:
           description: 'Last reading; absent before the first one.'
@@ -37880,8 +38333,12 @@ components:
           description: 'ID of the session at the provider; absent until it is known.'
           type: string
           pattern: '^session_[A-Za-z0-9_-]{1,128}$'
+        pull_request_url:
+          description: 'Address of the pull or merge request with the result.'
+          type: string
+          format: uri
         stop_requested_at:
-          description: 'When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported.'
+          description: 'When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.'
           $ref: '#/components/schemas/Timestamp'
         unclear_message_id:
           description: 'The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.'
@@ -37975,6 +38432,9 @@ components:
         local_login_since:
           description: 'Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.'
           $ref: '#/components/schemas/Timestamp'
+        next:
+          description: 'The account the seat service would switch to next. True ends it for every other account, absent keeps what is stored; a second one in a report is not stored.'
+          type: boolean
         usage:
           description: 'A new reading; absent keeps the stored one.'
           $ref: '#/components/schemas/CloudUsageReport'
@@ -38009,6 +38469,10 @@ components:
           maxLength: 1024
         session_ref:
           description: 'ID of the session at the provider; absent until it is known.'
+          type: string
+          maxLength: 1024
+        pull_request_url:
+          description: 'Address of the pull or merge request with the result: `https`, ends in `/pull/` or `/merge_requests/` and the number, without a query. Another form is skipped.'
           type: string
           maxLength: 1024
         unclear_message_id:
@@ -38098,6 +38562,242 @@ components:
           maxItems: 200
           items:
             $ref: '#/components/schemas/CloudLogReport'
+        account_tasks:
+          description: 'News of account tasks. The first one binds the task to this service.'
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CloudAccountTaskReport'
+        service:
+          description: 'The service itself; absent keeps what is stored.'
+          $ref: '#/components/schemas/CloudServiceReport'
+        alerts:
+          description: 'Everything this service warns about now; it replaces its former list. Absent keeps it, an empty list ends all.'
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CloudAlertReport'
+    CloudServiceReport:
+      description: 'What a service says about itself.'
+      type: object
+      additionalProperties: false
+      properties:
+        version:
+          description: 'Version of the program: letters, digits, `.`, `+`, `_` and `-`. Another form is skipped.'
+          type: string
+          maxLength: 1024
+        report_interval_seconds:
+          description: 'How often it reports, 1 to 86400, so a missing report can be seen. Another number is skipped.'
+          type: integer
+    CloudAlertReport:
+      description: 'Something a service warns about now. One with a wrong code is skipped.'
+      type: object
+      additionalProperties: false
+      required: [code, since]
+      properties:
+        code:
+          description: 'Stable code, for example `login_expires_soon`: lower case, digits and `_`, at most 64 characters; never free text.'
+          type: string
+          maxLength: 1024
+        account_id:
+          description: 'The account it is about; absent when it is about none.'
+          $ref: '#/components/schemas/Uuid'
+        since:
+          description: 'Since when.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudAlert:
+      description: 'Something a service warns about. The app has the text.'
+      type: object
+      required: [code, since]
+      properties:
+        code:
+          description: 'Stable code, for example `login_expires_soon`; never free text.'
+          type: string
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]*$'
+        account_id:
+          description: 'The account it is about; absent when it is about none.'
+          $ref: '#/components/schemas/Uuid'
+        since:
+          description: 'Since when.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudServiceState:
+      description: 'A reporting service.'
+      type: object
+      required: [id, reported_at, alerts]
+      properties:
+        id:
+          description: 'The app the service reports as.'
+          $ref: '#/components/schemas/Uuid'
+        version:
+          description: 'Version of the program; absent when it does not tell.'
+          type: string
+        report_interval_seconds:
+          description: 'How often it reports; absent when it does not tell.'
+          type: integer
+        reported_at:
+          description: 'Last report.'
+          $ref: '#/components/schemas/Timestamp'
+        alerts:
+          description: 'What it warns about.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudAlert'
+    CloudServiceList:
+      description: 'The reporting services.'
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: 'The services.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudServiceState'
+    CloudAccountTaskKind:
+      description: 'What the owner wants done: switch the local machines to an account, remove it, sign it in again, or add a new one.'
+      type: string
+      enum: [activate, remove, sign_in, add]
+    CloudAccountTaskState:
+      description: '`waiting` for the service, `link`: the owner signs in at the link and enters the code, `checking`: the service took the code, `done`, or `refused` with a code.'
+      type: string
+      enum: [waiting, link, checking, done, refused]
+    CloudAccountTask:
+      description: 'An account task (docs/spec/28-cloud-agents.md 17.8).'
+      type: object
+      required: [id, kind, state, answer_ready, created_at, expires_at, updated_at]
+      properties:
+        id:
+          description: 'ID of the task.'
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          description: 'What is to be done.'
+          $ref: '#/components/schemas/CloudAccountTaskKind'
+        account_id:
+          description: 'The account; for `add` the new one, once the service named it.'
+          $ref: '#/components/schemas/Uuid'
+        label:
+          description: 'Name for the new account; only for `add`.'
+          type: string
+        state:
+          description: 'State.'
+          $ref: '#/components/schemas/CloudAccountTaskState'
+        code:
+          description: 'Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of the server. Only with `refused`.'
+          type: string
+        link:
+          description: 'Where the owner signs in, https. Only with the state `link` and only for the owner.'
+          type: string
+          format: uri
+        link_expires_at:
+          description: 'End of the validity of the link.'
+          $ref: '#/components/schemas/Timestamp'
+        answer_ready:
+          description: 'A code waits for the service. False again when the service took it, when it became too old and after a restart of the server; the owner can then enter it again.'
+          type: boolean
+        created_at:
+          description: 'When the owner started it.'
+          $ref: '#/components/schemas/Timestamp'
+        expires_at:
+          description: 'When it ends as `refused` with `expired`.'
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          description: 'Last change.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudAccountTaskList:
+      description: 'The newest account tasks, newest first.'
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: 'The tasks.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudAccountTask'
+    CloudAccountAdd:
+      description: 'Request to add an account (`cloud.account.sign_in`).'
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          description: 'Name for the new account; never an email address, so `@` is refused.'
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[^@]+$'
+    CloudAccountTaskAnswer:
+      description: 'Request of `cloud.account_task.answer`.'
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer:
+          description: 'The code: printable ASCII without spaces, at most 2048 characters.'
+          type: string
+    CloudAccountTaskCode:
+      description: 'The code of a sign-in, handed out once.'
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          description: 'The code as the owner entered it.'
+          type: string
+    CloudAccountTaskReport:
+      description: 'News of an account task in a report.'
+      type: object
+      additionalProperties: false
+      required: [id, state]
+      properties:
+        id:
+          description: 'The task.'
+          $ref: '#/components/schemas/Uuid'
+        state:
+          description: '`link` with a new link, `done`, or `refused` with a code. Another one is skipped.'
+          type: string
+          maxLength: 1024
+        code:
+          description: 'Why it was refused: lower case, digits and `_`, at most 64 characters; never free text.'
+          type: string
+          maxLength: 1024
+        link:
+          description: 'Where the owner signs in: https, without a user name, at most 2048 characters.'
+          type: string
+          maxLength: 8192
+        link_expires_at:
+          description: 'End of the validity of the link; required with it.'
+          $ref: '#/components/schemas/Timestamp'
+        account_id:
+          description: 'With `done` of `add`: the new account.'
+          $ref: '#/components/schemas/Uuid'
+    CloudOpenAccountTask:
+      description: 'An account task that a service has to do.'
+      type: object
+      required: [id, kind, state, answer_ready, created_at, expires_at]
+      properties:
+        id:
+          description: 'ID of the task.'
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          description: 'What is to be done. A service ignores a kind it does not know or does not do.'
+          $ref: '#/components/schemas/CloudAccountTaskKind'
+        account_id:
+          description: 'The account; absent for `add`.'
+          $ref: '#/components/schemas/Uuid'
+        label:
+          description: 'Name for the new account; only for `add`.'
+          type: string
+        state:
+          description: '`waiting`, `link` or `checking`.'
+          $ref: '#/components/schemas/CloudAccountTaskState'
+        answer_ready:
+          description: 'A code waits; `takeCloudAccountTaskAnswer` hands it out once.'
+          type: boolean
+        created_at:
+          description: 'When the owner started it.'
+          $ref: '#/components/schemas/Timestamp'
+        expires_at:
+          description: 'When the service has to give up.'
+          $ref: '#/components/schemas/Timestamp'
     CloudRunCheck:
       description: 'A run that an active owner of the instance triggered.'
       type: object
@@ -38157,7 +38857,7 @@ components:
     CloudWishes:
       description: 'What the services have to respect.'
       type: object
-      required: [settings, paused_account_ids, stop_session_ids, stop_requests, message_answers, skipped]
+      required: [settings, paused_account_ids, stop_session_ids, stop_requests, message_answers, account_tasks, skipped]
       properties:
         settings:
           description: 'Pause, default place and limits.'
@@ -38168,12 +38868,12 @@ components:
           items:
             $ref: '#/components/schemas/Uuid'
         stop_session_ids:
-          description: 'Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.'
+          description: 'Sessions the owner wants to end, without the time of the wish. One stays in the list until an end is reported that does not lie before the wish, so it can already have ended. Use `stop_requests` and compare `requested_at` with the start of the present work.'
           type: array
           items:
             $ref: '#/components/schemas/Uuid'
         stop_requests:
-          description: 'The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.'
+          description: 'The sessions of `stop_session_ids`, each with the time of the wish. The service carries a wish out only when `requested_at` is newer than the start of the present work of the session.'
           type: array
           items:
             $ref: '#/components/schemas/CloudStopRequest'
@@ -38182,6 +38882,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CloudMessageAnswer'
+        account_tasks:
+          description: 'Open account tasks that nobody does yet and those of this service, oldest first, without their link. One that is missing here is over.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudOpenAccountTask'
         skipped:
           description: 'Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.'
           type: array

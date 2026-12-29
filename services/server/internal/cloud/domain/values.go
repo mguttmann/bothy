@@ -33,6 +33,24 @@ func ValidMessageID(s string) bool { return messageForm.MatchString(s) }
 // ValidCode reports whether s is a code of a service.
 func ValidCode(s string) bool { return codeForm.MatchString(s) }
 
+var (
+	versionForm = regexp.MustCompile(`^[0-9A-Za-z.+_-]{1,64}$`)
+	pullForm    = regexp.MustCompile(`^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[A-Za-z0-9._/-]{1,400}/(pull|merge_requests)/[0-9]{1,9}$`)
+	linkForm    = regexp.MustCompile(`^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?([/?][!-~]*)?$`)
+)
+
+// maxLink is the longest link of a sign-in in bytes.
+const maxLink = 2048
+
+// ValidVersion reports whether s can be the version of a service.
+func ValidVersion(s string) bool { return versionForm.MatchString(s) }
+
+// ValidPullRequestURL reports whether s is the address of a pull or merge request and nothing else.
+func ValidPullRequestURL(s string) bool { return pullForm.MatchString(s) }
+
+// ValidLink reports whether s is an https address without a user name, in printable ASCII.
+func ValidLink(s string) bool { return len(s) <= maxLink && linkForm.MatchString(s) }
+
 // farthest is how far ahead a reset or an expiry may lie.
 const farthest = 10 * 365 * 24 * time.Hour
 

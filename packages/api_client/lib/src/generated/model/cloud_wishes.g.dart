@@ -18,6 +18,8 @@ class _$CloudWishes extends CloudWishes {
   @override
   final BuiltList<CloudMessageAnswer> messageAnswers;
   @override
+  final BuiltList<CloudOpenAccountTask> accountTasks;
+  @override
   final BuiltList<FieldError> skipped;
 
   factory _$CloudWishes([void Function(CloudWishesBuilder)? updates]) =>
@@ -29,6 +31,7 @@ class _$CloudWishes extends CloudWishes {
     required this.stopSessionIds,
     required this.stopRequests,
     required this.messageAnswers,
+    required this.accountTasks,
     required this.skipped,
   }) : super._();
   @override
@@ -47,6 +50,7 @@ class _$CloudWishes extends CloudWishes {
         stopSessionIds == other.stopSessionIds &&
         stopRequests == other.stopRequests &&
         messageAnswers == other.messageAnswers &&
+        accountTasks == other.accountTasks &&
         skipped == other.skipped;
   }
 
@@ -58,6 +62,7 @@ class _$CloudWishes extends CloudWishes {
     _$hash = $jc(_$hash, stopSessionIds.hashCode);
     _$hash = $jc(_$hash, stopRequests.hashCode);
     _$hash = $jc(_$hash, messageAnswers.hashCode);
+    _$hash = $jc(_$hash, accountTasks.hashCode);
     _$hash = $jc(_$hash, skipped.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
@@ -71,6 +76,7 @@ class _$CloudWishes extends CloudWishes {
           ..add('stopSessionIds', stopSessionIds)
           ..add('stopRequests', stopRequests)
           ..add('messageAnswers', messageAnswers)
+          ..add('accountTasks', accountTasks)
           ..add('skipped', skipped))
         .toString();
   }
@@ -108,6 +114,12 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
   set messageAnswers(ListBuilder<CloudMessageAnswer>? messageAnswers) =>
       _$this._messageAnswers = messageAnswers;
 
+  ListBuilder<CloudOpenAccountTask>? _accountTasks;
+  ListBuilder<CloudOpenAccountTask> get accountTasks =>
+      _$this._accountTasks ??= ListBuilder<CloudOpenAccountTask>();
+  set accountTasks(ListBuilder<CloudOpenAccountTask>? accountTasks) =>
+      _$this._accountTasks = accountTasks;
+
   ListBuilder<FieldError>? _skipped;
   ListBuilder<FieldError> get skipped =>
       _$this._skipped ??= ListBuilder<FieldError>();
@@ -125,6 +137,7 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
       _stopSessionIds = $v.stopSessionIds.toBuilder();
       _stopRequests = $v.stopRequests.toBuilder();
       _messageAnswers = $v.messageAnswers.toBuilder();
+      _accountTasks = $v.accountTasks.toBuilder();
       _skipped = $v.skipped.toBuilder();
       _$v = null;
     }
@@ -155,6 +168,7 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
             stopSessionIds: stopSessionIds.build(),
             stopRequests: stopRequests.build(),
             messageAnswers: messageAnswers.build(),
+            accountTasks: accountTasks.build(),
             skipped: skipped.build(),
           );
     } catch (_) {
@@ -170,6 +184,8 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
         stopRequests.build();
         _$failedField = 'messageAnswers';
         messageAnswers.build();
+        _$failedField = 'accountTasks';
+        accountTasks.build();
         _$failedField = 'skipped';
         skipped.build();
       } catch (e) {

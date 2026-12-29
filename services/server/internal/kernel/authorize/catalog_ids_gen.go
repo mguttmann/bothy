@@ -131,10 +131,20 @@ const (
 	ActionChannelUpdate Action = "channel.update"
 	// ActionClientMetricsSubmit is the action client_metrics.submit.
 	ActionClientMetricsSubmit Action = "client_metrics.submit"
+	// ActionCloudAccountActivate is the action cloud.account.activate.
+	ActionCloudAccountActivate Action = "cloud.account.activate"
 	// ActionCloudAccountPause is the action cloud.account.pause.
 	ActionCloudAccountPause Action = "cloud.account.pause"
 	// ActionCloudAccountRead is the action cloud.account.read.
 	ActionCloudAccountRead Action = "cloud.account.read"
+	// ActionCloudAccountRemove is the action cloud.account.remove.
+	ActionCloudAccountRemove Action = "cloud.account.remove"
+	// ActionCloudAccountSignIn is the action cloud.account.sign_in.
+	ActionCloudAccountSignIn Action = "cloud.account.sign_in"
+	// ActionCloudAccountTaskAnswer is the action cloud.account_task.answer.
+	ActionCloudAccountTaskAnswer Action = "cloud.account_task.answer"
+	// ActionCloudAccountTaskTake is the action cloud.account_task.take.
+	ActionCloudAccountTaskTake Action = "cloud.account_task.take"
 	// ActionCloudLogRead is the action cloud.log.read.
 	ActionCloudLogRead Action = "cloud.log.read"
 	// ActionCloudPlaceRead is the action cloud.place.read.
@@ -594,8 +604,13 @@ var actionByID = map[string]Action{
 	"channel.restore":              ActionChannelRestore,
 	"channel.update":               ActionChannelUpdate,
 	"client_metrics.submit":        ActionClientMetricsSubmit,
+	"cloud.account.activate":       ActionCloudAccountActivate,
 	"cloud.account.pause":          ActionCloudAccountPause,
 	"cloud.account.read":           ActionCloudAccountRead,
+	"cloud.account.remove":         ActionCloudAccountRemove,
+	"cloud.account.sign_in":        ActionCloudAccountSignIn,
+	"cloud.account_task.answer":    ActionCloudAccountTaskAnswer,
+	"cloud.account_task.take":      ActionCloudAccountTaskTake,
 	"cloud.log.read":               ActionCloudLogRead,
 	"cloud.place.read":             ActionCloudPlaceRead,
 	"cloud.place.set":              ActionCloudPlaceSet,
@@ -857,8 +872,13 @@ var actionList = []Action{
 	ActionChannelRestore,
 	ActionChannelUpdate,
 	ActionClientMetricsSubmit,
+	ActionCloudAccountActivate,
 	ActionCloudAccountPause,
 	ActionCloudAccountRead,
+	ActionCloudAccountRemove,
+	ActionCloudAccountSignIn,
+	ActionCloudAccountTaskAnswer,
+	ActionCloudAccountTaskTake,
 	ActionCloudLogRead,
 	ActionCloudPlaceRead,
 	ActionCloudPlaceSet,

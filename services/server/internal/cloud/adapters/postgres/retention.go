@@ -15,7 +15,7 @@ import (
 
 // Retention is the participant of the cloud module in the job retention.ops with the period
 // retention.cloud (docs/spec/20-privacy.md 2): readings by their hour, cloud sessions by their last
-// report and log entries by their time.
+// report, log entries by their time, account tasks by their start and services by their last report.
 type Retention struct{ pool *pg.Pool }
 
 // Compile-time check: Retention is a participant of kernel/retention.
@@ -29,7 +29,7 @@ func (*Retention) Class() retention.Class { return retention.ClassOps }
 
 // Tables returns the tables in the order Purge deletes from them.
 func (*Retention) Tables() []string {
-	return []string{"cloud_account_usage", "cloud_sessions", "cloud_log_entries"}
+	return []string{"cloud_account_usage", "cloud_sessions", "cloud_log_entries", "cloud_account_tasks", "cloud_services"}
 }
 
 // Purge implements retention.Participant: one batch of at most batch rows per table. Errors: those
@@ -54,6 +54,16 @@ func (r *Retention) Purge(ctx context.Context, cutoff time.Time, batch int) (del
 			return q.ExpiredLogEntries(ctx, sqlcgen.ExpiredLogEntriesParams{Cutoff: c, RowLimit: limit})
 		}, func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (int64, error) {
 			return q.DeleteExpiredLogEntry(ctx, sqlcgen.DeleteExpiredLogEntryParams{ID: id, Cutoff: c})
+		}},
+		{func(ctx context.Context, q *sqlcgen.Queries) ([]pgtype.UUID, error) {
+			return q.ExpiredAccountTasks(ctx, sqlcgen.ExpiredAccountTasksParams{Cutoff: c, RowLimit: limit})
+		}, func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (int64, error) {
+			return q.DeleteExpiredAccountTask(ctx, sqlcgen.DeleteExpiredAccountTaskParams{ID: id, Cutoff: c})
+		}},
+		{func(ctx context.Context, q *sqlcgen.Queries) ([]pgtype.UUID, error) {
+			return q.ExpiredServices(ctx, sqlcgen.ExpiredServicesParams{Cutoff: c, RowLimit: limit})
+		}, func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (int64, error) {
+			return q.DeleteExpiredService(ctx, sqlcgen.DeleteExpiredServiceParams{ID: id, Cutoff: c})
 		}},
 	}
 	for _, st := range steps {

@@ -1146,6 +1146,9 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
+| `cloud.account_task_max_age` | `BOTHY_CLOUD__ACCOUNT_TASK_MAX_AGE` | Server | duration | `15m` | how long an account task stays open (17.8) | active |
+| `cloud.account_task_answer_max_age` | `BOTHY_CLOUD__ACCOUNT_TASK_ANSWER_MAX_AGE` | Server | duration | `5m` | how long the code of a sign-in stays in memory (17.8) | active |
+| `cloud.account_task_answers` | `BOTHY_CLOUD__ACCOUNT_TASK_ANSWERS` | Server | int | `5` | most codes for one sign-in (17.8) | active |
 <!-- config-reference:end -->
 
 ## 5. Secrets

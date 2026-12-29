@@ -15,6 +15,12 @@ class _$CloudReport extends CloudReport {
   final BuiltList<CloudSessionReport>? sessions;
   @override
   final BuiltList<CloudLogReport>? log;
+  @override
+  final BuiltList<CloudAccountTaskReport>? accountTasks;
+  @override
+  final CloudServiceReport? service;
+  @override
+  final BuiltList<CloudAlertReport>? alerts;
 
   factory _$CloudReport([void Function(CloudReportBuilder)? updates]) =>
       (CloudReportBuilder()..update(updates))._build();
@@ -24,6 +30,9 @@ class _$CloudReport extends CloudReport {
     this.removedAccountIds,
     this.sessions,
     this.log,
+    this.accountTasks,
+    this.service,
+    this.alerts,
   }) : super._();
   @override
   CloudReport rebuild(void Function(CloudReportBuilder) updates) =>
@@ -39,7 +48,10 @@ class _$CloudReport extends CloudReport {
         accounts == other.accounts &&
         removedAccountIds == other.removedAccountIds &&
         sessions == other.sessions &&
-        log == other.log;
+        log == other.log &&
+        accountTasks == other.accountTasks &&
+        service == other.service &&
+        alerts == other.alerts;
   }
 
   @override
@@ -49,6 +61,9 @@ class _$CloudReport extends CloudReport {
     _$hash = $jc(_$hash, removedAccountIds.hashCode);
     _$hash = $jc(_$hash, sessions.hashCode);
     _$hash = $jc(_$hash, log.hashCode);
+    _$hash = $jc(_$hash, accountTasks.hashCode);
+    _$hash = $jc(_$hash, service.hashCode);
+    _$hash = $jc(_$hash, alerts.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -59,7 +74,10 @@ class _$CloudReport extends CloudReport {
           ..add('accounts', accounts)
           ..add('removedAccountIds', removedAccountIds)
           ..add('sessions', sessions)
-          ..add('log', log))
+          ..add('log', log)
+          ..add('accountTasks', accountTasks)
+          ..add('service', service)
+          ..add('alerts', alerts))
         .toString();
   }
 }
@@ -90,6 +108,22 @@ class CloudReportBuilder implements Builder<CloudReport, CloudReportBuilder> {
       _$this._log ??= ListBuilder<CloudLogReport>();
   set log(ListBuilder<CloudLogReport>? log) => _$this._log = log;
 
+  ListBuilder<CloudAccountTaskReport>? _accountTasks;
+  ListBuilder<CloudAccountTaskReport> get accountTasks =>
+      _$this._accountTasks ??= ListBuilder<CloudAccountTaskReport>();
+  set accountTasks(ListBuilder<CloudAccountTaskReport>? accountTasks) =>
+      _$this._accountTasks = accountTasks;
+
+  CloudServiceReportBuilder? _service;
+  CloudServiceReportBuilder get service =>
+      _$this._service ??= CloudServiceReportBuilder();
+  set service(CloudServiceReportBuilder? service) => _$this._service = service;
+
+  ListBuilder<CloudAlertReport>? _alerts;
+  ListBuilder<CloudAlertReport> get alerts =>
+      _$this._alerts ??= ListBuilder<CloudAlertReport>();
+  set alerts(ListBuilder<CloudAlertReport>? alerts) => _$this._alerts = alerts;
+
   CloudReportBuilder() {
     CloudReport._defaults(this);
   }
@@ -101,6 +135,9 @@ class CloudReportBuilder implements Builder<CloudReport, CloudReportBuilder> {
       _removedAccountIds = $v.removedAccountIds?.toBuilder();
       _sessions = $v.sessions?.toBuilder();
       _log = $v.log?.toBuilder();
+      _accountTasks = $v.accountTasks?.toBuilder();
+      _service = $v.service?.toBuilder();
+      _alerts = $v.alerts?.toBuilder();
       _$v = null;
     }
     return this;
@@ -129,6 +166,9 @@ class CloudReportBuilder implements Builder<CloudReport, CloudReportBuilder> {
             removedAccountIds: _removedAccountIds?.build(),
             sessions: _sessions?.build(),
             log: _log?.build(),
+            accountTasks: _accountTasks?.build(),
+            service: _service?.build(),
+            alerts: _alerts?.build(),
           );
     } catch (_) {
       late String _$failedField;
@@ -141,6 +181,12 @@ class CloudReportBuilder implements Builder<CloudReport, CloudReportBuilder> {
         _sessions?.build();
         _$failedField = 'log';
         _log?.build();
+        _$failedField = 'accountTasks';
+        _accountTasks?.build();
+        _$failedField = 'service';
+        _service?.build();
+        _$failedField = 'alerts';
+        _alerts?.build();
       } catch (e) {
         throw BuiltValueNestedFieldError(
           r'CloudReport',

@@ -33,6 +33,7 @@ class CloudSession:
         account_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         branch (str | Unset): Branch with the result.
         session_ref (str | Unset): ID of the session at the provider; absent until it is known.
+        pull_request_url (str | Unset): Address of the pull or merge request with the result.
         stop_requested_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
             `Z`.
         unclear_message_id (str | Unset): The message of which nobody knows whether it arrived; `answerCloudSession`
@@ -52,6 +53,7 @@ class CloudSession:
     account_id: UUID | Unset = UNSET
     branch: str | Unset = UNSET
     session_ref: str | Unset = UNSET
+    pull_request_url: str | Unset = UNSET
     stop_requested_at: datetime.datetime | Unset = UNSET
     unclear_message_id: str | Unset = UNSET
     send_again: bool | Unset = UNSET
@@ -85,6 +87,8 @@ class CloudSession:
 
         session_ref = self.session_ref
 
+        pull_request_url = self.pull_request_url
+
         stop_requested_at: str | Unset = UNSET
         if not isinstance(self.stop_requested_at, Unset):
             stop_requested_at = self.stop_requested_at.isoformat()
@@ -116,6 +120,8 @@ class CloudSession:
             field_dict["branch"] = branch
         if session_ref is not UNSET:
             field_dict["session_ref"] = session_ref
+        if pull_request_url is not UNSET:
+            field_dict["pull_request_url"] = pull_request_url
         if stop_requested_at is not UNSET:
             field_dict["stop_requested_at"] = stop_requested_at
         if unclear_message_id is not UNSET:
@@ -162,6 +168,8 @@ class CloudSession:
 
         session_ref = d.pop("session_ref", UNSET)
 
+        pull_request_url = d.pop("pull_request_url", UNSET)
+
         _stop_requested_at = d.pop("stop_requested_at", UNSET)
         stop_requested_at: datetime.datetime | Unset
         if isinstance(_stop_requested_at, Unset):
@@ -187,6 +195,7 @@ class CloudSession:
             account_id=account_id,
             branch=branch,
             session_ref=session_ref,
+            pull_request_url=pull_request_url,
             stop_requested_at=stop_requested_at,
             unclear_message_id=unclear_message_id,
             send_again=send_again,

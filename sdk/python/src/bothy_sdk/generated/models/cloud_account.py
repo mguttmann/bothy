@@ -29,6 +29,7 @@ class CloudAccount:
         local_login (CloudLocalLogin): `none`: the local machines cannot use this login; `available`: they can switch to
             it; `active`: they use it now. At most one account is `active`.
         paused (bool): The owner paused the account for new cloud sessions. It does not move the local login.
+        next_ (bool): The account the seat service would switch to next; true for at most one.
         reported_at (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         usage (CloudUsage | Unset): A reading of the usage of an account.
         login_expires_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
@@ -40,6 +41,7 @@ class CloudAccount:
     cloud_enabled: bool
     local_login: CloudLocalLogin
     paused: bool
+    next_: bool
     reported_at: datetime.datetime
     usage: CloudUsage | Unset = UNSET
     login_expires_at: datetime.datetime | Unset = UNSET
@@ -55,6 +57,8 @@ class CloudAccount:
         local_login = self.local_login.value
 
         paused = self.paused
+
+        next_ = self.next_
 
         reported_at = self.reported_at.isoformat()
 
@@ -75,6 +79,7 @@ class CloudAccount:
                 "cloud_enabled": cloud_enabled,
                 "local_login": local_login,
                 "paused": paused,
+                "next": next_,
                 "reported_at": reported_at,
             }
         )
@@ -100,6 +105,8 @@ class CloudAccount:
 
         paused = d.pop("paused")
 
+        next_ = d.pop("next")
+
         reported_at = datetime.datetime.fromisoformat(d.pop("reported_at"))
 
         _usage = d.pop("usage", UNSET)
@@ -122,6 +129,7 @@ class CloudAccount:
             cloud_enabled=cloud_enabled,
             local_login=local_login,
             paused=paused,
+            next_=next_,
             reported_at=reported_at,
             usage=usage,
             login_expires_at=login_expires_at,

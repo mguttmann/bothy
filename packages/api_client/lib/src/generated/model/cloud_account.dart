@@ -18,6 +18,7 @@ part 'cloud_account.g.dart';
 /// * [cloudEnabled] - The account may take cloud sessions.
 /// * [localLogin] - Whether the local machines can use the login of this account, and whether they use it now.
 /// * [paused] - The owner paused the account for new cloud sessions. It does not move the local login.
+/// * [next] - The account the seat service would switch to next; true for at most one.
 /// * [usage] - Last reading; absent before the first one.
 /// * [loginExpiresAt] - When the login expires; absent when unknown.
 /// * [reportedAt] - Last report.
@@ -44,6 +45,10 @@ abstract class CloudAccount
   /// The owner paused the account for new cloud sessions. It does not move the local login.
   @BuiltValueField(wireName: r'paused')
   bool get paused;
+
+  /// The account the seat service would switch to next; true for at most one.
+  @BuiltValueField(wireName: r'next')
+  bool get next;
 
   /// Last reading; absent before the first one.
   @BuiltValueField(wireName: r'usage')
@@ -103,6 +108,11 @@ class _$CloudAccountSerializer implements PrimitiveSerializer<CloudAccount> {
     yield r'paused';
     yield serializers.serialize(
       object.paused,
+      specifiedType: const FullType(bool),
+    );
+    yield r'next';
+    yield serializers.serialize(
+      object.next,
       specifiedType: const FullType(bool),
     );
     if (object.usage != null) {
@@ -185,6 +195,13 @@ class _$CloudAccountSerializer implements PrimitiveSerializer<CloudAccount> {
             specifiedType: const FullType(bool),
           ) as bool;
           result.paused = valueDes;
+          break;
+        case r'next':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.next = valueDes;
           break;
         case r'usage':
           final valueDes = serializers.deserialize(

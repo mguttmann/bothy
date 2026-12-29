@@ -23,7 +23,8 @@ import (
 // beforeCloud is the last version before the cloud tables.
 const beforeCloud = 140
 
-var cloudTables = []string{"cloud_settings", "cloud_places", "cloud_accounts", "cloud_account_usage", "cloud_sessions", "cloud_log_entries"}
+var cloudTables = []string{"cloud_settings", "cloud_places", "cloud_accounts", "cloud_account_usage", "cloud_sessions", "cloud_log_entries",
+	"cloud_account_tasks", "cloud_services"}
 
 // chapterColumns reads the column names of a table heading of docs/spec/03-data-model.md section 4.
 func chapterColumns(t *testing.T, table string) []string {
@@ -106,6 +107,19 @@ func TestMigration_CloudRules(t *testing.T) {
 	wantCheckViolation(t, exec(app, entry, id2, "started", "service", id1, "x"), "a service with an ID")
 	wantCheckViolation(t, exec(app, entry, id2, "started", "session", nil, "x"), "a session without an ID")
 	wantCheckViolation(t, exec(app, entry, id2, "started", "service", nil, "Free text."), "free text")
+
+	task := `INSERT INTO cloud_account_tasks (id, kind, account_id, label, created_at, expires_at, updated_at) VALUES ($1, $2, $3, $4, now(), now(), now())`
+	mustExec(t, app, task, id1, "sign_in", id1, nil)
+	wantCheckViolation(t, exec(app, task, id2, "sign_in", nil, nil), "a sign-in of nothing")
+	wantCheckViolation(t, exec(app, task, id2, "remove", id1, "Name"), "a removal with a label")
+	wantCheckViolation(t, exec(app, task, id2, "add", nil, "alex@example.com"), "an email address as a label")
+	wantCheckViolation(t, exec(app, `UPDATE cloud_account_tasks SET state = 'link' WHERE id = $1`, id1), "the state link without one")
+	wantCheckViolation(t, exec(app, `UPDATE cloud_account_tasks SET state = 'link', link = 'http://example.com', link_expires_at = now() WHERE id = $1`, id1), "a link without https")
+	mustExec(t, app, `UPDATE cloud_account_tasks SET state = 'link', link = 'https://example.com', link_expires_at = now() WHERE id = $1`, id1)
+	wantCheckViolation(t, exec(app, `UPDATE cloud_account_tasks SET state = 'done' WHERE id = $1`, id1), "a link after the end")
+	wantCheckViolation(t, exec(app, `UPDATE cloud_account_tasks SET state = 'refused', link = NULL, link_expires_at = NULL WHERE id = $1`, id1), "a refusal without a code")
+	mustExec(t, app, `INSERT INTO cloud_services (id, updated_at) VALUES ($1, now())`, id1)
+	wantCheckViolation(t, exec(app, `UPDATE cloud_services SET version = 'Free text.' WHERE id = $1`, id1), "free text as a version")
 }
 
 // TestMigration_CloudOnFilledDatabase (CA-T18): a filled database of the version before keeps every channel,

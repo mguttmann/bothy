@@ -35,6 +35,7 @@ var configKeyGroups = []func() []config.Key{
 	consumerConfigKeys,
 	instanceConfigKeys,
 	terminalConfigKeys,
+	cloudConfigKeys,
 	computerConfigKeys,
 	clusterConfigKeys,
 	appsConfigKeys,

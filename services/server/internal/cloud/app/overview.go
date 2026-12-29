@@ -198,16 +198,16 @@ func (s *Service) wish(ctx context.Context, act authorize.Action, id ids.ID, att
 }
 
 // Log implements cloud.Overview.
-func (s *Service) Log(ctx context.Context, p cloud.Page) (cloud.LogPage, error) {
+func (s *Service) Log(ctx context.Context, subject ids.ID, p cloud.Page) (cloud.LogPage, error) {
 	if err := s.check(ctx, authorize.ActionCloudLogRead, instance); err != nil {
 		return cloud.LogPage{}, err
 	}
-	pos, err := s.position(ctx, listLog, "", p.Cursor)
+	pos, err := s.position(ctx, listLog, subject.String(), p.Cursor)
 	if err != nil {
 		return cloud.LogPage{}, err
 	}
 	limit := s.pageSize(p.Limit)
-	items, err := s.d.Repo.Log(ctx, pos, limit+1)
+	items, err := s.d.Repo.Log(ctx, subject, pos, limit+1)
 	if err != nil {
 		return cloud.LogPage{}, err
 	}
@@ -215,7 +215,7 @@ func (s *Service) Log(ctx context.Context, p cloud.Page) (cloud.LogPage, error) 
 	if len(items) > limit {
 		out.Items = items[:limit]
 		last := out.Items[limit-1]
-		out.NextCursor, err = s.next(ctx, listLog, "", Position{At: last.OccurredAt, ID: last.ID})
+		out.NextCursor, err = s.next(ctx, listLog, subject.String(), Position{At: last.OccurredAt, ID: last.ID})
 	}
 	return out, err
 }

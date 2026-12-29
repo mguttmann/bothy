@@ -1396,12 +1396,69 @@ type ClientInterface interface {
 	// Corresponds with POST /client-metrics (the `SubmitClientMetrics` operationId).
 	SubmitClientMetrics(ctx context.Context, body SubmitClientMetricsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListCloudAccountTasks List the account tasks
+	//
+	// The newest tasks with their state, and with the link while the owner can sign in there (docs/spec/28-cloud-agents.md 17.8). Never the code the owner entered. Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/account-tasks (the `ListCloudAccountTasks` operationId).
+	ListCloudAccountTasks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerCloudAccountTaskWithBody Enter the code of a sign-in
+	//
+	// The code the provider showed behind the link (docs/spec/28-cloud-agents.md 17.8). The server keeps it only in memory, for a short time, and hands it out once, to the service that sent the link; it is never stored, logged or returned to a person. 409 `conflict` with `reason` `no_link` without a valid link and `answer_given` while a code waits. No `Idempotency-Key`, so nothing of the request is kept. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /cloud/account-tasks/{account_task_id}/answer (the `AnswerCloudAccountTask` operationId).
+	AnswerCloudAccountTaskWithBody(ctx context.Context, accountTaskId CloudAccountTaskIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerCloudAccountTask Enter the code of a sign-in
+	//
+	// The code the provider showed behind the link (docs/spec/28-cloud-agents.md 17.8). The server keeps it only in memory, for a short time, and hands it out once, to the service that sent the link; it is never stored, logged or returned to a person. 409 `conflict` with `reason` `no_link` without a valid link and `answer_given` while a code waits. No `Idempotency-Key`, so nothing of the request is kept. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /cloud/account-tasks/{account_task_id}/answer (the `AnswerCloudAccountTask` operationId).
+	AnswerCloudAccountTask(ctx context.Context, accountTaskId CloudAccountTaskIdPath, body AnswerCloudAccountTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TakeCloudAccountTaskAnswer Take the code of a sign-in once
+	//
+	// For the service that reported the link, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.8). The code comes once and is gone from the server afterwards; the task becomes `checking`. 404 for a task of another service, 409 `conflict` with `reason` `no_answer` when no code waits. Audited without the code.
+	//
+	// Corresponds with POST /cloud/account-tasks/{account_task_id}/take-answer (the `TakeCloudAccountTaskAnswer` operationId).
+	TakeCloudAccountTaskAnswer(ctx context.Context, accountTaskId CloudAccountTaskIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCloudAccounts List the accounts
 	//
 	// The accounts the local services reported, by label, with the used share and reset of both windows and the login expiry (docs/spec/28-cloud-agents.md 17.1). Never an email address, an organization, an ID of the provider or anything of a login. Only an active owner in a session (07 2.16).
 	//
 	// Corresponds with GET /cloud/accounts (the `ListCloudAccounts` operationId).
 	ListCloudAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddCloudAccountWithBody Ask to add an account
+	//
+	// Starts an account task (docs/spec/28-cloud-agents.md 17.8) that runs like a new sign-in. The new account appears in the list with the next report of the service. It takes the place of an open addition. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /cloud/accounts (the `AddCloudAccount` operationId).
+	AddCloudAccountWithBody(ctx context.Context, params *AddCloudAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddCloudAccount Ask to add an account
+	//
+	// Starts an account task (docs/spec/28-cloud-agents.md 17.8) that runs like a new sign-in. The new account appears in the list with the next report of the service. It takes the place of an open addition. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /cloud/accounts (the `AddCloudAccount` operationId).
+	AddCloudAccount(ctx context.Context, params *AddCloudAccountParams, body AddCloudAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ActivateCloudAccount Ask to switch the local machines to an account
+	//
+	// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the seat service makes this account the login of the local machines and reports `done` or `refused`. It takes the place of an open switch. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with POST /cloud/accounts/{account_id}/activate (the `ActivateCloudAccount` operationId).
+	ActivateCloudAccount(ctx context.Context, accountId CloudAccountIdPath, params *ActivateCloudAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetCloudAccountPauseWithBody Pause an account or end its pause
 	//
@@ -1421,6 +1478,20 @@ type ClientInterface interface {
 	// Corresponds with PUT /cloud/accounts/{account_id}/pause (the `SetCloudAccountPause` operationId).
 	SetCloudAccountPause(ctx context.Context, accountId CloudAccountIdPath, body SetCloudAccountPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RemoveCloudAccount Ask to remove an account
+	//
+	// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the services forget the account with its login and report `done` or `refused`; the account leaves the list with `removed_account_ids`. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with POST /cloud/accounts/{account_id}/remove (the `RemoveCloudAccount` operationId).
+	RemoveCloudAccount(ctx context.Context, accountId CloudAccountIdPath, params *RemoveCloudAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SignInCloudAccount Ask to sign an account in again
+	//
+	// Starts an account task (docs/spec/28-cloud-agents.md 17.8): a service opens the sign-in and reports a link, the owner signs in there and enters the code with `answerCloudAccountTask`. It takes the place of an open sign-in of this account. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with POST /cloud/accounts/{account_id}/sign-in (the `SignInCloudAccount` operationId).
+	SignInCloudAccount(ctx context.Context, accountId CloudAccountIdPath, params *SignInCloudAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCloudAccountUsage Usage history of an account
 	//
 	// One item per hour with a reading, oldest first: the highest used share of each window in that hour. The range is at most 31 days (docs/spec/28-cloud-agents.md 17.1). Only an active owner in a session (07 2.16).
@@ -1430,7 +1501,7 @@ type ClientInterface interface {
 
 	// ListCloudLog List what Bothy started, changed or stopped
 	//
-	// Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. Only an active owner in a session (07 2.16).
+	// Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. `subject_id` narrows it to one session or account. Only an active owner in a session (07 2.16).
 	//
 	// Corresponds with GET /cloud/log (the `ListCloudLog` operationId).
 	ListCloudLog(ctx context.Context, params *ListCloudLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1444,7 +1515,7 @@ type ClientInterface interface {
 
 	// SubmitCloudReportWithBody Report accounts, cloud sessions and log entries
 	//
-	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry, an alert or news of an account task with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list above its length.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1453,7 +1524,7 @@ type ClientInterface interface {
 
 	// SubmitCloudReport Report accounts, cloud sessions and log entries
 	//
-	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry, an alert or news of an account task with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list above its length.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1466,6 +1537,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /cloud/runs/{run_id} (the `CheckCloudRun` operationId).
 	CheckCloudRun(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCloudServices List the reporting services
+	//
+	// Per service its version, its report interval, its last report and what it warns about (docs/spec/28-cloud-agents.md 17.9). Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with GET /cloud/services (the `ListCloudServices` operationId).
+	ListCloudServices(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCloudSessions List the cloud sessions
 	//
@@ -7636,6 +7714,78 @@ func (c *Client) SubmitClientMetrics(ctx context.Context, body SubmitClientMetri
 	return c.Client.Do(req)
 }
 
+// ListCloudAccountTasks List the account tasks
+//
+// The newest tasks with their state, and with the link while the owner can sign in there (docs/spec/28-cloud-agents.md 17.8). Never the code the owner entered. Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/account-tasks (the `ListCloudAccountTasks` operationId).
+func (c *Client) ListCloudAccountTasks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCloudAccountTasksRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerCloudAccountTaskWithBody Enter the code of a sign-in
+//
+// The code the provider showed behind the link (docs/spec/28-cloud-agents.md 17.8). The server keeps it only in memory, for a short time, and hands it out once, to the service that sent the link; it is never stored, logged or returned to a person. 409 `conflict` with `reason` `no_link` without a valid link and `answer_given` while a code waits. No `Idempotency-Key`, so nothing of the request is kept. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /cloud/account-tasks/{account_task_id}/answer (the `AnswerCloudAccountTask` operationId).
+func (c *Client) AnswerCloudAccountTaskWithBody(ctx context.Context, accountTaskId CloudAccountTaskIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerCloudAccountTaskRequestWithBody(c.Server, accountTaskId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerCloudAccountTask Enter the code of a sign-in
+//
+// The code the provider showed behind the link (docs/spec/28-cloud-agents.md 17.8). The server keeps it only in memory, for a short time, and hands it out once, to the service that sent the link; it is never stored, logged or returned to a person. 409 `conflict` with `reason` `no_link` without a valid link and `answer_given` while a code waits. No `Idempotency-Key`, so nothing of the request is kept. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /cloud/account-tasks/{account_task_id}/answer (the `AnswerCloudAccountTask` operationId).
+func (c *Client) AnswerCloudAccountTask(ctx context.Context, accountTaskId CloudAccountTaskIdPath, body AnswerCloudAccountTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerCloudAccountTaskRequest(c.Server, accountTaskId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TakeCloudAccountTaskAnswer Take the code of a sign-in once
+//
+// For the service that reported the link, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.8). The code comes once and is gone from the server afterwards; the task becomes `checking`. 404 for a task of another service, 409 `conflict` with `reason` `no_answer` when no code waits. Audited without the code.
+//
+// Corresponds with POST /cloud/account-tasks/{account_task_id}/take-answer (the `TakeCloudAccountTaskAnswer` operationId).
+func (c *Client) TakeCloudAccountTaskAnswer(ctx context.Context, accountTaskId CloudAccountTaskIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTakeCloudAccountTaskAnswerRequest(c.Server, accountTaskId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListCloudAccounts List the accounts
 //
 // The accounts the local services reported, by label, with the used share and reset of both windows and the login expiry (docs/spec/28-cloud-agents.md 17.1). Never an email address, an organization, an ID of the provider or anything of a login. Only an active owner in a session (07 2.16).
@@ -7643,6 +7793,61 @@ func (c *Client) SubmitClientMetrics(ctx context.Context, body SubmitClientMetri
 // Corresponds with GET /cloud/accounts (the `ListCloudAccounts` operationId).
 func (c *Client) ListCloudAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListCloudAccountsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddCloudAccountWithBody Ask to add an account
+//
+// Starts an account task (docs/spec/28-cloud-agents.md 17.8) that runs like a new sign-in. The new account appears in the list with the next report of the service. It takes the place of an open addition. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /cloud/accounts (the `AddCloudAccount` operationId).
+func (c *Client) AddCloudAccountWithBody(ctx context.Context, params *AddCloudAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddCloudAccountRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddCloudAccount Ask to add an account
+//
+// Starts an account task (docs/spec/28-cloud-agents.md 17.8) that runs like a new sign-in. The new account appears in the list with the next report of the service. It takes the place of an open addition. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /cloud/accounts (the `AddCloudAccount` operationId).
+func (c *Client) AddCloudAccount(ctx context.Context, params *AddCloudAccountParams, body AddCloudAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddCloudAccountRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ActivateCloudAccount Ask to switch the local machines to an account
+//
+// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the seat service makes this account the login of the local machines and reports `done` or `refused`. It takes the place of an open switch. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+//
+// Corresponds with POST /cloud/accounts/{account_id}/activate (the `ActivateCloudAccount` operationId).
+func (c *Client) ActivateCloudAccount(ctx context.Context, accountId CloudAccountIdPath, params *ActivateCloudAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewActivateCloudAccountRequest(c.Server, accountId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -7691,6 +7896,40 @@ func (c *Client) SetCloudAccountPause(ctx context.Context, accountId CloudAccoun
 	return c.Client.Do(req)
 }
 
+// RemoveCloudAccount Ask to remove an account
+//
+// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the services forget the account with its login and report `done` or `refused`; the account leaves the list with `removed_account_ids`. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+//
+// Corresponds with POST /cloud/accounts/{account_id}/remove (the `RemoveCloudAccount` operationId).
+func (c *Client) RemoveCloudAccount(ctx context.Context, accountId CloudAccountIdPath, params *RemoveCloudAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveCloudAccountRequest(c.Server, accountId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SignInCloudAccount Ask to sign an account in again
+//
+// Starts an account task (docs/spec/28-cloud-agents.md 17.8): a service opens the sign-in and reports a link, the owner signs in there and enters the code with `answerCloudAccountTask`. It takes the place of an open sign-in of this account. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+//
+// Corresponds with POST /cloud/accounts/{account_id}/sign-in (the `SignInCloudAccount` operationId).
+func (c *Client) SignInCloudAccount(ctx context.Context, accountId CloudAccountIdPath, params *SignInCloudAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSignInCloudAccountRequest(c.Server, accountId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListCloudAccountUsage Usage history of an account
 //
 // One item per hour with a reading, oldest first: the highest used share of each window in that hour. The range is at most 31 days (docs/spec/28-cloud-agents.md 17.1). Only an active owner in a session (07 2.16).
@@ -7710,7 +7949,7 @@ func (c *Client) ListCloudAccountUsage(ctx context.Context, accountId CloudAccou
 
 // ListCloudLog List what Bothy started, changed or stopped
 //
-// Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. Only an active owner in a session (07 2.16).
+// Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. `subject_id` narrows it to one session or account. Only an active owner in a session (07 2.16).
 //
 // Corresponds with GET /cloud/log (the `ListCloudLog` operationId).
 func (c *Client) ListCloudLog(ctx context.Context, params *ListCloudLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7744,7 +7983,7 @@ func (c *Client) ListCloudPlaces(ctx context.Context, params *ListCloudPlacesPar
 
 // SubmitCloudReportWithBody Report accounts, cloud sessions and log entries
 //
-// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry, an alert or news of an account task with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list above its length.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7763,7 +8002,7 @@ func (c *Client) SubmitCloudReportWithBody(ctx context.Context, params *SubmitCl
 
 // SubmitCloudReport Report accounts, cloud sessions and log entries
 //
-// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry, an alert or news of an account task with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list above its length.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7787,6 +8026,23 @@ func (c *Client) SubmitCloudReport(ctx context.Context, params *SubmitCloudRepor
 // Corresponds with GET /cloud/runs/{run_id} (the `CheckCloudRun` operationId).
 func (c *Client) CheckCloudRun(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCheckCloudRunRequest(c.Server, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCloudServices List the reporting services
+//
+// Per service its version, its report interval, its last report and what it warns about (docs/spec/28-cloud-agents.md 17.9). Only an active owner in a session (07 2.16).
+//
+// Corresponds with GET /cloud/services (the `ListCloudServices` operationId).
+func (c *Client) ListCloudServices(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCloudServicesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -19599,481 +19855,4 @@ func NewUpdateForumTagRequest(server string, channelId ChannelIdPath, tagId TagI
 	}
 	bodyReader = bytes.NewReader(buf)
 	return NewUpdateForumTagRequestWithBody(server, channelId, tagId, params, "application/json", bodyReader)
-}
-
-// NewUpdateForumTagRequestWithBody constructs an http.Request for the UpdateForumTag method, with any body, and a specified content type
-func NewUpdateForumTagRequestWithBody(server string, channelId ChannelIdPath, tagId TagIdPath, params *UpdateForumTagParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "tag_id", tagId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/tags/%s", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewMoveForumTagRequest calls the generic MoveForumTag builder with application/json body
-func NewMoveForumTagRequest(server string, channelId ChannelIdPath, tagId TagIdPath, params *MoveForumTagParams, body MoveForumTagJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewMoveForumTagRequestWithBody(server, channelId, tagId, params, "application/json", bodyReader)
-}
-
-// NewMoveForumTagRequestWithBody constructs an http.Request for the MoveForumTag method, with any body, and a specified content type
-func NewMoveForumTagRequestWithBody(server string, channelId ChannelIdPath, tagId TagIdPath, params *MoveForumTagParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "tag_id", tagId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/tags/%s/move", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewDisableChannelTeamRequest constructs an http.Request for the DisableChannelTeam method
-func NewDisableChannelTeamRequest(server string, channelId ChannelIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/team", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetChannelTeamRequest constructs an http.Request for the GetChannelTeam method
-func NewGetChannelTeamRequest(server string, channelId ChannelIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/team", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewEnableChannelTeamRequest constructs an http.Request for the EnableChannelTeam method
-func NewEnableChannelTeamRequest(server string, channelId ChannelIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/team", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewAddTeamMemberRequest calls the generic AddTeamMember builder with application/json body
-func NewAddTeamMemberRequest(server string, channelId ChannelIdPath, params *AddTeamMemberParams, body AddTeamMemberJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAddTeamMemberRequestWithBody(server, channelId, params, "application/json", bodyReader)
-}
-
-// NewAddTeamMemberRequestWithBody constructs an http.Request for the AddTeamMember method, with any body, and a specified content type
-func NewAddTeamMemberRequestWithBody(server string, channelId ChannelIdPath, params *AddTeamMemberParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/team/members", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewRemoveTeamMemberRequest constructs an http.Request for the RemoveTeamMember method
-func NewRemoveTeamMemberRequest(server string, channelId ChannelIdPath, memberId MemberIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "member_id", memberId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/team/members/%s", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewStopChannelTeamRequest constructs an http.Request for the StopChannelTeam method
-func NewStopChannelTeamRequest(server string, channelId ChannelIdPath, params *StopChannelTeamParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/team/stop", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewListTemplatesRequest constructs an http.Request for the ListTemplates method
-func NewListTemplatesRequest(server string, channelId ChannelIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/templates", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewCreateChannelTemplateRequest calls the generic CreateChannelTemplate builder with application/json body
-func NewCreateChannelTemplateRequest(server string, channelId ChannelIdPath, params *CreateChannelTemplateParams, body CreateChannelTemplateJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewCreateChannelTemplateRequestWithBody(server, channelId, params, "application/json", bodyReader)
-}
-
-// NewCreateChannelTemplateRequestWithBody constructs an http.Request for the CreateChannelTemplate method, with any body, and a specified content type
-func NewCreateChannelTemplateRequestWithBody(server string, channelId ChannelIdPath, params *CreateChannelTemplateParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/templates", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
 }

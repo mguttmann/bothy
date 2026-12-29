@@ -1350,6 +1350,57 @@ func (e ClientMetricsBatchTheme) Valid() bool {
 	}
 }
 
+// Defines values for CloudAccountTaskKind.
+const (
+	CloudAccountTaskKindActivate CloudAccountTaskKind = "activate"
+	CloudAccountTaskKindAdd      CloudAccountTaskKind = "add"
+	CloudAccountTaskKindRemove   CloudAccountTaskKind = "remove"
+	CloudAccountTaskKindSignIn   CloudAccountTaskKind = "sign_in"
+)
+
+// Valid indicates whether the value is a known member of the CloudAccountTaskKind enum.
+func (e CloudAccountTaskKind) Valid() bool {
+	switch e {
+	case CloudAccountTaskKindActivate:
+		return true
+	case CloudAccountTaskKindAdd:
+		return true
+	case CloudAccountTaskKindRemove:
+		return true
+	case CloudAccountTaskKindSignIn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CloudAccountTaskState.
+const (
+	CloudAccountTaskStateChecking CloudAccountTaskState = "checking"
+	CloudAccountTaskStateDone     CloudAccountTaskState = "done"
+	CloudAccountTaskStateLink     CloudAccountTaskState = "link"
+	CloudAccountTaskStateRefused  CloudAccountTaskState = "refused"
+	CloudAccountTaskStateWaiting  CloudAccountTaskState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the CloudAccountTaskState enum.
+func (e CloudAccountTaskState) Valid() bool {
+	switch e {
+	case CloudAccountTaskStateChecking:
+		return true
+	case CloudAccountTaskStateDone:
+		return true
+	case CloudAccountTaskStateLink:
+		return true
+	case CloudAccountTaskStateRefused:
+		return true
+	case CloudAccountTaskStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CloudActor.
 const (
 	CloudActorNobody CloudActor = "nobody"
@@ -3845,19 +3896,19 @@ func (e InteractionRespondState) Valid() bool {
 
 // Defines values for JsonPatchOperationOp.
 const (
-	Add     JsonPatchOperationOp = "add"
-	Remove  JsonPatchOperationOp = "remove"
-	Replace JsonPatchOperationOp = "replace"
+	JsonPatchOperationOpAdd     JsonPatchOperationOp = "add"
+	JsonPatchOperationOpRemove  JsonPatchOperationOp = "remove"
+	JsonPatchOperationOpReplace JsonPatchOperationOp = "replace"
 )
 
 // Valid indicates whether the value is a known member of the JsonPatchOperationOp enum.
 func (e JsonPatchOperationOp) Valid() bool {
 	switch e {
-	case Add:
+	case JsonPatchOperationOpAdd:
 		return true
-	case Remove:
+	case JsonPatchOperationOpRemove:
 		return true
-	case Replace:
+	case JsonPatchOperationOpReplace:
 		return true
 	default:
 		return false
@@ -9997,6 +10048,9 @@ type CloudAccount struct {
 	// LoginExpiresAt When the login expires; absent when unknown.
 	LoginExpiresAt *Timestamp `json:"login_expires_at,omitempty"`
 
+	// Next The account the seat service would switch to next; true for at most one.
+	Next bool `json:"next"`
+
 	// Paused The owner paused the account for new cloud sessions. It does not move the local login.
 	Paused bool `json:"paused"`
 
@@ -10005,6 +10059,12 @@ type CloudAccount struct {
 
 	// Usage Last reading; absent before the first one.
 	Usage *CloudUsage `json:"usage,omitempty"`
+}
+
+// CloudAccountAdd Request to add an account (`cloud.account.sign_in`).
+type CloudAccountAdd struct {
+	// Label Name for the new account; never an email address, so `@` is refused.
+	Label string `json:"label"`
 }
 
 // CloudAccountList The accounts by label.
@@ -10039,12 +10099,123 @@ type CloudAccountReport struct {
 	// LoginExpiresAt When the login expires; absent when unknown.
 	LoginExpiresAt *Timestamp `json:"login_expires_at,omitempty"`
 
+	// Next The account the seat service would switch to next. True ends it for every other account, absent keeps what is stored; a second one in a report is not stored.
+	Next *bool `json:"next,omitempty"`
+
 	// Usage A new reading; absent keeps the stored one.
 	Usage *CloudUsageReport `json:"usage,omitempty"`
 }
 
+// CloudAccountTask An account task (docs/spec/28-cloud-agents.md 17.8).
+type CloudAccountTask struct {
+	// AccountId The account; for `add` the new one, once the service named it.
+	AccountId *Uuid `json:"account_id,omitempty"`
+
+	// AnswerReady A code waits for the service. False again when the service took it, when it became too old and after a restart of the server; the owner can then enter it again.
+	AnswerReady bool `json:"answer_ready"`
+
+	// Code Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of the server. Only with `refused`.
+	Code *string `json:"code,omitempty"`
+
+	// CreatedAt When the owner started it.
+	CreatedAt Timestamp `json:"created_at"`
+
+	// ExpiresAt When it ends as `refused` with `expired`.
+	ExpiresAt Timestamp `json:"expires_at"`
+
+	// Id ID of the task.
+	Id Uuid `json:"id"`
+
+	// Kind What is to be done.
+	Kind CloudAccountTaskKind `json:"kind"`
+
+	// Label Name for the new account; only for `add`.
+	Label *string `json:"label,omitempty"`
+
+	// Link Where the owner signs in, https. Only with the state `link` and only for the owner.
+	Link *string `json:"link,omitempty"`
+
+	// LinkExpiresAt End of the validity of the link.
+	LinkExpiresAt *Timestamp `json:"link_expires_at,omitempty"`
+
+	// State State.
+	State CloudAccountTaskState `json:"state"`
+
+	// UpdatedAt Last change.
+	UpdatedAt Timestamp `json:"updated_at"`
+}
+
+// CloudAccountTaskAnswer Request of `cloud.account_task.answer`.
+type CloudAccountTaskAnswer struct {
+	// Answer The code: printable ASCII without spaces, at most 2048 characters.
+	Answer string `json:"answer"`
+}
+
+// CloudAccountTaskCode The code of a sign-in, handed out once.
+type CloudAccountTaskCode struct {
+	// Answer The code as the owner entered it.
+	Answer string `json:"answer"`
+}
+
+// CloudAccountTaskKind What the owner wants done: switch the local machines to an account, remove it, sign it in again, or add a new one.
+type CloudAccountTaskKind string
+
+// CloudAccountTaskList The newest account tasks, newest first.
+type CloudAccountTaskList struct {
+	// Items The tasks.
+	Items []CloudAccountTask `json:"items"`
+}
+
+// CloudAccountTaskReport News of an account task in a report.
+type CloudAccountTaskReport struct {
+	// AccountId With `done` of `add`: the new account.
+	AccountId *Uuid `json:"account_id,omitempty"`
+
+	// Code Why it was refused: lower case, digits and `_`, at most 64 characters; never free text.
+	Code *string `json:"code,omitempty"`
+
+	// Id The task.
+	Id Uuid `json:"id"`
+
+	// Link Where the owner signs in: https, without a user name, at most 2048 characters.
+	Link *string `json:"link,omitempty"`
+
+	// LinkExpiresAt End of the validity of the link; required with it.
+	LinkExpiresAt *Timestamp `json:"link_expires_at,omitempty"`
+
+	// State `link` with a new link, `done`, or `refused` with a code. Another one is skipped.
+	State string `json:"state"`
+}
+
+// CloudAccountTaskState `waiting` for the service, `link`: the owner signs in at the link and enters the code, `checking`: the service took the code, `done`, or `refused` with a code.
+type CloudAccountTaskState string
+
 // CloudActor Who has to act in a state.
 type CloudActor string
+
+// CloudAlert Something a service warns about. The app has the text.
+type CloudAlert struct {
+	// AccountId The account it is about; absent when it is about none.
+	AccountId *Uuid `json:"account_id,omitempty"`
+
+	// Code Stable code, for example `login_expires_soon`; never free text.
+	Code string `json:"code"`
+
+	// Since Since when.
+	Since Timestamp `json:"since"`
+}
+
+// CloudAlertReport Something a service warns about now. One with a wrong code is skipped.
+type CloudAlertReport struct {
+	// AccountId The account it is about; absent when it is about none.
+	AccountId *Uuid `json:"account_id,omitempty"`
+
+	// Code Stable code, for example `login_expires_soon`: lower case, digits and `_`, at most 64 characters; never free text.
+	Code string `json:"code"`
+
+	// Since Since when.
+	Since Timestamp `json:"since"`
+}
 
 // CloudLocalLogin `none`: the local machines cannot use this login; `available`: they can switch to it; `active`: they use it now. At most one account is `active`.
 type CloudLocalLogin string
@@ -10118,6 +10289,33 @@ type CloudMessageAnswer struct {
 
 	// SessionId The session.
 	SessionId Uuid `json:"session_id"`
+}
+
+// CloudOpenAccountTask An account task that a service has to do.
+type CloudOpenAccountTask struct {
+	// AccountId The account; absent for `add`.
+	AccountId *Uuid `json:"account_id,omitempty"`
+
+	// AnswerReady A code waits; `takeCloudAccountTaskAnswer` hands it out once.
+	AnswerReady bool `json:"answer_ready"`
+
+	// CreatedAt When the owner started it.
+	CreatedAt Timestamp `json:"created_at"`
+
+	// ExpiresAt When the service has to give up.
+	ExpiresAt Timestamp `json:"expires_at"`
+
+	// Id ID of the task.
+	Id Uuid `json:"id"`
+
+	// Kind What is to be done. A service ignores a kind it does not know or does not do.
+	Kind CloudAccountTaskKind `json:"kind"`
+
+	// Label Name for the new account; only for `add`.
+	Label *string `json:"label,omitempty"`
+
+	// State `waiting`, `link` or `checking`.
+	State CloudAccountTaskState `json:"state"`
 }
 
 // CloudPlace The switch of one channel or thread and the place that applies to a session that starts now. Exactly one of `channel_id` and `thread_id` is set.
@@ -10196,14 +10394,23 @@ type CloudPlaceValue string
 
 // CloudReport Report of a local service. Every member is optional.
 type CloudReport struct {
+	// AccountTasks News of account tasks. The first one binds the task to this service.
+	AccountTasks *[]CloudAccountTaskReport `json:"account_tasks,omitempty"`
+
 	// Accounts Accounts to create or replace. At most one is `active`; it ends the active login of every other account.
 	Accounts *[]CloudAccountReport `json:"accounts,omitempty"`
+
+	// Alerts Everything this service warns about now; it replaces its former list. Absent keeps it, an empty list ends all.
+	Alerts *[]CloudAlertReport `json:"alerts,omitempty"`
 
 	// Log New log entries.
 	Log *[]CloudLogReport `json:"log,omitempty"`
 
 	// RemovedAccountIds Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.
 	RemovedAccountIds *[]Uuid `json:"removed_account_ids,omitempty"`
+
+	// Service The service itself; absent keeps what is stored.
+	Service *CloudServiceReport `json:"service,omitempty"`
 
 	// Sessions Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
 	Sessions *[]CloudSessionReport `json:"sessions,omitempty"`
@@ -10239,6 +10446,39 @@ type CloudRunPlaceSource string
 // CloudRunState State of the run that belongs to a state of a cloud session.
 type CloudRunState string
 
+// CloudServiceList The reporting services.
+type CloudServiceList struct {
+	// Items The services.
+	Items []CloudServiceState `json:"items"`
+}
+
+// CloudServiceReport What a service says about itself.
+type CloudServiceReport struct {
+	// ReportIntervalSeconds How often it reports, 1 to 86400, so a missing report can be seen. Another number is skipped.
+	ReportIntervalSeconds *int `json:"report_interval_seconds,omitempty"`
+
+	// Version Version of the program: letters, digits, `.`, `+`, `_` and `-`. Another form is skipped.
+	Version *string `json:"version,omitempty"`
+}
+
+// CloudServiceState A reporting service.
+type CloudServiceState struct {
+	// Alerts What it warns about.
+	Alerts []CloudAlert `json:"alerts"`
+
+	// Id The app the service reports as.
+	Id Uuid `json:"id"`
+
+	// ReportIntervalSeconds How often it reports; absent when it does not tell.
+	ReportIntervalSeconds *int `json:"report_interval_seconds,omitempty"`
+
+	// ReportedAt Last report.
+	ReportedAt Timestamp `json:"reported_at"`
+
+	// Version Version of the program; absent when it does not tell.
+	Version *string `json:"version,omitempty"`
+}
+
 // CloudSession A cloud session.
 type CloudSession struct {
 	// AccountId Account the session runs on.
@@ -10255,6 +10495,9 @@ type CloudSession struct {
 
 	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
 	Id Uuid `json:"id"`
+
+	// PullRequestUrl Address of the pull or merge request with the result.
+	PullRequestUrl *string `json:"pull_request_url,omitempty"`
 
 	// ReportedAt Last report.
 	ReportedAt Timestamp `json:"reported_at"`
@@ -10274,7 +10517,7 @@ type CloudSession struct {
 	// StateSince When the session entered the state.
 	StateSince Timestamp `json:"state_since"`
 
-	// StopRequestedAt When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported.
+	// StopRequestedAt When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.
 	StopRequestedAt *Timestamp `json:"stop_requested_at,omitempty"`
 
 	// ThreadId Thread the session works for.
@@ -10320,6 +10563,9 @@ type CloudSessionReport struct {
 
 	// Id ID that the cloud service chose: a UUID of any version, the same one in every report.
 	Id Uuid `json:"id"`
+
+	// PullRequestUrl Address of the pull or merge request with the result: `https`, ends in `/pull/` or `/merge_requests/` and the number, without a query. Another form is skipped.
+	PullRequestUrl *string `json:"pull_request_url,omitempty"`
 
 	// SessionRef ID of the session at the provider; absent until it is known.
 	SessionRef *string `json:"session_ref,omitempty"`
@@ -10456,6 +10702,9 @@ type CloudUsageWindowReport struct {
 
 // CloudWishes What the services have to respect.
 type CloudWishes struct {
+	// AccountTasks Open account tasks that nobody does yet and those of this service, oldest first, without their link. One that is missing here is over.
+	AccountTasks []CloudOpenAccountTask `json:"account_tasks"`
+
 	// MessageAnswers Answers of the owner about messages in doubt; each stays until the service reports another state or message.
 	MessageAnswers []CloudMessageAnswer `json:"message_answers"`
 
@@ -10468,10 +10717,10 @@ type CloudWishes struct {
 	// Skipped Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
 	Skipped []FieldError `json:"skipped"`
 
-	// StopRequests The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.
+	// StopRequests The sessions of `stop_session_ids`, each with the time of the wish. The service carries a wish out only when `requested_at` is newer than the start of the present work of the session.
 	StopRequests []CloudStopRequest `json:"stop_requests"`
 
-	// StopSessionIds Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
+	// StopSessionIds Sessions the owner wants to end, without the time of the wish. One stays in the list until an end is reported that does not lie before the wish, so it can already have ended. Use `stop_requests` and compare `requested_at` with the start of the present work.
 	StopSessionIds []Uuid `json:"stop_session_ids"`
 }
 
@@ -21085,6 +21334,12 @@ type ChannelIdPath = Uuid
 // CloudAccountIdPath UUIDv7 (RFC 9562), lowercase canonical form.
 type CloudAccountIdPath = Uuid
 
+// CloudAccountTaskIdPath UUIDv7 (RFC 9562), lowercase canonical form.
+type CloudAccountTaskIdPath = Uuid
+
+// CloudLogSubjectQuery UUIDv7 (RFC 9562), lowercase canonical form.
+type CloudLogSubjectQuery = Uuid
+
 // CloudSessionIdPath UUIDv7 (RFC 9562), lowercase canonical form.
 type CloudSessionIdPath = Uuid
 
@@ -21810,6 +22065,30 @@ type CreateUploadParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// AddCloudAccountParams defines parameters for AddCloudAccount.
+type AddCloudAccountParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ActivateCloudAccountParams defines parameters for ActivateCloudAccount.
+type ActivateCloudAccountParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// RemoveCloudAccountParams defines parameters for RemoveCloudAccount.
+type RemoveCloudAccountParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SignInCloudAccountParams defines parameters for SignInCloudAccount.
+type SignInCloudAccountParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // ListCloudAccountUsageParams defines parameters for ListCloudAccountUsage.
 type ListCloudAccountUsageParams struct {
 	// From Start of the range (inclusive).
@@ -21824,6 +22103,9 @@ type ListCloudLogParams struct {
 	// Cursor Cursor from `next_cursor` of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// SubjectId Only entries about this session or account; without it, all.
+	SubjectId *CloudLogSubjectQuery `form:"subject_id,omitempty" json:"subject_id,omitempty"`
 }
 
 // ListCloudPlacesParams defines parameters for ListCloudPlaces.
@@ -23175,6 +23457,12 @@ type CreateUploadJSONRequestBody = UploadCreate
 
 // SubmitClientMetricsJSONRequestBody defines body for SubmitClientMetrics for application/json ContentType.
 type SubmitClientMetricsJSONRequestBody = ClientMetricsBatch
+
+// AnswerCloudAccountTaskJSONRequestBody defines body for AnswerCloudAccountTask for application/json ContentType.
+type AnswerCloudAccountTaskJSONRequestBody = CloudAccountTaskAnswer
+
+// AddCloudAccountJSONRequestBody defines body for AddCloudAccount for application/json ContentType.
+type AddCloudAccountJSONRequestBody = CloudAccountAdd
 
 // SetCloudAccountPauseJSONRequestBody defines body for SetCloudAccountPause for application/json ContentType.
 type SetCloudAccountPauseJSONRequestBody = CloudAccountPausePut

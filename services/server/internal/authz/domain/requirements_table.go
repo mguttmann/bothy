@@ -120,7 +120,7 @@ var requirementGroups = []struct {
 		"cost.read.aggregate",
 	}},
 	{"app with scope `costs:reconcile`", AppKind, []string{"cost.reconcile.submit"}},
-	{"app with scope `cloud:report`", AppKind, []string{"cloud.report.submit", "cloud.run.read"}},
+	{"app with scope `cloud:report`", AppKind, []string{"cloud.account_task.take", "cloud.report.submit", "cloud.run.read"}},
 	{"owner or app with scope `costs:reconcile`", Any(Owner, AppKind), []string{"cost.reconcile.read"}},
 	{"owner or self", Any(Self, Owner), []string{"dev_environment.read", "device.approve"}},
 	{"agent-self (runner of the environment)", AgentSelf, []string{"dev_environment.report"}},
@@ -227,7 +227,8 @@ var requirementGroups = []struct {
 	{"holder of the session's attach token; run active; SR13", AgentSelf, []string{"computer.attach"}},
 	{"the triggering owner of the session", All(HumanSession, Self, Owner), []string{"computer.session.read"}},
 	{"an active owner in a session", All(HumanSession, Owner), []string{
-		"cloud.account.pause", "cloud.account.read", "cloud.log.read", "cloud.place.read", "cloud.place.set",
+		"cloud.account.activate", "cloud.account.pause", "cloud.account.read", "cloud.account.remove", "cloud.account.sign_in",
+		"cloud.account_task.answer", "cloud.log.read", "cloud.place.read", "cloud.place.set",
 		"cloud.session.answer", "cloud.session.read", "cloud.session.stop", "cloud.settings.read", "cloud.settings.set", "computer.device.disable", "computer.stop",
 	}},
 	{"manage on source and target", All(HasCap(CapManage), TargetHasCap(CapManage)), []string{"thread.move"}},

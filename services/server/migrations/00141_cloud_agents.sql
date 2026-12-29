@@ -52,6 +52,7 @@ CREATE TABLE cloud_accounts (
     local_login         text        NOT NULL,
     local_login_since   timestamptz NOT NULL,
     paused              boolean     NOT NULL DEFAULT false,
+    next_account        boolean     NOT NULL DEFAULT false,
     usage_read_at       timestamptz,
     five_hour_percent   integer,
     five_hour_resets_at timestamptz,
@@ -74,6 +75,8 @@ CREATE TABLE cloud_accounts (
 
 -- The local machines have one login at a time.
 CREATE UNIQUE INDEX cloud_accounts_active_login_key ON cloud_accounts (local_login) WHERE local_login = 'active';
+-- At most one account is the next one.
+CREATE UNIQUE INDEX cloud_accounts_next_account_key ON cloud_accounts (next_account) WHERE next_account;
 
 -- One row per account and hour with a reading: the highest used share of each window.
 CREATE TABLE cloud_account_usage (
@@ -99,6 +102,7 @@ CREATE TABLE cloud_sessions (
     account_id  uuid,
     branch      text,
     session_ref text,
+    pull_request_url text,
     -- The wishes of the owner about this session, and the message in doubt one of them answers.
     stop_requested_at  timestamptz,
     unclear_message_id text,
@@ -119,6 +123,7 @@ CREATE TABLE cloud_sessions (
     -- The characters one by one: a class such as [:space:] would also mean the spaces of Unicode.
     CONSTRAINT cloud_sessions_branch_check CHECK (branch ~ '^[^\u0001-\u0020\u007f~^:?*\\@[]{1,255}$'),
     CONSTRAINT cloud_sessions_session_ref_check CHECK (session_ref ~ '^session_[A-Za-z0-9_-]{1,128}$'),
+    CONSTRAINT cloud_sessions_pull_request_url_check CHECK (char_length(pull_request_url) <= 1024 AND pull_request_url ~ '^https://[!-~]+$'),
     CONSTRAINT cloud_sessions_unclear_message_id_check CHECK (unclear_message_id IS NULL OR
         (unclear_message_id ~ '^[0-9a-f]{32}$' AND state = 'message_unclear')),
     CONSTRAINT cloud_sessions_send_again_check CHECK (send_again IS NULL OR unclear_message_id IS NOT NULL)
@@ -143,11 +148,57 @@ CREATE TABLE cloud_log_entries (
 );
 CREATE INDEX cloud_log_entries_occurred_at_idx ON cloud_log_entries (occurred_at DESC, id DESC);
 
+-- What the owner wants done with an account. The code of a sign-in is never stored here: it stays in
+-- the memory of the server until the service that opened the sign-in takes it. account_id and
+-- service_id have no foreign key: a task outlives its account and its service.
+CREATE TABLE cloud_account_tasks (
+    id              uuid        NOT NULL,
+    kind            text        NOT NULL,
+    account_id      uuid,
+    label           text,
+    state           text        NOT NULL DEFAULT 'waiting',
+    code            text,
+    service_id      uuid,
+    link            text,
+    link_expires_at timestamptz,
+    answers         integer     NOT NULL DEFAULT 0,
+    created_at      timestamptz NOT NULL,
+    expires_at      timestamptz NOT NULL,
+    updated_at      timestamptz NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT cloud_account_tasks_kind_check CHECK (kind IN ('activate', 'remove', 'sign_in', 'add')),
+    CONSTRAINT cloud_account_tasks_target_check CHECK ((kind = 'add') = (label IS NOT NULL) AND (kind = 'add' OR account_id IS NOT NULL)),
+    CONSTRAINT cloud_account_tasks_label_check CHECK (char_length(label) BETWEEN 1 AND 64 AND strpos(label, '@') = 0),
+    CONSTRAINT cloud_account_tasks_state_check CHECK (state IN ('waiting', 'link', 'checking', 'done', 'refused')),
+    CONSTRAINT cloud_account_tasks_code_check CHECK ((state = 'refused') = (code IS NOT NULL) AND (code IS NULL OR code ~ '^[a-z][a-z0-9_]{0,63}$')),
+    -- The link stays no longer than the owner needs it.
+    CONSTRAINT cloud_account_tasks_link_check CHECK ((state = 'link') = (link IS NOT NULL) AND (state = 'link') = (link_expires_at IS NOT NULL)
+        AND (link IS NULL OR (kind IN ('sign_in', 'add') AND char_length(link) <= 2048 AND link ~ '^https://')))
+);
+CREATE INDEX cloud_account_tasks_created_at_idx ON cloud_account_tasks (created_at DESC, id DESC);
+
+-- One row per reporting app: its version, how often it reports, and what it warns about.
+CREATE TABLE cloud_services (
+    id                      uuid        NOT NULL,
+    version                 text,
+    report_interval_seconds integer,
+    alerts                  jsonb       NOT NULL DEFAULT '[]',
+    updated_at              timestamptz NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT cloud_services_version_check CHECK (version ~ '^[0-9A-Za-z.+_-]{1,64}$'),
+    CONSTRAINT cloud_services_report_interval_check CHECK (report_interval_seconds BETWEEN 1 AND 86400),
+    CONSTRAINT cloud_services_alerts_check CHECK (jsonb_typeof(alerts) = 'array')
+);
+CREATE INDEX cloud_services_updated_at_idx ON cloud_services (updated_at, id);
+
 GRANT SELECT, UPDATE ON cloud_settings TO bothy_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON cloud_places, cloud_accounts, cloud_account_usage, cloud_sessions TO bothy_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cloud_places, cloud_accounts, cloud_account_usage, cloud_sessions,
+    cloud_account_tasks, cloud_services TO bothy_app;
 GRANT SELECT, INSERT, DELETE ON cloud_log_entries TO bothy_app;
 
 -- +goose Down
+DROP TABLE cloud_services;
+DROP TABLE cloud_account_tasks;
 DROP TABLE cloud_log_entries;
 DROP TABLE cloud_sessions;
 DROP TABLE cloud_account_usage;

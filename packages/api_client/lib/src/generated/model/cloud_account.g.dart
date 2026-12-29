@@ -18,6 +18,8 @@ class _$CloudAccount extends CloudAccount {
   @override
   final bool paused;
   @override
+  final bool next;
+  @override
   final CloudUsage? usage;
   @override
   final DateTime? loginExpiresAt;
@@ -33,6 +35,7 @@ class _$CloudAccount extends CloudAccount {
     required this.cloudEnabled,
     required this.localLogin,
     required this.paused,
+    required this.next,
     this.usage,
     this.loginExpiresAt,
     required this.reportedAt,
@@ -53,6 +56,7 @@ class _$CloudAccount extends CloudAccount {
         cloudEnabled == other.cloudEnabled &&
         localLogin == other.localLogin &&
         paused == other.paused &&
+        next == other.next &&
         usage == other.usage &&
         loginExpiresAt == other.loginExpiresAt &&
         reportedAt == other.reportedAt;
@@ -66,6 +70,7 @@ class _$CloudAccount extends CloudAccount {
     _$hash = $jc(_$hash, cloudEnabled.hashCode);
     _$hash = $jc(_$hash, localLogin.hashCode);
     _$hash = $jc(_$hash, paused.hashCode);
+    _$hash = $jc(_$hash, next.hashCode);
     _$hash = $jc(_$hash, usage.hashCode);
     _$hash = $jc(_$hash, loginExpiresAt.hashCode);
     _$hash = $jc(_$hash, reportedAt.hashCode);
@@ -81,6 +86,7 @@ class _$CloudAccount extends CloudAccount {
           ..add('cloudEnabled', cloudEnabled)
           ..add('localLogin', localLogin)
           ..add('paused', paused)
+          ..add('next', next)
           ..add('usage', usage)
           ..add('loginExpiresAt', loginExpiresAt)
           ..add('reportedAt', reportedAt))
@@ -113,6 +119,10 @@ class CloudAccountBuilder
   bool? get paused => _$this._paused;
   set paused(bool? paused) => _$this._paused = paused;
 
+  bool? _next;
+  bool? get next => _$this._next;
+  set next(bool? next) => _$this._next = next;
+
   CloudUsageBuilder? _usage;
   CloudUsageBuilder get usage => _$this._usage ??= CloudUsageBuilder();
   set usage(CloudUsageBuilder? usage) => _$this._usage = usage;
@@ -138,6 +148,7 @@ class CloudAccountBuilder
       _cloudEnabled = $v.cloudEnabled;
       _localLogin = $v.localLogin;
       _paused = $v.paused;
+      _next = $v.next;
       _usage = $v.usage?.toBuilder();
       _loginExpiresAt = $v.loginExpiresAt;
       _reportedAt = $v.reportedAt;
@@ -189,6 +200,11 @@ class CloudAccountBuilder
               paused,
               r'CloudAccount',
               'paused',
+            ),
+            next: BuiltValueNullFieldError.checkNotNull(
+              next,
+              r'CloudAccount',
+              'next',
             ),
             usage: _usage?.build(),
             loginExpiresAt: loginExpiresAt,

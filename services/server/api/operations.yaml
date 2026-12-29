@@ -10,6 +10,8 @@ version: 1
 enabled:             # operationIds that have a handler; sorted ascending
   - abortUpload
   - ackAgentEvents
+  - activateCloudAccount
+  - addCloudAccount
   - addGroupMember
   - addOwner
   - addReaction
@@ -17,6 +19,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - addTeamMember
   - answerAgentInterview
   - answerAutocomplete
+  - answerCloudAccountTask
   - answerCloudSession
   - answerSearchAssist
   - applyImportBatch
@@ -204,10 +207,12 @@ enabled:             # operationIds that have a handler; sorted ascending
   - listAuditEvents
   - listChannelCommands
   - listChannelThreads
+  - listCloudAccountTasks
   - listCloudAccountUsage
   - listCloudAccounts
   - listCloudLog
   - listCloudPlaces
+  - listCloudServices
   - listCloudSessions
   - listComputerDesktops
   - listComputerSessions
@@ -298,6 +303,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - refreshToken
   - registerCommand
   - registerPush
+  - removeCloudAccount
   - removeCommand
   - removeGroupMember
   - removeReaction
@@ -347,6 +353,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - setThreadCloudPlace
   - setThreadTags
   - setThreadTitle
+  - signInCloudAccount
   - startImport
   - startRun
   - startViewAs
@@ -360,6 +367,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - submitCspReport
   - submitTranscript
   - suspendApp
+  - takeCloudAccountTaskAnswer
   - uninstallApp
   - unlinkIdentity
   - unpinMessage

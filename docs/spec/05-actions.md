@@ -224,7 +224,7 @@ Besides grants, an app needs a granted scope (`app_installations.granted_scopes`
 | `user.read` | `users:read` |
 | Event subscriptions, `gateway.connect`, `events.catch_up` | `events:subscribe` |
 | `cost.reconcile.read`, `cost.reconcile.submit` | `costs:reconcile` |
-| `cloud.report.submit`, `cloud.run.read` | `cloud:report` |
+| `cloud.report.submit`, `cloud.run.read`, `cloud.account_task.take` | `cloud:report` |
 | `self.read`, `instance.read`, `status.read`, `command.read`, `agent.read` | no scope; only metadata that every logged-in principal with matching grants sees |
 | `webhook_in.post` | no scope; token of the incoming webhook |
 
@@ -660,8 +660,13 @@ Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 an
 | `cloud.run_place.read` | read where the session of a run works: `local` for a run or a named input of anybody but an active owner, otherwise the place of its existing session, otherwise the switches ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17) | run | agent-self of the run's agent | no | no | no | no | `rl.agent_runtime` |
 | `cloud.settings.read` | read the wishes of the owner for cloud sessions: starts paused, default place, limits ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.settings.set` | change the wishes of the owner for cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |
-| `cloud.account.read` | read the accounts with their used shares, resets and login expiry, and the usage history ([28-cloud-agents.md](28-cloud-agents.md) 17.1, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
+| `cloud.account.read` | read the accounts with their used shares, resets and login expiry, the usage history, the account tasks and the services with their alerts ([28-cloud-agents.md](28-cloud-agents.md) 17.1, 17.8 and 17.9, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.account.pause` | pause an account or end its pause ([28-cloud-agents.md](28-cloud-agents.md) 17.1, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |
+| `cloud.account.activate` | ask the seat service to switch the local machines to an account ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18) | instance | an active owner in a session | yes | yes | yes | no | `rl.write` |
+| `cloud.account.remove` | ask the services to remove an account ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18) | instance | an active owner in a session | yes | yes | yes | no | `rl.write` |
+| `cloud.account.sign_in` | ask a service to sign an account in again or to add one ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18) | instance | an active owner in a session | yes | yes | yes | no | `rl.write` |
+| `cloud.account_task.answer` | enter the code of a sign-in, which stays in memory only ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18) | instance | an active owner in a session | yes | yes | yes | no | `rl.write` |
+| `cloud.account_task.take` | the service that sent the link takes the code of a sign-in once ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18) | instance | app with scope `cloud:report` | no | no | yes | no | `rl.write` |
 | `cloud.session.read` | read the cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.session.stop` | ask the cloud service to stop a cloud session ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |
 | `cloud.session.answer` | say whether a message in doubt is sent again to a cloud session ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |
@@ -672,9 +677,10 @@ Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 an
 
 The switches, accounts, sessions, wishes and the log of the cloud agents belong to the owners of the
 instance: a person who is not an owner, an agent, an app and a personal token get `403 forbidden`.
-Two actions are not for an owner: a runner reads the place of a run it carries with
-`cloud.run_place.read`, and a local service reports with `cloud.report.submit` and checks the run of
-an order with `cloud.run.read` as an app whose one scope is `cloud:report` (R-AZ-39).
+Four actions are not for an owner: a runner reads the place of a run it carries with
+`cloud.run_place.read`, and a local service reports with `cloud.report.submit`, checks the run of
+an order with `cloud.run.read` and takes the code of a sign-in it opened with
+`cloud.account_task.take`, as an app whose one scope is `cloud:report` (R-AZ-39).
 
 ## 5. Agent invocation `agent.invoke`
 

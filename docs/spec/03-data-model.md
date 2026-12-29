@@ -3092,6 +3092,7 @@ Purpose: an account as the services report it, and the owner's wish `paused`. Mo
 | `local_login` | `text` | no | | `CHECK (local_login IN ('none','available','active'))` |
 | `local_login_since` | `timestamptz` | no | | time of `local_login` at the service; an older report does not change it |
 | `paused` | `boolean` | no | `false` | wish; a report never changes it |
+| `next_account` | `boolean` | no | `false` | the account the seat service would switch to |
 | `usage_read_at` | `timestamptz` | yes | | time of the reading |
 | `five_hour_percent` | `integer` | yes | | 0 to 100 |
 | `five_hour_resets_at` | `timestamptz` | yes | | |
@@ -3102,7 +3103,8 @@ Purpose: an account as the services report it, and the owner's wish `paused`. Mo
 | `removed_at` | `timestamptz` | yes | | set for a removed account that is paused |
 
 PK: `id`. FK: none. Checks: percent and reset only with `usage_read_at`; `removed_at IS NULL OR
-(paused AND local_login = 'none')`. Unique: `local_login` `WHERE local_login = 'active'`.
+(paused AND local_login = 'none')`. Unique: `local_login` `WHERE local_login = 'active'`;
+`next_account` `WHERE next_account`.
 Retention: `config`: a report removes the row; a paused one keeps only its ID and the pause, so the
 pause holds when the account comes back.
 
@@ -3134,6 +3136,7 @@ Purpose: a cloud session as the cloud service reports it. Module: `cloud`.
 | `account_id` | `uuid` | yes | | no FK: the session stays after its account |
 | `branch` | `text` | yes | | 1 to 255 characters without a space, a control character, `@` and `~^:?*[\` |
 | `session_ref` | `text` | yes | | session ID `session_...` of the provider |
+| `pull_request_url` | `text` | yes | | https address of a pull or merge request, without a query |
 | `stop_requested_at` | `timestamptz` | yes | | last wish of the owner; NULL again when the session ended after it |
 | `unclear_message_id` | `text` | yes | | 32 hex digits; only with state `message_unclear` |
 | `send_again` | `boolean` | yes | | answer of the owner about `unclear_message_id`; NULL before it |
@@ -3161,6 +3164,45 @@ Purpose: what Bothy started, changed or stopped. Module: `cloud`.
 
 PK: `id`. FK: none. Indexes: `(occurred_at DESC, id DESC)`. Retention: `ops` (period
 `retention.cloud` after `occurred_at`).
+
+#### `cloud_account_tasks`
+
+Purpose: what the owner wants done with an account (28 17.8). The code of a sign-in is never stored,
+and no row names a person. Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | | |
+| `kind` | `text` | no | | `CHECK (kind IN ('activate','remove','sign_in','add'))` |
+| `account_id` | `uuid` | yes | | no FK; NULL only for `add`, until the service names the new account |
+| `label` | `text` | yes | | set exactly for `add`; 1 to 64 characters without `@` |
+| `state` | `text` | no | `'waiting'` | `CHECK (state IN ('waiting','link','checking','done','refused'))` |
+| `code` | `text` | yes | | set exactly for `refused`; lower case code of at most 64 characters |
+| `service_id` | `uuid` | yes | | no FK; the app that does the task, from its first report about it |
+| `link` | `text` | yes | | set exactly in the state `link`; https, at most 2048 characters |
+| `link_expires_at` | `timestamptz` | yes | | set exactly with `link` |
+| `answers` | `integer` | no | `0` | codes the owner entered |
+| `created_at` | `timestamptz` | no | | |
+| `expires_at` | `timestamptz` | no | | an open task counts as `refused` with `expired` from then on |
+| `updated_at` | `timestamptz` | no | | |
+
+PK: `id`. FK: none. Indexes: `(created_at DESC, id DESC)`. Retention: `ops` (period
+`retention.cloud` after `created_at`).
+
+#### `cloud_services`
+
+Purpose: a reporting service with its version and its warnings (28 17.9). Module: `cloud`.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | | the app; no FK |
+| `version` | `text` | yes | | letters, digits, `.`, `+`, `_` and `-`, at most 64 |
+| `report_interval_seconds` | `integer` | yes | | 1 to 86400 |
+| `alerts` | `jsonb` | no | `'[]'` | array of code, account ID and time |
+| `updated_at` | `timestamptz` | no | | last report |
+
+PK: `id`. FK: none. Indexes: `(updated_at, id)`. Retention: `ops` (period `retention.cloud` after
+`updated_at`).
 
 ## 5. Search vectors
 

@@ -102,9 +102,10 @@ def sync_detailed(
     and named in `skipped`, and everything else is stored, also the rest of its session or account: a
     session without a valid branch still reports its state. A whole session is skipped only without a
     valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a
-    log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400
-    is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that
-    is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+    log entry, an alert or news of an account task with any invalid value. A read, change or log time
+    ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or
+    missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024
+    characters (a link: 8192), or a list above its length.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -145,9 +146,10 @@ def sync(
     and named in `skipped`, and everything else is stored, also the rest of its session or account: a
     session without a valid branch still reports its state. A whole session is skipped only without a
     valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a
-    log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400
-    is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that
-    is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+    log entry, an alert or news of an account task with any invalid value. A read, change or log time
+    ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or
+    missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024
+    characters (a link: 8192), or a list above its length.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -183,9 +185,10 @@ async def asyncio_detailed(
     and named in `skipped`, and everything else is stored, also the rest of its session or account: a
     session without a valid branch still reports its state. A whole session is skipped only without a
     valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a
-    log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400
-    is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that
-    is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+    log entry, an alert or news of an account task with any invalid value. A read, change or log time
+    ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or
+    missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024
+    characters (a link: 8192), or a list above its length.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -224,9 +227,10 @@ async def asyncio(
     and named in `skipped`, and everything else is stored, also the rest of its session or account: a
     session without a valid branch still reports its state. A whole session is skipped only without a
     valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a
-    log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400
-    is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that
-    is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+    log entry, an alert or news of an account task with any invalid value. A read, change or log time
+    ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or
+    missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024
+    characters (a link: 8192), or a list above its length.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.

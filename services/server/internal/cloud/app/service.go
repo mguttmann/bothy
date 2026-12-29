@@ -18,10 +18,16 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 )
 
-// Config are the page sizes of the lists, bound by internal/wire.
+// Config are the page sizes of the lists and the limits of the account tasks, bound by
+// internal/wire.
 type Config struct {
 	PageSizeDefault int `config:"api.page_size_default"`
 	PageSizeMax     int `config:"api.page_size_max"`
+	// TaskMaxAge is how long a task stays open, AnswerMaxAge how long the code of the owner stays in
+	// memory, TaskAnswers how many codes one task takes (28 section 17.8).
+	TaskMaxAge   time.Duration `config:"cloud.account_task_max_age"`
+	AnswerMaxAge time.Duration `config:"cloud.account_task_answer_max_age"`
+	TaskAnswers  int           `config:"cloud.account_task_answers"`
 }
 
 // Position is the keyset position of a page: the time and ID of the last item; a zero ID is the
@@ -55,6 +61,8 @@ type Repository interface {
 	Usage(ctx context.Context, account ids.ID, from, to time.Time) ([]cloud.UsageHour, error)
 	Session(ctx context.Context, id ids.ID) (cloud.Session, bool, error)
 	Sessions(ctx context.Context, states []string, threadID ids.ID, before Position, limit int) ([]cloud.Session, error)
+	// EndNextAccount makes every account but except no longer the next one.
+	EndNextAccount(ctx context.Context, except ids.ID) error
 	// PutSession stores a session; ended drops the wish to stop it.
 	PutSession(ctx context.Context, s cloud.SessionReport, ended bool, now time.Time) error
 	// StopSession stores the wish to stop a session in one of states; a second one changes nothing.
@@ -64,7 +72,19 @@ type Repository interface {
 	SessionsToStop(ctx context.Context) ([]cloud.StopRequest, error)
 	MessageAnswers(ctx context.Context) ([]cloud.MessageAnswer, error)
 	AddLog(ctx context.Context, e cloud.LogEntry) error
-	Log(ctx context.Context, before Position, limit int) ([]cloud.LogEntry, error)
+	Log(ctx context.Context, subject ids.ID, before Position, limit int) ([]cloud.LogEntry, error)
+	// ReplaceAccountTask ends the open task that a new one of this kind takes the place of.
+	ReplaceAccountTask(ctx context.Context, kind string, account ids.ID, at time.Time) error
+	AddAccountTask(ctx context.Context, t cloud.AccountTask) error
+	AccountTask(ctx context.Context, id ids.ID) (cloud.AccountTask, bool, error)
+	// AccountTasks returns the newest tasks, OpenAccountTasks the open ones of service or nobody.
+	AccountTasks(ctx context.Context, limit int) ([]cloud.AccountTask, error)
+	OpenAccountTasks(ctx context.Context, service ids.ID, now time.Time) ([]cloud.AccountTask, error)
+	// PutAccountTask stores what can change of a task.
+	PutAccountTask(ctx context.Context, t cloud.AccountTask) error
+	// PutService stores what the service says about itself and that it reported at.
+	PutService(ctx context.Context, id ids.ID, r cloud.Report, at time.Time) error
+	Services(ctx context.Context) ([]cloud.ServiceState, error)
 }
 
 // ThreadFacts are the facts of a thread for its place.
@@ -123,8 +143,9 @@ type Deps struct {
 
 // Service implements the ports of the cloud module.
 type Service struct {
-	cfg Config
-	d   Deps
+	cfg     Config
+	d       Deps
+	answers answers
 }
 
 // Compile-time checks: Service is every port of cloud.

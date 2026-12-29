@@ -23,7 +23,8 @@ part 'cloud_session.g.dart';
 /// * [accountId] - Account the session runs on.
 /// * [branch] - Branch with the result.
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
-/// * [stopRequestedAt] - When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported.
+/// * [pullRequestUrl] - Address of the pull or merge request with the result.
+/// * [stopRequestedAt] - When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.
 /// * [unclearMessageId] - The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
 /// * [sendAgain] - The answer of the owner about `unclear_message_id`; absent before it.
 /// * [url] - Address of the session on claude.ai, made from `session_ref`.
@@ -71,7 +72,11 @@ abstract class CloudSession
   @BuiltValueField(wireName: r'session_ref')
   String? get sessionRef;
 
-  /// When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported.
+  /// Address of the pull or merge request with the result.
+  @BuiltValueField(wireName: r'pull_request_url')
+  String? get pullRequestUrl;
+
+  /// When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended.
   @BuiltValueField(wireName: r'stop_requested_at')
   DateTime? get stopRequestedAt;
 
@@ -168,6 +173,13 @@ class _$CloudSessionSerializer implements PrimitiveSerializer<CloudSession> {
       yield r'session_ref';
       yield serializers.serialize(
         object.sessionRef,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.pullRequestUrl != null) {
+      yield r'pull_request_url';
+      yield serializers.serialize(
+        object.pullRequestUrl,
         specifiedType: const FullType(String),
       );
     }
@@ -302,6 +314,14 @@ class _$CloudSessionSerializer implements PrimitiveSerializer<CloudSession> {
           ) as String?;
           if (valueDes == null) continue;
           result.sessionRef = valueDes;
+          break;
+        case r'pull_request_url':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.pullRequestUrl = valueDes;
           break;
         case r'stop_requested_at':
           final valueDes = serializers.deserialize(
