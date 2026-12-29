@@ -1141,6 +1141,7 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.send_timeout` |  | Cloud service |  | `120s` | longest sending of one message (5.4) |  |
 | `cloud.read_timeout` |  | Cloud service |  | `180s` | longest read of one transcript, all pages (5.5) |  |
 | `cloud.kill_grace` |  | Cloud service |  | `10s` | wait for a killed client (5.2) |  |
+| `cloud.arrival_timeout` |  | Cloud service |  | `1800s` | after that the owner decides about a message without a trace (6.2) |  |
 | `cloud.turn_settle` |  | Cloud service |  | `10s` | shortest time between the two reads that end a turn (7.2) |  |
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |

@@ -20,7 +20,8 @@ folder of its own, never in the everyday one.
 | `launch` | creates a session in a pseudo terminal (5.3) |
 | `sender`, `reader` | one message, one free read (5.4, 5.5) |
 | `marker`, `outbox` | the marker and the messages on disk (6) |
-| `store`, `transcript` | the transcript copy and what its entries say (7) |
+| `store`, `transcript`, `rows` | the transcript copy and what its entries say (7) |
+| `background` | which background work is still open (7.3) |
 | `conversation` | all of it for one session |
 | `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (17.7) |
 | `server`, `desk` | the Unix socket and what is accepted (17.2, 17.3) |

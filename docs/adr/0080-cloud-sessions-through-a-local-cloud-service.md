@@ -58,7 +58,10 @@ reset and login expiry of an account, nothing else of it.
 ### Consequences
 
 - Good, because the runner, and later other agents, give orders without knowing the client.
-- Good, because a doubt never leads to a second sending: the transcript decides, else the owner.
+- Good, because a message is repeated only on proof: a turn that ended after the hand-over and a
+  transcript without the message. Without that proof the service waits, then the owner decides.
+- Bad, because a message that was lost on the way to an idle session needs the owner: nothing in
+  its transcript tells "lost" from "not started yet".
 - Bad, because screens and the transcript request are internal to the client and may change with
   any version. The version is pinned and an unknown form ends the step.
 - Bad, because a session can work on after a stop.
@@ -68,7 +71,7 @@ reset and login expiry of an account, nothing else of it.
 
 ### Confirmation
 
-Tests CA-T01 to CA-T11 of 28 section 13, a test that every state of 28 section 10 has an actor and
+Tests CA-T01 to CA-T18 of 28 section 13, a test that every state of 28 section 10 has an actor and
 a sentence, a test that the defaults of the code are those of 28 section 12, and the live proof
 CA-07.
 

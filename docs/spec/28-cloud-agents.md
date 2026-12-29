@@ -76,8 +76,8 @@ not find its login), `LANG`, `TERM`, `DISABLE_AUTOUPDATER=1` and `CLAUDE_CONFIG_
 folder of the account. The launch adds `CLAUDE_CODE_ASK_BEFORE_CLOUD_UPLOAD=0`, because its folder
 holds only what is meant for the session. Nothing is inherited: a variable of another session would
 make the client that session's child, and an inherited key would replace the login. The everyday
-login folder `~/.claude` is refused, also through a link: another program may renew that login, and
-a renewal makes the other copy worthless.
+login folder `~/.claude` is refused, also through a link or in another spelling: another program may
+renew that login, and a renewal makes the other copy worthless.
 
 ### 5.2 Upper bounds
 
@@ -85,6 +85,11 @@ No wait on a client is without a limit. Each client runs in its own process grou
 group is killed and awaited for `cloud.kill_grace`; a process that is still there is left behind
 and named to the caller. The client also carries the limit itself as an alarm of the operating
 system, so it ends when the cloud service died in the meantime.
+
+**Never started** is a proof of its own. The program that sets the alarm and then becomes the client
+writes a random word to the standard error when it could not become the client, or when the limit
+was over before that. The client never sees the word. An exit code proves nothing: a client that handed
+a message over can end with any code, also with 124 or 127.
 
 ### 5.3 Launch
 
@@ -103,8 +108,8 @@ The client creates a session only in a terminal, so it runs in a pseudo terminal
    `--teleport session_...` when that line is missing. It counts only when the character after it
    was read too: output arrives in pieces, and half an ID is a wrong ID. The title above may name
    another session and is never searched.
-5. A launch without an ID **may still have created a session**, except when the client could not be
-   started at all. It is repeated only on purpose, with the same marker.
+5. A launch without an ID **may still have created a session**, except when the client never
+   started (5.2). It is repeated only on purpose, with the same marker.
 
 The first message is an argument of the client and can be seen in the process list of the host by
 its user and by an administrator. It names the order and carries no secret.
@@ -113,7 +118,8 @@ its user and by an administrator. It names the order and carries no secret.
 
 `-p --cloud <session ID> --output-format json`, with the message on the standard input. The message
 counts as taken only on exit code 0 with `{"ok": true, "session_id": <the same ID>}`. Every other
-outcome proves nothing: the service may have the message although the client failed.
+outcome proves nothing: the service may have the message although the client failed. The one
+exception is a client that never started (5.2).
 
 ### 5.5 Reading
 
@@ -140,7 +146,13 @@ Sending and reading run in an empty private folder that is removed afterwards.
 
 Every message starts with the line `[bothy-message <32 hex digits>]`, random per message. So a
 second "ja" differs from the first. The marker stands first, because then no text can be read as an
-option or as a command of the client, and because a marker quoted further down does not count.
+option or as a command of the client.
+
+The client may join messages that waited together into one prompt, so a marker counts at the start
+of any line of a prompt. No text can carry a foreign one: a marker that the owner quotes is sent
+with a space after its bracket. The tag `task-notification` is treated the same way, so nothing the
+owner quotes looks like a report of background work (7.3); real reports are left out before the
+search.
 
 ### 6.2 Never twice, never lost
 
@@ -151,16 +163,32 @@ option or as a command of the client, and because a marker quoted further down d
 | `taken` | the service took it |
 
 `sending` is on disk before the client starts. Messages go out one after the other. A message that
-is found in `sending`, after an error, a timeout or a crash, goes through these steps:
+is found in `sending`, after an error, a timeout or a crash, goes through the steps below. Only when
+the client never started (5.2) is it `stored` again at once, with the reason.
 
 1. **Wait** until `cloud.send_timeout` plus `cloud.kill_grace` have passed since the hand-over.
    Before that the old client may still deliver it.
-2. **Read** the transcript. While it cannot be read to its end, nothing is sent.
+2. **Read** the transcript. While it cannot be read to its end, nothing is sent, and after
+   `cloud.arrival_timeout` since the hand-over **the owner decides**.
 3. The marker is there: the message is `taken`.
 4. The marker is missing and the transcript was compacted since the hand-over (with one minute for
    different clocks, or at an unknown time): the message may have arrived and been dropped. **The
    owner decides**; nothing is sent.
-5. The marker is missing otherwise: the message is sent again, with the same marker.
+5. The marker is missing, and **a turn of the session ended after the last moment at which the old
+   client could deliver** (with one minute for different clocks, and at least one minute before the
+   read): the message did not arrive. It is sent again, with the same marker. A missing marker
+   alone proves nothing: a busy session shows a message only when it comes to it, which took
+   minutes in a measurement, and a sleeping one has to start its machine first.
+6. The marker is missing and no turn ended: nothing is sent, and the steps start again later. After
+   `cloud.arrival_timeout` since the hand-over **the owner decides**. A message that shows up later
+   is still found.
+
+The first message is proven by the session ID of its launch: it is `taken` with the ID, also when
+the service crashed in between. All times count with the clock of the running process, so a system
+clock that is set back prolongs no wait.
+
+A session belongs to the login folder it was launched or adopted with; the next message wakes a
+sleeping session on that account only.
 
 A marker counts only in a prompt or in a prompt queued during a turn. Text of the session, tool
 results, hook texts, summaries and entries of subagents are quotes.
@@ -171,8 +199,9 @@ results, hook texts, summaries and entries of subagents are quotes.
 
 After a compaction the provider returns only the entries it kept. So each page is appended to the
 copy as soon as it is read, also when a later page fails. An entry is known by its `uuid`, or by a
-digest without one. The copy only grows; a last line that a crash cut off is dropped and read again,
-any other damage is an error. All files belong to the user alone.
+digest without one, and counts as known only once it is on disk: after a failed write the copy is
+as before, and the next read brings the entry again. The copy only grows; a last line that
+a crash cut off is dropped and read again, any other damage is an error. All files belong to the user alone.
 
 ### 7.2 End of a turn
 
@@ -189,13 +218,39 @@ The turn of the last message is over when all of this holds:
 1. every message is `taken`, and the last one is in the copy, or a compaction after it is;
 2. the last entry is a stop summary with `preventedContinuation` false;
 3. the session answered after the message, and no stop hook spoke after the last answer;
-4. no agent is without a report and no background work of the turn is open;
+4. no background work is open (7.3);
 5. two complete reads, at least `cloud.turn_settle` apart, show the same last entry. A stop hook can
    make the session go on some seconds after a stop summary.
 
-Work left open by an **earlier** turn does not count, because the machine sleeps between turns.
 A last entry of any other kind, for example a limit or a refused model, reads as "working". The
 limits of the order end such a run (CA-06).
+
+### 7.3 Background work
+
+A result has its facts in the member `toolUseResult`; many entries lack it, then the text of the
+result counts. A task has several IDs, and any of them, or the ID of its call, names it.
+
+| Form | Entry | Kind |
+|---|---|---|
+| Starts | result of `Agent` or `Task` with `status: async_launched` and `agentId` | agent |
+| Starts | result of `Workflow` with `status: async_launched` and `taskId` | workflow |
+| Starts | result of `Bash` with `backgroundTaskId`, also when a slow command was moved there | command |
+| Starts | result of `Monitor` with `taskId` | watch |
+| Starts | a call of these tools without a result yet, `Bash` only with `run_in_background`; the same with a result that is "not in this copy" | as above |
+| Wakes | result of `SendMessage` with `resumedAgentId`, also with a new ID in `revivedAgentId` | agent |
+| Wakes | report without a status that a person resumed the task | agent |
+| Ends | report with a `<status>`, whatever it says; one report can name several tasks | all |
+| Ends | successful result of `TaskStop` or `KillShell` | all |
+| Ends | result of `TaskOutput` with a finished `task.status` | all |
+
+Refused calls, reports of progress, `TaskOutput` of a running task and the entries of subagents
+start and end nothing.
+
+Agents and workflows count across turns, since a follow-up can come while they work. A command or
+watch, or a call without a result, that an **earlier** turn left open does not count, because the
+machine sleeps between turns. Work that never reports keeps the run open until the limits of the
+order end it. So that the owner can see why a run goes on, the turn state names the oldest open
+work: its kind, its start and its age.
 
 ## 8. Stop
 
@@ -274,6 +329,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.send_timeout` | Cloud service | `120s` | longest sending of one message (5.4) |
 | `cloud.read_timeout` | Cloud service | `180s` | longest read of one transcript, all pages (5.5) |
 | `cloud.kill_grace` | Cloud service | `10s` | wait for a killed client (5.2) |
+| `cloud.arrival_timeout` | Cloud service | `1800s` | after that the owner decides about a message without a trace (6.2) |
 | `cloud.turn_settle` | Cloud service | `10s` | shortest time between the two reads that end a turn (7.2) |
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
@@ -318,13 +374,20 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T02 | A client that hangs, one that cannot be killed, a service that dies | every wait ends; the client ends without the service |
 | CA-T03 | Launch with the trust dialog, in pieces | the one key sequence of 5.3; the whole ID of the `View:` line |
 | CA-T04 | Unknown dialog, also after the trust dialog | no key; launch ended with the screen as reason |
-| CA-T05 | "ja" twice, the second one refused | two markers; only the second is sent again |
-| CA-T06 | Crash between sending and answer, message arrived or not | waits, reads, then `taken` without a second sending, or sent once more |
-| CA-T07 | Transcript unreadable in any way during a repeat | nothing is sent |
+| CA-T05 | "ja" twice, the second one refused | two markers; only the second is sent again, after a finished turn |
+| CA-T06 | Crash between sending and answer, message arrived or not | waits, reads, then `taken` without a second sending, or, after a finished turn, sent once more |
+| CA-T07 | Transcript unreadable in any way during a repeat | nothing is sent (CA-T18 for the end of the wait) |
 | CA-T08 | Compaction between sending and look-up | the owner decides |
 | CA-T09 | Compaction after a message was read | entries stay in the copy; the turn still ends |
 | CA-T10 | End of a turn with hooks, agents, background work and follow-ups | the rows of 7.2 |
 | CA-T11 | Read | control requests only, in an empty folder |
+| CA-T12 | No trace of a message: it waits in a busy session, a turn ended, none ends, crash after the session ID | waits; repeats only after the turn; the owner decides; never sent into its own launch |
+| CA-T13 | Disk full or half a line written while entries are stored | copy as before; the next read brings them |
+| CA-T14 | Every start of 7.3 with every end, also across turns; a stopped workflow | the turn goes on until the work ended, and names the oldest |
+| CA-T15 | Agent woken by a message or a person | open work |
+| CA-T16 | Two messages in one prompt; a text that quotes a marker or a report | both `taken` and the turn ends; the quote is neither |
+| CA-T17 | Client that never started; one that ran and ended with 124 or 127 | `stored` again at once; looked up as in 6.2 |
+| CA-T18 | Transcript that stays unreadable | after `cloud.arrival_timeout` the owner decides |
 | CA-T31 | The service dies once at every write, launch, sending, read and call of the work repository | one session with the order, every message once, the result, clean-up |
 | CA-T32 | More orders than places | the places hold; the oldest order gets the next free one |
 | CA-T33 | Several accounts | most free share of both windows, then fewest sessions |
@@ -362,7 +425,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-02 | Unknown dialogs are never answered. | An answer nobody chose may cost money or give data away. |
 | R-CA-03 | Every wait on the client has a limit, and the client carries it itself. | A client can hang, and the service can die. |
 | R-CA-04 | A marker per message, and look-up before a repeat. | A comparison of texts cannot tell two equal messages apart. |
-| R-CA-05 | After a compaction the owner decides about a missing message. | A guess would send twice or lose it. |
+| R-CA-05 | A message without a trace is repeated only after a later turn ended; after a compaction, or when no turn ends in time, the owner decides. | A guess would send twice or lose it. |
 | R-CA-06 | Entries are stored as they are read. | After a compaction the provider returns only a part. |
 | R-CA-07 | A turn is over only after two equal reads. | A stop hook can let the turn go on. |
 | R-CA-08 | A stopped run ends although the session may still work. | Nothing on the host can end it, and a run that never ends is worse. |

@@ -79,6 +79,15 @@ def test_killed_at_every_point_nothing_is_lost_or_doubled(
                 try:
                     service.until(lambda s=service, o=order: s.order(o).session is not None)
                     service.send(order, "And the tests?", key="follow-up")
+                    service.until(
+                        lambda s=service, o=order: (
+                            s.order(o).cleaned or s.state(o) == "message_unclear"
+                        )
+                    )
+                    if service.state(order) == "message_unclear":
+                        # Lost on its way to an idle session: only the owner can know (6.2).
+                        assert own_texts(service, order) == [], point
+                        service.answer(order, "repeat")
                     service.finish(order)
                     break
                 except KilledError as killed:

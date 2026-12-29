@@ -14,6 +14,10 @@ from typing import Any
 _numbers = itertools.count(1)
 
 
+def moment(at: float) -> str:
+    return datetime.fromtimestamp(at, UTC).isoformat().replace("+00:00", "Z")
+
+
 def entry(kind: str, **members: Any) -> dict[str, Any]:
     number = next(_numbers)
     base = {"type": kind, "uuid": f"00000000-0000-4000-8000-{number:012d}", "isSidechain": False}
@@ -69,4 +73,4 @@ def compaction(at: float | None) -> dict[str, Any]:
     made.pop("timestamp")
     if at is None:
         return made
-    return made | {"timestamp": datetime.fromtimestamp(at, UTC).isoformat().replace("+00:00", "Z")}
+    return made | {"timestamp": moment(at)}

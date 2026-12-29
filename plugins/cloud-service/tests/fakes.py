@@ -26,7 +26,7 @@ from bothy_cloud_service.desk import Desk
 from bothy_cloud_service.engine import Engine
 from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.launch import LaunchProblem, LaunchResult
-from bothy_cloud_service.marker import marker_of
+from bothy_cloud_service.marker import markers_of
 from bothy_cloud_service.orders import Order, Orders
 from bothy_cloud_service.ports import AccountState, Grant, Hold, OwnerRun, Refused, Wait, WorkOrder
 from bothy_cloud_service.reader import ReadError
@@ -80,7 +80,8 @@ class Session:
 class Cloud:
     """Sessions that do their work in the moment a message arrives."""
 
-    def __init__(self) -> None:
+    def __init__(self, now: Callable[[], float]) -> None:
+        self.now = now
         self.sessions: dict[str, Session] = {}
         self.launches: list[str] = []
         self.launch_plan: list[LaunchProblem] = []
@@ -111,7 +112,8 @@ class Cloud:
     def take(self, session: str, text: str) -> None:
         if "Do the order " in text:
             _orders[session] = text.split("Do the order ")[1][:16]
-        self.sessions[session].entries += [e.user(text), *self.reply(session, text)]
+        rows = [e.user(text), *self.reply(session, text)]
+        self.sessions[session].entries += [x | {"timestamp": e.moment(self.now())} for x in rows]
 
     def send(self, settings: Any, session: str, text: str) -> str | None:
         assert self.sessions[session].login == str(settings.config_dir)
@@ -287,7 +289,7 @@ class Service:
         self.now = START
         self.skew = 0.0  # what somebody added to the wall clock
         self.killer = Killer()
-        self.cloud = Cloud()
+        self.cloud = Cloud(lambda: self.now)
         self.accounts = Pool(folder)
         self.work = Work(folder)
         self.runs = Runs()
@@ -375,12 +377,17 @@ class Service:
         """Go on until these orders have ended and are tidied up."""
         self.until(lambda: all(self.order(name).cleaned for name in names))
 
+    def answer(self, order: str, word: str) -> dict[str, Any]:
+        """The owner's word on the message in doubt."""
+        request = {"op": "send", "order": order, "run": RUN, "answer": word}
+        return self.desk.handle(request | {"message": self.order(order).detail})
+
     def session_of(self, name: str) -> Session:
         return self.cloud.sessions[str(self.order(name).session)]
 
 
-def markers(session: Session) -> list[str | None]:
-    return [marker_of(text) for text in session.texts()]
+def markers(session: Session) -> list[str]:
+    return [one for text in session.texts() for one in markers_of(text)]
 
 
 __all__ = [name for name in dir() if not name.startswith("_")]

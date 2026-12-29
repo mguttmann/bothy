@@ -7,6 +7,7 @@ row it once had: one JSON line per entry, only ever appended.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -32,7 +33,9 @@ def private_folder(folder: Path) -> Path:
 def write_private(path: Path, data: object) -> None:
     """Replace `path` by `data` as JSON, whole or not at all, and only for this user."""
     new = path.with_name(path.name + ".new")
-    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as out:
+    new.unlink(missing_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    with os.fdopen(os.open(new, flags, 0o600), "wb") as out:
         out.write(json.dumps(data, ensure_ascii=False).encode())
         out.flush()
         os.fsync(out.fileno())
@@ -51,8 +54,10 @@ class TranscriptStore:
         """Load the copy; a last line that a crash cut off is dropped and read again.
 
         Raises:
-            StoreError: another line is broken.
+            StoreError: another line is broken, or the file is a link.
         """
+        if path.is_symlink():
+            raise StoreError(f"{path.name} is a link")
         self._path = path
         self.entries: list[Entry] = []
         self._known: set[str] = set()
@@ -65,26 +70,46 @@ class TranscriptStore:
                 raise StoreError(f"{path.name}: line {number} is broken") from error
             self.entries.append(entry)
             self._known.add(_key(entry))
-        if len(whole) < len(data):
-            os.truncate(path, len(whole))
+        self._size = len(whole)
 
     def add(self, entries: Iterable[Entry]) -> int:
-        """Append the entries that are not known yet and return their number."""
-        new = []
+        """Append the entries that are not known yet and return their number.
+
+        They count as known only once they are on disk: after a failed write the next read
+        brings them again.
+
+        Raises:
+            OSError: they could not be written; file and memory are as before.
+        """
+        new: dict[str, Entry] = {}
         for entry in entries:
             key = _key(entry)
             if key not in self._known:
-                self._known.add(key)
-                new.append(entry)
+                new.setdefault(key, entry)
         if new:
-            text = "".join(json.dumps(entry, ensure_ascii=True) + "\n" for entry in new)
-            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-            with os.fdopen(os.open(self._path, flags, 0o600), "wb") as out:
-                out.write(text.encode())
-                out.flush()
-                os.fsync(out.fileno())
-            self.entries += new
+            self._append("".join(json.dumps(entry) + "\n" for entry in new.values()).encode())
+            self._known.update(new)
+            self.entries += new.values()
         return len(new)
+
+    def _append(self, data: bytes) -> None:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
+        out = os.open(self._path, flags, 0o600)
+        try:
+            # Also drops what a crash or an earlier failure left behind the last whole line.
+            os.ftruncate(out, self._size)
+            os.lseek(out, self._size, os.SEEK_SET)
+            left = memoryview(data)
+            while left:
+                left = left[os.write(out, left) :]
+            os.fsync(out)
+        except BaseException:
+            with contextlib.suppress(OSError):  # else the next call cuts it off
+                os.ftruncate(out, self._size)
+            raise
+        finally:
+            os.close(out)
+        self._size += len(data)
 
 
 def _key(entry: Entry) -> str:

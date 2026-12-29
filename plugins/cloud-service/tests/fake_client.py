@@ -77,9 +77,15 @@ def _send(world: Path, plan: dict[str, object], argv: list[str], text: str) -> i
     assert isinstance(steps, list)
     starts = (world / "calls.jsonl").read_text(encoding="utf-8").count('"kind": "send"')
     step = steps[starts - 1] if starts <= len(steps) else "take"
-    if step in ("take", "take-queued", "take-hang", "take-silent"):
+    if step == "late":  # it waits in the queue of the busy session; World.release shows it
+        with (world / "late.jsonl").open("a", encoding="utf-8") as out:
+            out.write(json.dumps(text) + "\n")
+        return 0
+    if step.startswith("take"):
         _take(world, text, step == "take-queued")
         (world / "taken").touch()
+    if step.startswith("take-exit-"):
+        return int(step.rpartition("-")[2])
     if step in ("hang", "take-hang"):
         time.sleep(HANG_SECONDS)
     if step == "refuse":

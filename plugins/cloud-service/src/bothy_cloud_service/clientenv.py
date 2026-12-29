@@ -34,7 +34,10 @@ def client_environment(config_dir: Path, *, terminal: bool) -> dict[str, str]:
     account = pwd.getpwuid(os.getuid())
     if not config_dir.is_absolute():
         raise ConfigFolderError("the login folder must be an absolute path")
-    if config_dir.resolve() == (Path(account.pw_dir) / ".claude").resolve():
+    everyday = Path(account.pw_dir) / ".claude"
+    # The same folder can have another spelling where the file system ignores case.
+    same = config_dir.exists() and everyday.exists() and config_dir.samefile(everyday)
+    if same or config_dir.resolve() == everyday.resolve():
         raise ConfigFolderError("the everyday login folder is never used for cloud sessions")
     environment = {
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",

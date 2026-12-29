@@ -24,6 +24,7 @@ class ClientSettings:
         send_timeout: `cloud.send_timeout` in seconds.
         read_timeout: `cloud.read_timeout` in seconds, for all pages of one read.
         kill_grace: `cloud.kill_grace` in seconds.
+        arrival_timeout: `cloud.arrival_timeout` in seconds.
         turn_settle: `cloud.turn_settle` in seconds.
         message_max_bytes: `cloud.message_max_bytes`.
         transcript_max_bytes: `cloud.transcript_max_bytes`, for one read.
@@ -37,6 +38,7 @@ class ClientSettings:
     send_timeout: float = 120.0
     read_timeout: float = 180.0
     kill_grace: float = 10.0
+    arrival_timeout: float = 1800.0
     turn_settle: float = 10.0
     message_max_bytes: int = 48000
     transcript_max_bytes: int = 67108864

@@ -9,11 +9,12 @@ import signal
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
 
-from bothy_cloud_service import process
+from bothy_cloud_service import clientenv, process
 from bothy_cloud_service.clientenv import ConfigFolderError, client_environment
 
 DUMP = "import json, os, signal; print(json.dumps([dict(os.environ), str(signal.getsignal(13))]))"
@@ -79,6 +80,19 @@ def test_the_everyday_login_is_refused(tmp_path: Path) -> None:
         client_environment(Path("relative"), terminal=False)
 
 
+def test_the_everyday_login_under_another_spelling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a file system without regard to case, `.Claude` is the same folder."""
+    (tmp_path / ".claude").mkdir()
+    if not (tmp_path / ".Claude").exists():
+        pytest.skip("this file system tells upper and lower case apart")
+    account = types.SimpleNamespace(pw_dir=str(tmp_path), pw_name="alex")
+    monkeypatch.setattr(clientenv.pwd, "getpwuid", lambda _uid: account)
+    with pytest.raises(ConfigFolderError):
+        client_environment(tmp_path / ".Claude", terminal=False)
+
+
 # CA-T02
 def test_a_hanging_client_is_ended_with_its_group(tmp_path: Path) -> None:
     child = (
@@ -128,8 +142,28 @@ def test_the_limit_holds_without_the_service(tmp_path: Path) -> None:
     assert gone(int(out.stdout))
 
 
+# CA-T17
+def test_a_limit_that_is_over_before_the_start(tmp_path: Path) -> None:
+    ended = process.run(["/usr/bin/touch", "ran"], {}, tmp_path, timeout=-1, grace=5)
+    assert not (tmp_path / "ran").exists()
+    assert ended.never_started or ended.timed_out
+    child = process.start(["/usr/bin/touch", "ran"], {}, tmp_path, timeout=-1, stderr=-1)
+    _, errors = child.communicate(timeout=30)
+    assert process.NEVER_STARTED in errors.decode()
+    assert not (tmp_path / "ran").exists()
+
+
+# CA-T17
+@pytest.mark.parametrize("code", [0, 124, 127])
+def test_a_program_that_ran_did_start(tmp_path: Path, code: int) -> None:
+    ended = process.run(["/bin/sh", "-c", f"exit {code}"], {}, tmp_path, timeout=30)
+    assert (ended.code, ended.never_started) == (code, False)
+
+
+# CA-T17
 def test_a_program_that_is_missing_is_no_exception(tmp_path: Path) -> None:
     ended = process.run([str(tmp_path / "missing")], {}, tmp_path, timeout=30)
-    assert ended.code == process.NOT_STARTED
+    assert ended.never_started
+    assert process.NEVER_STARTED not in ended.errors
     assert "missing" in ended.errors
     assert signal.getsignal(signal.SIGALRM) == signal.SIG_DFL  # nothing leaks into this process

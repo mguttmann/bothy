@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import entries
 import pytest
 
 from bothy_cloud_service.conversation import Conversation
@@ -65,6 +66,18 @@ class World:
 
     def add(self, *entries: dict[str, Any]) -> None:
         self.write([*self.entries(), *entries])
+
+    def release(self) -> None:
+        """The busy session comes to its queue: the late messages enter the transcript."""
+        for line in self._lines("late.jsonl"):
+            self.add(entries.queued(line))
+        (self.folder / "late.jsonl").unlink()
+
+    def finish_turn(self, clock: Clock) -> None:
+        """A turn ends long after the last hand-over, and the clock moves on behind it."""
+        clock.now += 300
+        self.add(entries.says("Done."), entries.stop(timestamp=entries.moment(clock.now)))
+        clock.now += 61
 
     def calls(self, kind: str) -> list[dict[str, Any]]:
         return [call for call in self._lines("calls.jsonl") if call["kind"] == kind]
