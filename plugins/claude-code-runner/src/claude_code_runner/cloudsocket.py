@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""One question to the local cloud service (docs/spec/28-cloud-agents.md 17.2).
+"""One question to the local cloud service (docs/spec/28-cloud-agents.md 20.2).
 
 The service listens on a Unix socket of the same user: one connection carries one request and
 one answer, each a JSON object on one line. The runner, the MCP server of a session

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The tools against the real desk and socket of ``plugins/cloud-service`` (28 17.2, 19.1).
+"""The tools against the real desk and socket of ``plugins/cloud-service`` (28 20.2, 19.1).
 
 `fake_cloud.FakeCloud` plays the service everywhere else; this test shows that the real one takes
 the same requests and that its answers have the members the runner reads.

@@ -147,6 +147,7 @@ from claude_code_runner.causes import (
     turn_end_cause,
 )
 from claude_code_runner.cloudorders import CloudDesk, CloudWatch, guard_settings
+from claude_code_runner.cloudplace import in_cloud, input_may_pass
 from claude_code_runner.commandline import HostedArgs, SessionChoice, build_argv, reported_model
 from claude_code_runner.computer import (
     ComputerPaths,
@@ -396,6 +397,8 @@ class RunState:
         session: The Claude Code session of the first process.
         session_mode: ``new``, ``resume`` or ``bind`` of the payload (09 9.1).
         agent_session: The payload's agent session row, if any.
+        left_cloud: The run starts a session here although the thread has one in the cloud, which
+            it must not continue (28 16.3).
         model: The model.
         tools: The tools of ``scoped``.
         env: The run environment (rebuilt by every pre-check).
@@ -428,6 +431,7 @@ class RunState:
     session: SessionChoice | None = None
     session_mode: str = "new"
     agent_session: AgentSession | None = None
+    left_cloud: bool = False
     model: str = ""
     tools: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
@@ -578,9 +582,9 @@ class RunTurn:
         session = state.agent_session
         started = session is not None and session.started is True
         self.title_request = not started
-        self.report_due = not started
+        self.report_due = not started or state.left_cloud
         self.session_version = str(session.version) if session is not None else "1"
-        self.cost_baseline = _bound_baseline(session)
+        self.cost_baseline = _bound_baseline(None if state.left_cloud else session)
         self.recovery = RecoveryState(compact_supported=COMPACT_IN_PRINT_MODE)
         self.followups = PendingFollowups()
         # The order of the follow-ups while one waits for files or is transcribed.
@@ -746,7 +750,8 @@ class RunTurn:
             self._computer_start(adopt=False)
             await self._computer_list()
             await self._cloud_start(adopt=False)
-            await self._drive(_Attempt(resume=self.session.resume), precheck=False)
+            first = _Attempt(resume=self.session.resume, new_reference=self.state.left_cloud)
+            await self._drive(first, precheck=False)
         except asyncio.CancelledError:
             await self._on_cancelled()
             raise
@@ -2374,6 +2379,11 @@ class RunTurn:
                 # A text that names a code the runner wrote is never passed on (18.5).
                 _warn("followup_carries_owner_code", **ids)
                 return
+            if in_cloud(self.session.ref) and not await input_may_pass(
+                self.handle.client, self.handle.run_id, message_id=message_id
+            ):
+                _log("followup_not_for_cloud", **ids)  # it becomes a run of its author (28 16.4)
+                return
             line = self._followup_line(process, message, line_uuid, prepared)
             # The record knows the line before the CLI can: a runner that adopts the turn maps
             # its echo to the follow-up and patches it absorbed (design note 12 f 3).
@@ -3187,6 +3197,7 @@ class RunTurn:
             "cost_baseline": self.cost_baseline,
             "steps": self.live.state() if self.live is not None else None,
             "cwd": str(self.state.cwd) if self.state.cwd is not None else None,
+            **({"left_cloud": True} if self.state.left_cloud else {}),
         }
         if self.bg_record is not None:
             # A background session is found again by this part, never by a keeper (18.9). It
@@ -3425,7 +3436,8 @@ class RunTurn:
         self.launch_checked = True  # the check of this start counts for its first launch
         await self._reload_context()
         await self._open_turn()
-        await self._drive(_Attempt(resume=self.session.resume), precheck=False)
+        first = _Attempt(resume=self.session.resume, new_reference=self.state.left_cloud)
+        await self._drive(first, precheck=False)
 
     async def _continue_phase(self, phase: str, record: Mapping[str, Any]) -> None:
         if phase == "transcribing":

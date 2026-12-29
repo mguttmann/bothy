@@ -72,6 +72,8 @@ _TEXTS = {
     "effort": "medium",
     "permission_mode": "auto",
     "run_check": "",
+    "server_url": "",
+    "server_token_file": "",  # nosec B105 - the name of a path, no secret
     "accounts": "",
     "work_repository": "",
 }
@@ -93,6 +95,8 @@ class ServiceConfig:
         account_login: its login folder.
         environment: ID of its cloud environment.
         run_check: `module:function` that makes the `RunCheck`; empty refuses every order.
+        server_url: address of the Bothy server for the check of a run.
+        server_token_file: private file with the token of the app that checks.
         accounts: `module:function` that makes the `Accounts`; empty is the one account.
         work_repository: `module:function` that makes the `WorkRepository`; empty refuses.
         starts_paused: whether no new session is started.
@@ -110,6 +114,8 @@ class ServiceConfig:
     account_login: str = ""
     environment: str = ""
     run_check: str = ""
+    server_url: str = ""
+    server_token_file: str = ""
     accounts: str = ""
     work_repository: str = ""
     starts_paused: bool = False

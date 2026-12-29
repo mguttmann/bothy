@@ -1148,7 +1148,7 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
-| `cloud.places_per_account` |  | Cloud service |  | `5` | sessions at once on one account that names no number of its own (17.4); raised by measurement |  |
+| `cloud.places_per_account` |  | Cloud service |  | `5` | sessions at once on one account that names no number of its own (20.4); raised by measurement |  |
 | `cloud.orders_per_run` |  | Cloud service |  | `40` | all orders of one run |  |
 | `cloud.orders_per_day` |  | Cloud service |  | `120` | all orders of any 24 hours |  |
 | `cloud.order_max_depth` |  | Cloud service |  | `1` | 1: an ordered session cannot order |  |
@@ -1181,8 +1181,10 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.account_label` |  | Cloud service |  | empty | label of the account of the shipped provider |  |
 | `cloud.account_login` |  | Cloud service |  | empty | its login folder |  |
 | `cloud.environment` |  | Cloud service |  | empty | ID of its cloud environment |  |
-| `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (17.5) |  |
-| `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (17.3); without it every order is refused |  |
+| `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (20.5) |  |
+| `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (20.3); without it every order is refused; the product ships `bothy_cloud_service.runcheck:server_run_check` |  |
+| `cloud.server_url` |  | Cloud service |  | empty | address of the Bothy server for that check: `https`, or `http` on the host itself |  |
+| `cloud.server_token_file` |  | Cloud service |  | empty | absolute path of the private file (mode `0600`) with the token of the app with the scope `cloud:report` |  |
 | `cloud.work_repository` |  | Cloud service |  | empty | `module:function` of the work repository; without it no order can be prepared |  |
 | `runner.cloud_state_dir` |  | Runner |  | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |  |
 | `runner.cloud_results_repository` |  | Runner |  | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |  |

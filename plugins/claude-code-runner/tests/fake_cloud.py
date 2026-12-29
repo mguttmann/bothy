@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A fake of the local cloud service: its socket, its orders and its health file.
 
-It answers like ``plugins/cloud-service`` (docs/spec/28-cloud-agents.md 17.2 and 17.3), which
+It answers like ``plugins/cloud-service`` (docs/spec/28-cloud-agents.md 20.2 and 20.3), which
 ``tests/unit/test_cloud_contract.py`` holds against the real one. No cloud session exists: a test
 ends an order with `FakeCloud.end`.
 """

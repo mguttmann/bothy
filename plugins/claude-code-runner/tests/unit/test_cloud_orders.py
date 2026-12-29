@@ -9,12 +9,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fake_cloud import FakeCloud
 from scenarios import conftest as scenarios
 
+from claude_code_runner.app import _state_of
 from claude_code_runner.cloudmcp import TOOLS, CloudTools, serve
 from claude_code_runner.cloudorders import Book, CloudDesk, CloudWatch, sweep_cloud, thread_message
 from claude_code_runner.commandline import ArgumentError, SessionChoice, build_argv
@@ -297,3 +298,10 @@ def test_the_sweep_keeps_active_runs(tmp_path: Path) -> None:
         (turns / name).touch()
     sweep_cloud(tmp_path, {"a"})
     assert sorted(p.name for p in turns.iterdir()) == ["a.cloud.mcp.json", "b.json"]
+
+
+def test_a_next_runner_knows_that_the_run_left_the_cloud_session() -> None:
+    """Without it the new session would not be reported after a restart before the launch."""
+    ids = uuid4(), uuid4(), uuid4()
+    assert _state_of({"session_ref": "r", "left_cloud": True}, *ids).left_cloud is True
+    assert _state_of({"session_ref": "r"}, *ids).left_cloud is False

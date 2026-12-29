@@ -403,7 +403,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.account_login` | Cloud service | empty | its login folder |
 | `cloud.environment` | Cloud service | empty | ID of its cloud environment |
 | `cloud.accounts` | Cloud service | empty | `module:function` of another account provider (20.5) |
-| `cloud.run_check` | Cloud service | empty | `module:function` of the check of a run (20.3); without it every order is refused |
+| `cloud.run_check` | Cloud service | empty | `module:function` of the check of a run (20.3); without it every order is refused; the product ships `bothy_cloud_service.runcheck:server_run_check` |
+| `cloud.server_url` | Cloud service | empty | address of the Bothy server for that check: `https`, or `http` on the host itself |
+| `cloud.server_token_file` | Cloud service | empty | absolute path of the private file (mode `0600`) with the token of the app with the scope `cloud:report` |
 | `cloud.work_repository` | Cloud service | empty | `module:function` of the work repository; without it no order can be prepared |
 | `runner.cloud_state_dir` | Runner | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |
 | `runner.cloud_results_repository` | Runner | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |
@@ -468,6 +470,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T69 | The tools against the real socket and rules of the cloud service | same members, same refusals; a run of somebody else and an order of another thread are refused |
 | CA-T70 | Hook: each stage, no place, no service, a hanging service, a call from a subagent, `local: <reason>`, `claude -p` and `claude --bg` in every usual form, a broken call | refused only as in 19.4; everything in doubt passes; the log holds no text of the call |
 | CA-T71 | Check of a run: active, ended, unknown, an answer about another run, no answer | only the first is confirmed (20.3) |
+| CA-T72 | Check over HTTP: `200`, `404`, every other status, a redirect, an answer that does not fit, no server, a token file others can read | taken; refused at once; asked three times, then no word; the token goes nowhere else |
+| CA-T73 | Run of somebody who is no owner in a thread with a cloud session | a new session on the host, which is the one of the thread afterwards |
+| CA-T74 | Run of the owner in such a thread; no answer or no operation on the server | the run ends with the cause; the cloud session stays the one of the thread |
+| CA-T75 | A run without a cloud session, whatever the place; a follow-up of anybody in it | works on the host as before; no question for the follow-up |
+| CA-T76 | Follow-up of somebody else and of the owner in a cloud run; no answer | not passed on and not acknowledged; passed on; not passed on |
 | CA-T81 | Default, channel and thread switch in every combination | the order of 16.2 |
 | CA-T82 | A switch changes while a session exists; the next run of its thread | the session and that run keep their place |
 | CA-T83 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
@@ -489,7 +496,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-05 | launch folder, work repository, import of results | open |
 | CA-06 | service: orders, limits, loop, socket (20) | built against a fake work repository |
 | CA-07 | live proof with recorded screens and transcripts | open |
-| CA-08 | tool of the runner's sessions, check of a run through the server (20.3), result back into the run (19.1 to 19.3) | built against a fake service; the way of the check to the server over HTTP is open |
+| CA-08 | tool of the runner's sessions, check of a run through the server (20.3), result back into the run (19.1 to 19.3), place of a run and of its follow-ups (19.5) | built against fakes; a turn of the runner in the cloud is not part of it |
 | CA-10 | hook on local agents (19.4) | built, not tried with a real client |
 | CA-17 | the switch cloud or local (16) | built |
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
@@ -523,6 +530,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-61 | A session has the tool only while everything it needs is there; otherwise it does not see it. | A tool that always refuses costs attention and invites detours. |
 | R-CA-62 | The end of an order is one line without any foreign text; the report comes only by the call `result`. | A report that arrived as an input would stand where the owner's word stands. |
 | R-CA-63 | The end of an order goes to the session or to the thread, decided by a record that is written first. | Nothing may be lost or told twice when the runner dies. |
+| R-CA-65 | A cloud session is left only on the clear word that no owner triggered the run; in doubt the run ends. | A new session in its place would lose the owner's conversation, and going on could spend the owner's subscription for somebody else. |
 | R-CA-64 | The hook lets every call in doubt through. | A session must never be left without agents because the cloud is away. |
 | R-CA-11 | The switch is read when a session starts, and an existing session keeps its place. | A session cannot move, and work that runs must not change under the owner's hands. |
 | R-CA-12 | A run that no active owner triggered is always local, also when its thread has a cloud session, and an input of somebody else is not passed into a cloud run. | I1: the accounts are personal. |
@@ -778,10 +786,28 @@ this host only. It never reaches a cloud session; what a cloud session may start
 settings of its launch folder (CA-05). Settings an organisation manages can switch off every hook that
 is not its own; the runner does not notice that.
 
+### 19.5 The place of a run and of a follow-up
+
+With `runner.cloud_state_dir` the runner asks for the place before each run (16.3). It has no turn
+in the cloud yet, so:
+
+| Session of the thread | Answer | What the runner does |
+|---|---|---|
+| none, or one on this host | any, or none | works on this host as before; log `cloud_place_works_here` when the switch says `cloud` |
+| `session_...` | `local`, `source` `run` | starts a new session here and reports it with `agent_session.report`; it is the one of the thread afterwards |
+| `session_...` | `cloud` | ends the run with the cause `cloud_session_not_served` |
+| `session_...` | anything else, or none | ends the run with the cause `cloud_place_unknown` |
+
+Before a follow-up goes into a session `session_...` the runner asks with its `message_id` (16.4)
+and passes it on only for `cloud`. Otherwise it stays unacknowledged (log `followup_not_for_cloud`).
+The check stands in the one way every follow-up takes, but no run of this runner has such a
+session before it can work in the cloud. The runner builds no cards, so it passes no interaction on.
+A follow-up into a session on this host asks for nothing.
+
 ## 20. The service
 
-This was section 17 until the server side came in; comments in `plugins/cloud-service` and the
-rulings in [CA-06](../decisions.d/CA-06.md) still call it so.
+This was section 17 until the server side came in; comments in `plugins/cloud-service` still call it
+so.
 
 ### 20.1 Orders on disk
 
@@ -827,16 +853,17 @@ environment.
 ### 20.3 What is accepted
 
 1. **The owner's run.** `start_agent` and `send` need a run that the Bothy server confirms at that
-   moment as running and triggered by the owner. The server has the call: `checkRunLaunch`
-   ([09](09-agents.md) 18.19.6) allows only a running run whose person may still trigger the agent
-   and answers the billing mode; with `personal` that person is the holder of the subscription (I1,
-   I2). Its caller is the agent of the run with its token. The runner has that token, the service
-   has not and does not get it. So the check is an interface (`RunCheck`), CA-08 brings the way to
-   the server, and **until then every order is refused** with `run_check_missing`. The decision is
-   built (`runcheck.ServerRunCheck`): a run the server does not name is refused with
-   `run_not_confirmed`, an ended one with `run_ended`, and no answer or one that does not fit is
-   no yes. It asks through a small interface (`RunSource`); its form over HTTP, with the scope
-   `cloud:report`, is open.
+   moment as active and triggered by an active owner. The service asks `checkCloudRun` (17.6) with
+   the token of an app whose one scope is `cloud:report`
+   (`cloud.run_check = "bothy_cloud_service.runcheck:server_run_check"`). It takes the order only for
+   `200` with `active` true, the same run and a thread and channel ID. `404` is a refusal
+   (`run_not_confirmed`), an ended run too (`run_ended`). Everything else, such as `401`, `403`, an error
+   of the server, no connection or an answer that does not fit, means that the server cannot say:
+   the service asks three times in all, then refuses with `run_not_confirmed_now` and logs the
+   cause as `run_check_failed`; the same request with the same key may come again. The token is read from
+   its private file for each question, goes only to `cloud.server_url`, never through a proxy and
+   never along a redirect. Without `cloud.run_check` **every order is refused** with
+   `run_check_missing`.
 2. **A key.** The same key of the same run gives the same order again, also after its run ended; with
    other content it is refused (`key_conflict`). The keys of messages count per order.
 3. **The limits** of section 12 for orders per run, orders in any 24 hours, depth, text, number and

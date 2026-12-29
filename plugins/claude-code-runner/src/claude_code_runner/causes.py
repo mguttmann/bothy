@@ -83,6 +83,14 @@ CAUSES: dict[str, str] = {
     "session_ref_not_uuid": (
         "The session of this chat is not a Claude Code session ID. Start a new session in this chat"
     ),
+    "cloud_session_not_served": (
+        "The session of this chat runs in the cloud, and this runner cannot continue it yet. "
+        "Start a new session in this chat"
+    ),
+    "cloud_place_unknown": (
+        "The session of this chat runs in the cloud, and the server did not say whether this run "
+        "may continue it. Send the message again"
+    ),
     "unknown_tool_class": "The runner's runner.tool_class is not chat, scoped or host",
     "home_missing": "The runner user has no home folder, which Claude Code needs",
     "organization_needs_key": (

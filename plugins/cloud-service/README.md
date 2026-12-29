@@ -1,8 +1,8 @@
 # Cloud service
 
-Status: built (CA-03, CA-04, CA-06), planned (CA-05, CA-07, the rest of CA-08). The program starts,
-but it refuses every order until a check of the owner's run is configured: its decision is built,
-its way to the server is not (CA-08). It can prepare no order without the work repository (CA-05). Contract:
+Status: built (CA-03, CA-04, CA-06, CA-08), planned (CA-05, CA-07). The program starts,
+but it refuses every order until `run_check` is configured, and it can prepare no order without the
+work repository (CA-05). Contract:
 [28-cloud-agents.md](../../docs/spec/28-cloud-agents.md); reasons:
 [ADR 0080](../../docs/adr/0080-cloud-sessions-through-a-local-cloud-service.md).
 
@@ -23,12 +23,12 @@ folder of its own, never in the everyday one.
 | `store`, `transcript`, `rows` | the transcript copy and what its entries say (7) |
 | `background` | which background work is still open (7.3) |
 | `conversation` | all of it for one session |
-| `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (17.7) |
-| `server`, `desk` | the Unix socket and what is accepted (17.2, 17.3) |
-| `orders`, `engine` | the orders on disk and the loop that carries them through (17.1, 17.4) |
-| `account`, `usage` | the provider for one account and the reading of its usage (17.5) |
+| `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (20.7) |
+| `server`, `desk` | the Unix socket and what is accepted (20.2, 20.3) |
+| `orders`, `engine` | the orders on disk and the loop that carries them through (20.1, 20.4) |
+| `account`, `usage` | the provider for one account and the reading of its usage (20.5) |
 | `ports` | the interfaces: check of a run, accounts, work repository |
-| `runcheck` | the decision about a run on the word of the server (17.3) |
+| `runcheck` | the check of a run at the Bothy server (17.6, 20.3) |
 | `states`, `hostclock`, `journal` | sentences for the owner, trust in the clock, the log |
 
 ## Start
@@ -42,6 +42,9 @@ model = "model-name"
 account_label = "main"
 account_login = "/path/to/login-folder"
 environment = "environment-id"
+run_check = "bothy_cloud_service.runcheck:server_run_check"
+server_url = "https://chat.example.com"
+server_token_file = "/path/to/token-file"  # mode 0600, an app with the scope cloud:report
 
 [repositories]
 example = "/path/to/example-repository"
