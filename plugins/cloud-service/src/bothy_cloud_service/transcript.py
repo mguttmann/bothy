@@ -8,7 +8,7 @@ data of the session: it decides where a message stands and whether a turn is ove
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 from bothy_cloud_service.background import open_tasks
 from bothy_cloud_service.marker import markers_of
@@ -20,6 +20,7 @@ __all__ = [
     "last_text",
     "limit_entry",
     "queue_emptied",
+    "tool_outputs",
     "turn_begin",
     "turn_end",
 ]
@@ -112,6 +113,27 @@ def last_text(entries: Sequence[Entry], start: int) -> str:
             if text.strip():
                 return text
     return ""
+
+
+def tool_outputs(entries: Sequence[Entry]) -> Iterator[tuple[int, str, str]]:
+    """Every shell command of the session itself that succeeded: index of its result, command, text.
+
+    Subagents are left out, and so is a result whose call is not in `entries`.
+    """
+    commands: dict[str, str] = {}
+    for index, entry in enumerate(entries):
+        if entry.get("isSidechain"):
+            continue
+        if entry.get("type") == "assistant":
+            for call in blocks(entry, "tool_use"):
+                arguments = call.get("input")
+                if call.get("name") == "Bash" and isinstance(arguments, dict):
+                    commands[str(call.get("id"))] = str(arguments.get("command"))
+        elif entry.get("type") == "user":
+            for result in blocks(entry, "tool_result"):
+                command = commands.pop(str(result.get("tool_use_id")), None)
+                if command is not None and not result.get("is_error"):
+                    yield index, command, text_of(result.get("content"))
 
 
 def _message_text(entry: Entry) -> str | None:

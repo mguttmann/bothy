@@ -8,7 +8,7 @@ from typing import Any
 
 import entries as e
 import pytest
-from fakes import COMMIT, KilledError, Service, ends, finishes, line, works
+from fakes import COMMIT, FINISH, KilledError, Service, ends, finishes, line, works
 from test_engine import own_texts
 from test_engine_faults import HOUR, boom, cancel, limit_reached, run_for, view
 
@@ -38,7 +38,14 @@ def add(service: Service, order: str, *rows: dict[str, Any]) -> None:
 
 def finish_in_the_cloud(service: Service, order: str) -> None:
     result = e.returns("late", line(order))
-    add(service, order, e.calls("Bash", "late"), result, e.says("All done."), e.stop())
+    add(
+        service,
+        order,
+        e.calls("Bash", "late", command=FINISH),
+        result,
+        e.says("All done."),
+        e.stop(),
+    )
 
 
 def outcome(service: Service, order: str) -> tuple[str, str | None, int]:

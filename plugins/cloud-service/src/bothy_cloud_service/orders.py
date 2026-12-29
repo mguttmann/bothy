@@ -112,11 +112,16 @@ class Order:
         stop_marked: whether the work repository has the stop mark.
         quiet_since: Unix time of the stop, or of the last new entry after it.
         commit: the commit that the session handed over.
+        tree: the tree that it named beside it.
         ref: the reference of the checked commit.
         review: changed paths that the owner must see.
+        secrets: what looks like a secret in the base or, known from there, in the result: `base`
+            or `result`, path and kind.
+        explanation: what the work repository said when it refused the order or its result.
         report: whether the folder holds `report.md`.
         ended_at: Unix time.
         cleaned: whether nothing of the ended work is left to be tidied up.
+        unpublished: whether the clean-up took its branches from the work repository.
         fetched: whether the caller has read the result.
         expired: whether its deletion has begun; nothing wakes it any more.
     """
@@ -165,11 +170,15 @@ class Order:
     stop_marked: bool = False
     quiet_since: float = 0.0
     commit: str = ""
+    tree: str = ""
     ref: str = ""
     review: tuple[str, ...] = ()
+    secrets: tuple[tuple[str, str, str], ...] = ()
+    explanation: str = ""
     report: bool = False
     ended_at: float = 0.0
     cleaned: bool = False
+    unpublished: bool = False
     fetched: bool = False
     expired: bool = False
 
@@ -195,8 +204,10 @@ NEW_WORK: Mapping[str, Any] = {
     "stop_sent": False,
     "quiet_since": 0.0,
     "commit": "",
+    "tree": "",
     "ref": "",
     "review": (),
+    "explanation": "",
     "report": False,
     "ended_at": 0.0,
     "cleaned": False,
@@ -207,7 +218,8 @@ NEW_WORK: Mapping[str, Any] = {
 
 def _loaded(data: dict[str, Any]) -> Order:
     messages = tuple(FollowUp(**message) for message in data["messages"])
-    more = {"phase": Phase(data["phase"]), "messages": messages}
+    secrets = tuple(tuple(place) for place in data["secrets"])
+    more = {"phase": Phase(data["phase"]), "messages": messages, "secrets": secrets}
     lists = {name: tuple(data[name]) for name in ("files", "review", "in_doubt")}
     return Order(**(data | more | lists))
 

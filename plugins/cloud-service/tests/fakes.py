@@ -13,7 +13,6 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import entries as e
@@ -26,13 +25,17 @@ from bothy_cloud_service.desk import Desk
 from bothy_cloud_service.engine import Engine
 from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.launch import LaunchProblem, LaunchResult
+from bothy_cloud_service.launchtree import launch_files
 from bothy_cloud_service.marker import markers_of
 from bothy_cloud_service.orders import Order, Orders
 from bothy_cloud_service.ports import AccountState, Grant, Hold, OwnerRun, Refused, Wait, WorkOrder
 from bothy_cloud_service.reader import ReadError
+from bothy_cloud_service.workrepo import Finding, Imported, Prepared, Refusal
+from bothy_cloud_service.workrepo import Refused as RefusedResult
 
 RUN = "run-1"
 COMMIT = "c" * 40
+FINISH = "python3 .bothy/order.py finish"
 START = 1798550000.0
 
 
@@ -92,11 +95,13 @@ class Cloud:
         self.room: dict[str, int] = {}
         self.reply: Callable[[str, str], list[dict[str, Any]]] = finishes
         self.arguments: list[Any] = []
+        self.launched_from = Path()
 
     def launch(self, settings: Any, order: Any, folder: Path) -> LaunchResult:
         assert folder.is_dir()
         self.launches.append(order.text)
         self.arguments.append(order)
+        self.launched_from = folder
         login = str(settings.config_dir)
         problem = self.launch_plan.pop(0) if self.launch_plan else None
         here = [session for session in self.sessions.values() if session.login == login]
@@ -141,7 +146,7 @@ def finishes(session: str, text: str) -> list[dict[str, Any]]:
     """Do the work at once and print the result line."""
     call = f"call-{len(text)}-{id(text)}"
     return [
-        e.calls("Bash", call),
+        e.calls("Bash", call, command=FINISH),
         e.returns(call, line(_orders[session])),
         e.says("All done."),
         e.stop(),
@@ -203,6 +208,13 @@ class Pool:
         self.released.append(order)
 
 
+def guard(folder: Path, order: str) -> None:
+    """Fill a launch folder with what every session starts from."""
+    for name, data in launch_files({"order": order, "base": "", "input": None}, "x", "").items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+
+
 class Work:
     """The work repository: the calls of `ports.WorkRepository`."""
 
@@ -216,6 +228,8 @@ class Work:
         self.stopped: dict[str, bool] = {}
         self.refusal = ""
         self.report: bytes | None = b"# Report\n"
+        self.base_secrets: tuple[Finding, ...] = ()
+        self.renewed: list[str] = []
         self.failures: list[str] = []
 
     def _fail(self, call: str) -> None:
@@ -227,19 +241,24 @@ class Work:
         self._fail("prepare")
         self.prepared.append((order, base, {name: p.read_bytes() for name, p in files.items()}))
         folder = self.folder / f"launch-{order.id}"
-        folder.mkdir(exist_ok=True)
-        return SimpleNamespace(folder=folder, order=order.id)
+        guard(folder, order.id)
+        return Prepared(order.id, base, folder, "", (), self.base_secrets)
 
     def publish(self, prepared: Any) -> None:
         self._fail("publish")
         self.published.append(prepared.order)
 
-    def import_result(self, order: str, commit: str) -> Any:
+    def renew(self, order: str) -> None:
+        self._fail("renew")
+        self.renewed.append(order)
+
+    def import_result(self, order: str, commit: str, tree: str) -> Any:
         self._fail("import_result")
         self.imported.append(commit)
         if self.refusal:
-            return SimpleNamespace(reason=self.refusal)
-        return SimpleNamespace(ref=f"refs/x/{order}/{commit}", review=("CLAUDE.md",), commit=commit)
+            return RefusedResult(order, commit, Refusal(self.refusal), "invented")
+        ref = f"refs/x/{order}/{commit}"
+        return Imported(order, commit, tree, ref, ("CLAUDE.md",), ("CLAUDE.md",), ())
 
     def read_file(self, commit: str, path: str, max_bytes: int) -> bytes | None:
         del commit, path
@@ -282,16 +301,25 @@ class Inline:
 
 
 class Service:
-    """Desk and loop over one state folder; `restart` is a new process."""
+    """Desk and loop over one state folder; `restart` is a new process.
 
-    def __init__(self, folder: Path, patch: pytest.MonkeyPatch) -> None:
+    `real` makes the work repository from the configuration instead of the fake one.
+    """
+
+    def __init__(
+        self,
+        folder: Path,
+        patch: pytest.MonkeyPatch,
+        real: Callable[[ServiceConfig], Any] | None = None,
+    ) -> None:
         self.folder = folder
         self.now = START
         self.skew = 0.0  # what somebody added to the wall clock
         self.killer = Killer()
         self.cloud = Cloud(lambda: self.now)
         self.accounts = Pool(folder)
-        self.work = Work(folder)
+        self.real, self.patch = real, patch
+        self.work: Any = Work(folder)
         self.runs = Runs()
         self.keys = 0
         source = folder / "source"
@@ -315,9 +343,13 @@ class Service:
         patch.setattr(conversation, "launch", kill("launch", self.cloud.launch))
         patch.setattr(conversation, "send", kill("send", self.cloud.send))
         patch.setattr(conversation, "read_transcript", kill("read", self.cloud.read))
-        for name in ("prepare", "publish", "import_result", "set_stop", "cleanup"):
-            patch.setattr(self.work, name, kill(name, getattr(self.work, name)))
+        self._watch_work()
         self.restart()
+
+    def _watch_work(self) -> None:
+        for name in ("prepare", "publish", "renew", "import_result", "set_stop", "cleanup"):
+            watched = self.killer.around(name, getattr(self.work, name))
+            self.patch.setattr(self.work, name, watched)
 
     def limits(self, **more: Any) -> None:
         self.config = replace(self.config, limits=replace(self.config.limits, **more))
@@ -325,6 +357,9 @@ class Service:
 
     def restart(self) -> None:
         clock = HostClock(lambda: self.now + self.skew, lambda: self.now)
+        if self.real is not None:
+            self.work = self.real(self.config)
+            self._watch_work()
         self.orders = Orders(self.config.state_dir / "orders", clock.now)
         self.engine = Engine(self.config, self.orders, self.accounts, self.work, clock)
         self.desk = Desk(self.config, self.orders, self.runs, clock, self.engine.wake)

@@ -33,8 +33,11 @@ SECRET = "alex-secret-text"
 PARTS = """
 import json, os
 from pathlib import Path
-from types import SimpleNamespace
+from bothy_cloud_service.launchtree import launch_files
 from bothy_cloud_service.ports import OwnerRun, Refused
+from bothy_cloud_service.workrepo import Imported, Prepared
+
+DESCRIBED = {"base": "", "input": None}
 
 class Runs:
     def confirm(self, run):
@@ -45,11 +48,14 @@ class Work:
     def __init__(self, folder): self.folder = folder
     def prepare(self, order, base, files):
         folder = self.folder / order.id
-        folder.mkdir(exist_ok=True)
-        return SimpleNamespace(folder=folder)
+        for name, data in launch_files(DESCRIBED | {"order": order.id}, "x", "").items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(data)
+        return Prepared(order.id, base, folder, "", (), ())
     def publish(self, prepared): pass
-    def import_result(self, order, commit):
-        return SimpleNamespace(ref="refs/x", review=(), commit=commit)
+    def renew(self, order): pass
+    def import_result(self, order, commit, tree):
+        return Imported(order, commit, tree, "refs/x", (), (), ())
     def read_file(self, commit, path, max_bytes): return None
     def set_stop(self, order, *, stopped): pass
     def cleanup(self, order, *, work=False): pass
@@ -191,7 +197,12 @@ def test_killed_in_the_middle_of_a_sending_and_started_again(
     assert program.asks(follow_up)["order"] == order
     line = f"[bothy-result order={order} commit={'c' * 40} tree={'d' * 40}]"
     program.until(lambda: state() == "working")
-    world.add(e.calls("Bash", "c1"), e.returns("c1", line), e.says("Done."), e.stop())
+    world.add(
+        e.calls("Bash", "c1", command="python3 .bothy/order.py finish"),
+        e.returns("c1", line),
+        e.says("Done."),
+        e.stop(),
+    )
     program.until(lambda: state() == "finished")
     result = program.asks({"op": "result", "order": order})
     assert (result["commit"], result["text"]) == ("c" * 40, "Done.")
@@ -307,9 +318,53 @@ def test_configuration(program: Program) -> None:
         load_config(program.folder / "missing.toml")
 
 
+def example(folder: Path) -> Path:
+    """The configuration of the README as a file."""
+    readme = (TESTS.parent / "README.md").read_text(encoding="utf-8")
+    path = folder / "example.toml"
+    path.write_text(readme.split("```toml\n")[1].split("```")[0], encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
+def test_the_work_repository_of_the_example(tmp_path: Path) -> None:
+    path = example(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("[cloud]", "[cloud]\nfile_max_bytes = 5\nresult_max_commits = 7"))
+    work = load_config(path).work_settings()
+    assert (work.file_max_bytes, work.result_max_commits) == (5, 7)
+    assert work.repository.parent == work.folder.parent == Path("/path/to/state")
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('"https://code', '"https://alex:token@code'),
+        ('"https://code', '"http://code'),
+        ('"git@code.example.com:alex/', '"--upload-pack=x '),
+        ('"/path/to/working-rules.md"', '"rules.md"'),
+        ('"/path/to/working-rules.md"', '""'),
+        ("work_session_url", "work_repository"),
+        ("[repositories]", 'work_repository = "parts:work"\n[repositories]'),
+    ],
+)
+def test_a_work_repository_that_is_refused(tmp_path: Path, old: str, new: str) -> None:
+    path = example(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    with pytest.raises(ConfigError, match="work_"):
+        load_config(path)
+
+
 @pytest.mark.parametrize(
     ("old", "new", "said"),
     [
+        (
+            'work_repository = "parts:work"',
+            'work_host_url = "/w"\nwork_session_url = "/w"\nwork_rules_file = "/nonexistent/x"',
+            b"work_rules_file",
+        ),
         ('"parts:runs"', '"parts:missing"', b"module:function"),
         ('account_label = "main"', "", b"account_label"),
         ('"env_example1"', '""', b"environment"),
@@ -323,7 +378,7 @@ def test_a_start_that_fails_says_why(program: Program, old: str, new: str, said:
     assert said in errors
     line = json.loads((program.state / "service.log").read_text().splitlines()[-1])
     assert (line["event"], line["level"]) == ("not_started", "error")
-    assert line["code"] in ("part_missing", "account_missing")
+    assert line["code"] in ("part_missing", "account_missing", "work_file_missing")
 
 
 def test_a_broken_order_is_named_in_log_and_health_file(program: Program) -> None:

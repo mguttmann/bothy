@@ -1155,7 +1155,6 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.order_stop_after` |  | Cloud service |  | `14400s` | then the order is stopped with a notice; also the longest time for preparing, launching and importing |  |
 | `cloud.order_text_max_bytes` |  | Cloud service |  | `32768` | longest text of an order and of a follow-up |  |
 | `cloud.report_max_bytes` |  | Cloud service |  | `1048576` | largest report |  |
-| `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order |  |
 | `cloud.order_max_files` |  | Cloud service |  | `20` | most files of an order |  |
 | `cloud.launch_attempts` |  | Cloud service |  | `2` | launches of one order; a refusal for lack of room does not count |  |
 | `cloud.start_headroom` |  | Cloud service |  | `10` | percent that must be free in both windows for a new session |  |
@@ -1182,7 +1181,22 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.environment` |  | Cloud service |  | empty | ID of its cloud environment |  |
 | `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (17.5) |  |
 | `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (17.3); without it every order is refused |  |
-| `cloud.work_repository` |  | Cloud service |  | empty | `module:function` of the work repository; without it no order can be prepared |  |
+| `cloud.work_host_url` |  | Cloud service |  | empty | address of the work repository for the host, which may write every branch (16.1); without it no order can be prepared |  |
+| `cloud.work_session_url` |  | Cloud service |  | empty | its https address for the sessions |  |
+| `cloud.work_rules_file` |  | Cloud service |  | empty | file with the working rules for every launch folder (16.3) |  |
+| `cloud.work_ssh_key` |  | Cloud service |  | empty | file with the key of the host for an ssh address |  |
+| `cloud.work_repository` |  | Cloud service |  | empty | `module:function` of another work repository, instead of the four above |  |
+| `cloud.git_timeout` |  | Cloud service |  | `600s` | longest git call on the host (16) |  |
+| `cloud.stop_check_interval` |  | Cloud service |  | `60s` | shortest time between two looks of a session at its stop branch (16.4) |  |
+| `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order or of a result (16.5) |  |
+| `cloud.result_max_bytes` |  | Cloud service |  | `536870912` | all new files of one result together (16.5) |  |
+| `cloud.result_max_commits` |  | Cloud service |  | `500` | commits of one result since its base (16.5) |  |
+| `cloud.result_max_entries` |  | Cloud service |  | `1000000` | files and folders of one commit, which is what a checkout creates; also the entries of all different folders that are read (16.5) |  |
+| `cloud.result_max_changes` |  | Cloud service |  | `200000` | changed files and folders of all commits of one result together (16.5) |  |
+| `cloud.result_max_trees` |  | Cloud service |  | `100000` | different folders that are read for the count (16.5) |  |
+| `cloud.result_max_tree_bytes` |  | Cloud service |  | `33554432` | size of those folders in git together (16.5) |  |
+| `cloud.result_max_path_bytes` |  | Cloud service |  | `33554432` | length of all paths of one commit together, and of all changed paths of all commits of one result together (16.5) |  |
+| `cloud.result_check_timeout` |  | Cloud service |  | `600s` | longest check of a fetched result, git and own work together; also of a base (16.5) |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets

@@ -13,13 +13,12 @@ from fakes import (
     Service,
     ends,
     finishes,
-    line,
     markers,
     works,
 )
 
 from bothy_cloud_service.conversation import Conversation
-from bothy_cloud_service.engine import ASK_FOR_RESULT, STOP, WRAP_UP, result_line
+from bothy_cloud_service.engine import ASK_FOR_RESULT, RESTORE, STOP, WRAP_UP
 from bothy_cloud_service.launch import LaunchProblem
 from bothy_cloud_service.orders import Phase
 from bothy_cloud_service.ports import Hold, Wait
@@ -31,8 +30,9 @@ def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Service:
 
 
 def own_texts(service: Service, order: str) -> list[str]:
-    """What the session got after its first message, without the markers."""
-    return [text.split("\n", 1)[1] for text in service.session_of(order).texts()[1:]]
+    """What the session got after its first message, without the markers and the note."""
+    texts = [text.split("\n", 1)[1] for text in service.session_of(order).texts()[1:]]
+    return [text.split(RESTORE[:30])[0] for text in texts]
 
 
 def test_an_order_from_start_to_result(service: Service, tmp_path: Path) -> None:
@@ -349,24 +349,6 @@ def test_the_same_result_line_does_not_count_twice(service: Service) -> None:
     service.finish(order)
     assert service.state(order) == "finished_without_marker"
     assert service.work.imported == [COMMIT]
-
-
-def test_only_a_tool_of_the_session_names_the_result() -> None:
-    import entries as e
-
-    order, mine = "a" * 16, line("a" * 16, "1" * 40)
-    said = [
-        e.user(mine),
-        e.says(mine),
-        e.returns("x", f"quote: {mine}"),
-        e.returns("y", line("b" * 16)),
-    ]
-    assert result_line(said, order) is None
-    side = e.returns("z", mine) | {"isSidechain": True}
-    assert result_line([*said, side], order) is None
-    blocks = e.returns("z", "")
-    blocks["message"]["content"][0]["content"] = [{"type": "text", "text": f"ok\n{mine}\n"}]
-    assert result_line([blocks, *said], order) == "1" * 40
 
 
 # ---- stop ---------------------------------------------------------------------------------------

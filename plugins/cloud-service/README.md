@@ -1,8 +1,7 @@
 # Cloud service
 
-Status: built (CA-03, CA-04, CA-06), planned (CA-05, CA-07, CA-08). The program starts, but it
-refuses every order until a check of the owner's run is configured (CA-08), and it can prepare none
-without the work repository (CA-05). Contract:
+Status: built (CA-03 to CA-06), planned (CA-07, CA-08). The program starts, but it refuses every
+order until a check of the owner's run is configured (CA-08). Contract:
 [28-cloud-agents.md](../../docs/spec/28-cloud-agents.md); reasons:
 [ADR 0080](../../docs/adr/0080-cloud-sessions-through-a-local-cloud-service.md).
 
@@ -23,6 +22,10 @@ folder of its own, never in the everyday one.
 | `store`, `transcript`, `rows` | the transcript copy and what its entries say (7) |
 | `background` | which background work is still open (7.3) |
 | `conversation` | all of it for one session |
+| `workrepo` | the work repository: launch folder, import of results, stop, clean-up (16) |
+| `launchtree`, `_session_order` | the files a session starts from, and the tool that runs there (16.3, 16.4) |
+| `handover` | which commit a session's own transcript names (16.5) |
+| `resultcheck`, `treecount`, `secretscan`, `gitrun` | what a returned commit may hold, how many paths it has, known forms of secrets, and git without settings of the user (16.5) |
 | `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (17.7) |
 | `server`, `desk` | the Unix socket and what is accepted (17.2, 17.3) |
 | `orders`, `engine` | the orders on disk and the loop that carries them through (17.1, 17.4) |
@@ -41,6 +44,11 @@ model = "model-name"
 account_label = "main"
 account_login = "/path/to/login-folder"
 environment = "environment-id"
+run_check = "example_check:make"  # comes with CA-08; without it every order is refused
+work_host_url = "git@code.example.com:alex/example-work.git"
+work_session_url = "https://code.example.com/alex/example-work.git"
+work_rules_file = "/path/to/working-rules.md"
+work_ssh_key = "/path/to/key-of-the-host"
 
 [repositories]
 example = "/path/to/example-repository"
@@ -48,11 +56,21 @@ example = "/path/to/example-repository"
 
 `uv run --locked bothy-cloud-service check-config --config <file>` checks the file,
 `... run --config <file>` starts the service. The state folder needs a short path: a Unix socket
-allows about 100 characters. The template for launchd is
+allows about 100 characters. The host must have accepted the key of the code host before, since
+nobody can answer a question of ssh. The token of the sessions is never in this file (see
+[Cloud environment](#cloud-environment)). The template for launchd is
 [launchd/com.example.bothy-cloud-service.plist](launchd/com.example.bothy-cloud-service.plist).
+
+## Cloud environment
+
+The folder [environment](environment) holds the two blocks that the owner pastes once into a cloud
+environment: `setup.sh` as its setup script and `variables.env` as its variables, with the token of
+the work repository in place of `REPLACE_WITH_THE_TOKEN`. The token is entered there only, never in a
+file of this host (28 section 16.2).
 
 ## Tests
 
 `uv run --locked pytest` needs no network, no login and no Claude Code: a fake client stands in.
 Its screens and transcripts are constructed, not recorded with a real client
-([fixtures](tests/fixtures/README.md)); the live proof CA-07 replaces them.
+([fixtures](tests/fixtures/README.md)); the live proof CA-07 replaces them. The work repository and
+the cloud machines of the tests are local folders.

@@ -26,11 +26,11 @@ from bothy_cloud_service.ports import (
     NoRunCheck,
     NoWorkRepository,
     RunCheck,
-    WorkRepository,
 )
 from bothy_cloud_service.server import SocketServer
 from bothy_cloud_service.store import private_folder, write_private
 from bothy_cloud_service.usage import read_usage
+from bothy_cloud_service.workrepo import WorkRepoError, WorkRepository
 
 __all__ = ["StartError", "serve"]
 
@@ -90,7 +90,7 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
         config,
         orders,
         _part(config, config.accounts, _one_account),
-        _part(config, config.work_repository, _no_work_repository),
+        _part(config, config.work_repository, _shipped_work_repository),
         clock,
     )
     runs: RunCheck = _part(config, config.run_check, _no_run_check)
@@ -168,9 +168,19 @@ def _one_account(config: ServiceConfig) -> Accounts:
     )
 
 
-def _no_work_repository(config: ServiceConfig) -> WorkRepository:
-    del config
-    return NoWorkRepository()
+def _shipped_work_repository(config: ServiceConfig) -> WorkRepository | NoWorkRepository:
+    if not config.work_host_url:
+        return NoWorkRepository()
+    settings = config.work_settings()
+    for path in (settings.rules_file, settings.ssh_key):
+        if path is not None and not path.is_file():
+            text = "work_rules_file or work_ssh_key is no file"
+            raise StartError("work_file_missing", text)
+    try:
+        return WorkRepository(settings)
+    except (OSError, WorkRepoError):
+        text = "the local folders of the work repository cannot be made"
+        raise StartError("work_folder", text) from None
 
 
 def _no_run_check(config: ServiceConfig) -> RunCheck:

@@ -12,7 +12,10 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
+
+from bothy_cloud_service.workrepo import Imported, Prepared, WorkOrder
+from bothy_cloud_service.workrepo import Refused as RefusedResult
 
 __all__ = [
     "AccountState",
@@ -168,57 +171,11 @@ class Accounts(Protocol):
 # ---- the work repository -------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class WorkOrder:
-    """What the work repository needs to know of an order.
-
-    Attributes:
-        id: the ID of the order, 16 hex digits.
-        text: its text.
-        source: path of the local repository that holds the base commit.
-    """
-
-    id: str
-    text: str
-    source: str
-
-
-class Prepared(Protocol):
-    """An order that is ready to be pushed and launched."""
-
-    @property
-    def folder(self) -> Path:
-        """Where the client starts: a repository that holds only the launch commit."""
-
-
-class Imported(Protocol):
-    """A checked commit in the local bare repository."""
-
-    @property
-    def commit(self) -> str:
-        """Its ID."""
-
-    @property
-    def ref(self) -> str:
-        """The reference that keeps it."""
-
-    @property
-    def review(self) -> tuple[str, ...]:
-        """Changed paths that steer agents, hooks or automation; the owner must see them."""
-
-
-class RefusedResult(Protocol):
-    """A commit that was not taken."""
-
-    @property
-    def reason(self) -> str:
-        """The name of the reason."""
-
-
 class WorkRepository(Protocol):
-    """Brings orders into the cloud and results back (CA-05).
+    """Brings orders into the cloud and results back; `workrepo.WorkRepository` is the shipped one.
 
-    `prepare` raises ValueError for an order that can never be prepared.
+    `prepare` raises ValueError for an order that can never be prepared; with a `SecretFoundError`
+    or an `UnusableBaseError` the owner reads its text.
     """
 
     repository: Path
@@ -227,11 +184,14 @@ class WorkRepository(Protocol):
     def prepare(self, order: WorkOrder, base: str, files: Mapping[str, Path]) -> Prepared:
         """Build the launch folder and the branches of `order` on the commit `base`."""
 
-    def publish(self, prepared: Any) -> None:
+    def publish(self, prepared: Prepared) -> None:
         """Push these branches."""
 
-    def import_result(self, order: str, commit: str) -> Imported | RefusedResult:
-        """Fetch and check `commit`; a result has the attribute `ref`, a refusal `reason`."""
+    def renew(self, order: str) -> None:
+        """Push again what `cleanup` took, before a message to an order that had ended."""
+
+    def import_result(self, order: str, commit: str, tree: str) -> Imported | RefusedResult:
+        """Fetch and check `commit`, which has to have the tree `tree`."""
 
     def read_file(self, commit: str, path: str, max_bytes: int) -> bytes | None:
         """A file of an imported commit, None without one; ValueError when it is larger."""
@@ -244,7 +204,7 @@ class WorkRepository(Protocol):
 
 
 class NoWorkRepository:
-    """The default until CA-05 is joined: no order can be prepared."""
+    """The default without a configured one: no order can be prepared."""
 
     repository = Path("/nonexistent")
 
@@ -253,10 +213,13 @@ class NoWorkRepository:
         del order, base, files
         raise ValueError("there is no work repository")
 
-    def publish(self, prepared: Any) -> None:
+    def publish(self, prepared: Prepared) -> None:
         """Never reached: nothing is prepared."""
 
-    def import_result(self, order: str, commit: str) -> Imported | RefusedResult:
+    def renew(self, order: str) -> None:
+        """Never reached: nothing is prepared."""
+
+    def import_result(self, order: str, commit: str, tree: str) -> Imported | RefusedResult:
         """Never reached: nothing is prepared."""
         raise ValueError("there is no work repository")
 

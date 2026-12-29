@@ -46,3 +46,9 @@ reads and takes them along.
   new try after the sleep; the commit stays with the order as unchecked.
 - A mistake in the configuration ends the program with a message to the standard error output only.
   Under launchd nothing keeps it, so neither the log nor the health file says why it does not start.
+- When the service dies after a launch and before it stored the ID of the session, the first session
+  holds the claim and works, and the second one may do nothing. The order ends without a result and
+  shows why; the work of the first session lies in the work repository. The claim names its session,
+  but every session can write a claim, so the service does not follow it.
+- One work repository serves every target of a service. Projects that must not see each other (16.1)
+  need a service each.

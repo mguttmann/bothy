@@ -3,7 +3,7 @@
 
 `service` is the program: `desk` takes orders from the socket, `engine` carries them through.
 `launch` starts a session, `Conversation` keeps its messages and its transcript and tells whether
-its turn is over.
+its turn is over. `WorkRepository` carries an order to the cloud and its result back.
 """
 
 from __future__ import annotations

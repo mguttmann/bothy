@@ -160,7 +160,7 @@ class Desk:
     def status(self, *, order: str) -> dict[str, Any]:
         """Say where an order stands."""
         found = self._get(order)
-        return self._view(found) | {"text": self._text(found)[-2000:]}
+        return self._view(found) | self._findings(found) | {"text": self._text(found)[-2000:]}
 
     def listed(self, *, run: str | None = None) -> dict[str, Any]:
         """Name the orders, newest first, all or those of one run."""
@@ -234,6 +234,7 @@ class Desk:
             )
         report = self._orders.folder(order) / "report.md"
         return self._view(found) | {
+            **self._findings(found),
             "text": self._text(found),
             "commit": found.commit if found.ref else None,
             "unchecked_commit": None if found.ref else found.commit or None,
@@ -363,6 +364,13 @@ class Desk:
     def _text(self, order: Order) -> str:
         path = self._orders.folder(order.id) / "text.json"
         return str(json.loads(path.read_bytes())) if path.exists() else ""
+
+    @staticmethod
+    def _findings(order: Order) -> dict[str, Any]:
+        """What the work repository found; place and kind of a secret, never its value."""
+        members = ("origin", "path", "kind")
+        secrets = [dict(zip(members, place, strict=True)) for place in order.secrets]
+        return {"explanation": order.explanation, "secrets": secrets}
 
     @staticmethod
     def _view(order: Order) -> dict[str, Any]:

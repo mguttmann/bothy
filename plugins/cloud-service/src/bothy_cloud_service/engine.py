@@ -20,9 +20,11 @@ from typing import Any
 
 from bothy_cloud_service.config import ServiceConfig
 from bothy_cloud_service.conversation import Conversation, Delivery, Turn, TurnReading
+from bothy_cloud_service.handover import find_newest, find_result, find_saved
 from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.journal import failure, note
 from bothy_cloud_service.launch import LaunchOrder, LaunchProblem
+from bothy_cloud_service.launchtree import REPORT_FILE, is_guarded
 from bothy_cloud_service.orders import NEW_WORK, FollowUp, Order, Orders, Phase
 from bothy_cloud_service.outbox import MessageState, Outbox
 from bothy_cloud_service.ports import (
@@ -30,14 +32,16 @@ from bothy_cloud_service.ports import (
     AccountState,
     Grant,
     Hold,
+    RefusedResult,
     Wait,
     WorkOrder,
     WorkRepository,
 )
 from bothy_cloud_service.settings import CLOCK_SKEW
 from bothy_cloud_service.store import StoreError, write_private
+from bothy_cloud_service.workrepo import Finding, SecretFoundError, UnusableBaseError
 
-__all__ = ["ASK_FOR_RESULT", "GO_ON", "REPORT_FILE", "STOP", "WRAP_UP", "Engine", "result_line"]
+__all__ = ["ASK_FOR_RESULT", "GO_ON", "RESTORE", "STOP", "WRAP_UP", "Engine"]
 
 FIRST_MESSAGE = (
     "Do the order {id} of the owner. The rules of this folder (CLAUDE.md) say where the order "
@@ -50,13 +54,12 @@ ASK_FOR_RESULT = (
     "Your turn ended without the result line. Commit your work and finish the order as the rules "
     "of your start folder say, so that the result line is printed."
 )
-REPORT_FILE = "bothy-report.md"
-"""Where a session commits its report."""
-
-_RESULT = re.compile(
-    r"^\[bothy-result order=([0-9a-f]{16}) commit=([0-9a-f]{40}) tree=[0-9a-f]{40}\]\s*$",
-    re.MULTILINE,
+RESTORE = (
+    "\n\n(Note of the service for one case only: if this machine said at its start that it was "
+    "rebuilt, run `python3 .bothy/order.py restore {commit}` first, from your start folder and as "
+    "a command of its own. Else ignore this note.)"
 )
+_SECRETS_NAMED = 100
 _REASON = re.compile(r"[a-z0-9_-]{1,60}")
 _WAITING = dict.fromkeys((Hold.LIMIT, Hold.USAGE_UNKNOWN, Hold.RESERVED), "waiting_account")
 _RUNNING = {
@@ -80,29 +83,6 @@ class _NotNowError(Exception):
 
 class _BrokenError(Exception):
     """The stored conversation of an order cannot be read and never will be."""
-
-
-def result_line(entries: Sequence[Mapping[str, Any]], order: str) -> str | None:
-    """The commit of the last result line of `order` that a tool of the session itself printed.
-
-    Text that somebody wrote does not count, only the output of a tool (R7 of the design).
-    """
-    for entry in reversed(entries):
-        message = entry.get("message")
-        content = message.get("content") if isinstance(message, dict) else None
-        if entry.get("type") != "user" or entry.get("isSidechain") or not isinstance(content, list):
-            continue
-        for block in reversed(content):
-            if not isinstance(block, dict) or block.get("type") != "tool_result":
-                continue
-            inner = block.get("content")
-            parts = inner if isinstance(inner, list) else [{"text": inner}]
-            texts = [part.get("text") for part in parts if isinstance(part, dict)]
-            text = "\n".join(text for text in texts if isinstance(text, str))
-            named = [commit for name, commit in _RESULT.findall(text) if name == order]
-            if named:
-                return str(named[-1])
-    return None
 
 
 class Engine:
@@ -390,10 +370,14 @@ class Engine:
             )
         except ValueError as error:
             failure("not_prepared", error, order=order.id)
-            return self._end(order.id, "not_prepared", None, detail="unusable")
+            named = {SecretFoundError: "secret_in_order", UnusableBaseError: "unusable_base"}
+            code = named.get(type(error), "unusable")
+            said = str(error) if type(error) in named else ""  # any other text may show a value
+            return self._end(order.id, "not_prepared", None, detail=code, explanation=said)
         self._work.publish(prepared)
-        folder = str(prepared.folder)
-        self._orders.change(order.id, lambda _: {"phase": Phase.LAUNCHING, "folder": folder})
+        folder, secrets = str(prepared.folder), _places("base", prepared.secrets)
+        ready = {"phase": Phase.LAUNCHING, "folder": folder, "secrets": secrets}
+        self._orders.change(order.id, lambda _: ready)
         return 0.0
 
     def _launch(self, order: Order) -> float | None:
@@ -421,6 +405,8 @@ class Engine:
 
     def _start_client(self, order: Order, conversation: Conversation) -> float | None:
         """Start the client that creates the session, and say what became of it."""
+        if not is_guarded(Path(order.folder)):
+            return self._end(order.id, "not_prepared", None, detail="unguarded_folder")
         now = self._clock.now()
         order = self._orders.change(
             order.id, lambda o: {"attempts": o.attempts + 1, "launched_at": now, "started_at": now}
@@ -488,8 +474,7 @@ class Engine:
             order = self._send_stop(order, conversation)
         for follow_up in order.messages[len(conversation.messages) - 1 :]:
             conversation.queue(follow_up.text, dropped=follow_up.dropped)
-        if conversation.waiting(GO_ON):
-            self._look_before_go_on(order, conversation)
+        self._look_before_sending(order, conversation)
         waits = self._deliver(order, conversation)
         read = conversation.refresh()
         turn = conversation.turn()
@@ -507,13 +492,20 @@ class Engine:
             return waits  # nothing happens in the session before the reset
         return min(self._limits.read_interval, max(1.0, waits), self._time_left(order))
 
-    def _look_before_go_on(self, order: Order, conversation: Conversation) -> None:
-        """Take the message back when the session went on by itself."""
+    def _look_before_sending(self, order: Order, conversation: Conversation) -> None:
+        """Read the session before a message whose sense or note depends on where it stands."""
+        renews = order.unpublished and not order.stop  # it had ended, and its machine may be new
+        goes_on = conversation.waiting(GO_ON)
+        if not renews and not goes_on:
+            return
         if not conversation.refresh().complete:
             self._state(order.id, "unreadable")
             raise _NotNowError("unreadable")
-        if not conversation.turn().limited:
-            conversation.take_back(GO_ON)
+        if goes_on and not conversation.turn().limited:
+            conversation.take_back(GO_ON)  # the session went on by itself
+        if renews:
+            self._work.renew(order.id)
+            self._orders.change(order.id, lambda _: {"unpublished": False})
 
     def _working(self, order: Order, conversation: Conversation, turn: TurnReading) -> float | None:
         """Every message arrived: see how far the session is."""
@@ -736,7 +728,8 @@ class Engine:
             latest = self._orders.change(order.id, lambda o, at=now: _limit_ends(o, at))  # type: ignore[misc]
             if latest.stop and not order.stop:
                 return 1.0  # the next step withdraws what is open
-            got = conversation.deliver()
+            newest = None if order.stop else find_newest(conversation.entries, order.id)
+            got = conversation.deliver(RESTORE.format(commit=newest.commit) if newest else "")
             note("deliver", order=order.id, code=got.kind)
             if got.kind is Delivery.NOT_STARTED:
                 return self._not_started(order.id, got.retry_after, got.detail)
@@ -794,14 +787,15 @@ class Engine:
     def _ended(self, order: Order, conversation: Conversation) -> float | None:
         """The turn is over: import the named commit, or ask once for the result line."""
         had = len(conversation.messages) - 1
-        commit = result_line(conversation.entries_since(order.first), order.id)
+        result = find_result(conversation.entries_since(order.first), order.id)
         may_ask = self._time_up(order) != "stop"  # it would be a further turn over time
 
         def go_on(now: Order) -> dict[str, Any]:
             if now.stop or _new_work(now, had) is not None:
                 return {}  # something came in while the transcript was read
-            if commit is not None:
-                return {"phase": Phase.IMPORTING, "state": "importing", "commit": commit}
+            if result is not None:
+                named = {"commit": result.commit, "tree": result.tree}
+                return {"phase": Phase.IMPORTING, "state": "importing"} | named
             if not now.asked and may_ask:
                 known = _without_own(now, had)
                 return {"asked": True, "messages": (*known, FollowUp(ASK_FOR_RESULT))}
@@ -817,12 +811,10 @@ class Engine:
         if order.stop:
             return self._end(order.id, "stopped", None)
         had = len(self._conversation(order).messages) - 1
-        got = self._work.import_result(order.id, order.commit)
-        ref = getattr(got, "ref", None)
-        if ref is None:
-            reason = str(getattr(got, "reason", ""))
-            return self._end(order.id, "result_refused", had, detail=_named(reason))
-        review = tuple(getattr(got, "review", ()))
+        got = self._work.import_result(order.id, order.commit, order.tree)
+        if isinstance(got, RefusedResult):
+            code, said = _named(got.reason), got.detail
+            return self._end(order.id, "result_refused", had, detail=code, explanation=said)
         try:
             report = self._work.read_file(order.commit, REPORT_FILE, self._limits.report_max_bytes)
         except ValueError:
@@ -833,7 +825,9 @@ class Engine:
             path = self._orders.folder(order.id) / "report.md"
             path.touch(mode=0o600)
             path.write_bytes(report)
-        left = {"ref": ref, "review": review, "report": report is not None}
+        known = tuple(place for place in order.secrets if place[0] == "base")
+        left = {"ref": got.ref, "review": got.review, "report": report is not None}
+        left |= {"secrets": known + _places("result", got.known_secrets)}
         return self._end(order.id, "finished", had, **left)
 
     def _end(self, name: str, state: str, had: int | None, **more: Any) -> float | None:
@@ -851,7 +845,9 @@ class Engine:
         known = self._orders.get(name)
         named = ""
         if conversation is not None and known is not None and known.stop != "owner":
-            named = result_line(conversation.entries_since(known.first), name) or ""
+            entries = conversation.entries_since(known.first)
+            last = find_result(entries, name) or find_saved(entries, name)
+            named = last.commit if last is not None else ""
 
         def end(now: Order) -> dict[str, Any]:
             new = None if had is None else _new_work(now, had)
@@ -898,6 +894,7 @@ class Engine:
         """After the end: remove what is no longer needed, and the order when its time is over."""
         if not order.cleaned:
             self._accounts.release(order.id)
+            self._orders.change(order.id, lambda _: {"unpublished": True})
             self._work.cleanup(order.id)
             self._conversations.pop(order.id, None)
             self._orders.change(
@@ -1027,6 +1024,14 @@ def _left_behind(order: Order, outbox: Conversation | Outbox | None) -> dict[str
 
 def _grant(order: Order) -> Grant:
     return Grant(order.account, Path(order.login), order.environment)
+
+
+def _places(origin: str, found: Sequence[Finding]) -> tuple[tuple[str, str, str], ...]:
+    """What the owner reads of `found`, which can be a very long list."""
+    places = [(origin, finding.path, finding.kind) for finding in found[:_SECRETS_NAMED]]
+    if len(found) > _SECRETS_NAMED:
+        places.append((origin, "", f"{len(found) - _SECRETS_NAMED} more"))
+    return tuple(places)
 
 
 def _named(reason: str) -> str:

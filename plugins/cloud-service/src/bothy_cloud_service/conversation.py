@@ -321,12 +321,15 @@ class Conversation:
                 self._outbox.change(message, state=MessageState.TAKEN)
         return 0.0
 
-    def deliver(self) -> Delivered:
+    def deliver(self, note: str = "") -> Delivered:
         """Bring the oldest open message one step further; never sends one twice blindly.
 
         A message that was handed over before is sent again only when its client can no longer be
         running, a turn of the session ended after that, and the transcript, read to its end
         still later, does not hold the message.
+
+        Args:
+            note: goes out behind the text and is not stored; it may differ each time.
         """
         message = next((m for m in self._outbox.messages if m.state in OPEN), None)
         if message is None:
@@ -339,7 +342,7 @@ class Conversation:
                 return found
         message = self._hand_over(message)
         try:
-            problem = send(self.settings, self.session, marked(message.id, message.text))
+            problem = send(self.settings, self.session, marked(message.id, message.text + note))
         except NeverStartedError as error:
             message = self._outbox.change(message, state=MessageState.STORED)
             wait = self.settings.kill_grace
