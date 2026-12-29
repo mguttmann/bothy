@@ -303,6 +303,21 @@ def test_the_owner_decides_when_the_session_never_comes_to_its_queue(
 
 
 # CA-T12
+def test_a_turn_that_ended_before_the_client_was_gone_proves_nothing(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    """The client may have delivered the message after that turn, into the next one."""
+    world.plan(send=["late", "take"])
+    conversation.queue("ja")
+    conversation.deliver()
+    end = clock.now + conversation.settings.send_timeout + conversation.settings.kill_grace
+    world.add(e.says("Done."), e.stop(timestamp=e.moment(end - 1)))
+    clock.now += 600
+    assert conversation.deliver().kind is Delivery.WAIT
+    assert len(world.calls("send")) == 1
+
+
+# CA-T12
 def test_a_turn_that_ended_just_now_proves_nothing_yet(
     world: World, conversation: Conversation, clock: Clock
 ) -> None:
