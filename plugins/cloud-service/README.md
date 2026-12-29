@@ -1,8 +1,8 @@
 # Cloud service
 
-Status: built (CA-03, CA-04, CA-06), planned (CA-05, CA-07, CA-08). The program starts, but it
-refuses every order until a check of the owner's run is configured (CA-08), and it can prepare none
-without the work repository (CA-05). Contract:
+Status: built (CA-03, CA-04, CA-06), planned (CA-05, CA-07, the rest of CA-08). The program starts,
+but it refuses every order until a check of the owner's run is configured: its decision is built,
+its way to the server is not (CA-08). It can prepare no order without the work repository (CA-05). Contract:
 [28-cloud-agents.md](../../docs/spec/28-cloud-agents.md); reasons:
 [ADR 0080](../../docs/adr/0080-cloud-sessions-through-a-local-cloud-service.md).
 
@@ -28,6 +28,7 @@ folder of its own, never in the everyday one.
 | `orders`, `engine` | the orders on disk and the loop that carries them through (17.1, 17.4) |
 | `account`, `usage` | the provider for one account and the reading of its usage (17.5) |
 | `ports` | the interfaces: check of a run, accounts, work repository |
+| `runcheck` | the decision about a run on the word of the server (17.3) |
 | `states`, `hostclock`, `journal` | sentences for the owner, trust in the clock, the log |
 
 ## Start
