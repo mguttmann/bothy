@@ -543,6 +543,7 @@ the parts it skipped.
    Only a body of a wrong form is refused as a whole with `400`: no JSON, an unknown or missing member,
    a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list
    above its length (5).
+
 4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
    UUID of any version but the zero one, the same one for the same thing every time. How it derives
    one from its own IDs is its matter. The server looks them up only among the entries of this
