@@ -74,6 +74,7 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         del sys.modules[name]
 
 
+# CA-T69
 def test_the_tools_and_the_fake_agree_with_the_service(real: Any, short_dir: Path) -> None:
     tools = CloudTools(real.socket, "run-1", "thread-1", "/srv/results.git")
     text, failed = tools.call("start_agent", ORDER)
@@ -115,6 +116,7 @@ def test_the_tools_and_the_fake_agree_with_the_service(real: Any, short_dir: Pat
     assert real_result["fetched"] is True
 
 
+# CA-T69
 def test_a_run_of_another_person_is_refused_by_the_service(real: Any) -> None:
     text, failed = CloudTools(real.socket, "run-2", "thread-2").call("start_agent", ORDER)
     assert failed
@@ -123,6 +125,7 @@ def test_a_run_of_another_person_is_refused_by_the_service(real: Any) -> None:
         ask(real.socket, {"op": "nothing"}, 5.0)
 
 
+# CA-T69
 def test_another_thread_sees_nothing_of_an_order(real: Any) -> None:
     CloudTools(real.socket, "run-1", "thread-1").call("start_agent", ORDER)
     [order] = ask(real.socket, {"op": "list"}, 5.0)["orders"]

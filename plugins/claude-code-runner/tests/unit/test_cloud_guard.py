@@ -38,6 +38,7 @@ def _order(cloud: FakeCloud, count: int = 1) -> None:
         cloud.op_start_agent(run="run", key=str(len(cloud.orders)), **given)
 
 
+# CA-T70
 @pytest.mark.parametrize("tool", ["Agent", "Task", "Workflow"])
 def test_the_three_stages(cloud: FakeCloud, tool: str) -> None:
     found = {

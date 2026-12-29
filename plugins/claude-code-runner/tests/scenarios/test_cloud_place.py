@@ -50,6 +50,7 @@ def _argv(world: World, mode: dict[str, Any]) -> list[str]:
     return list((launches(world) if mode else world.turns())[-1]["argv"])
 
 
+# CA-T73
 @pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
 async def test_a_run_of_no_owner_leaves_the_cloud_session(
     bg_world: World, short_dir: Path, mode: dict[str, Any]
@@ -76,6 +77,7 @@ async def test_a_run_of_no_owner_leaves_the_cloud_session(
     assert argv[argv.index("--resume") + 1] == ref
 
 
+# CA-T74
 @pytest.mark.parametrize(
     ("place", "code"),
     [
@@ -97,6 +99,7 @@ async def test_a_cloud_session_is_never_replaced_in_doubt(
     assert world.fake.world.current_session(thread)["external_session_ref"] == CLOUD
 
 
+# CA-T75
 @pytest.mark.parametrize("place", [None, ("cloud", "channel"), ("local", "run")])
 async def test_a_plain_local_run_is_as_before(
     world: World, short_dir: Path, place: tuple[str, str] | None
@@ -124,6 +127,7 @@ async def test_without_the_key_nobody_asks(world: World) -> None:
     assert _asked(world) == []
 
 
+# CA-T76
 async def test_a_follow_up_goes_into_a_cloud_run_only_for_an_owner(
     world: World, short_dir: Path, logs: LogLines, monkeypatch: pytest.MonkeyPatch
 ) -> None:

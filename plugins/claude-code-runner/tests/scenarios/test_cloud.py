@@ -158,6 +158,7 @@ async def _quiet(seconds: float = 0.5) -> None:
     await asyncio.sleep(seconds)
 
 
+# CA-T63, CA-T64
 @pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
 async def test_the_run_stays_open_and_the_session_gets_one_line_per_order(
     bg_world: World, cloud: FakeCloud, mode: dict[str, Any], logs: LogLines
@@ -276,6 +277,7 @@ async def test_a_line_leads_to_new_work_in_the_same_session(
     session.close()
 
 
+# CA-T67
 async def test_a_run_that_ended_first_gets_its_result_posted_once(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -302,6 +304,7 @@ async def test_a_run_that_ended_first_gets_its_result_posted_once(
     assert len(_posts(world, run.thread_id)) == 1
 
 
+# CA-T65
 async def test_a_runner_that_dies_leaves_the_session_and_its_orders_to_the_next(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -336,6 +339,7 @@ async def test_a_runner_that_dies_leaves_the_session_and_its_orders_to_the_next(
     session.close()
 
 
+# CA-T67
 async def test_a_message_that_was_sent_but_not_noted_is_not_sent_again(
     bg_world: World, cloud: FakeCloud, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -360,6 +364,7 @@ async def test_a_message_that_was_sent_but_not_noted_is_not_sent_again(
     assert len(_posts(world, run.thread_id)) == 1
 
 
+# CA-T66
 async def test_a_service_that_goes_away_holds_the_run_only_for_a_while(
     bg_world: World, cloud: FakeCloud, logs: LogLines
 ) -> None:
@@ -382,6 +387,7 @@ async def test_a_service_that_goes_away_holds_the_run_only_for_a_while(
     session.close()
 
 
+# CA-T66
 async def test_a_service_that_comes_back_loses_nothing(bg_world: World, cloud: FakeCloud) -> None:
     world = bg_world
     await world.start(_config(world, cloud))
@@ -398,6 +404,7 @@ async def test_a_service_that_comes_back_loses_nothing(bg_world: World, cloud: F
     session.close()
 
 
+# CA-T68
 async def test_the_owners_stop_cancels_the_orders(bg_world: World, cloud: FakeCloud) -> None:
     world = bg_world
     await world.start(_config(world, cloud))
@@ -446,6 +453,7 @@ async def _no_tool(world: World, run: Any) -> None:
     assert not (world.state / "cloud").exists()
 
 
+# CA-T62
 async def test_a_team_run_has_no_tool(bg_world: World, cloud: FakeCloud) -> None:
     world = bg_world
     world.scenario(fixture="happy")
@@ -455,6 +463,7 @@ async def test_a_team_run_has_no_tool(bg_world: World, cloud: FakeCloud) -> None
     assert cloud.seen == []
 
 
+# CA-T62
 async def test_a_run_that_is_not_the_holders_has_no_tool(bg_world: World, cloud: FakeCloud) -> None:
     world = bg_world
     world.fake.world.billing_mode = "organization"
@@ -465,6 +474,7 @@ async def test_a_run_that_is_not_the_holders_has_no_tool(bg_world: World, cloud:
     assert cloud.seen == []
 
 
+# CA-T61
 async def test_without_an_answer_of_the_service_the_session_has_no_tool(
     bg_world: World, cloud: FakeCloud, logs: LogLines
 ) -> None:
@@ -477,6 +487,7 @@ async def test_without_an_answer_of_the_service_the_session_has_no_tool(
     assert "cloud_unavailable" in logs.text
 
 
+# CA-T61
 @pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
 async def test_without_the_key_nothing_changes(
     bg_world: World, cloud: FakeCloud, mode: dict[str, Any]

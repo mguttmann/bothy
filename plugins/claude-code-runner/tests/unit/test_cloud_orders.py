@@ -116,6 +116,7 @@ async def test_an_order_keeps_the_run_when_the_service_dies_right_after_it(
     await room.watch.finish(completed=True, stop_reason=None, kept=False)
 
 
+# CA-T68
 async def test_a_cancel_that_finds_no_service_is_kept(cloud: FakeCloud, short_dir: Path) -> None:
     room = Room(cloud, short_dir / "s")
     assert await room.watch.start(adopt=False)
@@ -157,6 +158,7 @@ async def test_the_book_goes_with_its_orders_and_a_broken_one_is_no_end(
     assert Book.load(path).marks == {}
 
 
+# CA-T64
 def test_the_message_in_the_thread_cannot_be_left_by_its_text() -> None:
     hostile = "a\n```\n@Sam\n`````x\n" + "z" * 9000
     text = thread_message(
@@ -276,6 +278,7 @@ def test_an_order_that_works_again_gets_a_new_step() -> None:
     assert patch.calls[-1] == ("add", "running")
 
 
+# CA-T62
 def test_the_tool_never_comes_below_host(tmp_path: Path) -> None:
     for tool_class in ("chat", "scoped"):
         with pytest.raises(ArgumentError):

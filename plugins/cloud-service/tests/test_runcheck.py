@@ -39,6 +39,7 @@ class Server:
         return self.answer
 
 
+# CA-T71
 def test_an_active_run_of_the_owner_is_confirmed_each_time_anew() -> None:
     server = Server(FACTS)
     check = ServerRunCheck(server)
@@ -145,6 +146,7 @@ def test_404_and_a_name_that_is_no_run_are_a_no_at_once(http: Http, token: Path)
     assert len(http.requests) == 1
 
 
+# CA-T72
 @pytest.mark.parametrize(
     ("status", "body", "code"),
     [
