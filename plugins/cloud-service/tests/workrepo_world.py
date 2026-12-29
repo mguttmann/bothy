@@ -31,6 +31,7 @@ def git(folder: Path, *arguments: str, text: str | None = None) -> str:
     """Run git as a developer would, without the settings of the machine that runs the test."""
     environment = {name: value for name, value in os.environ.items() if name[:4] != "GIT_"}
     environment.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+    environment["XDG_CONFIG_HOME"] = "/dev/null"  # holds a list of ignored files
     for role in ("AUTHOR", "COMMITTER"):
         environment[f"GIT_{role}_NAME"] = "Alex"
         environment[f"GIT_{role}_EMAIL"] = "alex@example.com"

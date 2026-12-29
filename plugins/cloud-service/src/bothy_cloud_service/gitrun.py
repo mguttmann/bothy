@@ -96,6 +96,8 @@ class Git:
             "LC_ALL": "C",
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": "/dev/null",
+            # The user's lists of ignored files and attributes are read without any configuration.
+            "XDG_CONFIG_HOME": "/dev/null",
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_ALLOW_PROTOCOL": "file:https:ssh",
         }
