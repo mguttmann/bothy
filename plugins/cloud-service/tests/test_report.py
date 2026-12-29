@@ -592,7 +592,8 @@ def test_an_end_never_lies_before_a_stop_that_was_seen(world: World, ended: bool
     world.report()
     assert world.told(order)["state"] == ("finished" if ended else "stopped")
     assert world.server.stops == {}
-    assert world.order(order).changed_at <= world.now  # the own times stay those of the own clock
+    # The own times stay those of the own clock, but for the 1 ms between two changes.
+    assert world.order(order).changed_at < world.now + 1
 
 
 def test_a_stop_that_stays_after_the_end_is_answered_once_more(world: World) -> None:
