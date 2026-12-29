@@ -352,6 +352,35 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]C
 	return items, nil
 }
 
+const listStopRequests = `-- name: ListStopRequests :many
+SELECT id, stop_requested_at FROM cloud_sessions WHERE stop_requested_at IS NOT NULL ORDER BY id
+`
+
+type ListStopRequestsRow struct {
+	ID              pgtype.UUID
+	StopRequestedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListStopRequests(ctx context.Context) ([]ListStopRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listStopRequests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStopRequestsRow
+	for rows.Next() {
+		var i ListStopRequestsRow
+		if err := rows.Scan(&i.ID, &i.StopRequestedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsage = `-- name: ListUsage :many
 SELECT hour, five_hour_percent, seven_day_percent FROM cloud_account_usage
 WHERE account_id = $1 AND hour >= $2 AND hour < $3 ORDER BY hour
@@ -413,30 +442,6 @@ func (q *Queries) PausedAccountIDs(ctx context.Context) ([]pgtype.UUID, error) {
 	return items, nil
 }
 
-const sessionIDsToStop = `-- name: SessionIDsToStop :many
-SELECT id FROM cloud_sessions WHERE stop_requested_at IS NOT NULL ORDER BY id
-`
-
-func (q *Queries) SessionIDsToStop(ctx context.Context) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, sessionIDsToStop)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const setAccountPaused = `-- name: SetAccountPaused :one
 UPDATE cloud_accounts SET paused = $1 WHERE id = $2 AND removed_at IS NULL RETURNING id, label, cloud_enabled, local_login, local_login_since, paused, usage_read_at, five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at, login_expires_at, updated_at, removed_at
 `
@@ -469,7 +474,7 @@ func (q *Queries) SetAccountPaused(ctx context.Context, arg SetAccountPausedPara
 }
 
 const stopSession = `-- name: StopSession :exec
-UPDATE cloud_sessions SET stop_requested_at = $1 WHERE id = $2 AND state = ANY($3::text[]) AND stop_requested_at IS NULL
+UPDATE cloud_sessions SET stop_requested_at = $1 WHERE id = $2 AND state = ANY($3::text[])
 `
 
 type StopSessionParams struct {
@@ -478,6 +483,7 @@ type StopSessionParams struct {
 	States []string
 }
 
+// The last wish counts: its time tells the service which work it means.
 func (q *Queries) StopSession(ctx context.Context, arg StopSessionParams) error {
 	_, err := q.db.Exec(ctx, stopSession, arg.At, arg.ID, arg.States)
 	return err

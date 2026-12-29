@@ -95,8 +95,8 @@ def sync_detailed(
 
      A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it
     stops the session and reports the end. Until then the session shows `stop_requested_at` and its old
-    state. A second wish and one for a session that ended change nothing. The session may still work for
-    a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+    state. A second wish renews the time, and one for a session that ended changes nothing. The session
+    may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -132,8 +132,8 @@ def sync(
 
      A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it
     stops the session and reports the end. Until then the session shows `stop_requested_at` and its old
-    state. A second wish and one for a session that ended change nothing. The session may still work for
-    a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+    state. A second wish renews the time, and one for a session that ended changes nothing. The session
+    may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -164,8 +164,8 @@ async def asyncio_detailed(
 
      A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it
     stops the session and reports the end. Until then the session shows `stop_requested_at` and its old
-    state. A second wish and one for a session that ended change nothing. The session may still work for
-    a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+    state. A second wish renews the time, and one for a session that ended changes nothing. The session
+    may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -199,8 +199,8 @@ async def asyncio(
 
      A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it
     stops the session and reports the end. Until then the session shows `stop_requested_at` and its old
-    state. A second wish and one for a session that ended change nothing. The session may still work for
-    a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+    state. A second wish renews the time, and one for a session that ended changes nothing. The session
+    may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
 
     Args:
         cloud_session_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

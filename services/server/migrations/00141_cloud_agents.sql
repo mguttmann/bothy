@@ -116,7 +116,8 @@ CREATE TABLE cloud_sessions (
         'limit_reached', 'login_expired', 'paid_usage_on', 'machine_lost', 'finished',
         'finished_without_marker', 'import_failed', 'limit_too_long', 'records_broken', 'result_refused',
         'stopping', 'stopped', 'platform_tools', 'out_of_time', 'unknown')),
-    CONSTRAINT cloud_sessions_branch_check CHECK (branch ~ '^[^[:cntrl:][:space:]~^:?*\\@[]{1,255}$'),
+    -- The characters one by one: a class such as [:space:] would also mean the spaces of Unicode.
+    CONSTRAINT cloud_sessions_branch_check CHECK (branch ~ '^[^\u0001-\u0020\u007f~^:?*\\@[]{1,255}$'),
     CONSTRAINT cloud_sessions_session_ref_check CHECK (session_ref ~ '^session_[A-Za-z0-9_-]{1,128}$'),
     CONSTRAINT cloud_sessions_unclear_message_id_check CHECK (unclear_message_id IS NULL OR
         (unclear_message_id ~ '^[0-9a-f]{32}$' AND state = 'message_unclear')),

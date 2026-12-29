@@ -14,11 +14,11 @@ class _$CloudAccountReport extends CloudAccountReport {
   @override
   final bool cloudEnabled;
   @override
-  final CloudLocalLogin localLogin;
+  final String localLogin;
   @override
   final DateTime localLoginSince;
   @override
-  final CloudUsage? usage;
+  final CloudUsageReport? usage;
   @override
   final DateTime? loginExpiresAt;
 
@@ -101,19 +101,19 @@ class CloudAccountReportBuilder
   bool? get cloudEnabled => _$this._cloudEnabled;
   set cloudEnabled(bool? cloudEnabled) => _$this._cloudEnabled = cloudEnabled;
 
-  CloudLocalLogin? _localLogin;
-  CloudLocalLogin? get localLogin => _$this._localLogin;
-  set localLogin(CloudLocalLogin? localLogin) =>
-      _$this._localLogin = localLogin;
+  String? _localLogin;
+  String? get localLogin => _$this._localLogin;
+  set localLogin(String? localLogin) => _$this._localLogin = localLogin;
 
   DateTime? _localLoginSince;
   DateTime? get localLoginSince => _$this._localLoginSince;
   set localLoginSince(DateTime? localLoginSince) =>
       _$this._localLoginSince = localLoginSince;
 
-  CloudUsageBuilder? _usage;
-  CloudUsageBuilder get usage => _$this._usage ??= CloudUsageBuilder();
-  set usage(CloudUsageBuilder? usage) => _$this._usage = usage;
+  CloudUsageReportBuilder? _usage;
+  CloudUsageReportBuilder get usage =>
+      _$this._usage ??= CloudUsageReportBuilder();
+  set usage(CloudUsageReportBuilder? usage) => _$this._usage = usage;
 
   DateTime? _loginExpiresAt;
   DateTime? get loginExpiresAt => _$this._loginExpiresAt;

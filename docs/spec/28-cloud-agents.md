@@ -305,12 +305,12 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T14 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
 | CA-T15 | A runner that never asks for the place | its runs work as before |
 | CA-T16 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; a suspended app | `403`, nothing changed; `401` |
-| CA-T17 | Report: empty, repeated, late, at the same time, with something 17.5 skips, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad part is left out and named; `unknown` and named; `400`; one active login; still paused |
+| CA-T17 | Report: empty, repeated, late, at the same time, with every value 17.5 skips and with spaces of Unicode in a branch, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad value is left out and named, so an end with a bad branch still ends the session and its stop; `unknown` and named; `400`; one active login; still paused |
 | CA-T18 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T19 | Retention of history, sessions and log | only rows before the cutoff go |
 | CA-T20 | Check of a run: of the owner, ended, of another person, of a removed owner, unknown, in a deleted thread or channel; as anyone but the app | `200` for the first two; one and the same `404`; `403` |
 | CA-T21 | A follow-up and an interaction of another person and of the owner in a cloud run | `local` and `cloud`; the follow-up not passed on becomes a local run |
-| CA-T22 | Stop, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
+| CA-T22 | Stop with its time, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
 | CA-T23 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
 | CA-T24 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
 
@@ -469,7 +469,9 @@ service with the answer of its next report; nothing reaches the service at once.
 | `stopCloudSession` | the session ends; section 8 says what that means | the service reports a state whose run state is `completed`, `failed` or `cancelled` |
 | `answerCloudSession` | the message in doubt is sent again, or not | the service reports another state or another message |
 
-A stop can be repeated and changes nothing for a session that ended. Until the end is reported the
+The wish goes to the service with its time (`stop_requests`), and it means the work of before that
+time: a service that never reported an end does not stop later work by an old wish. A repeated stop
+renews the time; it changes nothing for a session that ended. Until the end is reported the
 session shows its old state and `stop_requested_at`. Work that a later message starts in the same
 session is not stopped by an old wish, because the end took the wish away.
 
@@ -506,16 +508,27 @@ the parts it skipped.
 2. **Every member is optional.** An empty report only reads the wishes. What is not named stays as
    it is; an account goes only through `removed_account_ids`, with its history, and its sessions
    and log entries stay.
-3. **A bad part is skipped, not the report.** One wrong entry must not keep a pause or a stop from
-   the service. So an invalid part is not stored and named in `skipped` with the pointer to its
-   member, and all other parts are stored in one transaction. Skipped are: an unknown thread; a
-   second `active` account; the zero UUID as an ID; the removal of an account that the same report
-   names; a label with an `@` or a control character; a branch that git does not allow or with an
-   `@`; a wrong session or message ID; a text with the known form of a key or token; and a time before 2020 or,
-   for resets and expiry, more than ten years ahead. Only a body of a wrong form, for example with an
-   unknown member, is refused as a whole with `400`. A session in a state that the server does not
-   know is stored all the same, as `unknown` (10) and without a message ID, and only its state is
-   named in `skipped`.
+3. **A bad value is skipped, not what stands around it.** One wrong value must not keep a pause or a
+   stop from the service, nor the end of a session from the owner. So an invalid value is not stored
+   and named in `skipped` with the pointer to its member, and everything else is stored in one
+   transaction:
+
+   | Part | Skipped as a whole | Otherwise |
+   |---|---|---|
+   | Session | `id` or `changed_at` invalid | a wrong branch, session or message ID, an unknown thread and the zero UUID count as absent; an unknown state is stored as `unknown` (10) without a message ID |
+   | Account | `id` invalid; `label` invalid and the account is new | a known account keeps its label; a wrong `local_login` or its time and a second `active` keep the stored login, `none` for a new account; a wrong reading, window, reset or expiry counts as absent |
+   | Removal of an account | the same report names the account | |
+   | Log entry | any value invalid | |
+
+   Invalid are the zero UUID as an ID; a label with an `@`, a control character or not of 1 to 64
+   characters; a branch with a space, a control character, an `@` or one of `~^:?*[\`, with `/`, `.` or
+   `-` as its first character, or longer than 255; a text with the known form of a key or token; a share
+   outside 0 to 100; and a time before 2020 or, for resets and expiry, more than ten years ahead. A
+   branch is not checked against the rest of the rules of git.
+
+   Only a body of a wrong form is refused as a whole with `400`: no JSON, an unknown or missing member,
+   a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list
+   above its length (5).
 4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
    UUID of any version but the zero one, the same one for the same thing every time. How it derives
    one from its own IDs is its matter. The server looks them up only among the entries of this

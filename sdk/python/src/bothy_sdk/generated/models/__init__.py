@@ -190,6 +190,7 @@ from .cloud_local_login import CloudLocalLogin
 from .cloud_log_action import CloudLogAction
 from .cloud_log_entry import CloudLogEntry
 from .cloud_log_page import CloudLogPage
+from .cloud_log_report import CloudLogReport
 from .cloud_log_subject import CloudLogSubject
 from .cloud_message_answer import CloudMessageAnswer
 from .cloud_place import CloudPlace
@@ -211,10 +212,13 @@ from .cloud_session_report import CloudSessionReport
 from .cloud_session_state import CloudSessionState
 from .cloud_settings import CloudSettings
 from .cloud_settings_put import CloudSettingsPut
+from .cloud_stop_request import CloudStopRequest
 from .cloud_usage import CloudUsage
 from .cloud_usage_history import CloudUsageHistory
 from .cloud_usage_hour import CloudUsageHour
+from .cloud_usage_report import CloudUsageReport
 from .cloud_usage_window import CloudUsageWindow
+from .cloud_usage_window_report import CloudUsageWindowReport
 from .cloud_wishes import CloudWishes
 from .command import Command
 from .command_autocomplete_requested_event import CommandAutocompleteRequestedEvent
@@ -1191,6 +1195,7 @@ __all__ = (
     "CloudLogAction",
     "CloudLogEntry",
     "CloudLogPage",
+    "CloudLogReport",
     "CloudLogSubject",
     "CloudMessageAnswer",
     "CloudPlace",
@@ -1212,10 +1217,13 @@ __all__ = (
     "CloudSessionState",
     "CloudSettings",
     "CloudSettingsPut",
+    "CloudStopRequest",
     "CloudUsage",
     "CloudUsageHistory",
     "CloudUsageHour",
+    "CloudUsageReport",
     "CloudUsageWindow",
+    "CloudUsageWindowReport",
     "CloudWishes",
     "Command",
     "CommandAutocompleteRequestedEvent",

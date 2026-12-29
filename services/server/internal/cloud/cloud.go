@@ -262,13 +262,20 @@ type LogPage struct {
 
 // SessionReport is the current state of one session in a report.
 type SessionReport struct {
-	ID                  ids.ID
-	State               string
-	ChangedAt           time.Time
-	ThreadID, AccountID ids.ID
+	ID        ids.ID
+	State     string
+	ChangedAt time.Time
+	// ThreadID and AccountID are nil when absent; the zero ID is a value that is refused.
+	ThreadID, AccountID *ids.ID
 	Branch, SessionRef  string
 	// UnclearMessageID is the message in doubt in the state message_unclear.
 	UnclearMessageID string
+}
+
+// StopRequest is the wish of the owner that a session ends, with the time of the last one.
+type StopRequest struct {
+	SessionID   ids.ID
+	RequestedAt time.Time
 }
 
 // MessageAnswer is the answer of the owner whether a message in doubt is sent again.
@@ -291,7 +298,7 @@ type Answer struct {
 	Settings       Settings
 	PausedAccounts []ids.ID
 	// StopSessions are the open sessions the owner wants to end.
-	StopSessions   []ids.ID
+	StopSessions   []StopRequest
 	MessageAnswers []MessageAnswer
 	// Skipped names the parts of the report that were not stored.
 	Skipped []errs.FieldError

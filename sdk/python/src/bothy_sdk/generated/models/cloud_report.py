@@ -10,7 +10,7 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.cloud_account_report import CloudAccountReport
-    from ..models.cloud_log_entry import CloudLogEntry
+    from ..models.cloud_log_report import CloudLogReport
     from ..models.cloud_session_report import CloudSessionReport
 
 
@@ -28,13 +28,13 @@ class CloudReport:
             `accounts` too is not removed. A pause holds again when the account comes back.
         sessions (list[CloudSessionReport] | Unset): Cloud sessions to create or replace. More than 200 in one report
             are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is.
-        log (list[CloudLogEntry] | Unset): New log entries.
+        log (list[CloudLogReport] | Unset): New log entries.
     """
 
     accounts: list[CloudAccountReport] | Unset = UNSET
     removed_account_ids: list[UUID] | Unset = UNSET
     sessions: list[CloudSessionReport] | Unset = UNSET
-    log: list[CloudLogEntry] | Unset = UNSET
+    log: list[CloudLogReport] | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         accounts: list[dict[str, Any]] | Unset = UNSET
@@ -82,7 +82,7 @@ class CloudReport:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.cloud_account_report import CloudAccountReport
-        from ..models.cloud_log_entry import CloudLogEntry
+        from ..models.cloud_log_report import CloudLogReport
         from ..models.cloud_session_report import CloudSessionReport
 
         d = dict(src_dict)
@@ -114,11 +114,11 @@ class CloudReport:
                 sessions.append(sessions_item)
 
         _log = d.pop("log", UNSET)
-        log: list[CloudLogEntry] | Unset = UNSET
+        log: list[CloudLogReport] | Unset = UNSET
         if _log is not UNSET:
             log = []
             for log_item_data in _log:
-                log_item = CloudLogEntry.from_dict(log_item_data)
+                log_item = CloudLogReport.from_dict(log_item_data)
 
                 log.append(log_item)
 

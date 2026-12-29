@@ -22357,7 +22357,7 @@ paths:
       summary: Ask to stop a cloud session
       tags: [Cloud]
       description: |-
-        A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+        A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish renews the time, and one for a session that ended changes nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
       x-authz-action: cloud.session.stop
       x-rate-limit-class: rl.write
       parameters:
@@ -22582,7 +22582,7 @@ paths:
       summary: Report accounts, cloud sessions and log entries
       tags: [Cloud]
       description: |-
-        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
+        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
       x-authz-action: cloud.report.submit
       x-rate-limit-class: rl.write
       parameters:
@@ -22649,6 +22649,7 @@ paths:
                       updated_at: '2026-12-29T09:30:00.000Z'
                     paused_account_ids: []
                     stop_session_ids: []
+                    stop_requests: []
                     message_answers: []
                     skipped: []
         '400':
@@ -37880,7 +37881,7 @@ components:
           type: string
           pattern: '^session_[A-Za-z0-9_-]{1,128}$'
         stop_requested_at:
-          description: 'When the owner asked to stop the session; absent without the wish and once the session ended.'
+          description: 'When the owner last asked to stop the session; absent without the wish and once the session ended.'
           $ref: '#/components/schemas/Timestamp'
         unclear_message_id:
           description: 'The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.'
@@ -37961,22 +37962,22 @@ components:
           description: 'ID that the local service chose: a UUID of any version, never an ID of the provider.'
           $ref: '#/components/schemas/Uuid'
         label:
-          description: 'Name the owner chose; never an email address: with an `@` the account is skipped.'
+          description: 'Name the owner chose, 1 to 64 characters; never an email address. With an invalid one a known account keeps its name, and a new one is skipped.'
           type: string
-          minLength: 1
-          maxLength: 64
+          maxLength: 1024
         cloud_enabled:
           description: 'The account may take cloud sessions.'
           type: boolean
         local_login:
-          description: 'Whether the local machines can use the login of this account, and whether they use it now.'
-          $ref: '#/components/schemas/CloudLocalLogin'
+          description: 'A value of `CloudLocalLogin`: whether the local machines can use the login of this account, and whether they use it now. Another value keeps the stored one.'
+          type: string
+          maxLength: 1024
         local_login_since:
           description: 'Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.'
           $ref: '#/components/schemas/Timestamp'
         usage:
           description: 'A new reading; absent keeps the stored one.'
-          $ref: '#/components/schemas/CloudUsage'
+          $ref: '#/components/schemas/CloudUsageReport'
         login_expires_at:
           description: 'When the login expires; absent when unknown.'
           $ref: '#/components/schemas/Timestamp'
@@ -37992,8 +37993,7 @@ components:
         state:
           description: 'A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`.'
           type: string
-          minLength: 1
-          maxLength: 64
+          maxLength: 1024
         changed_at:
           description: 'When this entry last changed at the service; an older entry than the stored one is skipped.'
           $ref: '#/components/schemas/Timestamp'
@@ -38004,17 +38004,71 @@ components:
           description: 'Account the session runs on.'
           $ref: '#/components/schemas/Uuid'
         branch:
-          description: 'Branch with the result, as git allows it, without `@`.'
+          description: 'Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\`, and not `/`, `.` or `-` as the first.'
           type: string
-          maxLength: 255
+          maxLength: 1024
         session_ref:
           description: 'ID of the session at the provider; absent until it is known.'
           type: string
-          maxLength: 255
+          maxLength: 1024
         unclear_message_id:
           description: 'With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.'
           type: string
-          maxLength: 64
+          maxLength: 1024
+    CloudUsageWindowReport:
+      description: 'One usage window of an account in a report.'
+      type: object
+      additionalProperties: false
+      required: [used_percent]
+      properties:
+        used_percent:
+          description: 'Used share, 0 to 100. With another number the window counts as not readable.'
+          type: integer
+        resets_at:
+          description: 'Time of the reset; absent when unknown.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudUsageReport:
+      description: 'A reading of the usage of an account in a report.'
+      type: object
+      additionalProperties: false
+      required: [read_at]
+      properties:
+        read_at:
+          description: 'Time of the reading.'
+          $ref: '#/components/schemas/Timestamp'
+        five_hour:
+          description: 'The window of five hours; absent when it was not readable.'
+          $ref: '#/components/schemas/CloudUsageWindowReport'
+        seven_day:
+          description: 'The window of seven days; absent when it was not readable.'
+          $ref: '#/components/schemas/CloudUsageWindowReport'
+    CloudLogReport:
+      description: 'One new log entry in a report. An entry with a wrong value is skipped.'
+      type: object
+      additionalProperties: false
+      required: [id, occurred_at, action, subject, code]
+      properties:
+        id:
+          description: 'ID that the service chose: a UUID of any version.'
+          $ref: '#/components/schemas/Uuid'
+        occurred_at:
+          description: 'When.'
+          $ref: '#/components/schemas/Timestamp'
+        action:
+          description: 'A value of `CloudLogAction`.'
+          type: string
+          maxLength: 1024
+        subject:
+          description: 'A value of `CloudLogSubject`.'
+          type: string
+          maxLength: 1024
+        subject_id:
+          description: 'The session or account; absent for `service`.'
+          $ref: '#/components/schemas/Uuid'
+        code:
+          description: 'Machine-readable detail, for example `session_launched`: a lower case letter, then lower case letters, digits and `_`, at most 64 characters; never free text.'
+          type: string
+          maxLength: 1024
     CloudReport:
       description: 'Report of a local service. Every member is optional.'
       type: object
@@ -38043,7 +38097,7 @@ components:
           type: array
           maxItems: 200
           items:
-            $ref: '#/components/schemas/CloudLogEntry'
+            $ref: '#/components/schemas/CloudLogReport'
     CloudRunCheck:
       description: 'A run that an active owner of the instance triggered.'
       type: object
@@ -38089,10 +38143,21 @@ components:
         send_again:
           description: 'True: send it again. False: leave it.'
           type: boolean
+    CloudStopRequest:
+      description: 'The wish of the owner that a session ends.'
+      type: object
+      required: [session_id, requested_at]
+      properties:
+        session_id:
+          description: 'The session.'
+          $ref: '#/components/schemas/Uuid'
+        requested_at:
+          description: 'When the owner asked, the last time.'
+          $ref: '#/components/schemas/Timestamp'
     CloudWishes:
       description: 'What the services have to respect.'
       type: object
-      required: [settings, paused_account_ids, stop_session_ids, message_answers, skipped]
+      required: [settings, paused_account_ids, stop_session_ids, stop_requests, message_answers, skipped]
       properties:
         settings:
           description: 'Pause, default place and limits.'
@@ -38107,6 +38172,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Uuid'
+        stop_requests:
+          description: 'The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudStopRequest'
         message_answers:
           description: 'Answers of the owner about messages in doubt; each stays until the service reports another state or message.'
           type: array

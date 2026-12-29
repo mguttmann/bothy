@@ -1550,7 +1550,7 @@ class CloudApi {
   }
 
   /// Ask to stop a cloud session
-  /// A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows &#x60;stop_requested_at&#x60; and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+  /// A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows &#x60;stop_requested_at&#x60; and its old state. A second wish renews the time, and one for a session that ended changes nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
   ///
   /// Parameters:
   /// * [cloudSessionId]
@@ -1647,7 +1647,7 @@ class CloudApi {
   }
 
   /// Report accounts, cloud sessions and log entries
-  /// For the local services, as an app with the scope &#x60;cloud:report&#x60; (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in &#x60;skipped&#x60;, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second &#x60;active&#x60; account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
+  /// For the local services, as an app with the scope &#x60;cloud:report&#x60; (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in &#x60;skipped&#x60;, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid &#x60;id&#x60; or &#x60;changed_at&#x60;, a whole account without a valid &#x60;id&#x60; or, when it is new, &#x60;label&#x60;, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
   ///
   /// Parameters:
   /// * [cloudReport]

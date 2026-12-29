@@ -152,6 +152,7 @@ import 'package:api_client/src/generated/model/cloud_local_login.dart';
 import 'package:api_client/src/generated/model/cloud_log_action.dart';
 import 'package:api_client/src/generated/model/cloud_log_entry.dart';
 import 'package:api_client/src/generated/model/cloud_log_page.dart';
+import 'package:api_client/src/generated/model/cloud_log_report.dart';
 import 'package:api_client/src/generated/model/cloud_log_subject.dart';
 import 'package:api_client/src/generated/model/cloud_message_answer.dart';
 import 'package:api_client/src/generated/model/cloud_place.dart';
@@ -173,10 +174,13 @@ import 'package:api_client/src/generated/model/cloud_session_report.dart';
 import 'package:api_client/src/generated/model/cloud_session_state.dart';
 import 'package:api_client/src/generated/model/cloud_settings.dart';
 import 'package:api_client/src/generated/model/cloud_settings_put.dart';
+import 'package:api_client/src/generated/model/cloud_stop_request.dart';
 import 'package:api_client/src/generated/model/cloud_usage.dart';
 import 'package:api_client/src/generated/model/cloud_usage_history.dart';
 import 'package:api_client/src/generated/model/cloud_usage_hour.dart';
+import 'package:api_client/src/generated/model/cloud_usage_report.dart';
 import 'package:api_client/src/generated/model/cloud_usage_window.dart';
+import 'package:api_client/src/generated/model/cloud_usage_window_report.dart';
 import 'package:api_client/src/generated/model/cloud_wishes.dart';
 import 'package:api_client/src/generated/model/command.dart';
 import 'package:api_client/src/generated/model/command_autocomplete_requested_event.dart';
@@ -901,6 +905,7 @@ part 'serializers.g.dart';
   CloudLogAction,
   CloudLogEntry,
   CloudLogPage,
+  CloudLogReport,
   CloudLogSubject,
   CloudMessageAnswer,
   CloudPlace,
@@ -922,10 +927,13 @@ part 'serializers.g.dart';
   CloudSessionState,
   CloudSettings,
   CloudSettingsPut,
+  CloudStopRequest,
   CloudUsage,
   CloudUsageHistory,
   CloudUsageHour,
+  CloudUsageReport,
   CloudUsageWindow,
+  CloudUsageWindowReport,
   CloudWishes,
   Command,
   CommandAutocompleteRequestedEvent,
@@ -1600,6 +1608,10 @@ Serializers serializers =
             () => ListBuilder<HostSessionUserAssign>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudStopRequest)]),
+            () => ListBuilder<CloudStopRequest>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, [FullType(StatsTimelineBucket)]),
             () => ListBuilder<StatsTimelineBucket>(),
           )
@@ -2085,6 +2097,10 @@ Serializers serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(WaitingRun)]),
             () => ListBuilder<WaitingRun>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudLogReport)]),
+            () => ListBuilder<CloudLogReport>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(SearchAssistHit)]),

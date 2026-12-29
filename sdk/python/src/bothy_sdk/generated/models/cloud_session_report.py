@@ -22,7 +22,8 @@ class CloudSessionReport:
         changed_at (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         thread_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         account_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
-        branch (str | Unset): Branch with the result, as git allows it, without `@`.
+        branch (str | Unset): Branch with the result: 1 to 255 characters, none of them a space, a control character,
+            `@` or one of `~^:?*[\\`, and not `/`, `.` or `-` as the first.
         session_ref (str | Unset): ID of the session at the provider; absent until it is known.
         unclear_message_id (str | Unset): With the state `message_unclear`: the random ID of the message in doubt (28
             6.1), 32 hex digits in lower case. The owner answers for exactly this message.
