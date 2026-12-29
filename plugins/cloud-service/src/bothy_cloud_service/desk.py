@@ -23,6 +23,7 @@ from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.orders import DAY, NEW_WORK, FollowUp, Order, Orders, Phase
 from bothy_cloud_service.ports import Refused, RunCheck
 from bothy_cloud_service.states import STATES
+from bothy_cloud_service.wishes import Wishes
 
 __all__ = ["Desk", "RequestRefusedError"]
 
@@ -45,17 +46,19 @@ class RequestRefusedError(Exception):
 class Desk:
     """The six operations of the socket."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the parts of the service, the last one keyword only
         self,
         config: ServiceConfig,
         orders: Orders,
         runs: RunCheck,
         clock: HostClock,
         wake: Callable[[str], None],
+        *,
+        wishes: Callable[[], Wishes] = Wishes,
     ) -> None:
         """Serve requests on `orders`; `wake` tells the loop that an order changed."""
         self._config, self._orders, self._runs = config, orders, runs
-        self._clock, self._wake = clock, wake
+        self._clock, self._wake, self._wishes = clock, wake, wishes
 
     def handle(self, request: Mapping[str, Any]) -> dict[str, Any]:
         """Carry out one request `{"op": ..., ...}`.
@@ -249,15 +252,39 @@ class Desk:
         """Store the wish to stop; an order that has ended stays as it is."""
         self._get(order)
 
-        def stop(now: Order) -> dict[str, Any]:
-            if now.phase is Phase.DONE or now.stop:
-                return {}
-            stopped = {"stop": "owner", "stopped_at": self._clock.now(), "state": "stopping"}
-            return stopped | {"detail": "", "until": 0.0, "since": 0.0}
-
-        changed = self._orders.change(order, stop)
+        changed = self._orders.change(order, self._stopped)
         self._wake(order)
         return self._view(changed)
+
+    # ---- wishes from the server -----------------------------------------------------------------
+
+    def stop_wished(self, order: str) -> bool:
+        """Stop an order as the owner wished at the server; False when its work is over.
+
+        A wish is older than new work while the server has not heard how the former one ended.
+        """
+        changed = self._orders.change(order, lambda now: {} if now.owed else self._stopped(now))
+        self._wake(order)
+        return bool(changed.owed) or changed.phase is not Phase.DONE
+
+    def word_given(self, order: str, message: str, word: str) -> bool:
+        """Take the owner's word on a message; False when the order does not wait for it."""
+
+        def waits(now: Order) -> bool:
+            return now.state == "message_unclear" and now.detail == message and not now.owed
+
+        changed = self._orders.change(
+            order,
+            lambda now: {"answers": {**now.answers, message: word}} if waits(now) else {},
+        )
+        self._wake(order)
+        return bool(changed.owed) or waits(changed)
+
+    def _stopped(self, now: Order) -> dict[str, Any]:
+        if now.phase is Phase.DONE or now.stop:
+            return {}
+        stopped = {"stop": "owner", "stopped_at": self._clock.now(), "state": "stopping"}
+        return stopped | {"detail": "", "until": 0.0, "since": 0.0}
 
     # ---- checks -------------------------------------------------------------------------------
 
@@ -282,10 +309,12 @@ class Desk:
         return word.thread
 
     def _check_limits(self, orders: list[Order], run: str) -> None:
-        limits, since = self._config.limits, self._clock.now() - DAY
-        if sum(order.run == run for order in orders) >= limits.orders_per_run:
+        limits, wishes, since = self._config.limits, self._wishes(), self._clock.now() - DAY
+        per_run = wishes.orders_per_run or limits.orders_per_run
+        per_day = wishes.orders_per_day or limits.orders_per_day
+        if sum(order.run == run for order in orders) >= per_run:
             raise RequestRefusedError("run_limit", "This run has no orders left.")
-        if sum(order.accepted_at > since for order in orders) >= limits.orders_per_day:
+        if sum(order.accepted_at > since for order in orders) >= per_day:
             raise RequestRefusedError("day_limit", "There are no orders left in these 24 hours.")
 
     def _depth(self, parent: str | None) -> int:

@@ -9,13 +9,13 @@ import logging
 import os
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
 from bothy_cloud_service import __version__
 from bothy_cloud_service.account import OneAccount
-from bothy_cloud_service.config import ServiceConfig
+from bothy_cloud_service.config import ConfigError, ServiceConfig
 from bothy_cloud_service.desk import Desk
 from bothy_cloud_service.engine import Engine
 from bothy_cloud_service.hostclock import HostClock
@@ -28,14 +28,18 @@ from bothy_cloud_service.ports import (
     NoWorkRepository,
     RunCheck,
 )
+from bothy_cloud_service.report import Pace, Reporter
 from bothy_cloud_service.server import SocketServer
+from bothy_cloud_service.serverlink import ServerLink
 from bothy_cloud_service.store import private_folder, write_private
 from bothy_cloud_service.usage import read_usage
+from bothy_cloud_service.wishes import Wishes
 from bothy_cloud_service.workrepo import WorkRepoError, WorkRepository
 
 __all__ = ["StartError", "serve"]
 
 _HEALTH_SECONDS = 15.0
+_REPORT_GAP = 5.0
 Part = TypeVar("Part")
 
 
@@ -87,24 +91,35 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
         orders = Orders(config.state_dir / "orders", clock.now)
     except BrokenOrderError as error:
         raise StartError("order_broken", str(error), error.order) from None
+    accounts: Accounts = _part(config, config.accounts, _one_account)
+    reporter = _reporter(config, orders, accounts)
+    wishes = Wishes if reporter is None else lambda: reporter.wishes
     engine = Engine(
         config,
         orders,
-        _part(config, config.accounts, _one_account),
+        accounts,
         _part(config, config.work_repository, _shipped_work_repository),
         clock,
+        wishes=wishes,
     )
     runs: RunCheck = _part(config, config.run_check, _no_run_check)
-    desk = Desk(config, orders, runs, clock, engine.wake)
+    desk = Desk(config, orders, runs, clock, engine.wake, wishes=wishes)
     try:
         server = SocketServer(config.socket, desk.handle)
     except (OSError, ValueError):
         text = "the socket cannot be made; is the path of the folder too long?"
         raise StartError("no_socket", text) from None
+    states: list[Callable[[], dict[str, Any]]] = [engine.health]
     threads = [
         threading.Thread(target=server.serve_forever, name="socket", daemon=True),
-        threading.Thread(target=_health, args=(config, engine, stop), name="health", daemon=True),
+        threading.Thread(target=_health, args=(config, states, stop), name="health", daemon=True),
     ]
+    if reporter is not None:
+        reporter.serve(desk, lambda: engine.wake(""))
+        states.append(reporter.health)
+        threads.append(
+            threading.Thread(target=reporter.run, args=(stop,), name="report", daemon=True)
+        )
     note("started", count=len(orders.all()))
     try:
         for thread in threads:
@@ -115,20 +130,37 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
         server.shutdown()
         server.server_close()
         config.socket.unlink(missing_ok=True)
-        threads[1].join(5.0)
+        for thread in threads[1:]:
+            thread.join(15.0)  # longer than a request to the server
         note("stopped")
 
 
-def _health(config: ServiceConfig, engine: Engine, stop: threading.Event) -> None:
+def _reporter(config: ServiceConfig, orders: Orders, accounts: Accounts) -> Reporter | None:
+    if not config.server_url:
+        return None
+    try:
+        link = ServerLink(config.server_url, Path(config.server_token_file))
+    except ConfigError as error:
+        raise StartError("server_config", str(error)) from None
+    limits = config.limits
+    pace = Pace(limits.server_interval, _REPORT_GAP, limits.retry_min, limits.retry_max)
+    return Reporter(link, orders, accounts.state, config.state_dir / "server.json", pace)
+
+
+def _health(
+    config: ServiceConfig,
+    states: Sequence[Callable[[], dict[str, Any]]],
+    stop: threading.Event,
+) -> None:
     """Write the health file; whoever reads it takes an old `at` for a dead service."""
     while True:
         running = not stop.is_set()
         try:
-            loop = engine.health()
+            known = {name: value for state in states for name, value in state().items()}
         except Exception as error:
             failure("health_failed", error)
         else:
-            _write_health(config, running=running, **loop)
+            _write_health(config, running=running, **known)
         if not running:
             return
         stop.wait(_HEALTH_SECONDS)

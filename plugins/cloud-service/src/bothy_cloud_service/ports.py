@@ -133,6 +133,7 @@ class AccountState:
         read_at: Unix time of the reading behind `used_percent`, None without one.
         local_login: whether the machines of the owner can use its login: `none`, `available` or
             `active`; `none` also when the provider does not know it.
+        local_login_since: Unix time since which that holds, None when the provider does not know.
     """
 
     label: str
@@ -146,6 +147,7 @@ class AccountState:
     cloud_enabled: bool = True
     read_at: float | None = None
     local_login: str = "none"
+    local_login_since: float | None = None
 
 
 class Accounts(Protocol):

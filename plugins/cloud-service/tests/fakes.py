@@ -30,6 +30,7 @@ from bothy_cloud_service.marker import markers_of
 from bothy_cloud_service.orders import Order, Orders
 from bothy_cloud_service.ports import AccountState, Grant, Hold, OwnerRun, Refused, Wait, WorkOrder
 from bothy_cloud_service.reader import ReadError
+from bothy_cloud_service.wishes import Wishes
 from bothy_cloud_service.workrepo import Finding, Imported, Prepared, Refusal
 from bothy_cloud_service.workrepo import Refused as RefusedResult
 
@@ -332,6 +333,7 @@ class Service:
         self.real, self.patch = real, patch
         self.work: Any = Work(folder)
         self.runs = Runs()
+        self.wishes = Wishes()
         self.keys = 0
         source = folder / "source"
         source.mkdir()
@@ -372,8 +374,16 @@ class Service:
             self.work = self.real(self.config)
             self._watch_work()
         self.orders = Orders(self.config.state_dir / "orders", clock.now)
-        self.engine = Engine(self.config, self.orders, self.accounts, self.work, clock)
-        self.desk = Desk(self.config, self.orders, self.runs, clock, self.engine.wake)
+
+        def wishes() -> Wishes:
+            return self.wishes
+
+        self.engine = Engine(
+            *(self.config, self.orders, self.accounts, self.work, clock), wishes=wishes
+        )
+        self.desk = Desk(
+            *(self.config, self.orders, self.runs, clock, self.engine.wake), wishes=wishes
+        )
         self.inline = Inline()
 
     def start(self, **more: Any) -> str:

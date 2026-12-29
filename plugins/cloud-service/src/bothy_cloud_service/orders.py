@@ -13,8 +13,9 @@ import re
 import secrets
 import shutil
 import threading
+import uuid
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -26,6 +27,8 @@ __all__ = ["DAY", "NEW_WORK", "BrokenOrderError", "FollowUp", "Order", "Orders",
 
 DAY = 86400.0
 _ID = re.compile(r"[0-9a-f]{16}")
+_OWED_MAX = 5
+_LOG_MAX = 50
 
 
 class BrokenOrderError(StoreError):
@@ -127,6 +130,11 @@ class Order:
         unpublished: whether the clean-up took its branches from the work repository.
         fetched: whether the caller has read the result.
         expired: whether its deletion has begun; nothing wakes it any more.
+        revision: number of its changes.
+        told: the revision that the server knows, -1 for none.
+        owed: states with their time that the server must hear before the present one, because
+            they end a wish of the owner: else an old wish would meet new work.
+        log: what the server's log does not have yet: ID, Unix time, action, code.
     """
 
     id: str
@@ -185,6 +193,10 @@ class Order:
     unpublished: bool = False
     fetched: bool = False
     expired: bool = False
+    revision: int = 0
+    told: int = -1
+    owed: tuple[tuple[str, float], ...] = ()
+    log: tuple[tuple[str, float, str, str], ...] = ()
 
     @property
     def holds_place(self) -> bool:
@@ -224,6 +236,7 @@ def _loaded(data: dict[str, Any]) -> Order:
     messages = tuple(FollowUp(**message) for message in data["messages"])
     secrets = tuple(tuple(place) for place in data["secrets"])
     more = {"phase": Phase(data["phase"]), "messages": messages, "secrets": secrets}
+    more |= {name: tuple(tuple(x) for x in data.get(name, ())) for name in ("owed", "log")}
     lists = {name: tuple(data[name]) for name in ("files", "review", "in_doubt")}
     return Order(**(data | more | lists))
 
@@ -238,7 +251,8 @@ class Orders:
             BrokenOrderError: a file is broken. Going on without it would lose an order or a place.
         """
         self._root = private_folder(folder)
-        self._now = now
+        self.now = now
+        self._tell: Callable[[], None] | None = None
         self._lock = threading.RLock()
         self._orders: dict[str, Order] = {}
         for path in sorted(folder.iterdir()):
@@ -282,8 +296,13 @@ class Orders:
         with self._lock:
             problem = check(list(self._orders.values()))
             if problem is None:
+                if self._tell is not None:
+                    order = dataclasses.replace(
+                        order, log=(_logged(self.now(), "started", "order_taken"),)
+                    )
                 write_private(self.folder(order.id) / "order.json", dataclasses.asdict(order))
                 self._orders[order.id] = order
+                self._say()
             return problem
 
     def change(self, order: str, change: Callable[[Order], Mapping[str, Any]]) -> Order:
@@ -292,13 +311,59 @@ class Orders:
             old = self._orders[order]
             new = dataclasses.replace(old, **change(old))
             if new != old:
-                now = self._now()
-                new = dataclasses.replace(new, changed_at=now)
+                now = self.now()
+                new = dataclasses.replace(new, changed_at=now, revision=old.revision + 1)
                 if new.phase is not old.phase:
                     new = dataclasses.replace(new, phase_at=now)
+                if self._tell is not None:
+                    new = dataclasses.replace(new, **_to_tell(old, new))
                 write_private(self.folder(order) / "order.json", dataclasses.asdict(new))
                 self._orders[order] = new
+                self._say()
             return new
+
+    def listen(self, tell: Callable[[], None]) -> None:
+        """Call `tell` after each change; only then something is kept for the server."""
+        self._tell = tell
+
+    def _say(self) -> None:
+        if self._tell is not None:
+            self._tell()
+
+    def untold(self) -> list[Order]:
+        """The orders of which the server does not know everything, oldest change first."""
+        found = [order for order in self.all() if order.told != order.revision or order.log]
+        return sorted(found, key=lambda order: order.changed_at)
+
+    def told(self, sent: Order, *, state: bool, notes: Collection[str]) -> None:
+        """Note what the server has: of `sent` its state, or the first one it was owed, and `notes`.
+
+        What changed since stays untold.
+        """
+        with self._lock:
+            now = self._orders.get(sent.id)
+            if now is None:
+                return
+            known: dict[str, Any] = {"log": tuple(x for x in now.log if x[0] not in notes)}
+            if state and sent.owed:
+                known["owed"] = tuple(x for x in now.owed if x != sent.owed[0])
+            elif state:
+                known["told"] = sent.revision
+            self._keep(now, known)
+
+    def tell_again(self, order: str) -> None:
+        """Take the present state of an order as not told."""
+        with self._lock:
+            now = self._orders.get(order)
+            if now is not None:
+                self._keep(now, {"told": -1})
+
+    def _keep(self, old: Order, told: Mapping[str, Any]) -> None:
+        """Store what only concerns the server; it is no change of the order."""
+        new = dataclasses.replace(old, **told)
+        if new != old:
+            write_private(self.folder(old.id) / "order.json", dataclasses.asdict(new))
+            self._orders[old.id] = new
 
     def remove(self, order: str) -> None:
         """Delete an order with its messages, its files and its transcript copy."""
@@ -307,3 +372,26 @@ class Orders:
             (folder / "order.json").unlink()  # without it, the next start deletes what is left
             del self._orders[order]
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _logged(moment: float, action: str, code: str) -> tuple[str, float, str, str]:
+    return str(uuid.uuid4()), moment, action, code
+
+
+def _to_tell(old: Order, new: Order) -> dict[str, Any]:
+    """What the server must hear of a change beside the present state (17.8)."""
+    owed, said = list(old.owed), []
+    ended, begun = new.phase is Phase.DONE, old.phase is Phase.DONE
+    if begun and not ended:
+        owed.append((old.state, old.changed_at))
+        said.append(("started", "session_resumed"))
+    if new.answers.keys() - old.answers.keys():
+        owed.append(("sending", new.changed_at))
+    if new.session is not None and old.session is None:
+        said.append(("started", "session_launched"))
+    if new.stop and not old.stop:
+        said.append(("stopped", f"stop_{new.stop}"))
+    if ended and not begun:
+        said.append(("changed", f"ended_{new.state}"))
+    more = [_logged(new.changed_at, action, code) for action, code in said]
+    return {"owed": tuple(owed[-_OWED_MAX:]), "log": (*old.log, *more)[-_LOG_MAX:]}

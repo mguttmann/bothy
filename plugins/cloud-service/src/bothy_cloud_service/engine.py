@@ -13,7 +13,7 @@ import dataclasses
 import re
 import threading
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -40,6 +40,7 @@ from bothy_cloud_service.ports import (
 )
 from bothy_cloud_service.settings import CLOCK_SKEW
 from bothy_cloud_service.store import StoreError, write_private
+from bothy_cloud_service.wishes import Wishes
 from bothy_cloud_service.workrepo import Finding, SecretFoundError, UnusableBaseError, WorkRepoError
 
 __all__ = ["ASK_FOR_RESULT", "GO_ON", "RESTORE", "STOP", "WRAP_UP", "Engine"]
@@ -95,18 +96,20 @@ class _ToolsSeenError(Exception):
 class Engine:
     """Everything that happens to orders after they were taken."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the parts of the service, the last one keyword only
         self,
         config: ServiceConfig,
         orders: Orders,
         accounts: Accounts,
         work: WorkRepository,
         clock: HostClock,
+        *,
+        wishes: Callable[[], Wishes] = Wishes,
     ) -> None:
         """Work on `orders`; every order is due at once."""
         self._config, self._limits = config, config.limits
         self._orders, self._accounts, self._work = orders, accounts, work
-        self._clock = clock
+        self._clock, self._wishes = clock, wishes
         self._lock = threading.Lock()
         self._event = threading.Event()
         self._due: dict[str, float] = {}
@@ -255,7 +258,7 @@ class Engine:
             self._state(order.id, "clock_unknown")
         elif order.session is not None:
             self._place_known(order, asked)
-        elif self._config.starts_paused:
+        elif self._starts_paused():
             self._state(order.id, "starts_paused")
         else:
             held = self._place_new(order)
@@ -267,9 +270,14 @@ class Engine:
     def _place_new(self, order: Order) -> Wait | None:
         running = self._orders.running()
         full = {label for label in self._labels() if not self._has_place(label, running)}
-        got = self._accounts.choose(order.id, running, full)
+        paused = self._paused_labels()
+        if paused and not self._open_labels() - paused:
+            return Wait(Hold.RESERVED)
+        got = self._accounts.choose(order.id, running, full | paused)
         if isinstance(got, Wait):
             return got
+        if got.account in paused:
+            return Wait(Hold.RESERVED)
         if not self._has_place(got.account, running):
             return Wait(Hold.NO_PLACE)  # the limit holds whatever the account interface says
         self._take_place(
@@ -322,12 +330,29 @@ class Engine:
         states = {state.label for state in self._states()}
         return states | {order.account for order in self._orders.all() if order.holds_place}
 
+    def _open_labels(self) -> set[str]:
+        return {state.label for state in self._states() if state.cloud_enabled and not state.paused}
+
+    def _paused_labels(self) -> set[str]:
+        """The accounts that the owner paused at the server."""
+        paused = self._wishes().paused_accounts
+        return {state.label for state in self._states() if state.id in paused} if paused else set()
+
+    def _starts_paused(self) -> bool:
+        return self._config.starts_paused or self._wishes().starts_paused
+
     def _id_of(self, label: str) -> str:
         return next((state.id for state in self._states() if state.label == label), "")
 
     def _has_place(self, account: str, running: Counter[str]) -> bool:
         own = {state.label: state.places for state in self._states()}.get(account)
-        places = self._limits.places_per_account if own is None else own
+        wishes = self._wishes()
+        if wishes.sessions is not None and running.total() >= wishes.sessions:
+            return False
+        most = wishes.places_per_account
+        places = most or self._limits.places_per_account
+        if own is not None:
+            places = own if most is None else min(own, most)
         until, sessions, _ = self._refused.get(account, (0.0, 0, 0))
         if self._clock.steady() < until and running[account] >= sessions:
             return False  # the cloud had no room for one more, and none has ended since
@@ -415,8 +440,9 @@ class Engine:
         if order.stop or order.attempts >= self._limits.launch_attempts:
             detail = order.detail or ("session_may_exist" if order.attempts else "")
             return self._end(order.id, "launch_failed", None, detail=detail)
-        wait = self._accounts.may_send(_grant(self._renewed(order)))
-        if wait is not None:
+        held = self._starts_paused() or order.account_id in self._wishes().paused_accounts
+        wait = None if held else self._accounts.may_send(_grant(self._renewed(order)))
+        if held or wait is not None:
             # The place goes back, so an account that is held does not keep others waiting.
             self._back_to_waiting(order.id, self._limits.retry_min)
             return None

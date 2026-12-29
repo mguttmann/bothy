@@ -1182,6 +1182,9 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.environment` |  | Cloud service |  | empty | ID of its cloud environment |  |
 | `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (17.5) |  |
 | `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (17.3); without it every order is refused |  |
+| `cloud.server_url` |  | Cloud service |  | empty | https address of the Bothy server for the report (17.8); without it nothing is reported and no wish of the server is known |  |
+| `cloud.server_token_file` |  | Cloud service |  | empty | private file (mode 0600) with the token of an app whose one scope is `cloud:report` |  |
+| `cloud.server_interval` |  | Cloud service |  | `30s` | longest time between two reports, and so until a wish of the owner arrives |  |
 | `cloud.work_host_url` |  | Cloud service |  | empty | address of the work repository for the host, which may write every branch (16.1); without it no order can be prepared |  |
 | `cloud.work_session_url` |  | Cloud service |  | empty | its https address for the sessions |  |
 | `cloud.work_rules_file` |  | Cloud service |  | empty | file with the working rules for every launch folder (16.3) |  |

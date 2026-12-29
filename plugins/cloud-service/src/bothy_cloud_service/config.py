@@ -57,6 +57,7 @@ class Limits:
     stop_longest: float = 3600.0
     order_retention: float = 2592000.0
     workers: int = 8
+    server_interval: float = 30.0
 
 
 _LIMITS = {f.name: f for f in dataclasses.fields(Limits)}
@@ -80,6 +81,8 @@ _TEXTS = {
     "effort": "medium",
     "permission_mode": "auto",
     "run_check": "",
+    "server_url": "",
+    "server_token_file": "",  # nosec B105 - the name of a path, no secret
     "accounts": "",
     "work_repository": "",
     **dict.fromkeys(_WORK_TEXTS, ""),
@@ -104,6 +107,8 @@ class ServiceConfig:
         account_login: its login folder.
         environment: ID of its cloud environment.
         run_check: `module:function` that makes the `RunCheck`; empty refuses every order.
+        server_url: address of the Bothy server; empty: it gets no report and has no say.
+        server_token_file: private file with the token of the app that reports.
         accounts: `module:function` that makes the `Accounts`; empty is the one account.
         work_repository: `module:function` that makes the `WorkRepository`; empty: the shipped.
         work_host_url: address of the work repository for this host; empty refuses every order.
@@ -126,6 +131,8 @@ class ServiceConfig:
     account_login: str = ""
     environment: str = ""
     run_check: str = ""
+    server_url: str = ""
+    server_token_file: str = ""
     accounts: str = ""
     work_repository: str = ""
     work_host_url: str = ""

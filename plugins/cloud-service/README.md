@@ -32,6 +32,7 @@ folder of its own, never in the everyday one.
 | `orders`, `engine` | the orders on disk and the loop that carries them through (17.1, 17.4) |
 | `account`, `usage` | the provider for one account and the reading of its usage (17.5) |
 | `ports` | the interfaces: check of a run, accounts, work repository |
+| `report`, `wishes`, `serverlink` | the report to the Bothy server and the owner's wishes from its answer (17.8) |
 | `states`, `hostclock`, `journal` | sentences for the owner, trust in the clock, the log |
 
 ## Start
@@ -46,6 +47,8 @@ account_label = "main"
 account_login = "/path/to/login-folder"
 environment = "environment-id"
 run_check = "example_check:make"  # comes with CA-08; without it every order is refused
+server_url = "https://chat.example.com"  # optional: report and wishes of the owner
+server_token_file = "/path/to/token-file"  # mode 0600, an app with the scope cloud:report
 work_host_url = "git@code.example.com:alex/example-work.git"
 work_session_url = "https://code.example.com/alex/example-work.git"
 work_rules_file = "/path/to/working-rules.md"

@@ -444,6 +444,9 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | `cloud.environment` | Cloud service | empty | ID of its cloud environment |
 | `cloud.accounts` | Cloud service | empty | `module:function` of another account provider (17.5) |
 | `cloud.run_check` | Cloud service | empty | `module:function` of the check of a run (17.3); without it every order is refused |
+| `cloud.server_url` | Cloud service | empty | https address of the Bothy server for the report (17.8); without it nothing is reported and no wish of the server is known |
+| `cloud.server_token_file` | Cloud service | empty | private file (mode 0600) with the token of an app whose one scope is `cloud:report` |
+| `cloud.server_interval` | Cloud service | `30s` | longest time between two reports, and so until a wish of the owner arrives |
 | `cloud.work_host_url` | Cloud service | empty | address of the work repository for the host, which may write every branch (16.1); without it no order can be prepared |
 | `cloud.work_session_url` | Cloud service | empty | its https address for the sessions |
 | `cloud.work_rules_file` | Cloud service | empty | file with the working rules for every launch folder (16.3) |
@@ -525,7 +528,13 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T91 | Tools of the platform listed, found, called, or only named in a text | a signal with the name for the first three; none for the text |
 | CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; no other dialog gets one |
 | CA-T60 | Login renewed in a new folder, at work, asleep and after a restart; an answer that names another account; accounts that do not answer | the session goes on with the new folder; it never moves; reads go on, messages wait |
-| CA-T61 | Account refused for its limit, in a turn and at a launch | told once per turn; the order goes to another account, or waits with growing pauses |
+| CA-T93 | Account refused for its limit, in a turn and at a launch | told once per turn; the order goes to another account, or waits with growing pauses |
+| CA-T94 | Report of orders and accounts (17.8) | the form of the server; no title, text, path, login or address; nothing twice |
+| CA-T95 | Server down, wrong token, answer lost or not readable, restart of the service meanwhile | orders go on; growing pauses; afterwards everything once |
+| CA-T96 | Branch, reading, log entry, state or whole report that the server refuses; hundreds of orders | only that part is left out; the wishes arrive |
+| CA-T97 | Pause of all starts and of an account, also between two launches and after a restart; limits; a broken file of the wishes | no new session against a wish; old sessions go on; without the file no start until the server answers |
+| CA-T98 | Stop and answer about a message; an old wish that meets new work or a new doubt | carried out once; never applied to what came after it |
+| CA-T99 | Token file, addresses, redirect, answers of any status; the whole program against a server | the token goes only to the configured server; no secret in report or log |
 
 ## 14. Tickets
 
@@ -575,6 +584,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-41 | Every message to a session names the commit to go back to, in case its machine was rebuilt. | The host cannot see a rebuilt machine for certain, and a message of its own would be a further paid turn. |
 | R-CA-42 | A follow-up to an order that was cleaned up pushes its base and files again before it is sent. | A rebuilt machine could not lay out the code else. |
 | R-CA-43 | An order whose session has tools of the provider's server is stopped, and its session is not used again. | They can start sessions outside every limit; the deny rule that failed once is no protection for the next message. |
+| R-CA-44 | The service works without the server and reports later; the last wishes of the owner hold meanwhile. | Work under way must not hang on a server that restarts, and an outage must not lift a pause. |
 
 ## 16. Work repository
 
@@ -869,7 +879,7 @@ paused and removed while it runs:
 
 | Call | Meaning |
 |---|---|
-| `state` | every account: label, own number of places, paused, reason against it, used percent and reset per window with the time of the reading, expiry of the login, a UUID that the interface chose, whether it may take cloud sessions at all, and whether the owner's machines can use its login (`none` when the interface does not know) |
+| `state` | every account: label, own number of places, paused, reason against it, used percent and reset per window with the time of the reading, expiry of the login, a UUID that the interface chose, whether it may take cloud sessions at all, and whether the owner's machines can use its login and since when (`none` when the interface does not know) |
 | `choose` | the account for a **new** session, given the running sessions per account and the full accounts: neither paused nor full, with a good reading; the largest free share of both windows, then the fewest running sessions. Or the reason to wait |
 | `may_send` | whether a paid turn may start now on an account, also on a paused or removed one |
 | `current` | the same account with its present login folder, asked before every client |
@@ -916,11 +926,57 @@ takes a result only from the line of 16.5, together with the tree that the line 
   `plugins/cloud-service/launchd/`.
 - An orderly stop finishes the steps under way; a hard one is what 17.1 is made for.
 - `health.json` in the state folder: time, version, process, whether the clock is believed, orders per
-  state, places taken, failing steps, and the account data of section 9. An old time means a dead
-  service. After a failed start it says `running: false` with the reason.
+  state, places taken, failing steps, the account data of section 9, and with a server the time of the
+  last report and the failures since. An old time means a dead service. After a failed start it says `running: false` with the reason.
 - `service.log` in the state folder: one JSON object per line, at most four files of 5 MB. Members
   come from a fixed list and hold names and numbers. Texts of messages, transcripts, screens and
   errors are never logged; of an exception only its type and place. The reason of a failed start
   stands there as `not_started`, with the order when its file is broken, except for a mistake in the configuration file and for a second
   service on the same folder, which would write into the log of the first: those are on the standard
   error.
+
+### 17.8 Report to the server
+
+With `cloud.server_url` the service reports to the Bothy server with `submitCloudReport` and reads the
+wishes of the owner from the answer. The form and the rules of the server stand in its API
+description. The credential is the token of an app whose one scope is `cloud:report`. It is read from
+its file for each request, so a renewed one counts at once, and goes to no other address.
+
+**When.** At the start, after a change (at most every 5 seconds), and every `cloud.server_interval`.
+After a failure the pauses grow from `cloud.retry_min` to `cloud.retry_max`, never below what the
+server asks for, and no change shortens them.
+
+**What.** Never a title, a text, a reason, a run, a path or a login.
+
+| Part | Content |
+|---|---|
+| Accounts | those with an ID, when something changed: label, `cloud_enabled`, `local_login` with its time, reading in whole percent with resets, expiry of the login. A label with an `@` is not sent. Without a time `local_login` is `none` since 2020, which changes nothing at the server. An account that was reported and is no longer in the list is removed there; while the list cannot be read, none is |
+| Sessions | one per order: a UUID made from its ID, state, time of the change, thread, account, the branch of a checked result, session ID, and with `message_unclear` the ID of the message |
+| Log | `service_started`, `order_taken`, `session_launched`, `session_resumed`, `stop_<reason>`, `ended_<state>` |
+
+**Nothing lost, nothing twice.** `order.json` holds which change the server knows and which log
+entries it has not, so a report that failed goes again, also after a restart. IDs and times stay the
+same, so a repetition changes nothing at the server. Only `service_started` is kept in memory.
+
+**A part that is refused** is left out. A member that is not required (branch, thread, reading) is not
+sent again with that value, and the rest of the part goes at once. Another part goes again when it
+changes. When the server refuses the whole report without naming a part, the next ones are cut in half
+until the bad part is alone; that one is given up. The log of the service names every such part, never
+its value.
+
+**Wishes** hold until the next answer. They are stored, so they also hold after a restart without a
+server; when that file is broken, nothing new starts until the server answers.
+
+| Wish | Effect |
+|---|---|
+| no new starts | as `cloud.starts_paused`; one of the two is enough. An order whose session does not exist yet waits, also between two launches |
+| paused account | gets no new session; its sessions go on. When no other account is open, new orders wait with `waiting_account` |
+| most sessions | places taken over all accounts |
+| sessions per account | instead of `cloud.places_per_account`; an account with a lower number of its own keeps that |
+| orders per run, per day | instead of `cloud.orders_per_run`, `cloud.orders_per_day` |
+| stop a session | as `cancel` (17.2) |
+| send again, or not | as `send` with `answer` (17.2) |
+
+A stop and an answer stay at the server until it hears that they are done. New work or a new doubt can
+come before that. So the end of the former work, and the answer that was taken, are reported first,
+and until then no stop and no answer about this order is carried out.

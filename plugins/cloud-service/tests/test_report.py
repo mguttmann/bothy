@@ -1,0 +1,508 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The report to the server and the owner's wishes, against a stand-in that keeps its rules."""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import entries as e
+import pytest
+from fakes import Service, finishes, works
+from test_engine_faults import boom, run_for
+
+from bothy_cloud_service.desk import RequestRefusedError
+from bothy_cloud_service.launch import LaunchProblem
+from bothy_cloud_service.report import Pace, Reporter, session_id
+from bothy_cloud_service.serverlink import NoAnswerError, Reply
+from bothy_cloud_service.states import STATES
+
+THREAD = "0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05"
+MAIN = "0192f4a0-7b1c-4d11-8a01-5b6c7d8e9f01"
+OTHER = "0192f4a0-7b1c-4d11-8a01-5b6c7d8e9f02"
+STAMP = re.compile(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
+OVER = ("completed", "failed", "cancelled")
+
+
+class Server:
+    """Stores reports as section 17 of the server says and answers with the wishes."""
+
+    def __init__(self) -> None:
+        self.accounts: dict[str, Any] = {}
+        self.sessions: dict[str, Any] = {}
+        self.log: dict[str, Any] = {}
+        self.settings: dict[str, Any] = {"starts_paused": False, "default_place": "local"}
+        self.paused: list[str] = []
+        self.stops: set[str] = set()
+        self.words: dict[str, tuple[str, bool]] = {}
+        self.reports: list[dict[str, list[Any]]] = []
+        self.refuse: Callable[[str, Any], str | None] = lambda part, item: None
+        self.plan: list[Reply | Exception] = []
+        self.lose_answer = False
+
+    def post(self, path: str, body: dict[str, list[Any]]) -> Reply:
+        assert path == "/api/v1/cloud/reports"
+        body = json.loads(json.dumps(body))
+        self.reports.append(body)
+        if self.plan:
+            planned = self.plan.pop(0)
+            if isinstance(planned, Exception):
+                raise planned
+            return planned
+        skipped = []
+        stores = {"accounts": self.accounts, "sessions": self.sessions, "log": self.log}
+        for part, items in body.items():
+            for number, item in enumerate(items):
+                member = self.refuse(part, item)
+                if member is not None:
+                    skipped.append({"pointer": f"/{part}/{number}{member}", "code": "invalid"})
+                elif part == "removed_account_ids":
+                    self.accounts.pop(item, None)
+                elif part == "sessions":
+                    self.take(item)
+                else:
+                    stores[part].setdefault(item["id"], item)
+                    stores[part][item["id"]] = item
+        if self.lose_answer:
+            self.lose_answer = False
+            raise NoAnswerError("no_answer")
+        words = [
+            {"session_id": name, "message_id": word[0], "send_again": word[1]}
+            for name, word in self.words.items()
+        ]
+        return Reply(
+            200,
+            {
+                "settings": self.settings,
+                "paused_account_ids": self.paused,
+                "stop_session_ids": sorted(self.stops),
+                "message_answers": words,
+                "skipped": skipped,
+            },
+        )
+
+    def take(self, item: dict[str, Any]) -> None:
+        known = self.sessions.get(item["id"])
+        if known is not None and item["changed_at"] < known["changed_at"]:
+            return
+        self.sessions[item["id"]] = item
+        if STATES[item["state"]].run_state in OVER:
+            self.stops.discard(item["id"])
+        if item.get("unclear_message_id") != self.words.get(item["id"], ("",))[0]:
+            self.words.pop(item["id"], None)
+
+
+class World(Service):
+    """A service that reports to `server`; `report` sends until there is nothing left to say."""
+
+    def __init__(self, folder: Path, patch: pytest.MonkeyPatch) -> None:
+        self.server = Server()
+        super().__init__(folder, patch)
+        self.accounts.add("main", id=MAIN)
+        confirm = self.runs.confirm
+        patch.setattr(self.runs, "confirm", lambda run: _in_thread(confirm(run)))
+
+    def restart(self) -> None:
+        super().restart()
+        self.reporter = Reporter(
+            self.server,  # type: ignore[arg-type]
+            self.orders,
+            self.accounts.state,
+            self.config.state_dir / "server.json",
+            Pace(30.0, 5.0, 15.0, 900.0),
+        )
+        self.reporter.serve(self.desk, lambda: self.engine.wake(""))
+
+    @property  # type: ignore[override]
+    def wishes(self) -> Any:
+        return self.reporter.wishes
+
+    @wishes.setter
+    def wishes(self, value: Any) -> None:
+        """The base class sets a default."""
+
+    def report(self) -> None:
+        for _ in range(100):
+            pause, _ = self.reporter.once()
+            if pause != 5.0 and not self.reporter._event.is_set():
+                return
+        raise AssertionError(self.server.reports[-1])
+
+    def told(self, order: str) -> dict[str, Any]:
+        return dict(self.server.sessions[session_id(order)])
+
+    def codes(self) -> list[str]:
+        return [entry["code"] for entry in self.server.log.values()]
+
+
+def _in_thread(word: Any) -> Any:
+    return replace(word, thread=THREAD) if hasattr(word, "thread") else word
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    return World(tmp_path, monkeypatch)
+
+
+def flat(value: object) -> str:
+    return json.dumps(value)
+
+
+# CA-T94
+def test_what_the_server_learns_of_an_order(world: World) -> None:
+    order = world.start(title="A secret title", text="A secret text")
+    world.finish(order)
+    world.report()
+    told, name = world.told(order), session_id(order)
+    assert told == {
+        "id": name,
+        "state": "finished",
+        "changed_at": told["changed_at"],
+        "thread_id": THREAD,
+        "account_id": MAIN,
+        "branch": f"work/{order}/result/{'c' * 40}",
+        "session_ref": world.order(order).session,
+    }
+    assert STAMP.fullmatch(told["changed_at"])
+    assert name == session_id(order) == str(uuid.UUID(name))
+    assert world.codes() == ["service_started", "order_taken", "session_launched", "ended_finished"]
+    entry = list(world.server.log.values())[2]
+    assert (entry["action"], entry["subject"], entry["subject_id"]) == ("started", "session", name)
+    assert "subject_id" not in next(iter(world.server.log.values()))
+    sent = flat(world.server.reports)
+    for hidden in ("secret", "All done", str(world.folder), "login-main", "env_main", "run-1"):
+        assert hidden not in sent
+    before = len(world.server.reports)
+    world.report()
+    assert world.server.reports[before:] == [{}]  # nothing new, only the question for wishes
+
+
+def test_accounts_in_the_form_of_the_server(world: World) -> None:
+    world.accounts.add(
+        "main",
+        12.4,
+        99.6,
+        id=MAIN,
+        read_at=world.now,
+        resets_at={"five_hour": world.now + 60},
+        login_expires_at=world.now + 3600,
+        local_login="active",
+        local_login_since=world.now - 5,
+    )
+    world.accounts.add("b", id=OTHER, cloud_enabled=False, local_login="active")
+    world.accounts.add("alex@example.com", id="0192f4a0-7b1c-4d11-8a01-5b6c7d8e9f03")
+    world.accounts.add("nameless")
+    world.report()
+    assert set(world.server.accounts) == {MAIN, OTHER}
+    main = world.server.accounts[MAIN]
+    assert main["usage"]["five_hour"]["used_percent"] == 12
+    assert main["usage"]["seven_day"] == {"used_percent": 100}
+    times = [main["login_expires_at"], main["local_login_since"], main["usage"]["read_at"]]
+    assert all(STAMP.fullmatch(x) for x in [*times, main["usage"]["five_hour"]["resets_at"]])
+    other = world.server.accounts[OTHER]
+    # Without a time the word on the login is none, and it is older than any real one.
+    assert (other["local_login"], other["local_login_since"]) == (
+        "none",
+        "2020-01-01T00:00:00.000Z",
+    )
+    assert other["cloud_enabled"] is False
+    assert "@" not in flat(world.server.reports)
+
+
+def test_an_account_that_is_gone_is_removed_once_also_after_a_restart(world: World) -> None:
+    world.accounts.add("b", id=OTHER)
+    world.report()
+    del world.accounts.accounts["b"]
+    world.restart()
+    world.report()
+    assert set(world.server.accounts) == {MAIN}
+    world.report()
+    assert sum("removed_account_ids" in report for report in world.server.reports) == 1
+
+
+def test_accounts_that_cannot_be_named_now_are_not_removed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.report()
+    monkeypatch.setattr(world.reporter, "_accounts", boom)
+    world.report()
+    assert set(world.server.accounts) == {MAIN}
+
+
+# CA-T95
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_server_that_is_down_holds_up_nothing_and_hears_all_once(
+    world: World, restart: bool
+) -> None:
+    world.server.plan = [NoAnswerError("no_answer")] * 3 + [Reply(503, {}, 40.0), Reply(401, {})]
+    order = world.start()
+    pauses = [world.reporter.once() for _ in range(2)]
+    world.finish(order)
+    pauses += [world.reporter.once() for _ in range(3)]
+    # Growing pauses that no change cuts short, never shorter than what the server asks for.
+    assert pauses == [(15.0, False), (30.0, False), (60.0, False), (120.0, False), (240.0, False)]
+    assert world.reporter.health()["server"] == {"reported_at": None, "failures": 5}
+    if restart:
+        world.restart()
+    world.server.lose_answer = True  # stored, but the service does not know
+    assert world.reporter.once()[1] is False
+    world.report()
+    assert world.told(order)["state"] == "finished"
+    expected = ["service_started", "order_taken", "session_launched", "ended_finished"]
+    assert world.codes() == expected
+    assert world.order(order).log == ()
+    assert world.reporter.health()["server"] == {"reported_at": world.now, "failures": 0}
+
+
+def test_an_answer_that_is_not_understood_changes_nothing(world: World) -> None:
+    order = world.start()
+    world.server.plan = [
+        Reply(200, {"settings": {"starts_paused": True}}),
+        Reply(200, {}),
+        Reply(200, {"settings": {"starts_paused": True, "max_sessions": 0}}),
+    ]
+    for _ in range(3):
+        assert world.reporter.once()[1] is False
+    assert not world.wishes.starts_paused
+    assert world.order(order).log != ()
+
+
+# CA-T96
+def test_a_refused_part_is_left_out_and_the_rest_gets_through(world: World) -> None:
+    first, second = world.start(), world.start()
+    world.finish(first, second)
+    bad = session_id(first)
+
+    def refuse(part: str, item: Any) -> str | None:
+        if part == "sessions" and item["id"] == bad and "branch" in item:
+            return "/branch"
+        if part == "accounts" and "usage" in item:
+            return "/usage/read_at"
+        return "/code" if part == "log" and item["code"] == "order_taken" else None
+
+    world.server.refuse = refuse
+    world.accounts.add("main", 10, 10, id=MAIN, read_at=world.now)
+    world.server.settings = {"starts_paused": True}
+    world.report()
+    assert "branch" not in world.told(first)
+    assert "branch" in world.told(second)
+    assert "usage" not in world.server.accounts[MAIN]
+    assert world.wishes.starts_paused
+    assert "order_taken" not in world.codes()
+    assert world.codes().count("ended_finished") == 2
+    before = len(world.server.reports)
+    world.report()
+    assert len(world.server.reports) == before + 1  # it does not go on trying
+    world.accounts.add("main", 20, 10, id=MAIN, read_at=world.now + 1)
+    world.report()
+    assert "usage" in world.server.reports[-2]["accounts"][0]  # a new reading is a new try
+
+
+def test_a_state_that_the_server_does_not_know_is_told_once(world: World) -> None:
+    order = world.start()
+    world.finish(order)
+    world.server.refuse = lambda part, item: "/state" if part == "sessions" else None
+    world.report()
+    assert sum("sessions" in report for report in world.server.reports) == 1
+    assert world.order(order).told == world.order(order).revision
+
+
+def test_a_report_refused_as_a_whole_is_cut_down_to_the_bad_part(world: World) -> None:
+    names = [world.start() for _ in range(5)]
+    world.finish(*names)
+    bad = session_id(names[2])
+    post = world.server.post
+
+    def strict(path: str, body: Any) -> Reply:
+        if bad in flat(body.get("sessions", [])):
+            world.server.reports.append(body)
+            return Reply(400, {"code": "validation_failed", "errors": [{"pointer": "", "x": 1}]})
+        return post(path, body)
+
+    world.server.post = strict  # type: ignore[method-assign]
+    world.report()
+    assert set(world.server.sessions) == {session_id(x) for x in names} - {bad}
+    assert world.codes().count("ended_finished") == 5
+    assert world.reporter.health()["server"]["failures"] == 0
+
+
+def test_many_orders_go_in_parts(world: World) -> None:
+    order = world.start()
+    world.finish(order)
+    found = world.order(order)
+    for number in range(450):
+        name = f"{number:016x}"
+        world.orders._orders[name] = replace(found, id=name, log=(), accepted_at=float(number))
+        world.orders.folder(name).mkdir()
+    world.report()
+    assert len(world.server.sessions) == 451
+    assert max(len(report.get("sessions", ())) for report in world.server.reports) == 200
+
+
+# CA-T97
+def test_the_owner_pauses_all_starts(world: World) -> None:
+    world.server.settings = {"starts_paused": True}
+    world.report()
+    world.restart()  # the server may be down now: the wish holds
+    assert world.wishes.starts_paused
+    order = world.start()
+    run_for(world, 0.1)
+    assert world.state(order) == "starts_paused"
+    world.server.settings = {"starts_paused": False}
+    world.report()
+    world.finish(order)
+    assert world.state(order) == "finished"
+
+
+def test_a_pause_reaches_an_order_between_two_launches(world: World) -> None:
+    world.cloud.launch_plan = [LaunchProblem.TIMEOUT]
+    order = world.start()
+    world.until(lambda: world.order(order).attempts == 1 and not world.order(order).launched_at)
+    world.server.paused = [MAIN]
+    world.report()
+    run_for(world, 0.5)
+    assert (world.state(order), len(world.cloud.launches)) == ("waiting_account", 1)
+    world.accounts.add("b", id=OTHER)
+    world.finish(order)
+    assert world.order(order).account == "b"
+
+
+def test_a_paused_account_gets_no_new_session_and_keeps_its_old_ones(world: World) -> None:
+    old = world.start()
+    world.finish(old)
+    world.server.paused = [MAIN]
+    world.report()
+    new = world.start()
+    run_for(world, 0.1)
+    assert world.state(new) == "waiting_account"
+    world.send(old, "more")
+    world.finish(old)
+    assert world.state(old) == "finished"
+    world.accounts.add("b", id=OTHER)
+    world.finish(new)
+    assert world.order(new).account == "b"
+
+
+def test_limits_of_the_owner(world: World) -> None:
+    world.cloud.reply = works
+    world.accounts.add("b", id=OTHER)
+    world.server.settings |= {"max_sessions": 3, "max_sessions_per_account": 2}
+    world.server.settings |= {"max_orders_per_run": 5, "max_orders_per_day": 6}
+    world.report()
+    for _ in range(5):
+        world.start()
+    run_for(world, 0.1)
+    assert sum(world.orders.running().values()) == 3
+    assert max(world.orders.running().values()) == 2
+    with pytest.raises(RequestRefusedError, match="run"):
+        world.start()
+    world.start(run="run-2")
+    with pytest.raises(RequestRefusedError, match="24 hours"):
+        world.start(run="run-2")
+    world.server.settings = {"starts_paused": False}  # an absent limit is the own one again
+    world.report()
+    world.start()
+    run_for(world, 0.1)
+    assert sum(world.orders.running().values()) == 7
+
+
+def test_wishes_that_cannot_be_read_hold_every_start(world: World) -> None:
+    world.report()
+    (world.config.state_dir / "server.json").write_text("{")
+    world.restart()
+    assert world.wishes.starts_paused
+    world.report()
+    assert not world.wishes.starts_paused
+
+
+# CA-T98
+def test_the_owner_stops_a_session(world: World) -> None:
+    world.cloud.reply = works
+    order = world.start()
+    world.until(lambda: world.state(order) == "working")
+    world.server.stops = {session_id(order), str(uuid.uuid4())}
+    world.report()
+    assert world.told(order)["state"] == "stopping"
+    world.cloud.reply = lambda session, text: [e.says("I stop."), e.stop()]
+    world.finish(order)
+    world.report()
+    assert (world.told(order)["state"], world.order(order).stop) == ("stopped", "owner")
+    assert "stop_owner" in world.codes()
+
+
+def test_an_old_stop_does_not_meet_new_work(world: World) -> None:
+    world.cloud.reply = works
+    order = world.start()
+    world.until(lambda: world.state(order) == "working")
+    world.report()
+    world.server.stops = {session_id(order)}  # the owner presses stop
+    world.session_of(order).entries += [
+        x | {"timestamp": e.moment(world.now)}
+        for x in finishes(str(world.order(order).session), "")
+    ]
+    world.finish(order)  # it ended by itself, and nobody told the server yet
+    world.send(order, "new work")
+    world.until(lambda: world.state(order) == "working")
+    world.report()
+    states = [x["state"] for r in world.server.reports for x in r.get("sessions", ())]
+    assert states[-2:] == ["finished", "working"]
+    assert world.order(order).stop == ""
+    assert world.server.stops == set()
+
+
+def test_a_stop_that_stays_after_the_end_is_answered_once_more(world: World) -> None:
+    order = world.start()
+    world.finish(order)
+    world.report()
+    del world.server.sessions[session_id(order)]  # the server went back to an older copy
+    world.server.stops = {session_id(order)}
+    world.report()
+    world.report()
+    assert world.told(order)["state"] == "finished"
+    assert world.server.stops == set()
+
+
+@pytest.mark.parametrize("again", [True, False])
+def test_the_word_on_a_message_counts_for_one_doubt(world: World, again: bool) -> None:
+    world.cloud.reply = works
+    order = world.start()
+    world.until(lambda: world.state(order) == "working")
+    world.cloud.send_plan = ["lost", "lost"]
+    world.send(order, "and this")
+    world.until(lambda: world.state(order) == "message_unclear")
+    world.report()
+    message = world.told(order)["unclear_message_id"]
+    assert message == world.order(order).detail
+    world.server.words[session_id(order)] = (message, again)
+    world.reporter.once()
+    assert world.order(order).answers == {message: "repeat" if again else "drop"}
+    sends = len(world.cloud.sends)
+    if not again:
+        world.until(lambda: world.state(order) == "working")
+        assert len(world.cloud.sends) == sends
+        return
+    # The repetition is lost as well: that is a new doubt, and the old word does not answer it.
+    world.until(lambda: len(world.cloud.sends) == sends + 1)
+    world.until(lambda: world.state(order) == "message_unclear")
+    world.report()
+    assert world.server.words == {}
+    assert world.order(order).answers == {}
+    assert world.told(order)["state"] == "message_unclear"
+    run_for(world, 0.5)
+    assert len(world.cloud.sends) == sends + 1
+
+
+def test_without_a_server_nothing_is_kept_for_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = Service(tmp_path, monkeypatch)
+    order = service.start()
+    service.finish(order)
+    service.send(order, "more")
+    service.finish(order)
+    assert (service.order(order).log, service.order(order).owed) == ((), ())

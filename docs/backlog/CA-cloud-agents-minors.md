@@ -56,5 +56,7 @@ reads and takes them along.
   holds the claim and works, and the second one may do nothing. The order ends without a result and
   shows why; the work of the first session lies in the work repository. The claim names its session,
   but every session can write a claim, so the service does not follow it.
+- A stop wish for a session that the service no longer has (deleted after `cloud.order_retention`, or a
+  new state folder) stays open at the server until its own retention ends.
 - One work repository serves every target of a service. Projects that must not see each other (16.1)
   need a service each.
