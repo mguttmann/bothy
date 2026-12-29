@@ -1,0 +1,346 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One cloud session with its messages, its transcript copy and its turn state.
+
+The rules are those of docs/spec/28-cloud-agents.md, sections 6 and 7. A conversation has exactly
+one writer: the caller makes sure that no second process opens the same folder.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from bothy_cloud_service import transcript
+from bothy_cloud_service.launch import (
+    SESSION_ID,
+    LaunchOrder,
+    LaunchResult,
+    launch,
+    launch_arguments,
+)
+from bothy_cloud_service.marker import marked
+from bothy_cloud_service.outbox import Message, MessageState, Outbox
+from bothy_cloud_service.reader import ReadError, read_transcript
+from bothy_cloud_service.sender import send
+from bothy_cloud_service.settings import CLOCK_SKEW, ClientSettings
+from bothy_cloud_service.store import (
+    StoreError,
+    TranscriptStore,
+    private_folder,
+    write_private,
+)
+
+__all__ = [
+    "Conversation",
+    "Delivered",
+    "Delivery",
+    "LaunchPendingError",
+    "ReadResult",
+    "Turn",
+    "TurnReading",
+]
+
+
+class LaunchPendingError(Exception):
+    """The conversation has a session, or an earlier launch may have created one."""
+
+
+class Delivery(StrEnum):
+    """What `Conversation.deliver` did with the oldest open message."""
+
+    NOTHING = "nothing"
+    """No message is open."""
+    TAKEN = "taken"
+    """The service took it."""
+    UNCONFIRMED = "unconfirmed"
+    """It was handed over without a good answer; a later call looks for it."""
+    WAIT = "wait"
+    """An earlier hand-over may still be under way; nothing was done."""
+    UNREADABLE = "unreadable"
+    """Whether it arrived cannot be read now; nothing was sent."""
+    UNCLEAR = "unclear"
+    """A compaction may have dropped it from the transcript; the owner decides (`resolve`)."""
+    NO_SESSION = "no_session"
+    """There is no session to send to."""
+
+
+@dataclass(frozen=True)
+class Delivered:
+    """The outcome of one `Conversation.deliver`.
+
+    Attributes:
+        kind: what happened.
+        message: the message it is about, None for `NOTHING`.
+        retry_after: seconds before another call can change anything.
+        detail: the reason, for the log.
+    """
+
+    kind: Delivery
+    message: Message | None = None
+    retry_after: float = 0.0
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class ReadResult:
+    """The outcome of one `Conversation.refresh`.
+
+    Attributes:
+        complete: whether the transcript was read to its end.
+        new: number of new entries, also of a read that failed later.
+        detail: the reason of a failure.
+    """
+
+    complete: bool
+    new: int
+    detail: str = ""
+
+
+class Turn(StrEnum):
+    """Where the session stands with the last message."""
+
+    NOT_SEEN = "not_seen"
+    """The last message is not in the transcript yet."""
+    WORKING = "working"
+    """The session works on it, or another message is still on its way."""
+    SETTLING = "settling"
+    """The turn looks ended; a second read after a pause must confirm it."""
+    ENDED = "ended"
+    """The turn is over."""
+
+
+@dataclass(frozen=True)
+class TurnReading:
+    """The turn state and the last text the session wrote in this turn."""
+
+    state: Turn
+    text: str = ""
+
+
+class Conversation:
+    """One cloud session, restored from its folder."""
+
+    def __init__(
+        self,
+        settings: ClientSettings,
+        folder: Path,
+        *,
+        wall: Callable[[], float] = time.time,
+        steady: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Load the conversation in `folder`, or begin it.
+
+        Args:
+            settings: client, login and limits.
+            folder: private folder of this conversation.
+            wall: Unix time, for what must hold across a restart.
+            steady: monotonic time, for the pause between two reads.
+
+        Raises:
+            StoreError: a file of the folder is broken.
+        """
+        self.settings = settings
+        self.folder = private_folder(folder)
+        self._wall, self._steady = wall, steady
+        self._outbox = Outbox(folder / "messages")
+        self._store = TranscriptStore(folder / "transcript.jsonl")
+        self._session_file = folder / "session.json"
+        self.session = self._stored_session()
+        self._looked_ended: tuple[str, float] | None = None
+        self._confirmed = False
+
+    @property
+    def messages(self) -> list[Message]:
+        """All messages, oldest first."""
+        return list(self._outbox.messages)
+
+    @property
+    def entries(self) -> list[dict[str, Any]]:
+        """All entries ever read, in the order in which they were first read."""
+        return self._store.entries
+
+    # ---- session ------------------------------------------------------------------------------
+
+    def adopt(self, session: str) -> None:
+        """Bind the conversation to an existing session, once.
+
+        Raises:
+            ValueError: not the form of a session ID, or another session is bound.
+        """
+        if not SESSION_ID.fullmatch(session) or self.session not in (None, session):
+            raise ValueError("not a usable session ID for this conversation")
+        write_private(self._session_file, {"session": session})
+        self.session = session
+
+    def launch(self, order: LaunchOrder, folder: Path, *, repeat: bool = False) -> LaunchResult:
+        """Create the session with `order` as its first message.
+
+        The message is on disk before the client starts. A launch without a session ID may still
+        have created one, so another attempt needs `repeat`; it carries the same marker.
+
+        Raises:
+            LaunchPendingError: a session exists, or may exist and `repeat` is not set.
+            ValueError: the order cannot be passed on, or its text is not the first message.
+        """
+        launch_arguments(order)
+        waiting = self._outbox.messages
+        tried = bool(waiting) and waiting[0].state is not MessageState.STORED
+        if self.session is not None or (tried and not repeat):
+            raise LaunchPendingError("this conversation has a session or may have one")
+        if waiting and waiting[0].text != order.text:
+            raise ValueError("the text of the order is not the first message of this conversation")
+        message = waiting[0] if waiting else self.queue(order.text)
+        message = self._outbox.change(message, state=MessageState.SENDING, sent_at=self._wall())
+        text = marked(message.id, message.text)
+        result = launch(self.settings, dataclasses.replace(order, text=text), folder)
+        if result.session is not None:
+            self.adopt(result.session)
+            self._outbox.change(message, state=MessageState.TAKEN)
+        elif not result.may_exist and not tried:
+            self._outbox.change(message, state=MessageState.STORED)
+        return result
+
+    def _stored_session(self) -> str | None:
+        if not self._session_file.exists():
+            return None
+        try:
+            session = json.loads(self._session_file.read_bytes())["session"]
+        except (ValueError, TypeError, KeyError) as error:
+            raise StoreError(f"{self._session_file.name} is broken") from error
+        return str(session)
+
+    # ---- messages -----------------------------------------------------------------------------
+
+    def queue(self, text: str) -> Message:
+        """Store a message; `deliver` sends it.
+
+        Raises:
+            ValueError: the text is empty, too long, or holds a NUL byte.
+        """
+        size = len(marked("0" * 32, text).encode())
+        if not text.strip() or "\0" in text or size > self.settings.message_max_bytes:
+            limit = self.settings.message_max_bytes
+            raise ValueError(f"a message needs text without NUL bytes and at most {limit} bytes")
+        return self._outbox.add(text)
+
+    def deliver(self) -> Delivered:
+        """Bring the oldest open message one step further; never sends one twice blindly.
+
+        A message that was handed over before is sent again only when its client can no longer be
+        running, the transcript was read to its end after that, and the message is not in it.
+        """
+        message = next(
+            (m for m in self._outbox.messages if m.state is not MessageState.TAKEN), None
+        )
+        if message is None:
+            return Delivered(Delivery.NOTHING)
+        if self.session is None:
+            return Delivered(Delivery.NO_SESSION, message)
+        if message.state is MessageState.SENDING:
+            found = self._look_for(message)
+            if found is not None:
+                return found
+        message = self._outbox.change(message, state=MessageState.SENDING, sent_at=self._wall())
+        problem = send(self.settings, self.session, marked(message.id, message.text))
+        if problem is not None:
+            wait = self._limit_left(message)
+            return Delivered(Delivery.UNCONFIRMED, message, wait, problem)
+        return Delivered(Delivery.TAKEN, self._outbox.change(message, state=MessageState.TAKEN))
+
+    def resolve(self, message: str, *, arrived: bool) -> None:
+        """Record the owner's word on the message with the ID `message` that is `UNCLEAR`.
+
+        Raises:
+            ValueError: the message is not in doubt, or its client may still be running.
+        """
+        known = next((m for m in self._outbox.messages if m.id == message), None)
+        if known is None or known.state is not MessageState.SENDING or self._limit_left(known) > 0:
+            raise ValueError("this message is not in doubt")
+        state = MessageState.TAKEN if arrived else MessageState.STORED
+        self._outbox.change(known, state=state)
+
+    def _limit_left(self, message: Message) -> float:
+        """Seconds until the client of the last hand-over is gone for certain."""
+        limit = self.settings.send_timeout + self.settings.kill_grace
+        return max(0.0, message.sent_at + limit - self._wall())
+
+    def _look_for(self, message: Message) -> Delivered | None:
+        """What is known about a hand-over without an answer; None once it proved to be lost."""
+        wait = self._limit_left(message)
+        if wait > 0:
+            return Delivered(Delivery.WAIT, message, wait)
+        read = self.refresh()
+        if transcript.last_seen(self.entries, message.id) is not None:
+            changed = self._outbox.change(message, state=MessageState.TAKEN)
+            return Delivered(Delivery.TAKEN, changed)
+        if not read.complete:
+            return Delivered(Delivery.UNREADABLE, message, detail=read.detail)
+        if transcript.compacted_since(self.entries, message.sent_at - CLOCK_SKEW) is not None:
+            return Delivered(Delivery.UNCLEAR, message)
+        return None
+
+    # ---- transcript and turn ------------------------------------------------------------------
+
+    def refresh(self) -> ReadResult:
+        """Read the transcript for free and keep every new entry."""
+        if self.session is None:
+            return ReadResult(False, 0, "no session")
+        before = len(self.entries)
+
+        def keep(page: list[dict[str, Any]]) -> None:
+            self._store.add(page)
+
+        try:
+            read_transcript(self.settings, self.session, keep)
+        except ReadError as error:
+            return ReadResult(False, len(self.entries) - before, str(error))
+        self._settle()
+        return ReadResult(True, len(self.entries) - before)
+
+    def turn(self) -> TurnReading:
+        """The state of the turn after the last complete read."""
+        start = self._turn_start()
+        if start is None:
+            return TurnReading(Turn.NOT_SEEN)
+        text = transcript.last_text(self.entries, start)
+        ended = self._ended()
+        if ended is None:
+            return TurnReading(Turn.WORKING, text)
+        looked = self._looked_ended[0] if self._looked_ended is not None else None
+        same = self._confirmed and looked == ended
+        return TurnReading(Turn.ENDED if same else Turn.SETTLING, text)
+
+    def _turn_start(self) -> int | None:
+        """Index after which the entries belong to the last message the service took."""
+        taken = [m for m in self._outbox.messages if m.state is MessageState.TAKEN]
+        if not taken:
+            return None
+        seen = transcript.last_seen(self.entries, taken[-1].id)
+        if seen is not None:
+            return seen
+        # The service confirmed the message, so only a compaction can have dropped it, and
+        # everything after that compaction comes after the message.
+        return transcript.compacted_since(self.entries, taken[-1].sent_at + CLOCK_SKEW)
+
+    def _ended(self) -> str | None:
+        """ID of the entry that seems to end the turn; None while anything is open."""
+        start = self._turn_start()
+        if start is None or any(m.state is not MessageState.TAKEN for m in self._outbox.messages):
+            return None
+        return transcript.turn_end(self.entries, start)
+
+    def _settle(self) -> None:
+        """Compare the end this read shows with the one of the reads before it."""
+        ended, now = self._ended(), self._steady()
+        if ended is None:
+            self._looked_ended, self._confirmed = None, False
+        elif self._looked_ended is None or self._looked_ended[0] != ended:
+            self._looked_ended, self._confirmed = (ended, now), False
+        elif now - self._looked_ended[1] >= self.settings.turn_settle:
+            self._confirmed = True
