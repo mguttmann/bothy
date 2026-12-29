@@ -315,7 +315,9 @@ start and end nothing.
 A **wake-up** is a turn that the session planned for itself. It holds the turn until it came and that
 turn ended; one that is lost or cancelled leaves nothing behind that an order would have to wait
 for. That a wake-up comes when the machine was gone meanwhile, and that a cancelled one stays away,
-is not proven. A repeated job (`CronCreate`) has no last run, so it cannot be followed; the launch
+is not proven. While the clock is in doubt (20.4) no silence counts, so no wake-up is taken for lost.
+A stop asks the session to cancel its wake-up, and the guard still allows that one call then. A
+repeated job (`CronCreate`) has no last run, so it cannot be followed; the launch
 folder denies the tool (18.3).
 
 All work counts across turns, since a follow-up can come while it runs, and moves a running command
@@ -610,8 +612,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T112 | Several orders from the same base, from another one, after a scan that failed | one scan per commit and one at a time; a secret of the other base is found; a failure is not kept |
 | CA-T113 | An order that is ready while others are prepared | its launch gets a place at once |
 | CA-T114 | One account without orders | the usage is read again after half of `cloud.usage_max_age`; a failed reading keeps the last one for its time |
-| CA-T115 | Version, alerts, next account and pull request to a server that knows them, to an older one, and to one that is updated or set back meanwhile | sent once per change; the older server gets a report it takes, with everything else in it |
-| CA-T116 | Task with link, code, wrong code, lost code, code for a former link, restart; a provider that fails or does no tasks | the code goes once from the server to the provider and into no file, log or report; the report itself always gets through |
+| CA-T115 | Each message of the service while the account is held by a limit, paid usage, an unknown usage or an expired login; the session is done, still works, or a caller wrote as well | a done session ends its order within two looks, also after an outage past the time of the order and with a message that arrived unconfirmed; else the message goes out later; the one of the caller always does |
+| CA-T116 | Folder of another version of the service before the launch; one that never gets the rules | prepared again and launched; `not_prepared` |
+| CA-T117 | Retries without a client; first reading of a result; clean-up after the end; a second end after the clock went back | `changed_at` stays for the first three; the second end gets a later stamp |
+| CA-T118 | Version, alerts, next account and pull request to a server that knows them, to an older one, and to one that is updated or set back meanwhile | sent once per change; the older server gets a report it takes, with everything else in it |
+| CA-T119 | Task with link, code, wrong code, lost code, code for a former link, restart; a provider that fails or does no tasks | the code goes once from the server to the provider and into no file, log or report; the report itself always gets through |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
@@ -1005,7 +1010,8 @@ pending, so the session stops or cancels what the result does not need, and that
 allowed.
 
 The service starts no session from a folder without the deny rules, the guard before every tool or
-the tool itself: the order then ends `not_prepared` with `unguarded_folder`.
+the tool itself, as after an update between preparation and launch: the order is then prepared again.
+If the new folder lacks them too, it ends `not_prepared` with `unguarded_folder`.
 
 ### 18.4 On the machine
 
@@ -1357,7 +1363,16 @@ environment.
   still run is told once per piece of work, after two minutes of silence, which ones these are: stop
   what the result does not need, or finish again after it. The service never reads such work as
   ended by itself, because only the session knows whether it still matters. Without this a command
-  that hangs would hold the order for `cloud.command_silence`.
+  that hangs would hold the order for `cloud.command_silence`. It is told only when the account
+  allows a message then.
+- **Own messages hold nothing.** An account that is held can keep a message back for days. As long as
+  only messages of the service itself are open and none was ever handed over, the session is read
+  before each try and its turn is judged without them. If it is over, they are dropped and the order
+  ends as usual. This holds for the wrap-up, the "go on", the word about work left running and the
+  stop. The question for the result line is dropped only once there is a result. A message of the
+  owner or of the run is never dropped for that. A message that was handed over without an answer of
+  the client is looked for in the transcript also while the account is held, since a read costs
+  nothing; it is sent again only by the proof of 6.
 - **Outcome not known.** A turn that ended only because its background work was silent for longer than
   its limit (7.2) does not end the order. Nothing is imported or cleaned up; the state stays
   `waiting_agent`, and `unreported` says that the work may still run. A late report wakes the session,

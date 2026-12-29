@@ -58,7 +58,8 @@ You work on one order of the owner on a machine of the provider.
    those that the result does not need, with `TaskStop`.
 11. To look at something later, use `ScheduleWakeup`: the order stays open until the wake-up came
    and you ended that turn. Cancel one that you no longer need. `CronCreate` is not allowed here.
-12. If a hook says that the order is stopped or held by another session, end your turn at once.
+12. If a hook says that the order is stopped or held by another session, cancel a pending wake-up
+   and end your turn at once.
 
 # Working rules
 

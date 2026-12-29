@@ -260,7 +260,7 @@ class Order:
 
     # brake
 
-    def obstacle(self, tool: str) -> str | None:
+    def obstacle(self, tool: str, given: object = None) -> str | None:
         """Why the session may not use `tool` now, None when it may."""
         if PLATFORM_SERVER.match(tool):
             return "Tools of this server start or change other sessions. An order may not use them."
@@ -272,6 +272,8 @@ class Order:
             return LOST
         self._look_for_stop()
         if self.state.get("stopped"):
+            if tool == "ScheduleWakeup" and isinstance(given, dict) and given.get("stop") is True:
+                return None  # a pending wake-up would start the next turn
             return f"{STOPPED} {self.state.get('kept', NOT_SAVED)}"
         return None
 
@@ -358,7 +360,10 @@ class Order:
 
 
 LOST = "Another session holds this order. Do nothing and end your turn now."
-STOPPED = "The owner stopped this order. Do nothing more and end your turn."
+STOPPED = (
+    "The owner stopped this order. Cancel a pending wake-up (ScheduleWakeup with `stop: true`), "
+    "do nothing more and end your turn."
+)
 NOT_SAVED = "Your work is not saved yet."
 
 
@@ -403,9 +408,9 @@ def _start(root: Path) -> int:
 def _guard(root: Path) -> int:
     """Hook before every tool: silence allows, any failure refuses."""
     try:
-        tool = json.load(sys.stdin).get("tool_name", "")
+        call = json.load(sys.stdin)
         with _alone(root) as order:
-            reason = order.obstacle(tool)
+            reason = order.obstacle(call.get("tool_name", ""), call.get("tool_input"))
     except Exception as error:  # a brake that fails must hold
         reason = f"The order cannot be checked ({error}). End your turn."
     if reason:

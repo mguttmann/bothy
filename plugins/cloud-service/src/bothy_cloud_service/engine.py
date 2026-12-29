@@ -58,7 +58,10 @@ FIRST_MESSAGE = (
     "is and how to hand over its result."
 )
 WRAP_UP = "The time for this order is nearly over. Commit what you have now, and finish the order."
-STOP = "Stop now: the owner ended this order. Start nothing more and end your turn."
+STOP = (
+    "Stop now: the owner ended this order. Cancel a pending wake-up (ScheduleWakeup with `stop: "
+    "true`), start nothing more and end your turn."
+)
 GO_ON = "The usage limit is over. Go on where you stopped, and finish the order."
 ASK_FOR_RESULT = (
     "Your turn ended without the result line. Commit your work and finish the order as the rules "
@@ -490,6 +493,8 @@ class Engine:
             code = named.get(type(error), "unusable")
             said = str(error) if type(error) in named else ""  # any other text may show a value
             return self._end(order.id, "not_prepared", None, detail=code, explanation=said)
+        if not is_guarded(prepared.folder):
+            return self._end(order.id, "not_prepared", None, detail="unguarded_folder")
         self._work.publish(prepared)
         folder, secrets = str(prepared.folder), _places("base", prepared.secrets)
         ready = {"phase": Phase.LAUNCHING, "folder": folder, "secrets": secrets, "explanation": ""}
@@ -523,7 +528,9 @@ class Engine:
     def _start_client(self, order: Order, conversation: Conversation) -> float | None:
         """Start the client that creates the session, and say what became of it."""
         if not is_guarded(Path(order.folder)):
-            return self._end(order.id, "not_prepared", None, detail="unguarded_folder")
+            # Made by another version of the service. `_prepare` ends an order that never gets one.
+            self._orders.change(order.id, lambda _: {"phase": Phase.PREPARING, "folder": ""})
+            return 0.0
         started = LaunchOrder(
             text=FIRST_MESSAGE.format(id=order.id),
             title=order.title,
@@ -587,6 +594,7 @@ class Engine:
 
     def _follow(self, order: Order) -> float | None:
         conversation = self._conversation(order)
+        conversation.own = _own(order)  # the first look judges the turn as well
         self._check_tools(order, conversation)  # what a step that failed had read
         due = self._time_up(order)
         if due:
@@ -602,9 +610,16 @@ class Engine:
             if left > 0:
                 return left  # the client of a message that is under way may still deliver it
             order = self._send_stop(order, conversation)
+        return self._send_and_read(order, conversation)
+
+    def _send_and_read(self, order: Order, conversation: Conversation) -> float | None:
+        """Send what is open, unless the session is done without it; then see where it stands."""
         for follow_up in order.messages[len(conversation.messages) - 1 :]:
             conversation.queue(follow_up.text, dropped=follow_up.dropped)
-        self._look_before_sending(order, conversation)
+        conversation.own = _own(order)
+        pause = self._look_before_sending(order, conversation)
+        if pause is not None:
+            return pause
         sending = conversation.open_messages
         waits = self._deliver(order, conversation)
         read = self._read(order, conversation)
@@ -623,18 +638,29 @@ class Engine:
             return self._working(order, conversation, turn)
         order = self._orders.get(order.id) or order
         if order.limited_at:
-            return waits  # nothing happens in the session before the reset
+            return waits  # the look before the next try sees a session that is done
         return min(self._interval(order.id), max(1.0, waits), self._time_left(order))
 
-    def _look_before_sending(self, order: Order, conversation: Conversation) -> None:
-        """Read the session before a message whose sense or note depends on where it stands."""
+    def _look_before_sending(self, order: Order, conversation: Conversation) -> float | None:
+        """Read the session before a message whose sense or note depends on where it stands.
+
+        A message of the service itself has no sense any more once the session is done. The account
+        may hold it for days, so the order goes on without it. The stop needs no such look: it goes
+        out at once, and `_stopping` judges the turn in the same way when it cannot.
+
+        Returns:
+            Seconds until the next step when nothing is to be sent now, else None.
+        """
         renews = order.unpublished and not order.stop  # it had ended, and its machine may be new
         goes_on = conversation.waiting(GO_ON)
-        if not renews and not goes_on:
-            return
+        own = conversation.only_own_waiting and not order.stop
+        if not renews and not goes_on and not own:
+            return None
         complete = self._read(order, conversation).complete
         self._check_tools(order, conversation)
         if not complete:
+            if not renews and not goes_on:
+                return None
             self._state(order.id, "unreadable")
             raise _NotNowError("unreadable")
         if goes_on and not conversation.turn().limited:
@@ -642,6 +668,26 @@ class Engine:
         if renews:
             self._work.renew(order.id)
             self._orders.change(order.id, lambda _: {"unpublished": False})
+        turn = conversation.turn()
+        if own and turn.state is Turn.SETTLING:
+            self._state(order.id, "settling")
+            return self._next_read(order.id, turn)
+        if own and self._goes_without_own(order, conversation, turn):
+            return self._working(order, conversation, turn)
+        return None
+
+    def _goes_without_own(
+        self, order: Order, conversation: Conversation, turn: TurnReading
+    ) -> bool:
+        """Whether the turn is over and no message of the service is needed any more.
+
+        Only the question for the result line is needed after the end, as long as there is none.
+        """
+        return _is_over(turn) and not (
+            conversation.waiting(ASK_FOR_RESULT)
+            and self._time_up(order) != "stop"
+            and find_result(conversation.entries_since(order.first), order.id) is None
+        )
 
     def _check_tools(self, order: Order, conversation: Conversation) -> None:
         """Stop an order whose session has tools of the provider's server.
@@ -698,6 +744,8 @@ class Engine:
         """
         if find_result(conversation.entries_since(order.first), order.id) is None:
             return False
+        if self._accounts.may_send(_grant(self._renewed(order))) is not None:
+            return False  # by the time it could go out, the work may be long over
         more = FollowUp(LEFT_RUNNING.format(ids=", ".join(left)))
 
         def tell(o: Order) -> dict[str, Any]:
@@ -865,6 +913,7 @@ class Engine:
         """
         try:
             complete = self._read(order, conversation).complete
+            conversation.find_sent()  # one that arrived holds the turn no longer
         except Exception:
             if not self._blind_for_long(order, conversation):
                 raise
@@ -890,7 +939,7 @@ class Engine:
             return self._end(order.id, "finished", had)  # the new message is work of its own
         told = conversation.open_messages or len(order.messages) > had
         # A limit that something was already said to is over; its wait counts only once.
-        if _is_over(turn) or (turn.limited and not told):
+        if self._goes_without_own(order, conversation, turn) or (turn.limited and not told):
             return self._working(order, conversation, turn)
         if due == "stop":
             self._stop_for_time(order)
@@ -964,6 +1013,8 @@ class Engine:
                 return later
             wait = self._accounts.may_send(_grant(self._renewed(order)))
             if wait is not None:
+                if conversation.find_sent():
+                    continue  # it arrived before the account was held
                 return self._held(order, wait)
             now = self._clock.now()
             latest = self._orders.change(order.id, lambda o, at=now: _limit_ends(o, at))  # type: ignore[misc]
@@ -1026,6 +1077,12 @@ class Engine:
 
     def _ended(self, order: Order, conversation: Conversation) -> float | None:
         """The turn is over: import the named commit, or ask once for the result line."""
+        conversation.take_back_own()
+        now = self._clock.now()
+        self._orders.change(  # an own message may have waited for a reset
+            order.id,
+            lambda o: _limit_ends(o, now) | {"detail": "", "until": 0.0} if o.limited_at else {},
+        )
         had = len(conversation.messages) - 1
         result = find_result(conversation.entries_since(order.first), order.id)
         may_ask = self._time_up(order) != "stop"  # it would be a further turn over time
@@ -1207,6 +1264,7 @@ class Engine:
                     wall=self._clock.now,
                     steady=self._clock.steady,
                     account=order.account_id or order.account,
+                    trusted=self._clock.trusted,
                 )
             except (StoreError, ValueError) as error:
                 failure("records_broken", error, order=order.id)
@@ -1298,6 +1356,11 @@ def _handed_over(conversation: Conversation, order: Order) -> str:
     entries = conversation.entries_since(order.first)
     last = find_result(entries, order.id) or find_saved(entries, order.id)
     return last.commit if last is not None else ""
+
+
+def _own(order: Order) -> frozenset[int]:
+    """Numbers of the service's own messages in the conversation, where the order itself is 1."""
+    return frozenset(n for n, message in enumerate(order.messages, start=2) if not message.key)
 
 
 def _without_own(order: Order, had: int) -> tuple[FollowUp, ...]:

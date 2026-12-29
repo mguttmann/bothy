@@ -39,7 +39,7 @@ from pathlib import Path
 
 from bothy_cloud_service.gitrun import Git, GitError
 from bothy_cloud_service.handover import Finished, find_newest, find_result, find_saved
-from bothy_cloud_service.launchtree import launch_files
+from bothy_cloud_service.launchtree import is_guarded, launch_files
 from bothy_cloud_service.process import OUTPUT_MAX
 from bothy_cloud_service.resultcheck import Limits, Refusal, RefusedError, check, scan_tip
 from bothy_cloud_service.secretscan import Finding, secrets_in
@@ -295,20 +295,14 @@ class WorkRepository:
         if record.exists():
             if json.loads(record.read_text(encoding="utf-8"))["digest"] != digest:
                 raise WorkRepoError(f"the order {order.id} exists with other content")
-            return self._prepared(order.id)
-        if folder.exists():  # a crash cut off the last try
+            if is_guarded(folder / "launch"):
+                return self._prepared(order.id)
+        if folder.exists():  # a crash cut off the last try, or another version made it
             shutil.rmtree(folder)
         private_folder(folder)
         own = f"refs/bothy/orders/{order.id}"
         self._call(self._bare, "fetch", "--quiet", "--no-tags", order.source, f"+{base}:{own}/base")
-        try:
-            found = self._scan(base)
-        except TooManyError as error:
-            raise UnusableBaseError(f"the size of the base is not usable: {error}") from error
-        except MalformedError as error:
-            raise UnusableBaseError(f"the base is not usable: {error}") from error
-        except GitError as error:
-            raise WorkRepoError(str(error)) from error
+        found = self._scan(base)
         branches = [Branch(f"base/{order.id}", base)]
         if files:
             contents = {name: path.read_bytes() for name, path in files.items()}
@@ -500,7 +494,15 @@ class WorkRepository:
         with self._scanning:
             found = self._scans.get(base)
             if found is None:
-                found = scan_tip(self._timed(), self._bare, base, self._limits)
+                try:
+                    found = scan_tip(self._timed(), self._bare, base, self._limits)
+                except TooManyError as error:
+                    text = f"the size of the base is not usable: {error}"
+                    raise UnusableBaseError(text) from error
+                except MalformedError as error:
+                    raise UnusableBaseError(f"the base is not usable: {error}") from error
+                except GitError as error:
+                    raise WorkRepoError(str(error)) from error
                 self._scans[base] = found
                 if len(self._scans) > _SCANS_KEPT:
                     self._scans.popitem(last=False)

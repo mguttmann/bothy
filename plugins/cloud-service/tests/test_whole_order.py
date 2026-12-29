@@ -25,6 +25,7 @@ from test_engine import own_texts
 from test_workrepo import FAKE
 from workrepo_world import git, raw_tree
 
+from bothy_cloud_service import engine
 from bothy_cloud_service.config import ServiceConfig
 from bothy_cloud_service.launchtree import is_guarded
 from bothy_cloud_service.workrepo import WorkRepository
@@ -321,9 +322,19 @@ def test_no_launch_from_a_folder_without_deny_rule_and_guard(make: Make) -> None
     for part in ("permissions", "hooks"):
         settings.write_text(json.dumps({k: v for k, v in whole.items() if k != part}))
         assert not is_guarded(folder)
+    # As after an update of the service: the folder is made anew and nothing else is lost.
+    service.until(lambda: service.order(order).session is not None)
+    assert is_guarded(folder)
+    assert len(service.cloud.launches) == 1
+
+
+def test_a_folder_that_never_gets_the_rules_ends_the_order(
+    make: Make, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make().service
+    monkeypatch.setattr(engine, "is_guarded", lambda _: False)
+    order = service.start()
     service.finish(order)
-    assert (service.state(order), service.order(order).detail) == (
-        "not_prepared",
-        "unguarded_folder",
-    )
+    found = service.order(order)
+    assert (found.state, found.detail) == ("not_prepared", "unguarded_folder")
     assert service.cloud.launches == []

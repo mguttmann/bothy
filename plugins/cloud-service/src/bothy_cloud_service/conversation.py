@@ -176,7 +176,7 @@ class TurnReading:
 class Conversation:
     """One cloud session, restored from its folder."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the last four are keyword only
         self,
         settings: ClientSettings,
         folder: Path,
@@ -184,6 +184,7 @@ class Conversation:
         wall: Callable[[], float] = time.time,
         steady: Callable[[], float] = time.monotonic,
         account: str = "",
+        trusted: Callable[[], bool] = lambda: True,
     ) -> None:
         """Load the conversation in `folder`, or begin it.
 
@@ -196,6 +197,7 @@ class Conversation:
             wall: Unix time, for what must hold across a restart.
             steady: monotonic time, for the pause between two reads.
             account: what names the account for good: its ID, or its label when it has none.
+            trusted: whether `wall` can be believed now; else no silence is long.
 
         Raises:
             StoreError: a file of the folder is broken.
@@ -203,7 +205,12 @@ class Conversation:
         """
         self.settings = settings
         self.folder = private_folder(folder)
-        self._wall, self._steady = wall, steady
+        self._wall, self._steady, self._trusted = wall, steady, trusted
+        self.own: frozenset[int] = frozenset()
+        """Numbers of the messages that the service wrote itself, set by the caller.
+
+        While one of them was never handed over, it holds no turn: it may wait for days for the
+        account, and nobody waits for its answer."""
         self._outbox = Outbox(folder / "messages")
         self._store = TranscriptStore(folder / "transcript.jsonl")
         self._session_file = folder / "session.json"
@@ -332,6 +339,24 @@ class Conversation:
             if message.state is MessageState.STORED and message.text == text:
                 self._outbox.change(message, state=MessageState.DROPPED)
 
+    @property
+    def only_own_waiting(self) -> bool:
+        """Whether something is open, and all of it are own messages never handed over."""
+        return self.open_messages and not self._others_open()
+
+    def take_back_own(self) -> None:
+        """Drop every own message that was never handed over."""
+        for message in self.messages:
+            if message.state is MessageState.STORED and message.number in self.own:
+                self._outbox.change(message, state=MessageState.DROPPED)
+
+    def _others_open(self) -> bool:
+        return any(
+            m.state is MessageState.SENDING
+            or (m.state is MessageState.STORED and m.number not in self.own)
+            for m in self.messages
+        )
+
     def withdraw(self, *, wait: bool = False) -> float:
         """Close every open message, so that none is sent any more.
 
@@ -419,6 +444,23 @@ class Conversation:
         """Seconds until the client of the last hand-over is gone for certain."""
         limit = self.settings.send_timeout + self.settings.kill_grace
         return max(0.0, limit - self._since(message))
+
+    def find_sent(self) -> bool:
+        """Look for the oldest open message if it was handed over, without sending anything.
+
+        This costs nothing, so it needs no word of the account. A message that proved to be lost is
+        only to be sent again, as `deliver` would do at once by the same proof.
+
+        Returns:
+            Whether it arrived.
+        """
+        message = next((m for m in self._outbox.messages if m.state in OPEN), None)
+        if message is None or message.state is not MessageState.SENDING:
+            return False
+        found = self._look_for(message)
+        if found is None:
+            self._outbox.change(message, state=MessageState.STORED)
+        return found is not None and found.kind is Delivery.TAKEN
 
     def _look_for(self, message: Message) -> Delivered | None:
         """What is known about a hand-over without an answer; None once it proved to be lost."""
@@ -553,14 +595,14 @@ class Conversation:
     def _ended(self) -> transcript.TurnEnd | None:
         """What seems to end the turn; None while anything is open."""
         start = self._turn_start()
-        if start is None or self.open_messages:
+        if start is None or self._others_open():
             return None
         return transcript.turn_end(self.entries, start, self._silence(), self.settings.silence)
 
     def _silence(self) -> float:
         """Seconds since the last entry that names a time."""
         last = next((at for entry in reversed(self.entries) if (at := time_of(entry))), None)
-        return 0.0 if last is None else self._wall() - last
+        return 0.0 if last is None or not self._trusted() else self._wall() - last
 
     def _settle(self) -> None:
         """Compare the end this read shows with the one of the reads before it."""

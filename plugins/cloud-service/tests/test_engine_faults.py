@@ -517,6 +517,9 @@ def test_a_client_that_cannot_be_started_is_said(
         assert all(b - a >= 10 for a, b in itertools.pairwise(tries))
         seen = view(service, order)
         assert (seen["actor"], seen["detail"]) == ("owner", "no_such_file_or_directory")
+        first = service.order(order).changed_at
+        service.until(lambda: len(tries) == 6)
+        assert service.order(order).changed_at == first  # not new to the owner at every try
         run_for(service, 1)
         assert len(tries) < 12
         assert service.state(order) == "client_missing"

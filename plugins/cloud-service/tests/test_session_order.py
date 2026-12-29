@@ -159,6 +159,16 @@ def test_the_stop_branch_brakes_and_can_be_lifted(world: WorkWorld) -> None:
     assert machine.denied() is None
 
 
+def test_a_stopped_session_may_cancel_its_wake_up(world: WorkWorld) -> None:
+    machine = world.started()
+    world.host.set_stop(ORDER, stopped=True)
+    machine.state(looked=0)
+    assert "ScheduleWakeup" in (machine.denied() or "")
+    assert machine.denied("ScheduleWakeup", stop=True) is None
+    assert machine.denied("ScheduleWakeup", delaySeconds=60, prompt="x") is not None
+    assert machine.denied("Bash", stop=True) is not None
+
+
 def test_a_stop_says_when_the_work_is_not_saved(world: WorkWorld) -> None:
     machine = world.started()
     (machine.repo / "open.txt").write_text("open\n", encoding="utf-8")
