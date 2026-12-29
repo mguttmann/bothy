@@ -325,6 +325,7 @@ class Desk:
             "unchecked_commit": None if found.ref else found.commit or None,
             "ref": found.ref or None,
             "review": list(found.review),
+            "session_links": list(found.session_links),
             "report": str(report) if found.report else None,
         }
 

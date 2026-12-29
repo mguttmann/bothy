@@ -22,8 +22,8 @@ from fake_cloud import STATES, FakeCloud
 from scenarios import conftest as scenarios
 
 from claude_code_runner.cloudguard import cannot_start, free_places
-from claude_code_runner.cloudmcp import CloudTools
-from claude_code_runner.cloudorders import thread_message
+from claude_code_runner.cloudmcp import TOOLS, CloudTools
+from claude_code_runner.cloudorders import CLOUD_PROMPT, thread_message
 from claude_code_runner.cloudsocket import RefusedError, ask
 
 SERVICE = Path(__file__).resolve().parents[3] / "cloud-service" / "src"
@@ -69,7 +69,10 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     desk = parts["desk"].Desk(config, orders, Runs(), clock, lambda order: None)
     server = parts["server"].SocketServer(config.socket, desk.handle)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
-    accounts = SimpleNamespace(state=lambda: [parts["ports"].AccountState("one")])
+    accounts = SimpleNamespace(
+        state=lambda: [parts["ports"].AccountState("one")],
+        free=lambda running, places: {"one": places["one"] - running["one"]},
+    )
     engine = parts["engine"].Engine(
         config, orders, accounts, parts["ports"].NoWorkRepository(), clock
     )
@@ -259,11 +262,14 @@ def test_the_tools_name_the_commit_of_the_service(real: Any) -> None:
     assert not failed, text
     assert tools.call("cancel", {"order": name})[1] is False
     commit = {"commit": "a" * 40, "ref": "refs/bothy/results/x", "unreported": "workflow"}
+    commit |= {"session_links": ("b" * 40,)}
     _finish(real, name, "Done.", None, **commit, review=(".github/workflows/ci.yml",))
     text, failed = tools.call("result", {"order": name})
     assert not failed, text
     assert "git fetch --no-tags /srv/results.git refs/bothy/results/x" in text
     assert ".github/workflows/ci.yml" in text
+    assert "link to the cloud session" in text
+    assert "b" * 40 in text
     for said in (text, tools.call("status", {"order": name})[0]):
         assert "(workflow) that never reported" in said
 
@@ -288,3 +294,15 @@ def test_another_thread_sees_nothing_of_an_order(real: Any) -> None:
         assert failed
         assert "unknown_order" in text
     assert json.loads(json.dumps(order))["ended"] is False
+
+
+# CA-T69
+def test_the_tool_says_that_a_report_is_a_commit() -> None:
+    """An order that forbids every commit could not hand its report over."""
+    [start] = [tool for tool in TOOLS if tool["name"] == "start_agent"]
+    want = start["inputSchema"]["properties"]["want"]["description"]
+    for text in (start["description"], want, CLOUD_PROMPT):
+        assert "commit" in text
+        assert "report" in text
+    assert "make no commits" in start["description"]
+    assert "make no commits" in CLOUD_PROMPT

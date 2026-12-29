@@ -39,6 +39,7 @@ from bothy_cloud_service.platform_tools import PLATFORM_SERVER, PlatformTool, To
 from bothy_cloud_service.ports import (
     Accounts,
     AccountState,
+    FreePlaces,
     Grant,
     Hold,
     RefusedResult,
@@ -252,6 +253,7 @@ class Engine:
         states, running = self._states(), self._orders.running()
         paused = {state.label for state in states} - self._open_labels() | self._paused_labels()
         places = self._places_left(states, running, paused)
+        free = self._free(states, running, paused)
         return {
             "clock_trusted": self._clock.trusted(),
             "steps_running": steps,
@@ -264,6 +266,7 @@ class Engine:
                     "paused": state.label in paused,
                     "hold": state.hold,
                     "places": places[state.label],
+                    "free": None if free is None else free.get(state.label, 0),
                     "used_percent": dict(state.used_percent),
                     "resets_at": dict(state.resets_at),
                     "login_expires_at": state.login_expires_at,
@@ -432,6 +435,28 @@ class Engine:
             places[state.label] = min(places[state.label], running[state.label] + free)
             left -= free
         return places
+
+    def _free(
+        self, states: Sequence[AccountState], running: Counter[str], paused: Collection[str]
+    ) -> dict[str, int] | None:
+        """How many more sessions each account would get now, None when the provider cannot say."""
+        if not isinstance(self._accounts, FreePlaces):
+            return None
+        places = {
+            state.label: 0 if state.label in paused else self._places(state.label, running)
+            for state in states
+        }
+        try:
+            free = dict(self._accounts.free(running, places))
+        except Exception as error:
+            failure("accounts_failed", error)
+            return None
+        most = self._wishes().sessions
+        left = sum(free.values()) if most is None else max(0, most - running.total())
+        for label, count in free.items():
+            free[label] = min(count, left)
+            left -= free[label]
+        return free
 
     # ---- steps --------------------------------------------------------------------------------
 
@@ -1126,6 +1151,7 @@ class Engine:
             path.write_bytes(report)
         known = tuple(place for place in order.secrets if place[0] == "base")
         left = {"ref": got.ref, "review": got.review, "report": report is not None}
+        left |= {"session_links": got.session_links}
         left |= {"secrets": known + _places("result", got.known_secrets)}
         return self._end(order.id, "finished", had, **left)
 

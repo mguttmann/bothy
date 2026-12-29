@@ -199,6 +199,7 @@ class Imported:
         review: changed paths of any of its commits that steer agents, hooks or automation; the
             owner must see them.
         known_secrets: secrets that changed files already held in the base at the same path.
+        session_links: its commits whose text links a cloud session; they are taken as they are.
     """
 
     order: str
@@ -208,6 +209,7 @@ class Imported:
     paths: tuple[str, ...]
     review: tuple[str, ...]
     known_secrets: tuple[Finding, ...]
+    session_links: tuple[str, ...] = ()
 
     @property
     def workflows(self) -> tuple[str, ...]:
@@ -394,7 +396,7 @@ class WorkRepository:
             )
         return Imported(
             *(order, commit, named, kept),
-            *(changes.paths, changes.review, changes.known_secrets),
+            *(changes.paths, changes.review, changes.known_secrets, changes.session_links),
         )
 
     def read_file(self, commit: str, path: str, max_bytes: int) -> bytes | None:

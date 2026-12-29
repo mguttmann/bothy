@@ -55,7 +55,7 @@ def test_the_three_stages(cloud: FakeCloud, tool: str) -> None:
 def test_prefer_lets_a_call_through_while_no_place_is_free(cloud: FakeCloud) -> None:
     _order(cloud, 2)
     account = {"label": "one", "hold": None, "places": 2}
-    cloud.health(accounts=[account])
+    cloud.health(accounts=[{**account, "free": 0}])
     call = _call()
     assert decide(call, stage="prefer", state=cloud.folder, run="run") == {
         "tool": "Agent",
@@ -68,7 +68,7 @@ def test_prefer_lets_a_call_through_while_no_place_is_free(cloud: FakeCloud) -> 
     assert always is not None
     assert always["refused"]
     cloud.end(cloud.orders[0]["order"])
-    cloud.health(accounts=[account])
+    cloud.health(accounts=[{**account, "free": 1}])
     again = decide(call, stage="prefer", state=cloud.folder, run="run")
     assert again is not None
     assert again["refused"]
@@ -144,27 +144,28 @@ def test_the_reason_of_the_owner(given: dict[str, Any], reason: str | None) -> N
     assert local_reason(given) == reason
 
 
+# CA-T142
 def test_which_health_leaves_places() -> None:
     now = 1000.0
 
-    def free(accounts: list[dict[str, Any]], **members: Any) -> int:
-        given = [{"places": 5, **a} for a in accounts]
-        return free_places({"at": now, "accounts": given, **members}, [], now)
+    def free(*accounts: dict[str, Any], orders: Any = (), **members: Any) -> int:
+        return free_places({"at": now, "accounts": list(accounts), **members}, orders, now)
 
-    good, idle = (
-        {"label": "a", "hold": None, "places": 5},
-        {"label": "b", "hold": "usage_unknown"},
-    )
-    assert free([good, idle]) == 10
-    assert free([good, idle], places_taken={"a": 4, "z": 9}) == 6
-    assert free([{**good, "places": 15}, {**idle, "places": 2}], places_taken={"b": 3}) == 15
-    assert free([{**good, "places": None}]) == 0  # a service that names no places
-    assert free([{**good, "paused": True}, {"label": "c", "hold": "limit"}]) == 0
-    assert free([good], clock_trusted=False) == 0
-    assert free([good], running=False) == 0
+    good = {"label": "a", "hold": None, "places": 15, "free": 5}
+    assert free(good, {"label": "b", "free": 2}) == 7
+    assert free(good, {"label": "b", "hold": None, "places": 15, "free": 0}) == 5
+    # The service alone decides: every account full, and one that does not say what is free.
+    assert free({**good, "free": 0}, {**good, "label": "b", "free": 0}) == 0
+    for unknown in (None, True, "5", -3):
+        assert free({**good, "free": unknown}) == 0
+    assert free({k: v for k, v in good.items() if k != "free"}) == 0
+    assert free(good, clock_trusted=False) == 0
+    assert free(good, running=False) == 0
     assert free_places({"at": now - 120, "accounts": [good]}, [], now) == 0
-    waiting = [{"run_state": "queued", "ended": False}]
-    assert free_places({"at": now, "accounts": [good]}, waiting, now) == 4
+    assert free(good, orders=[{"run_state": "queued", "ended": False}]) == 4
+    # An order that began after the file was written; the file knows of the first one.
+    began = [{"run_state": "running", "ended": False, "account": "a"}] * 3
+    assert free(good, orders=began, places_taken={"a": 1}) == 3
 
 
 # CA-T70

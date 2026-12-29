@@ -126,6 +126,7 @@ class Order:
         tree: the tree that it named beside it.
         ref: the reference of the checked commit.
         review: changed paths that the owner must see.
+        session_links: commits of the result whose text links a cloud session.
         secrets: what looks like a secret in the base or, known from there, in the result: `base`
             or `result`, path and kind.
         explanation: what the work repository said when it refused the order or its result, or at
@@ -200,6 +201,7 @@ class Order:
     tree: str = ""
     ref: str = ""
     review: tuple[str, ...] = ()
+    session_links: tuple[str, ...] = ()
     secrets: tuple[tuple[str, str, str], ...] = ()
     explanation: str = ""
     unreported: str = ""
@@ -244,6 +246,7 @@ NEW_WORK: Mapping[str, Any] = {
     "tree": "",
     "ref": "",
     "review": (),
+    "session_links": (),
     "explanation": "",
     "unreported": "",
     "unreported_since": 0.0,
@@ -261,6 +264,7 @@ def _loaded(data: dict[str, Any]) -> Order:
     more = {"phase": Phase(data["phase"]), "messages": messages, "secrets": secrets}
     more |= {name: tuple(tuple(x) for x in data.get(name, ())) for name in ("owed", "log")}
     lists = {name: tuple(data[name]) for name in ("files", "review", "in_doubt")}
+    lists["session_links"] = tuple(data.get("session_links", ()))  # not in older files
     return Order(**(data | more | lists))
 
 

@@ -227,3 +227,20 @@ def test_the_usage_stays_known_without_orders() -> None:
     readings.now = 660
     account.tend()
     assert (readings.count, account.state()[0].used_percent["five_hour"]) == (4, 30)
+
+
+@pytest.mark.parametrize(
+    ("reading", "free"),
+    [
+        (usage(50), {"main": 3}),
+        (usage(92), {}),
+        (usage(1, paid=True), {}),
+        (None, {}),
+    ],
+)
+def test_the_free_places_follow_the_choice(reading: Usage | None, free: dict[str, int]) -> None:
+    account = Readings(reading).account()
+    assert account.free({"main": 2}, {"main": 5}) == {}  # nothing is read yet
+    account.tend()
+    assert account.free({"main": 2}, {"main": 5}) == free
+    assert not account.free({"main": 5}, {"main": 5}).get("main")

@@ -203,28 +203,26 @@ def free_places(health: Mapping[str, Any], orders: Sequence[Any], now: float) ->
         now: The Unix time.
 
     Returns:
-        The number; zero when the health file is old, says that nothing can start or names no
-        places.
+        The number; zero when the health file is old, says that nothing can start or does not say
+        what is free. Which account takes a new session is decided by the service alone.
     """
     at = health.get("at")
     if not isinstance(at, (int, float)) or abs(now - at) > _HEALTH_AGE:
         return 0
     if health.get("running") is False or health.get("clock_trusted") is False:
         return 0
-    accounts = [a for a in health.get("accounts") or [] if isinstance(a, Mapping)]
-    # An idle service has no fresh usage: it reads it before the next start.
-    usable = {
-        str(a.get("label")): int(a.get("places") or 0)
-        for a in accounts
-        if a.get("paused") is not True and a.get("hold") in (None, "", "usage_unknown")
-    }
     taken = health.get("places_taken")
     held: dict[str, Any] = dict(taken) if isinstance(taken, Mapping) else {}
     alive = [o for o in orders if isinstance(o, Mapping) and o.get("ended") is not True]
     waiting: int = sum(o.get("run_state") == "queued" for o in alive)
-    # The file is some seconds old, the orders are not.
     running = Counter(str(o.get("account")) for o in alive if o.get("run_state") != "queued")
-    free = sum(max(0, n - max(int(held.get(a, 0)), running[a])) for a, n in usable.items())
+    free = 0
+    for account in health.get("accounts") or []:
+        count = account.get("free") if isinstance(account, Mapping) else None
+        if type(count) is int:  # else the service cannot say it
+            label = str(account.get("label"))
+            # The file is some seconds old, the orders are not.
+            free += max(0, count - max(0, running[label] - int(held.get(label, 0))))
     return free - waiting
 
 

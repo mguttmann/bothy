@@ -25,6 +25,7 @@ __all__ = [
     "AccountTask",
     "Accounts",
     "Alert",
+    "FreePlaces",
     "Grant",
     "Hold",
     "Imported",
@@ -203,6 +204,26 @@ class Accounts(Protocol):
 
     def release(self, order: str) -> None:
         """Say that the session of `order` holds no place any more."""
+
+
+@runtime_checkable
+class FreePlaces(Protocol):
+    """What a provider of accounts may offer beside `Accounts`: how much more it would start now.
+
+    The hook of the runner refuses local agents by it (19.4). Without this interface, or when the
+    call fails, nobody knows of a free place, and local work goes on.
+    """
+
+    def free(self, running: Mapping[str, int], places: Mapping[str, int]) -> Mapping[str, int]:
+        """How many more new sessions `choose` would give to each account now.
+
+        It is the decision of `choose` itself and no second rule, on the last readings: it asks
+        nobody and does not wait. An account that would get none may be left out.
+
+        Args:
+            running: sessions that hold a place, per account.
+            places: how many each account may have; 0 for one that the owner paused.
+        """
 
 
 TASK_CODES = frozenset(

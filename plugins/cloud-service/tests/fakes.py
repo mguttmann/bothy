@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import subprocess
 import threading
+from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
@@ -205,6 +206,17 @@ class Pool:
             return held[0] if held else Wait(Hold.NO_PLACE)
         finally:
             self.choosing.release()
+
+    def free(self, running: Mapping[str, int], places: Mapping[str, int]) -> Mapping[str, int]:
+        """By the same choice, one session after the other."""
+        taken, found = Counter(running), Counter[str]()
+        while True:
+            full = {label for label in self.accounts if taken[label] >= places[label]}
+            best = roomiest(self.state(), taken, full)
+            if best is None:
+                return found
+            taken[best] += 1
+            found[best] += 1
 
     def may_send(self, grant: Grant) -> Wait | None:
         return self.waits.get(grant.account)

@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
@@ -34,6 +34,9 @@ _COMMIT_BYTES = 1048576
 _NAME = "a file name"
 # What file systems of other machines read as `.git`.
 _GIT_FOLDER = re.compile(r"\.git|git~[0-9]+")
+
+_SESSION_LINK = re.compile(rb"(?mi)^\s*Claude-Session:|claude\.ai/code/session_")
+"""What the client adds to a commit message when its setting `attribution.sessionUrl` is on."""
 
 # Paths that steer agents, hooks or automation: shown for the review, not refused.
 _REVIEW_FOLDERS = {".github", ".bothy", ".claude", ".githooks", ".husky", "hooks"}
@@ -90,11 +93,13 @@ class Changes:
         paths: paths that differ between base and commit.
         review: paths of any commit since the base that steer agents, hooks or automation.
         known_secrets: secrets in changed files that the same file already held in the base.
+        session_links: commits whose text links a cloud session, the newest first.
     """
 
     paths: tuple[str, ...]
     review: tuple[str, ...]
     known_secrets: tuple[Finding, ...]
+    session_links: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -135,11 +140,12 @@ def _check(git: Git, folder: Path, base: str, commit: str, limits: Limits) -> Ch
     if count > limits.commits:
         raise RefusedError(Refusal.TOO_MANY_COMMITS, f"{count}, allowed are {limits.commits}")
     commits = git.line(folder, "rev-list", f"{base}..{commit}").split()
-    _check_commits(git, folder, commits)
+    links = _check_commits(git, folder, commits)
     try:
         # Everything below walks the paths, so their number is bounded first.
         count_trees(git, folder, base, commits, limits.trees)
-        return _check_paths(git, folder, base, commits, limits)
+        changes = _check_paths(git, folder, base, commits, limits)
+        return replace(changes, session_links=links)
     except MalformedError as error:
         raise RefusedError(Refusal.MALFORMED, str(error)) from error
     except TooLongError as error:
@@ -181,14 +187,18 @@ def scan_tip(git: Git, folder: Path, commit: str, limits: Limits) -> tuple[Findi
     return tuple(sorted(found))
 
 
-def _check_commits(git: Git, folder: Path, commits: list[str]) -> None:
-    """Refuse a commit text that is no text, or that holds a secret."""
+def _check_commits(git: Git, folder: Path, commits: list[str]) -> tuple[str, ...]:
+    """Refuse a commit text that is no text, or that holds a secret; return those with a link."""
     for commit, size in git.sizes(folder, commits).items():
         if size > _COMMIT_BYTES:
             raise RefusedError(Refusal.TOO_LARGE, f"the text of commit {commit[:12]}")
+    linked = set()
     for commit, data in git.timed(git.contents(folder, commits)):
         for kind in secrets_in(data).values():
             raise RefusedError(Refusal.SECRET, f"{kind} in the text of commit {commit[:12]}")
+        if _SESSION_LINK.search(data):
+            linked.add(commit)
+    return tuple(commit for commit in commits if commit in linked)
 
 
 def _check_paths(git: Git, folder: Path, base: str, commits: list[str], limits: Limits) -> Changes:
