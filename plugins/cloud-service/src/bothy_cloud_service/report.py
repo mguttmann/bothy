@@ -50,7 +50,7 @@ _MOST = {
 _ALERTS = 50
 _NEWER = {"accounts": ("next",), "sessions": ("pull_request_url",)}
 """Members that came with the account tasks; a server of before them refuses the whole report."""
-_AGAIN_AFTER = 3600.0
+_AGAIN_AFTER = 300.0
 """Seconds without the newer parts after a server refused a report that had them."""
 _OPTIONAL = {
     "accounts": ("next", "usage", "login_expires_at"),

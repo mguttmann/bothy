@@ -802,6 +802,24 @@ def test_an_older_server_gets_the_report_it_knows(world: World) -> None:
 PULL = "https://code.example.com/alex/example/pull/7"
 
 
+def test_refused_newer_parts_are_tried_again_after_five_minutes(world: World) -> None:
+    world.report()
+    refuses, post = [True], world.server.post
+    newer = {"service", "alerts", "account_tasks"}
+    world.server.post = lambda path, body: (  # type: ignore[method-assign]
+        Reply(400, {}) if refuses and newer & body.keys() else post(path, body)
+    )
+    world.keeper.warned = [Alert("logins_locked", world.now)]
+    world.report()
+    refuses.clear()
+    world.now += 299
+    world.report()
+    assert world.server.alerts == []
+    world.now += 2
+    world.report()
+    assert [one["code"] for one in world.server.alerts] == ["logins_locked"]
+
+
 def test_a_bad_part_does_not_take_the_account_tasks_with_it(world: World) -> None:
     """A server that names nothing in its refusal: the bad part goes, the newer ones come back."""
     world.report()

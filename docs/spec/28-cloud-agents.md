@@ -1509,7 +1509,7 @@ server asks for, and no change shortens them.
 `next` of an account and the pull request of a session came to the server together with the account
 tasks. The service sends them only after an answer that has the member `account_tasks`: a server of
 before them refuses a report with a member it does not know as a whole. When a server refuses
-them all the same without naming a part, they are left out for an hour. Version and alerts are sent
+them all the same without naming a part, they are left out for five minutes. Version and alerts are sent
 when they changed. The pull request is known only when the caller named it (20.2); it does not move
 the time of the change, which would ask the owner about the end once more.
 
