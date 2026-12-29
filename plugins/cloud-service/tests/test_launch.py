@@ -176,7 +176,6 @@ def test_a_title_alone_names_no_session(world: World, tmp_path: Path) -> None:
     [
         "Error: Too many concurrent sessions. Try again later.",
         "You reached the maximum number of\x1b[1Ccloud\x1b[1Csessions",
-        "You've hit your session limit",
     ],
 )
 def test_no_room_in_the_cloud_is_a_reason_to_wait(world: World, tmp_path: Path, text: str) -> None:
@@ -184,6 +183,22 @@ def test_no_room_in_the_cloud_is_a_reason_to_wait(world: World, tmp_path: Path, 
     world.plan(launch={"steps": [{"draw": text}], "end": "exit"})
     result = launch(world.settings, ORDER, tmp_path)
     assert result.problem is LaunchProblem.NO_PLACE
+    assert not result.may_exist
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You've hit your session limit",
+        "You've hit your\x1b[1Cweekly\x1b[1Climit \u00b7 resets 11:20pm (UTC)",
+        "Claude usage limit reached",
+    ],
+)
+def test_a_usage_limit_at_the_launch(world: World, tmp_path: Path, text: str) -> None:
+    """The wording follows 09 section 18; no launch at a limit is recorded."""
+    world.plan(launch={"steps": [{"draw": text}], "end": "exit"})
+    result = launch(world.settings, ORDER, tmp_path)
+    assert result.problem is LaunchProblem.LIMIT
     assert not result.may_exist
 
 

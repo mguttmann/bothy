@@ -327,7 +327,8 @@ come after the first call, so the owner is asked to look at the sessions of the 
 ## 9. Account data
 
 Of an account the owner, and only the owner, may see: a label the owner chose, the used share of
-each usage window in percent, the time of its reset, and the day the login expires. Never shown,
+each usage window in percent, the time of its reset, the day the login expires, and an ID that the
+service chose. Never shown,
 stored on the server or logged: the email address, the organization, the account ID and anything of
 the login. The rule of [09](09-agents.md) 18.4 stays: entries that name the account are not
 evaluated. They stand in the transcript copy like every other entry, and the copy never leaves the
@@ -523,6 +524,8 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T59 | Tools of the provider's server offered or called: at work, before a follow-up, after the end of the turn, during another stop, and with a death at every point | `platform_tools` with the names of the tools; nothing but one stop is sent; the saved commit is named; a further message is refused |
 | CA-T91 | Tools of the platform listed, found, called, or only named in a text | a signal with the name for the first three; none for the text |
 | CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; no other dialog gets one |
+| CA-T60 | Login renewed in a new folder, at work, asleep and after a restart; an answer that names another account; accounts that do not answer | the session goes on with the new folder; it never moves; reads go on, messages wait |
+| CA-T61 | Account refused for its limit, in a turn and at a launch | told once per turn; the order goes to another account, or waits with growing pauses |
 
 ## 14. Tickets
 
@@ -861,19 +864,27 @@ environment.
 
 ### 17.5 Accounts
 
-The service asks an interface with four calls and keeps no list of its own, so accounts can be added,
+The service asks an interface with six calls and keeps no list of its own, so accounts can be added,
 paused and removed while it runs:
 
 | Call | Meaning |
 |---|---|
-| `state` | every account: label, own number of places, paused, reason against it, used percent and reset per window, expiry of the login |
+| `state` | every account: label, own number of places, paused, reason against it, used percent and reset per window with the time of the reading, expiry of the login, a UUID that the interface chose, whether it may take cloud sessions at all, and whether the owner's machines can use its login (`none` when the interface does not know) |
 | `choose` | the account for a **new** session, given the running sessions per account and the full accounts: neither paused nor full, with a good reading; the largest free share of both windows, then the fewest running sessions. Or the reason to wait |
 | `may_send` | whether a paid turn may start now on an account, also on a paused or removed one |
+| `current` | the same account with its present login folder, asked before every client |
+| `limited` | the provider refused this account for its limit: once per stopped turn, and when a launch shows it |
 | `release` | the session of an order holds no place any more |
 
-The order keeps label, login folder and environment of its account. The provider in the product
-serves one configured account. It reads the usage with the control request `get_usage` (no model
-turn) and accepts `rate_limits` only with `five_hour`, `seven_day` and `extra_usage.is_enabled`.
+The order keeps label, ID, login folder and environment of its account. A renewed login can have a new
+folder: the service takes it over from `current` only when label and ID are the same, and the
+conversation keeps its own note of the account, so no answer moves a session to another one. While
+that call fails, no message goes out, and sessions are read with the folder known so far. An order
+whose launch shows the limit goes back to `choose`; this costs no attempt, and the account gets no
+launch for a growing pause.
+
+The provider in the product serves one configured account. It reads the usage with the
+control request `get_usage` (no model turn) and accepts `rate_limits` only with `five_hour`, `seven_day` and `extra_usage.is_enabled`.
 Everything else, and every reading older than `cloud.usage_max_age`, counts as unknown: no start, no
 message. The form of that answer is not recorded yet (CA-07). An interface that keeps accounts back
 for something else answers `choose` with the reason `reserved` and the time from which it may be over;

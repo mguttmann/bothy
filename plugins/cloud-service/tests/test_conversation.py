@@ -702,6 +702,20 @@ def test_a_conversation_stays_on_its_account(
         Conversation(other, conversation.folder)
 
 
+def test_a_new_login_folder_is_taken_only_for_the_same_account(
+    world: World, clock: Clock, tmp_path: Path
+) -> None:
+    def load(folder: str, account: str) -> Conversation:
+        settings = dataclasses.replace(world.settings, config_dir=tmp_path / folder)
+        return Conversation(settings, tmp_path / "c", wall=clock, steady=clock, account=account)
+
+    load("login", "id-1").adopt(SESSION)
+    assert load("new-login", "id-1").session == SESSION
+    for folder, account in (("login", "id-2"), ("new-login", "id-2"), ("new-login", "")):
+        with pytest.raises(ValueError, match="account"):
+            load(folder, account)
+
+
 def test_a_launch_that_never_started_needs_no_decision(
     world: World, clock: Clock, tmp_path: Path
 ) -> None:

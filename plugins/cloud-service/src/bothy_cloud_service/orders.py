@@ -88,7 +88,8 @@ class Order:
         detail: the name of a reason, or empty; the message ID with `message_unclear`.
         until: Unix time at which a wait may be over, 0 when unknown.
         account: label of the account, for the whole life of the session.
-        login: its login folder.
+        account_id: ID of that account, empty when the provider names none.
+        login: its login folder; a renewed login of the same account can have a new one.
         environment: its cloud environment.
         folder: launch folder, empty before the branches are pushed.
         attempts: launches so far, without those that the cloud had no place for.
@@ -148,6 +149,7 @@ class Order:
     detail: str = ""
     until: float = 0.0
     account: str = ""
+    account_id: str = ""
     login: str = ""
     environment: str = ""
     folder: str = ""

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from bothy_cloud_service.config import ServiceConfig
-from bothy_cloud_service.conversation import Conversation, Delivery, Turn, TurnReading
+from bothy_cloud_service.conversation import Conversation, Delivery, ReadResult, Turn, TurnReading
 from bothy_cloud_service.handover import find_newest, find_result, find_saved
 from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.journal import failure, note
@@ -277,6 +277,7 @@ class Engine:
             Phase.LAUNCHING if order.folder else Phase.PREPARING,
             "launching",
             account=got.account,
+            account_id=got.id or self._id_of(got.account),
             login=str(got.login),
             environment=got.environment,
         )
@@ -288,7 +289,7 @@ class Engine:
             self._state(order.id, "waiting_place")
             return
         if order.account not in asked:
-            asked[order.account] = self._accounts.may_send(_grant(order))
+            asked[order.account] = self._accounts.may_send(_grant(self._renewed(order)))
         wait = asked[order.account]
         if wait is not None:
             self._hold(order.id, wait, _WAITING, "account_blocked")
@@ -320,6 +321,9 @@ class Engine:
     def _labels(self) -> set[str]:
         states = {state.label for state in self._states()}
         return states | {order.account for order in self._orders.all() if order.holds_place}
+
+    def _id_of(self, label: str) -> str:
+        return next((state.id for state in self._states() if state.label == label), "")
 
     def _has_place(self, account: str, running: Counter[str]) -> bool:
         own = {state.label: state.places for state in self._states()}.get(account)
@@ -411,7 +415,7 @@ class Engine:
         if order.stop or order.attempts >= self._limits.launch_attempts:
             detail = order.detail or ("session_may_exist" if order.attempts else "")
             return self._end(order.id, "launch_failed", None, detail=detail)
-        wait = self._accounts.may_send(_grant(order))
+        wait = self._accounts.may_send(_grant(self._renewed(order)))
         if wait is not None:
             # The place goes back, so an account that is held does not keep others waiting.
             self._back_to_waiting(order.id, self._limits.retry_min)
@@ -443,8 +447,11 @@ class Engine:
             return self._opened(order.id, got.session)
         code = str(got.problem)
         note("launch_problem", order=order.id, code=code)
-        if got.problem is LaunchProblem.NO_PLACE:
+        if got.problem in (LaunchProblem.NO_PLACE, LaunchProblem.LIMIT):
             running = self._orders.running()[order.account] - 1
+            if got.problem is LaunchProblem.LIMIT:
+                self._tell_limit(order)
+                running = 0  # the end of another session gives no new usage
             times = self._refused.get(order.account, (0.0, 0, 0))[2] + 1
             until = self._clock.steady() + self._growing(times)
             self._refused[order.account] = (until, running, times)
@@ -484,6 +491,7 @@ class Engine:
         if order.stop_marked != bool(order.stop):
             self._mark(order)
         if order.stop and not order.stop_sent:
+            self._try_renew(order)
             left = conversation.withdraw(wait=True)
             if left > 0:
                 return left  # the client of a message that is under way may still deliver it
@@ -492,7 +500,7 @@ class Engine:
             conversation.queue(follow_up.text, dropped=follow_up.dropped)
         self._look_before_sending(order, conversation)
         waits = self._deliver(order, conversation)
-        read = conversation.refresh()
+        read = self._read(order, conversation)
         turn = conversation.turn()
         if turn.text:
             write_private(self._orders.folder(order.id) / "text.json", turn.text)
@@ -515,7 +523,7 @@ class Engine:
         goes_on = conversation.waiting(GO_ON)
         if not renews and not goes_on:
             return
-        complete = conversation.refresh().complete
+        complete = self._read(order, conversation).complete
         self._check_tools(order, conversation)
         if not complete:
             self._state(order.id, "unreadable")
@@ -595,8 +603,11 @@ class Engine:
         had, now = len(conversation.messages) - 1, self._clock.now()
         # The limit may have come while the service was down; that time does not count either.
         began = min(now, max(since or now, order.started_at))
+        first = not order.limited_at
         order = self._orders.change(order.id, lambda o: {} if o.stop else _limit_begins(o, began))
-        wait = self._accounts.may_send(_grant(order))
+        if first:
+            self._tell_limit(order)
+        wait = self._accounts.may_send(_grant(self._renewed(order)))
         if wait is None:
             # The usage may have been read before the session met the limit, or not show it.
             least = max(self._limits.retry_max, self._limits.usage_max_age)
@@ -615,6 +626,13 @@ class Engine:
                 return 0.0
             wait = Wait(Hold.LIMIT, ready)
         return self._held(order, wait, limited=True)
+
+    def _tell_limit(self, order: Order) -> None:
+        """Tell the accounts of a refusal; the order waits for its reset even when that fails."""
+        try:
+            self._accounts.limited(_grant(self._renewed(order)))
+        except Exception as error:
+            failure("limit_not_told", error, order=order.id)
 
     def _held(self, order: Order, wait: Wait, *, limited: bool = False) -> float:
         """The account holds an open order. The time until the reset is not time of the work."""
@@ -684,7 +702,7 @@ class Engine:
             when the session still works and was told to finish, or shall be stopped now.
         """
         try:
-            complete = conversation.refresh().complete
+            complete = self._read(order, conversation).complete
         except Exception:
             if not self._blind_for_long(order, conversation):
                 raise
@@ -780,7 +798,7 @@ class Engine:
         while conversation.open_messages:
             if later := self._later(order.id):
                 return later
-            wait = self._accounts.may_send(_grant(order))
+            wait = self._accounts.may_send(_grant(self._renewed(order)))
             if wait is not None:
                 return self._held(order, wait)
             now = self._clock.now()
@@ -983,6 +1001,32 @@ class Engine:
 
     # ---- helpers ------------------------------------------------------------------------------
 
+    def _renewed(self, order: Order) -> Order:
+        """The order with the present login folder of its account, which never becomes another."""
+        order = self._orders.get(order.id) or order
+        asked = _grant(order)
+        got = self._accounts.current(asked)
+        if got.account != asked.account or (got.id and asked.id and got.id != asked.id):
+            note("account_mismatch", order=order.id)
+        elif got.login != asked.login:
+            order = self._orders.change(order.id, lambda _: {"login": str(got.login)})
+            note("login_renewed", order=order.id)
+        conversation = self._conversations.get(order.id)
+        if conversation is not None:
+            conversation.use_login(Path(order.login))
+        return order
+
+    def _try_renew(self, order: Order) -> None:
+        """The same before a client that costs nothing: it may run with the folder known so far."""
+        try:
+            self._renewed(order)
+        except Exception as error:
+            failure("accounts_failed", error, order=order.id)
+
+    def _read(self, order: Order, conversation: Conversation) -> ReadResult:
+        self._try_renew(order)
+        return conversation.refresh()
+
     def _conversation(self, order: Order) -> Conversation:
         """The conversation of an order; its lock is that only one step of an order runs."""
         found = self._conversations.get(order.id)
@@ -993,6 +1037,7 @@ class Engine:
                     self._orders.folder(order.id) / "conversation",
                     wall=self._clock.now,
                     steady=self._clock.steady,
+                    account=order.account_id or order.account,
                 )
             except (StoreError, ValueError) as error:
                 failure("records_broken", error, order=order.id)
@@ -1083,7 +1128,7 @@ def _left_behind(order: Order, outbox: Conversation | Outbox | None) -> dict[str
 
 
 def _grant(order: Order) -> Grant:
-    return Grant(order.account, Path(order.login), order.environment)
+    return Grant(order.account, Path(order.login), order.environment, order.account_id)
 
 
 def _places(origin: str, found: Sequence[Finding]) -> tuple[tuple[str, str, str], ...]:

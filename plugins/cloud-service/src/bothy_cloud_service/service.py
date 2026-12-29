@@ -8,6 +8,7 @@ import importlib
 import logging
 import os
 import threading
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar
@@ -161,11 +162,16 @@ def _one_account(config: ServiceConfig) -> Accounts:
         raise StartError("account_missing", text)
     settings, limits = config.client_settings(login), config.limits
     return OneAccount(
-        Grant(config.account_label, login, config.environment),
+        Grant(config.account_label, login, config.environment, _account_id(config.account_label)),
         lambda: read_usage(settings, limits.usage_timeout),
         max_age=limits.usage_max_age,
         start_headroom=limits.start_headroom,
     )
+
+
+def _account_id(label: str) -> str:
+    """The same UUID for the same label, also on a new state folder."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"bothy-cloud-account:{label}"))
 
 
 def _shipped_work_repository(config: ServiceConfig) -> WorkRepository | NoWorkRepository:

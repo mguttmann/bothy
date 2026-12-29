@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,43 @@ def test_a_limit_or_a_failure_is_looked_at_again_soon_but_not_at_once() -> None:
     assert account.may_send(GRANT) is None
 
 
+def test_a_refusal_of_the_provider_drops_the_reading() -> None:
+    readings = Readings(usage(5), usage(100))
+    account = readings.account()
+    readings.now = 100.0
+    assert account.may_send(GRANT) is None
+    account.limited(Grant("other", Path("/srv/other"), "env_x"))
+    assert account.state()[0].used_percent
+    account.limited(GRANT)
+    assert account.state()[0].used_percent == {}
+    readings.now += 15
+    assert account.may_send(GRANT) == Wait(Hold.LIMIT, 1000.0)
+    assert account.current(GRANT) == GRANT
+
+
+def test_the_state_holds_what_a_report_needs() -> None:
+    """Every member of `CloudAccountReport` (CA-18) has its source here."""
+    readings = Readings(usage(5, 40))
+    grant = replace(GRANT, id="7d0a7f0e-0000-5000-8000-000000000001")
+    account = OneAccount(
+        grant,
+        readings,
+        max_age=600,
+        start_headroom=10,
+        steady=lambda: readings.now,
+        wall=lambda: 5000.0 + readings.now,
+    )
+    before = account.state()[0]
+    assert (before.id, before.label, before.read_at) == (grant.id, "main", None)
+    account.may_send(grant)
+    readings.now = 90.0
+    state = account.state()[0]
+    assert state.read_at == 5000.0
+    assert state.used_percent == {"five_hour": 5, "seven_day": 40}
+    assert state.resets_at == {"five_hour": 1000.0, "seven_day": 9000.0}
+    assert (state.cloud_enabled, state.local_login, state.login_expires_at) == (True, "none", None)
+
+
 def test_full_and_foreign_accounts() -> None:
     account = Readings(usage(5)).account()
     assert account.choose("o", {"main": 5}, {"main"}) == Wait(Hold.NO_PLACE)
@@ -118,6 +156,7 @@ def test_roomiest() -> None:
         state("b", 10, 30),
         state("paused", 0, 0, paused=True),
         state("held", 0, 0, hold=Hold.PAID_USAGE_ON),
+        state("off", 0, 0, cloud_enabled=False),
         AccountState("unread"),
     ]
     assert roomiest(states, {}, ()) == "a"

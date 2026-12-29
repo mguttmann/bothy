@@ -59,6 +59,8 @@ _NO_PLACE = re.compile(
     r"|(?:concurrent|active|cloud|parallel|running)sessions?limit|sessionlimit"
     r"|maximumnumberof(?:active|concurrent|cloud|running|open|parallel)*sessions"
 )
+# How the client says that the usage of the account is used up (09 section 18: built from parts).
+_LIMIT = re.compile(r"hityour[a-z]{0,20}limit|usagelimitreached")
 _ARROW_DOWN, _ENTER = b"\x1b[B", b"\r"
 # The client can draw the dialog anew with the old choice after a key.
 _ARROW_LIMIT = 10
@@ -101,6 +103,8 @@ class LaunchProblem(StrEnum):
     NOT_STARTED = "not_started"
     NO_PLACE = "no_place"
     """The cloud refused one more session; wait and launch again."""
+    LIMIT = "limit"
+    """The usage of the account is used up; no session was created."""
 
 
 @dataclass(frozen=True)
@@ -124,7 +128,8 @@ class LaunchResult:
     @property
     def may_exist(self) -> bool:
         """Whether a session may exist: a client that had the order may have created one."""
-        return self.problem not in (LaunchProblem.NOT_STARTED, LaunchProblem.NO_PLACE)
+        none = (LaunchProblem.NOT_STARTED, LaunchProblem.NO_PLACE, LaunchProblem.LIMIT)
+        return self.problem not in none
 
 
 def launch_arguments(order: LaunchOrder) -> list[str]:
@@ -183,8 +188,8 @@ def launch(settings: ClientSettings, order: LaunchOrder, folder: Path) -> Launch
         problem = None
     elif process.NEVER_STARTED in screen.text():
         problem = LaunchProblem.NOT_STARTED
-    elif _refused_for_places(screen.text(), order):
-        problem = LaunchProblem.NO_PLACE
+    elif refused := _refused(screen.text(), order):
+        problem = refused
     elif client.returncode == -signal.SIGALRM:
         problem = LaunchProblem.TIMEOUT
     return LaunchResult(
@@ -293,12 +298,14 @@ def _drive(screen: _Screen) -> LaunchProblem | None:
     return LaunchProblem.TIMEOUT
 
 
-def _refused_for_places(text: str, order: LaunchOrder) -> bool:
-    """Whether the client says that there is no room; what the order itself says does not count."""
+def _refused(text: str, order: LaunchOrder) -> LaunchProblem | None:
+    """Whether the client names a limit or no room; what the order itself says does not count."""
     drawn = "".join(text.split()).casefold()
     for own in (order.text, order.title):
         drawn = drawn.replace("".join(own.split()).casefold(), "")
-    return _NO_PLACE.search(drawn) is not None
+    if _LIMIT.search(drawn):
+        return LaunchProblem.LIMIT
+    return LaunchProblem.NO_PLACE if _NO_PLACE.search(drawn) else None
 
 
 def _after_trust(dialog: str) -> str:

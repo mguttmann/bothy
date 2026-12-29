@@ -168,14 +168,19 @@ class Conversation:
         *,
         wall: Callable[[], float] = time.time,
         steady: Callable[[], float] = time.monotonic,
+        account: str = "",
     ) -> None:
         """Load the conversation in `folder`, or begin it.
+
+        A session belongs to its account for ever. With `account` that is told by this name and the
+        login folder may change; without it by the folder.
 
         Args:
             settings: client, login and limits.
             folder: private folder of this conversation.
             wall: Unix time, for what must hold across a restart.
             steady: monotonic time, for the pause between two reads.
+            account: what names the account for good: its ID, or its label when it has none.
 
         Raises:
             StoreError: a file of the folder is broken.
@@ -188,6 +193,7 @@ class Conversation:
         self._store = TranscriptStore(folder / "transcript.jsonl")
         self._session_file = folder / "session.json"
         self._loaded = steady()
+        self._account = account
         self._handed_over: dict[str, float] = {}  # message ID -> steady time, of this process
         self.session = self._stored_session()
         self._looked_ended: tuple[transcript.TurnEnd, float] | None = None
@@ -210,6 +216,10 @@ class Conversation:
         return self._store.entries
 
     # ---- session ------------------------------------------------------------------------------
+
+    def use_login(self, folder: Path) -> None:
+        """Go on with the new login folder of the same account."""
+        self.settings = dataclasses.replace(self.settings, config_dir=folder)
 
     def adopt(self, session: str) -> None:
         """Bind the conversation to an existing session, once.
@@ -256,6 +266,7 @@ class Conversation:
         """Store the session, its login folder and the message that the launch gave it."""
         login = str(self.settings.config_dir)
         data = {"session": session, "login": login, "launched": launched}
+        data["account"] = self._account
         write_private(self._session_file, data)
         self.session = session
 
@@ -265,9 +276,12 @@ class Conversation:
         try:
             data = json.loads(self._session_file.read_bytes())
             session, login, launched = data["session"], data["login"], data["launched"]
+            account = data["account"]
         except (ValueError, TypeError, KeyError) as error:
             raise StoreError(f"{self._session_file.name} is broken") from error
-        if login != str(self.settings.config_dir):
+        named = bool(account and self._account)
+        same = account == self._account if named else login == str(self.settings.config_dir)
+        if not same:
             raise ValueError("the session of this conversation belongs to another account")
         for message in self.messages:
             # The session exists, so the message that created it arrived.

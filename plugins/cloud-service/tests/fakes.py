@@ -130,6 +130,7 @@ class Cloud:
 
     def read(self, settings: Any, session: str, page: Callable[[list[Any]], None]) -> None:
         self.reads.append(session)
+        assert self.sessions[session].login == str(settings.config_dir)
         if session in self.unreadable:
             raise ReadError("invented")
         page(list(self.sessions[session].entries))
@@ -173,6 +174,8 @@ class Pool:
         self.accounts: dict[str, AccountState] = {}
         self.waits: dict[str, Wait] = {}
         self.released: list[str] = []
+        self.logins: dict[str, Path] = {}  # new login folders
+        self.limits: list[str] = []
         self.choosing = threading.Lock()
         self.add("main")
 
@@ -181,7 +184,8 @@ class Pool:
         self.accounts[label] = AccountState(label, used_percent=used, **more)
 
     def grant(self, label: str) -> Grant:
-        return Grant(label, self.folder / f"login-{label}", f"env_{label}")
+        login = self.logins.get(label, self.folder / f"login-{label}")
+        return Grant(label, login, f"env_{label}", self.accounts[label].id)
 
     def state(self) -> Sequence[AccountState]:
         return list(self.accounts.values())
@@ -203,6 +207,13 @@ class Pool:
 
     def may_send(self, grant: Grant) -> Wait | None:
         return self.waits.get(grant.account)
+
+    def current(self, grant: Grant) -> Grant:
+        return replace(grant, login=self.logins.get(grant.account, grant.login))
+
+    def limited(self, grant: Grant, until: float | None = None) -> None:
+        assert until is None
+        self.limits.append(grant.account)
 
     def release(self, order: str) -> None:
         self.released.append(order)
@@ -416,6 +427,15 @@ class Service:
         """The owner's word on the message in doubt."""
         request = {"op": "send", "order": order, "run": RUN, "answer": word}
         return self.desk.handle(request | {"message": self.order(order).detail})
+
+    def sign_in(self, label: str) -> Path:
+        """A new login of the same account, in a new folder; the old one ends."""
+        old = str(self.accounts.grant(label).login)
+        self.accounts.logins[label] = new = self.folder / f"new-login-{label}"
+        for session in self.cloud.sessions.values():
+            if session.login == old:
+                session.login = str(new)
+        return new
 
     def session_of(self, name: str) -> Session:
         return self.cloud.sessions[str(self.order(name).session)]

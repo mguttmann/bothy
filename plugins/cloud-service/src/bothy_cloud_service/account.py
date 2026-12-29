@@ -7,7 +7,9 @@ windows have room. Without such a reading there is no start and no message.
 
 from __future__ import annotations
 
+import dataclasses
 import threading
+import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 
 from bothy_cloud_service.hostclock import continuous
@@ -26,7 +28,7 @@ def roomiest(
 ) -> str | None:
     """The account for a new session: most free share of both windows, then fewest sessions.
 
-    Accounts that are paused, held, full or without usage are left out.
+    Accounts that are switched off, paused, held, full or without usage are left out.
 
     Examples:
         >>> a = AccountState("a", used_percent={"five_hour": 80, "seven_day": 10})
@@ -37,7 +39,8 @@ def roomiest(
     usable = [
         (max(state.used_percent.values()), running.get(state.label, 0), number, state.label)
         for number, state in enumerate(states)
-        if not state.paused
+        if state.cloud_enabled
+        and not state.paused
         and state.hold is None
         and state.used_percent
         and state.label not in full
@@ -48,7 +51,7 @@ def roomiest(
 class OneAccount:
     """The provider for exactly one account."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the last four are keyword only
         self,
         grant: Grant,
         read: Callable[[], Usage],
@@ -56,6 +59,7 @@ class OneAccount:
         max_age: float,
         start_headroom: float,
         steady: Callable[[], float] = continuous,
+        wall: Callable[[], float] = time.time,
     ) -> None:
         """Offer the account of `grant`.
 
@@ -66,26 +70,30 @@ class OneAccount:
             start_headroom: `cloud.start_headroom`.
             steady: monotonic time that counts the sleep of the host. The age of a reading never
                 depends on the wall clock.
+            wall: Unix time, only to say when a reading was made.
         """
         self._grant, self._read = grant, read
         self._max_age, self._headroom = max_age, start_headroom
-        self._steady = steady
+        self._steady, self._wall = steady, wall
         self._reading = threading.Lock()
         self._last: tuple[float, Usage] | None = None
         self._bad_until = 0.0
 
     def state(self) -> list[AccountState]:
         """The account with its last reading."""
-        usage = self._fresh()
-        if usage is None:
-            return [AccountState(self._grant.account, hold=Hold.USAGE_UNKNOWN)]
+        known = AccountState(self._grant.account, hold=Hold.USAGE_UNKNOWN, id=self._grant.id)
+        last = self._fresh()
+        if last is None:
+            return [known]
+        began, usage = last
         wait = _hold(usage, 0.0)
         return [
-            AccountState(
-                self._grant.account,
+            dataclasses.replace(
+                known,
                 hold=wait.hold if wait else None,
                 used_percent=usage.used_percent,
                 resets_at=usage.resets_at,
+                read_at=self._wall() - (self._steady() - began),
             )
         ]
 
@@ -109,21 +117,33 @@ class OneAccount:
         usage = self._usage()
         return Wait(Hold.USAGE_UNKNOWN) if usage is None else _hold(usage, 0.0)
 
+    def current(self, grant: Grant) -> Grant:
+        """The configured login never moves."""
+        return grant
+
+    def limited(self, grant: Grant, until: float | None = None) -> None:
+        """Drop the reading, which did not show the limit."""
+        del until
+        if grant.account == self._grant.account:
+            self._last = None
+
     def release(self, order: str) -> None:
         """Nothing is kept per order."""
 
-    def _fresh(self) -> Usage | None:
+    def _fresh(self) -> tuple[float, Usage] | None:
+        """The last reading with the time at which it began, None when it is too old."""
         last = self._last
         if last is None or not 0 <= self._steady() - last[0] <= self._max_age:
             return None
-        return last[1]
+        return last
 
     def _usage(self) -> Usage | None:
         """The last good reading while it is fresh and names no hold, else a new one.
 
         One caller reads; the others do not wait for it, so a slow reading holds up nobody.
         """
-        usage = self._fresh()
+        last = self._fresh()
+        usage = last[1] if last is not None else None
         if usage is not None and _hold(usage, self._headroom) is None:
             return usage
         if self._steady() < self._bad_until:

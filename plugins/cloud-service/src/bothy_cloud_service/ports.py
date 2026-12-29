@@ -106,12 +106,14 @@ class Grant:
     """The account of an order for its whole life: label, login folder, cloud environment.
 
     The service keeps it with the order, so a session can still be read and answered after its
-    account was paused or removed from the list.
+    account was paused or removed from the list. `id` is that of `AccountState`: a label can go to
+    another account, an ID never.
     """
 
     account: str
     login: Path
     environment: str
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,11 @@ class AccountState:
         used_percent: used share per usage window.
         resets_at: Unix time of the reset per window.
         login_expires_at: Unix time at which the login expires, None when unknown.
+        id: a UUID that the provider of this interface chose, never one of the account itself.
+        cloud_enabled: whether it may take cloud sessions at all.
+        read_at: Unix time of the reading behind `used_percent`, None without one.
+        local_login: whether the machines of the owner can use its login: `none`, `available` or
+            `active`; `none` also when the provider does not know it.
     """
 
     label: str
@@ -135,6 +142,10 @@ class AccountState:
     used_percent: Mapping[str, float] = field(default_factory=dict)
     resets_at: Mapping[str, float] = field(default_factory=dict)
     login_expires_at: float | None = None
+    id: str = ""
+    cloud_enabled: bool = True
+    read_at: float | None = None
+    local_login: str = "none"
 
 
 class Accounts(Protocol):
@@ -163,6 +174,21 @@ class Accounts(Protocol):
 
     def may_send(self, grant: Grant) -> Wait | None:
         """None when a paid turn may start on this account now, also on a paused or removed one."""
+
+    def current(self, grant: Grant) -> Grant:
+        """The same account with its present login folder: a renewed login can get a new one.
+
+        The service asks before it starts a client. It takes over nothing but the folder, and that
+        only when label and ID are still those of `grant`.
+        """
+
+    def limited(self, grant: Grant, until: float | None = None) -> None:
+        """Say that the cloud refused this account for its limit, whatever the last reading says.
+
+        Args:
+            grant: the account.
+            until: Unix time of the reset when it was named.
+        """
 
     def release(self, order: str) -> None:
         """Say that the session of `order` holds no place any more."""
