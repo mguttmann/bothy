@@ -13471,7 +13471,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudRemoveBody =>
-      'The service forgets the account and its login. To use it again, add it anew on your Mac.';
+      'The service takes the account off its list. Open cloud sessions go on, new ones do not start. The login stays on your computer. To use the account again, add it on your Mac.';
 
   @override
   String get cloudAdd => 'Add account';

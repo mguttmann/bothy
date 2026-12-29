@@ -3528,7 +3528,7 @@
   "cloudSignIn": "Neu anmelden",
   "cloudRemove": "Entfernen",
   "cloudRemoveTitle": "{account} entfernen?",
-  "cloudRemoveBody": "Der Dienst vergisst das Konto und seine Anmeldung. Willst du es wieder nutzen, füge es auf deinem Mac neu hinzu.",
+  "cloudRemoveBody": "Der Dienst nimmt das Konto von seiner Liste. Offene Cloud-Sitzungen laufen weiter, neue starten nicht. Die Anmeldung bleibt auf deinem Computer. Willst du das Konto wieder nutzen, füge es auf deinem Mac hinzu.",
   "cloudAdd": "Konto hinzufügen",
   "cloudAddName": "Name",
   "cloudAddNameHint": "Ein kurzer Name, den du erkennst, nicht die E-Mail-Adresse.",

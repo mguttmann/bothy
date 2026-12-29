@@ -21299,7 +21299,7 @@ abstract class AppLocalizations {
   /// What happens when an account is removed.
   ///
   /// In en, this message translates to:
-  /// **'The service forgets the account and its login. To use it again, add it anew on your Mac.'**
+  /// **'The service takes the account off its list. Open cloud sessions go on, new ones do not start. The login stays on your computer. To use the account again, add it on your Mac.'**
   String get cloudRemoveBody;
 
   /// Button below the accounts and title of its dialog, in the Mac app.

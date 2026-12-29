@@ -13549,7 +13549,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudRemoveBody =>
-      'Der Dienst vergisst das Konto und seine Anmeldung. Willst du es wieder nutzen, füge es auf deinem Mac neu hinzu.';
+      'Der Dienst nimmt das Konto von seiner Liste. Offene Cloud-Sitzungen laufen weiter, neue starten nicht. Die Anmeldung bleibt auf deinem Computer. Willst du das Konto wieder nutzen, füge es auf deinem Mac hinzu.';
 
   @override
   String get cloudAdd => 'Konto hinzufügen';

@@ -3859,7 +3859,7 @@ func (c *ClientWithResponses) SetCloudAccountPauseWithResponse(ctx context.Conte
 
 // RemoveCloudAccountWithResponse Ask to remove an account
 //
-// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the services forget the account with its login and report `done` or `refused`; the account leaves the list with `removed_account_ids`. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the service takes the account off its list, begins nothing new with its login and reports `done` or `refused`; the account leaves the list here with `removed_account_ids`. The login itself stays on the host. The service refuses it for the account that is active on the local machines. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
 //
 // Returns a wrapper object for the known response body format(s).
 //

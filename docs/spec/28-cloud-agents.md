@@ -690,7 +690,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
 | CA-19 | area Cloud in the apps: overview, sessions, the switch (21.1 to 21.3, 21.5) | built |
 | CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (21.3 to 21.7) | built |
-| CA-25 | the accounts in the menu bar and the notification area (21.9) | built; switching, next account, sign-in and alerts of the account service wait for the server |
+| CA-25 | the accounts in the menu bar and the notification area (21.9) | built; "Make active" is refused as long as another program on the host switches the login (20.9) |
 
 Before CA-07 no real work goes to the cloud.
 
@@ -985,7 +985,7 @@ The owner can ask for four things that only a service on the host can do. Each i
 | Kind | Started with | What the service does |
 |---|---|---|
 | `activate` | `activateCloudAccount` | makes the account the login of the local machines |
-| `remove` | `removeCloudAccount` | forgets the account with its login and names it in `removed_account_ids` |
+| `remove` | `removeCloudAccount` | takes the account off its list, begins nothing new with its login and names it in `removed_account_ids`; its open sessions go on, and the login stays on the host. Refused for the active account (20.5) |
 | `sign_in` | `signInCloudAccount` | signs the account in again |
 | `add` | `addCloudAccount` with a label | signs a new account in and reports it like every other one |
 

@@ -1934,7 +1934,7 @@ class CloudApi {
   }
 
   /// Ask to remove an account
-  /// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the services forget the account with its login and report &#x60;done&#x60; or &#x60;refused&#x60;; the account leaves the list with &#x60;removed_account_ids&#x60;. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+  /// Starts an account task (docs/spec/28-cloud-agents.md 17.8): the service takes the account off its list, begins nothing new with its login and reports &#x60;done&#x60; or &#x60;refused&#x60;; the account leaves the list here with &#x60;removed_account_ids&#x60;. The login itself stays on the host. The service refuses it for the account that is active on the local machines. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
   ///
   /// Parameters:
   /// * [accountId]
