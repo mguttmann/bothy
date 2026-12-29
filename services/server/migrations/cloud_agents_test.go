@@ -96,7 +96,7 @@ func TestMigration_CloudRules(t *testing.T) {
 	wantCheckViolation(t, exec(app, session, id2, "dreaming", nil), "an unknown state")
 	wantCheckViolation(t, exec(app, session, id2, "working", "https://example.com"), "a reference that is no session ID")
 	wantCheckViolation(t, exec(app, `UPDATE cloud_sessions SET branch = E'work/a\nb' WHERE id = $1`, id1), "a newline in a branch")
-	mustExec(t, app, `UPDATE cloud_sessions SET branch = 'fix/#12+größe' WHERE id = $1`, id1)
+	mustExec(t, app, `UPDATE cloud_sessions SET branch = 'fix/#12+café' WHERE id = $1`, id1)
 	wantCheckViolation(t, exec(app, `UPDATE cloud_sessions SET unclear_message_id = repeat('a', 32) WHERE id = $1`, id1), "a message in doubt while the session works")
 	wantCheckViolation(t, exec(app, `UPDATE cloud_sessions SET send_again = true WHERE id = $1`, id1), "an answer without a question")
 

@@ -704,7 +704,7 @@ func TestReport_RefusesWhatNobodyMayStore(t *testing.T) {
 		t.Errorf("%d rows of refused requests", n)
 	}
 	// Ordinary names pass, and an entry from the future counts as now.
-	for _, branch := range []string{"work/task-cleanup-of-risk-assessment", "work/bothy_cloud_service", "fix/#12+größe"} {
+	for _, branch := range []string{"work/task-cleanup-of-risk-assessment", "work/bothy_cloud_service", "fix/#12+café"} {
 		if got := e.report(service, session("branch", branch)); got.Status != http.StatusOK || len(pointers(e.object(got))) != 0 {
 			t.Errorf("the branch %s: %d %s", branch, got.Status, got.Body)
 		}
