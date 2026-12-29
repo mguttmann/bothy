@@ -33,6 +33,7 @@ REGISTRIES = (
     "plugins/hermes-adapter/CHANGELOG.md",
     "plugins/grafana-bothy-live/CHANGELOG.md",
     "plugins/claude-code-runner/CHANGELOG.md",
+    "plugins/cloud-service/CHANGELOG.md",
     "plugins/cost-reconciler/CHANGELOG.md",
     "plugins/github-app/CHANGELOG.md",
     "plugins/jira-app/CHANGELOG.md",

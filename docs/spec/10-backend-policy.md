@@ -49,7 +49,9 @@ Consequences for the product [derived]:
 2. A personal subscription serves only the person's own use. That is why with `personal` exactly
    this person may trigger; the server enforces this (I1, I2) instead of assuming it.
 3. The product does not collect, store or broker Claude.ai credentials or session tokens.
-   It offers no Claude login. The login of the runtime stays with the runtime (I5).
+   It offers no Claude login. The login of the runtime stays with the runtime (I5). This holds for
+   cloud sessions too: the cloud service names a login folder to the client and never reads it; the
+   owner sees only the account data of [28-cloud-agents.md](28-cloud-agents.md) 9.
 
 The product makes no legal statement about a particular runtime. Whether a runtime is operated
 permissibly in mode `personal` is the responsibility of the instance operator; the console links

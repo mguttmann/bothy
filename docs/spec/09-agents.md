@@ -4763,6 +4763,9 @@ empty `waiting_for`).
 
 ### 18.6 Stop
 
+This section is for turns on the host. A run in a cloud session ends `cancelled` on the stop request,
+although the session may still work for a moment ([28-cloud-agents.md](28-cloud-agents.md) 8).
+
 SIGINT to the process group ends the turn cleanly with `result`. Without an end after
 `runner.stop_grace`, SIGTERM follows, after `runner.kill_grace` SIGKILL. Evidence: SIGTERM ends
 with code 143 without `result` for the running turn; SIGINT ends the turn

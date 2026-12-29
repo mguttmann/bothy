@@ -1130,6 +1130,21 @@ Source: [27-computer-use.md](../spec/27-computer-use.md), section 18.
 | `hermes_adapter.computer_ca_file` |  | Hermes adapter |  | empty | absolute path of a CA file the MCP server trusts beside the system roots, passed as `BOTHY_COMPUTER_CA_FILE` (10.6) |  |
 | `host_service.computer_use` |  | Host service |  | `false` | open the helper channel and accept computer sessions (4, 9.4); refused together with `host_service.owner_account` |  |
 | `host_service.computer_test_peer` |  | Host service |  | empty | Linux only, tests only: the user whose process may act as the helper (9.4); empty admits nobody |  |
+
+### 28 Cloud agents
+
+Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
+
+| Key | Environment | Place | Type | Default | Meaning | Status |
+|---|---|---|---|---|---|---|
+| `cloud.launch_timeout` |  | Cloud service |  | `180s` | longest launch (5.3) |  |
+| `cloud.send_timeout` |  | Cloud service |  | `120s` | longest sending of one message (5.4) |  |
+| `cloud.read_timeout` |  | Cloud service |  | `180s` | longest read of one transcript, all pages (5.5) |  |
+| `cloud.kill_grace` |  | Cloud service |  | `10s` | wait for a killed client (5.2) |  |
+| `cloud.turn_settle` |  | Cloud service |  | `10s` | shortest time between the two reads that end a turn (7.2) |  |
+| `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
+| `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
+| `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets

@@ -175,6 +175,7 @@ nav:
       - 25 Visualization: spec/25-visualization.md
       - 26 Built-in agents: spec/26-builtin-agents.md
       - 27 Computer use: spec/27-computer-use.md
+      - 28 Cloud agents: spec/28-cloud-agents.md
   - Architecture: architecture/README.md
   - API:
       - Overview: api/README.md

@@ -47,10 +47,10 @@ FOLDER_READMES = ("services/server/README.md", "apps/README.md", "packages/READM
 TOP = 15
 
 _STATUS = re.compile(r"^Status:[ \t]*(?P<body>.*?)(?=\n[ \t]*\n|\Z)", re.MULTILINE | re.DOTALL)
-_REF = re.compile(r"\b(?P<milestone>M\d|V\d|A\d|AR|CU)(?:-\d+[a-z]?)?\b")
+_REF = re.compile(r"\b(?P<milestone>M\d|V\d|A\d|AR|CA|CU)(?:-\d+[a-z]?)?\b")
 _RANGE = re.compile(r"\b(?P<letter>[MV])(?P<low>\d) to (?P=letter)(?P<high>\d)\b")
 _ROW = re.compile(
-    r"^\| *(?P<id>M\d|V\d|A\d|AR|CU) [^|]*\|.*\| *(?P<state>[^|]+?) *\|$", re.MULTILINE
+    r"^\| *(?P<id>M\d|V\d|A\d|AR|CA|CU) [^|]*\|.*\| *(?P<state>[^|]+?) *\|$", re.MULTILINE
 )
 
 

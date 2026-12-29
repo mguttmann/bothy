@@ -118,6 +118,8 @@ GATE_COMPONENT_INPUTS: dict[str, tuple[str, ...]] = {
         "docs/operations/configuration.md",
         # The panel's timeline speeds and budget ratio are held to chapter 25 (AUD-P9I/5).
         "docs/spec/25-visualization.md",
+        # The defaults of plugins/cloud-service are held to chapter 28 (CA-03).
+        "docs/spec/28-cloud-agents.md",
         "infra/observability/grafana/dashboards/bothy-live.json",
         "infra/compose/compose.yaml",
         "infra/compose/.env.example",
