@@ -11,12 +11,23 @@ class _$CloudWishes extends CloudWishes {
   final CloudSettings settings;
   @override
   final BuiltList<String> pausedAccountIds;
+  @override
+  final BuiltList<String> stopSessionIds;
+  @override
+  final BuiltList<CloudMessageAnswer> messageAnswers;
+  @override
+  final BuiltList<FieldError> skipped;
 
   factory _$CloudWishes([void Function(CloudWishesBuilder)? updates]) =>
       (CloudWishesBuilder()..update(updates))._build();
 
-  _$CloudWishes._({required this.settings, required this.pausedAccountIds})
-    : super._();
+  _$CloudWishes._({
+    required this.settings,
+    required this.pausedAccountIds,
+    required this.stopSessionIds,
+    required this.messageAnswers,
+    required this.skipped,
+  }) : super._();
   @override
   CloudWishes rebuild(void Function(CloudWishesBuilder) updates) =>
       (toBuilder()..update(updates)).build();
@@ -29,7 +40,10 @@ class _$CloudWishes extends CloudWishes {
     if (identical(other, this)) return true;
     return other is CloudWishes &&
         settings == other.settings &&
-        pausedAccountIds == other.pausedAccountIds;
+        pausedAccountIds == other.pausedAccountIds &&
+        stopSessionIds == other.stopSessionIds &&
+        messageAnswers == other.messageAnswers &&
+        skipped == other.skipped;
   }
 
   @override
@@ -37,6 +51,9 @@ class _$CloudWishes extends CloudWishes {
     var _$hash = 0;
     _$hash = $jc(_$hash, settings.hashCode);
     _$hash = $jc(_$hash, pausedAccountIds.hashCode);
+    _$hash = $jc(_$hash, stopSessionIds.hashCode);
+    _$hash = $jc(_$hash, messageAnswers.hashCode);
+    _$hash = $jc(_$hash, skipped.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -45,7 +62,10 @@ class _$CloudWishes extends CloudWishes {
   String toString() {
     return (newBuiltValueToStringHelper(r'CloudWishes')
           ..add('settings', settings)
-          ..add('pausedAccountIds', pausedAccountIds))
+          ..add('pausedAccountIds', pausedAccountIds)
+          ..add('stopSessionIds', stopSessionIds)
+          ..add('messageAnswers', messageAnswers)
+          ..add('skipped', skipped))
         .toString();
   }
 }
@@ -64,6 +84,23 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
   set pausedAccountIds(ListBuilder<String>? pausedAccountIds) =>
       _$this._pausedAccountIds = pausedAccountIds;
 
+  ListBuilder<String>? _stopSessionIds;
+  ListBuilder<String> get stopSessionIds =>
+      _$this._stopSessionIds ??= ListBuilder<String>();
+  set stopSessionIds(ListBuilder<String>? stopSessionIds) =>
+      _$this._stopSessionIds = stopSessionIds;
+
+  ListBuilder<CloudMessageAnswer>? _messageAnswers;
+  ListBuilder<CloudMessageAnswer> get messageAnswers =>
+      _$this._messageAnswers ??= ListBuilder<CloudMessageAnswer>();
+  set messageAnswers(ListBuilder<CloudMessageAnswer>? messageAnswers) =>
+      _$this._messageAnswers = messageAnswers;
+
+  ListBuilder<FieldError>? _skipped;
+  ListBuilder<FieldError> get skipped =>
+      _$this._skipped ??= ListBuilder<FieldError>();
+  set skipped(ListBuilder<FieldError>? skipped) => _$this._skipped = skipped;
+
   CloudWishesBuilder() {
     CloudWishes._defaults(this);
   }
@@ -73,6 +110,9 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
     if ($v != null) {
       _settings = $v.settings.toBuilder();
       _pausedAccountIds = $v.pausedAccountIds.toBuilder();
+      _stopSessionIds = $v.stopSessionIds.toBuilder();
+      _messageAnswers = $v.messageAnswers.toBuilder();
+      _skipped = $v.skipped.toBuilder();
       _$v = null;
     }
     return this;
@@ -99,6 +139,9 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
           _$CloudWishes._(
             settings: settings.build(),
             pausedAccountIds: pausedAccountIds.build(),
+            stopSessionIds: stopSessionIds.build(),
+            messageAnswers: messageAnswers.build(),
+            skipped: skipped.build(),
           );
     } catch (_) {
       late String _$failedField;
@@ -107,6 +150,12 @@ class CloudWishesBuilder implements Builder<CloudWishes, CloudWishesBuilder> {
         settings.build();
         _$failedField = 'pausedAccountIds';
         pausedAccountIds.build();
+        _$failedField = 'stopSessionIds';
+        stopSessionIds.build();
+        _$failedField = 'messageAnswers';
+        messageAnswers.build();
+        _$failedField = 'skipped';
+        skipped.build();
       } catch (e) {
         throw BuiltValueNestedFieldError(
           r'CloudWishes',

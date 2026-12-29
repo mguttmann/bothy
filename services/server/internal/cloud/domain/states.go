@@ -48,6 +48,9 @@ var states = []State{
 	{"out_of_time", runFailed, ActorOwner},
 }
 
+// StateMessageUnclear is the state in which the owner decides about a message.
+const StateMessageUnclear = "message_unclear"
+
 // StateOf returns the state with this name; ok is false for an unknown one.
 func StateOf(name string) (s State, ok bool) {
 	for _, s := range states {

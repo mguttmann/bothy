@@ -14,9 +14,10 @@ part 'cloud_account_report.g.dart';
 ///
 /// Properties:
 /// * [id] - ID that the local service chose, never an ID of the provider.
-/// * [label] - Name the owner chose; never an email address, so `@` is refused.
+/// * [label] - Name the owner chose; never an email address: with an `@` the account is skipped.
 /// * [cloudEnabled] - The account may take cloud sessions.
 /// * [localLogin] - Whether the local machines can use the login of this account, and whether they use it now.
+/// * [localLoginSince] - Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
 /// * [usage] - A new reading; absent keeps the stored one.
 /// * [loginExpiresAt] - When the login expires; absent when unknown.
 @BuiltValue()
@@ -26,7 +27,7 @@ abstract class CloudAccountReport
   @BuiltValueField(wireName: r'id')
   String get id;
 
-  /// Name the owner chose; never an email address, so `@` is refused.
+  /// Name the owner chose; never an email address: with an `@` the account is skipped.
   @BuiltValueField(wireName: r'label')
   String get label;
 
@@ -38,6 +39,10 @@ abstract class CloudAccountReport
   @BuiltValueField(wireName: r'local_login')
   CloudLocalLogin get localLogin;
   // enum localLoginEnum {  none,  available,  active,  };
+
+  /// Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
+  @BuiltValueField(wireName: r'local_login_since')
+  DateTime get localLoginSince;
 
   /// A new reading; absent keeps the stored one.
   @BuiltValueField(wireName: r'usage')
@@ -92,6 +97,11 @@ class _$CloudAccountReportSerializer
     yield serializers.serialize(
       object.localLogin,
       specifiedType: const FullType(CloudLocalLogin),
+    );
+    yield r'local_login_since';
+    yield serializers.serialize(
+      object.localLoginSince,
+      specifiedType: const FullType(DateTime),
     );
     if (object.usage != null) {
       yield r'usage';
@@ -161,6 +171,13 @@ class _$CloudAccountReportSerializer
             specifiedType: const FullType(CloudLocalLogin),
           ) as CloudLocalLogin;
           result.localLogin = valueDes;
+          break;
+        case r'local_login_since':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(DateTime),
+          ) as DateTime;
+          result.localLoginSince = valueDes;
           break;
         case r'usage':
           final valueDes = serializers.deserialize(

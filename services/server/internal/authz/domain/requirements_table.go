@@ -228,7 +228,7 @@ var requirementGroups = []struct {
 	{"the triggering owner of the session", All(HumanSession, Self, Owner), []string{"computer.session.read"}},
 	{"an active owner in a session", All(HumanSession, Owner), []string{
 		"cloud.account.pause", "cloud.account.read", "cloud.log.read", "cloud.place.read", "cloud.place.set",
-		"cloud.session.read", "cloud.settings.read", "cloud.settings.set", "computer.device.disable", "computer.stop",
+		"cloud.session.answer", "cloud.session.read", "cloud.session.stop", "cloud.settings.read", "cloud.settings.set", "computer.device.disable", "computer.stop",
 	}},
 	{"manage on source and target", All(HasCap(CapManage), TargetHasCap(CapManage)), []string{"thread.move"}},
 	{"write", All(AtLeast(LevelWrite), HasCapIf(CapManage, FactRestrictedTags)), []string{"thread.tags.set"}},

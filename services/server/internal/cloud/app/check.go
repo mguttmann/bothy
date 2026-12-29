@@ -3,66 +3,21 @@
 package app
 
 import (
-	"fmt"
+	"strings"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/cloud"
 	"github.com/OWNER/bothy/services/server/internal/cloud/domain"
-	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/textcheck"
 )
 
 // subjectService is the log subject without an ID.
 const subjectService = "service"
 
-// checkReport checks what the contract cannot say about a report, before anything is written.
-func checkReport(r cloud.Report, now time.Time) error {
-	if err := checkAccounts(r, now); err != nil {
-		return err
-	}
-	for i, c := range r.Sessions {
-		if err := checkSession(fmt.Sprintf("/sessions/%d", i), c); err != nil {
-			return err
-		}
-	}
-	for i, e := range r.Log {
-		at := fmt.Sprintf("/log/%d", i)
-		if (e.Subject == subjectService) != e.SubjectID.IsZero() {
-			return invalid(at+"/subject_id", "present exactly when the subject is no service")
-		}
-		if err := checkPast(at+"/occurred_at", e.OccurredAt); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// checkAccounts checks the accounts of a report, each for itself and against the others.
-func checkAccounts(r cloud.Report, now time.Time) error {
-	removed := map[ids.ID]bool{}
-	for _, id := range r.RemovedAccounts {
-		removed[id] = true
-	}
-	active := false
-	for i, a := range r.Accounts {
-		at := fmt.Sprintf("/accounts/%d", i)
-		if removed[a.ID] {
-			return invalid(at+"/id", "the same report removes this account")
-		}
-		if a.LocalLogin == cloud.LoginActive {
-			if active {
-				return invalid(at+"/local_login", "only one account can be the active login")
-			}
-			active = true
-		}
-		if err := checkAccount(at, a, now); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func checkAccount(at string, a cloud.Account, now time.Time) error {
+	if strings.Contains(a.Label, "@") {
+		return invalid(at+"/label", "a name and no address")
+	}
 	if err := checkText(at+"/label", a.Label); err != nil {
 		return err
 	}
@@ -70,6 +25,9 @@ func checkAccount(at string, a cloud.Account, now time.Time) error {
 		if err := checkPast(at+"/usage/read_at", a.Usage.ReadAt); err != nil {
 			return err
 		}
+	}
+	if err := checkPast(at+"/local_login_since", a.LocalLoginSince); err != nil {
+		return err
 	}
 	for _, f := range []struct {
 		pointer string
@@ -89,10 +47,28 @@ func checkSession(at string, c cloud.SessionReport) error {
 	if _, ok := domain.StateOf(c.State); !ok {
 		return invalid(at+"/state", "unknown state")
 	}
-	if err := checkText(at+"/branch", c.Branch); err != nil {
-		return err
+	if c.Branch != "" {
+		if !domain.ValidBranch(c.Branch) {
+			return invalid(at+"/branch", "no name of a branch")
+		}
+		if err := checkText(at+"/branch", c.Branch); err != nil {
+			return err
+		}
+	}
+	if c.SessionRef != "" && !domain.ValidSessionRef(c.SessionRef) {
+		return invalid(at+"/session_ref", "no session ID")
+	}
+	if c.UnclearMessageID != "" && (c.State != domain.StateMessageUnclear || !domain.ValidMessageID(c.UnclearMessageID)) {
+		return invalid(at+"/unclear_message_id", "32 hex digits, and only with the state message_unclear")
 	}
 	return checkPast(at+"/changed_at", c.ChangedAt)
+}
+
+func checkLog(at string, e cloud.LogEntry) error {
+	if (e.Subject == subjectService) != e.SubjectID.IsZero() {
+		return invalid(at+"/subject_id", "present exactly when the subject is no service")
+	}
+	return checkPast(at+"/occurred_at", e.OccurredAt)
 }
 
 // checkPast refuses a time before the first possible report. One ahead of the clock is no error:

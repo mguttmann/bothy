@@ -23,10 +23,11 @@ class CloudAccountReport:
 
     Attributes:
         id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
-        label (str): Name the owner chose; never an email address, so `@` is refused.
+        label (str): Name the owner chose; never an email address: with an `@` the account is skipped.
         cloud_enabled (bool): The account may take cloud sessions.
         local_login (CloudLocalLogin): `none`: the local machines cannot use this login; `available`: they can switch to
             it; `active`: they use it now. At most one account is `active`.
+        local_login_since (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         usage (CloudUsage | Unset): A reading of the usage of an account.
         login_expires_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
             `Z`.
@@ -36,6 +37,7 @@ class CloudAccountReport:
     label: str
     cloud_enabled: bool
     local_login: CloudLocalLogin
+    local_login_since: datetime.datetime
     usage: CloudUsage | Unset = UNSET
     login_expires_at: datetime.datetime | Unset = UNSET
 
@@ -47,6 +49,8 @@ class CloudAccountReport:
         cloud_enabled = self.cloud_enabled
 
         local_login = self.local_login.value
+
+        local_login_since = self.local_login_since.isoformat()
 
         usage: dict[str, Any] | Unset = UNSET
         if not isinstance(self.usage, Unset):
@@ -64,6 +68,7 @@ class CloudAccountReport:
                 "label": label,
                 "cloud_enabled": cloud_enabled,
                 "local_login": local_login,
+                "local_login_since": local_login_since,
             }
         )
         if usage is not UNSET:
@@ -86,6 +91,8 @@ class CloudAccountReport:
 
         local_login = CloudLocalLogin(d.pop("local_login"))
 
+        local_login_since = datetime.datetime.fromisoformat(d.pop("local_login_since"))
+
         _usage = d.pop("usage", UNSET)
         usage: CloudUsage | Unset
         if isinstance(_usage, Unset):
@@ -105,6 +112,7 @@ class CloudAccountReport:
             label=label,
             cloud_enabled=cloud_enabled,
             local_login=local_login,
+            local_login_since=local_login_since,
             usage=usage,
             login_expires_at=login_expires_at,
         )

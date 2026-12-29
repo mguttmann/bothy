@@ -1444,7 +1444,7 @@ type ClientInterface interface {
 
 	// SubmitCloudReportWithBody Report accounts, cloud sessions and log entries
 	//
-	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1453,7 +1453,7 @@ type ClientInterface interface {
 
 	// SubmitCloudReport Report accounts, cloud sessions and log entries
 	//
-	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1480,6 +1480,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /cloud/sessions/{cloud_session_id} (the `GetCloudSession` operationId).
 	GetCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerCloudSessionWithBody Say whether a message in doubt is sent again
+	//
+	// For a session in the state `message_unclear`: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 `conflict` with `reason` `message_not_unclear` when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /cloud/sessions/{cloud_session_id}/answer (the `AnswerCloudSession` operationId).
+	AnswerCloudSessionWithBody(ctx context.Context, cloudSessionId CloudSessionIdPath, params *AnswerCloudSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerCloudSession Say whether a message in doubt is sent again
+	//
+	// For a session in the state `message_unclear`: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 `conflict` with `reason` `message_not_unclear` when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /cloud/sessions/{cloud_session_id}/answer (the `AnswerCloudSession` operationId).
+	AnswerCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, params *AnswerCloudSessionParams, body AnswerCloudSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StopCloudSession Ask to stop a cloud session
+	//
+	// A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+	//
+	// Corresponds with POST /cloud/sessions/{cloud_session_id}/stop (the `StopCloudSession` operationId).
+	StopCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, params *StopCloudSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCloudSettings Read the wishes for cloud sessions
 	//
@@ -7719,7 +7744,7 @@ func (c *Client) ListCloudPlaces(ctx context.Context, params *ListCloudPlacesPar
 
 // SubmitCloudReportWithBody Report accounts, cloud sessions and log entries
 //
-// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7738,7 +7763,7 @@ func (c *Client) SubmitCloudReportWithBody(ctx context.Context, params *SubmitCl
 
 // SubmitCloudReport Report accounts, cloud sessions and log entries
 //
-// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7796,6 +7821,61 @@ func (c *Client) ListCloudSessions(ctx context.Context, params *ListCloudSession
 // Corresponds with GET /cloud/sessions/{cloud_session_id} (the `GetCloudSession` operationId).
 func (c *Client) GetCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCloudSessionRequest(c.Server, cloudSessionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerCloudSessionWithBody Say whether a message in doubt is sent again
+//
+// For a session in the state `message_unclear`: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 `conflict` with `reason` `message_not_unclear` when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /cloud/sessions/{cloud_session_id}/answer (the `AnswerCloudSession` operationId).
+func (c *Client) AnswerCloudSessionWithBody(ctx context.Context, cloudSessionId CloudSessionIdPath, params *AnswerCloudSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerCloudSessionRequestWithBody(c.Server, cloudSessionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerCloudSession Say whether a message in doubt is sent again
+//
+// For a session in the state `message_unclear`: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 `conflict` with `reason` `message_not_unclear` when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /cloud/sessions/{cloud_session_id}/answer (the `AnswerCloudSession` operationId).
+func (c *Client) AnswerCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, params *AnswerCloudSessionParams, body AnswerCloudSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerCloudSessionRequest(c.Server, cloudSessionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StopCloudSession Ask to stop a cloud session
+//
+// A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+//
+// Corresponds with POST /cloud/sessions/{cloud_session_id}/stop (the `StopCloudSession` operationId).
+func (c *Client) StopCloudSession(ctx context.Context, cloudSessionId CloudSessionIdPath, params *StopCloudSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopCloudSessionRequest(c.Server, cloudSessionId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -20116,231 +20196,4 @@ func NewCreateThreadRequest(server string, channelId ChannelIdPath, params *Crea
 	}
 	bodyReader = bytes.NewReader(buf)
 	return NewCreateThreadRequestWithBody(server, channelId, params, "application/json", bodyReader)
-}
-
-// NewCreateThreadRequestWithBody constructs an http.Request for the CreateThread method, with any body, and a specified content type
-func NewCreateThreadRequestWithBody(server string, channelId ChannelIdPath, params *CreateThreadParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/threads", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewCreateUploadRequest calls the generic CreateUpload builder with application/json body
-func NewCreateUploadRequest(server string, channelId ChannelIdPath, params *CreateUploadParams, body CreateUploadJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewCreateUploadRequestWithBody(server, channelId, params, "application/json", bodyReader)
-}
-
-// NewCreateUploadRequestWithBody constructs an http.Request for the CreateUpload method, with any body, and a specified content type
-func NewCreateUploadRequestWithBody(server string, channelId ChannelIdPath, params *CreateUploadParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel_id", channelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/channels/%s/uploads", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewSubmitClientMetricsRequest calls the generic SubmitClientMetrics builder with application/json body
-func NewSubmitClientMetricsRequest(server string, body SubmitClientMetricsJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSubmitClientMetricsRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewSubmitClientMetricsRequestWithBody constructs an http.Request for the SubmitClientMetrics method, with any body, and a specified content type
-func NewSubmitClientMetricsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/client-metrics")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewListCloudAccountsRequest constructs an http.Request for the ListCloudAccounts method
-func NewListCloudAccountsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/cloud/accounts")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewSetCloudAccountPauseRequest calls the generic SetCloudAccountPause builder with application/json body
-func NewSetCloudAccountPauseRequest(server string, accountId CloudAccountIdPath, body SetCloudAccountPauseJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSetCloudAccountPauseRequestWithBody(server, accountId, "application/json", bodyReader)
-}
-
-// NewSetCloudAccountPauseRequestWithBody constructs an http.Request for the SetCloudAccountPause method, with any body, and a specified content type
-func NewSetCloudAccountPauseRequestWithBody(server string, accountId CloudAccountIdPath, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/cloud/accounts/%s/pause", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
 }

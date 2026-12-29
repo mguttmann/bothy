@@ -153,6 +153,7 @@ import 'package:api_client/src/generated/model/cloud_log_action.dart';
 import 'package:api_client/src/generated/model/cloud_log_entry.dart';
 import 'package:api_client/src/generated/model/cloud_log_page.dart';
 import 'package:api_client/src/generated/model/cloud_log_subject.dart';
+import 'package:api_client/src/generated/model/cloud_message_answer.dart';
 import 'package:api_client/src/generated/model/cloud_place.dart';
 import 'package:api_client/src/generated/model/cloud_place_choice.dart';
 import 'package:api_client/src/generated/model/cloud_place_page.dart';
@@ -166,6 +167,7 @@ import 'package:api_client/src/generated/model/cloud_run_place.dart';
 import 'package:api_client/src/generated/model/cloud_run_place_source.dart';
 import 'package:api_client/src/generated/model/cloud_run_state.dart';
 import 'package:api_client/src/generated/model/cloud_session.dart';
+import 'package:api_client/src/generated/model/cloud_session_answer.dart';
 import 'package:api_client/src/generated/model/cloud_session_page.dart';
 import 'package:api_client/src/generated/model/cloud_session_report.dart';
 import 'package:api_client/src/generated/model/cloud_session_state.dart';
@@ -900,6 +902,7 @@ part 'serializers.g.dart';
   CloudLogEntry,
   CloudLogPage,
   CloudLogSubject,
+  CloudMessageAnswer,
   CloudPlace,
   CloudPlaceChoice,
   CloudPlacePage,
@@ -913,6 +916,7 @@ part 'serializers.g.dart';
   CloudRunPlaceSource,
   CloudRunState,
   CloudSession,
+  CloudSessionAnswer,
   CloudSessionPage,
   CloudSessionReport,
   CloudSessionState,
@@ -1812,6 +1816,10 @@ Serializers serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(Draft)]),
             () => ListBuilder<Draft>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudMessageAnswer)]),
+            () => ListBuilder<CloudMessageAnswer>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(StatusComponent)]),

@@ -143,7 +143,7 @@ func (r *Repository) PauseAccount(ctx context.Context, id ids.ID, paused bool) (
 func (r *Repository) PutAccount(ctx context.Context, a cloud.Account) error {
 	return r.write(ctx, "storing an account", func(q *sqlcgen.Queries) error {
 		return q.UpsertAccount(ctx, sqlcgen.UpsertAccountParams{ID: pg.UUID(a.ID), Label: a.Label, CloudEnabled: a.CloudEnabled,
-			LocalLogin: a.LocalLogin, UsageReadAt: optionalTime(a.Usage.ReadAt), FiveHourPercent: percent(a.Usage.FiveHour.Percent),
+			LocalLogin: a.LocalLogin, LocalLoginSince: pg.Timestamptz(a.LocalLoginSince), UsageReadAt: optionalTime(a.Usage.ReadAt), FiveHourPercent: percent(a.Usage.FiveHour.Percent),
 			FiveHourResetsAt: optionalTime(a.Usage.FiveHour.ResetsAt), SevenDayPercent: percent(a.Usage.SevenDay.Percent),
 			SevenDayResetsAt: optionalTime(a.Usage.SevenDay.ResetsAt), LoginExpiresAt: optionalTime(a.LoginExpiresAt),
 			UpdatedAt: pg.Timestamptz(a.ReportedAt)})
@@ -151,8 +151,10 @@ func (r *Repository) PutAccount(ctx context.Context, a cloud.Account) error {
 }
 
 // EndActiveLogin implements app.Repository.
-func (r *Repository) EndActiveLogin(ctx context.Context, except ids.ID) error {
-	return r.write(ctx, "ending the active login", func(q *sqlcgen.Queries) error { return q.EndActiveLogin(ctx, pg.UUID(except)) })
+func (r *Repository) EndActiveLogin(ctx context.Context, except ids.ID, at time.Time) error {
+	return r.write(ctx, "ending the active login", func(q *sqlcgen.Queries) error {
+		return q.EndActiveLogin(ctx, sqlcgen.EndActiveLoginParams{ID: pg.UUID(except), Since: pg.Timestamptz(at)})
+	})
 }
 
 // RemoveAccount implements app.Repository.
@@ -198,12 +200,43 @@ func (r *Repository) Sessions(ctx context.Context, states []string, threadID ids
 }
 
 // PutSession implements app.Repository.
-func (r *Repository) PutSession(ctx context.Context, s cloud.SessionReport, now time.Time) error {
+func (r *Repository) PutSession(ctx context.Context, s cloud.SessionReport, ended bool, now time.Time) error {
 	return r.write(ctx, "storing a cloud session", func(q *sqlcgen.Queries) error {
 		return q.UpsertSession(ctx, sqlcgen.UpsertSessionParams{ID: pg.UUID(s.ID), State: s.State, ChangedAt: pg.Timestamptz(s.ChangedAt),
 			ThreadID: pg.NullableUUID(s.ThreadID), AccountID: pg.NullableUUID(s.AccountID), Branch: text(s.Branch),
-			SessionRef: text(s.SessionRef), Now: pg.Timestamptz(now)})
+			SessionRef: text(s.SessionRef), UnclearMessageID: text(s.UnclearMessageID), Ended: ended, Now: pg.Timestamptz(now)})
 	})
+}
+
+// StopSession implements app.Repository.
+func (r *Repository) StopSession(ctx context.Context, id ids.ID, states []string, at time.Time) error {
+	return r.write(ctx, "storing the wish to stop a session", func(q *sqlcgen.Queries) error {
+		return q.StopSession(ctx, sqlcgen.StopSessionParams{ID: pg.UUID(id), States: states, At: pg.Timestamptz(at)})
+	})
+}
+
+// AnswerMessage implements app.Repository.
+func (r *Repository) AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (found bool, err error) {
+	err = r.write(ctx, "storing the answer about a message", func(q *sqlcgen.Queries) error {
+		n, err := q.AnswerMessage(ctx, sqlcgen.AnswerMessageParams{ID: pg.UUID(a.SessionID), MessageID: a.MessageID, SendAgain: a.SendAgain})
+		found = n > 0
+		return err
+	})
+	return found, err
+}
+
+// SessionsToStop implements app.Repository.
+func (r *Repository) SessionsToStop(ctx context.Context) ([]ids.ID, error) {
+	rows, err := r.read(ctx).SessionIDsToStop(ctx)
+	return many(rows, err, pg.IDOf, "listing the sessions to stop")
+}
+
+// MessageAnswers implements app.Repository.
+func (r *Repository) MessageAnswers(ctx context.Context) ([]cloud.MessageAnswer, error) {
+	rows, err := r.read(ctx).ListMessageAnswers(ctx)
+	return many(rows, err, func(a sqlcgen.ListMessageAnswersRow) cloud.MessageAnswer {
+		return cloud.MessageAnswer{SessionID: pg.IDOf(a.ID), MessageID: a.UnclearMessageID.String, SendAgain: a.SendAgain.Bool}
+	}, "listing the answers about messages")
 }
 
 // AddLog implements app.Repository.
@@ -233,7 +266,7 @@ func toPlace(p sqlcgen.CloudPlace) cloud.PlaceSetting {
 }
 
 func toAccount(a sqlcgen.CloudAccount) cloud.Account {
-	return cloud.Account{ID: pg.IDOf(a.ID), Label: a.Label, CloudEnabled: a.CloudEnabled, LocalLogin: a.LocalLogin, Paused: a.Paused,
+	return cloud.Account{ID: pg.IDOf(a.ID), Label: a.Label, CloudEnabled: a.CloudEnabled, LocalLogin: a.LocalLogin, LocalLoginSince: pg.TimeOf(a.LocalLoginSince), Paused: a.Paused,
 		Usage: cloud.Usage{ReadAt: pg.TimeOf(a.UsageReadAt),
 			FiveHour: cloud.Window{Percent: percentOf(a.FiveHourPercent), ResetsAt: pg.TimeOf(a.FiveHourResetsAt)},
 			SevenDay: cloud.Window{Percent: percentOf(a.SevenDayPercent), ResetsAt: pg.TimeOf(a.SevenDayResetsAt)}},
@@ -241,9 +274,13 @@ func toAccount(a sqlcgen.CloudAccount) cloud.Account {
 }
 
 func toSession(s sqlcgen.CloudSession) cloud.Session {
-	return cloud.Session{ID: pg.IDOf(s.ID), State: s.State, StateSince: pg.TimeOf(s.StateSince), ThreadID: pg.IDOf(s.ThreadID),
+	out := cloud.Session{ID: pg.IDOf(s.ID), State: s.State, StateSince: pg.TimeOf(s.StateSince), ThreadID: pg.IDOf(s.ThreadID),
 		AccountID: pg.IDOf(s.AccountID), Branch: s.Branch.String, SessionRef: s.SessionRef.String, CreatedAt: pg.TimeOf(s.CreatedAt),
-		ReportedAt: pg.TimeOf(s.UpdatedAt)}
+		ReportedAt: pg.TimeOf(s.UpdatedAt), StopRequestedAt: pg.TimeOf(s.StopRequestedAt), UnclearMessageID: s.UnclearMessageID.String}
+	if s.SendAgain.Valid {
+		out.SendAgain = &s.SendAgain.Bool
+	}
+	return out
 }
 
 // one converts a row; found is false for no row.

@@ -24,8 +24,8 @@ class CloudReport:
     Attributes:
         accounts (list[CloudAccountReport] | Unset): Accounts to create or replace. At most one is `active`; it ends the
             active login of every other account.
-        removed_account_ids (list[UUID] | Unset): Accounts to remove with their usage history; none of them may stand in
-            `accounts`. A pause holds again when the account comes back.
+        removed_account_ids (list[UUID] | Unset): Accounts to remove with their usage history; one that stands in
+            `accounts` too is not removed. A pause holds again when the account comes back.
         sessions (list[CloudSessionReport] | Unset): Cloud sessions to create or replace.
         log (list[CloudLogEntry] | Unset): New log entries.
     """

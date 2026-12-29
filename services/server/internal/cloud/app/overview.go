@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/cloud"
@@ -144,6 +145,53 @@ func (s *Service) Session(ctx context.Context, id ids.ID) (cloud.Session, error)
 	}
 	withState(&out)
 	return out, nil
+}
+
+// StopSession implements cloud.Overview.
+func (s *Service) StopSession(ctx context.Context, id ids.ID) (cloud.Session, error) {
+	open := true
+	return s.wish(ctx, authorize.ActionCloudSessionStop, id, nil, func(ctx context.Context) error {
+		return s.d.Repo.StopSession(ctx, id, domain.StatesWhere(&open, ""), s.d.Clock.Now())
+	})
+}
+
+// AnswerMessage implements cloud.Overview.
+func (s *Service) AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (cloud.Session, error) {
+	attrs := auditing.Attrs{"send_again": auditing.Bool(a.SendAgain)}
+	return s.wish(ctx, authorize.ActionCloudSessionAnswer, a.SessionID, attrs, func(ctx context.Context) error {
+		found, err := s.d.Repo.AnswerMessage(ctx, a)
+		if err == nil && !found {
+			err = errs.New(errs.CodeConflict, "this message waits for no answer").WithReason(cloud.ReasonMessageNotUnclear)
+		}
+		return err
+	})
+}
+
+// wish stores a wish of the owner about a session that exists, audits it and returns the session.
+func (s *Service) wish(ctx context.Context, act authorize.Action, id ids.ID, attrs auditing.Attrs,
+	store func(context.Context) error) (out cloud.Session, err error) {
+	err = s.d.UoW.Do(ctx, func(ctx context.Context) error {
+		if err := s.check(ctx, act, instance); err != nil {
+			return err
+		}
+		if _, found, err := s.d.Repo.Session(ctx, id); err != nil || !found {
+			if err == nil {
+				err = notFound()
+			}
+			return err
+		}
+		if err := store(ctx); err != nil {
+			return err
+		}
+		if out, _, err = s.d.Repo.Session(ctx, id); err != nil {
+			return err
+		}
+		withState(&out)
+		all := auditing.Attrs{"cloud_session_id": auditing.ID(id)}
+		maps.Copy(all, attrs)
+		return s.record(ctx, act, instance, all)
+	})
+	return out, err
 }
 
 // Log implements cloud.Overview.

@@ -47,15 +47,22 @@ type Repository interface {
 	PausedAccounts(ctx context.Context) ([]ids.ID, error)
 	PauseAccount(ctx context.Context, id ids.ID, paused bool) (cloud.Account, bool, error)
 	PutAccount(ctx context.Context, a cloud.Account) error
-	// EndActiveLogin makes the active login of every account but except available.
-	EndActiveLogin(ctx context.Context, except ids.ID) error
+	// EndActiveLogin makes the active login of every account but except available since at.
+	EndActiveLogin(ctx context.Context, except ids.ID, at time.Time) error
 	// RemoveAccount removes an account with its history; a paused one keeps its ID and the pause.
 	RemoveAccount(ctx context.Context, id ids.ID, at time.Time) error
 	AddUsage(ctx context.Context, account ids.ID, h cloud.UsageHour) error
 	Usage(ctx context.Context, account ids.ID, from, to time.Time) ([]cloud.UsageHour, error)
 	Session(ctx context.Context, id ids.ID) (cloud.Session, bool, error)
 	Sessions(ctx context.Context, states []string, threadID ids.ID, before Position, limit int) ([]cloud.Session, error)
-	PutSession(ctx context.Context, s cloud.SessionReport, now time.Time) error
+	// PutSession stores a session; ended drops the wish to stop it.
+	PutSession(ctx context.Context, s cloud.SessionReport, ended bool, now time.Time) error
+	// StopSession stores the wish to stop a session in one of states; a second one changes nothing.
+	StopSession(ctx context.Context, id ids.ID, states []string, at time.Time) error
+	// AnswerMessage stores the answer for the message that is unclear now; found is false otherwise.
+	AnswerMessage(ctx context.Context, a cloud.MessageAnswer) (found bool, err error)
+	SessionsToStop(ctx context.Context) ([]ids.ID, error)
+	MessageAnswers(ctx context.Context) ([]cloud.MessageAnswer, error)
 	AddLog(ctx context.Context, e cloud.LogEntry) error
 	Log(ctx context.Context, before Position, limit int) ([]cloud.LogEntry, error)
 }

@@ -6151,6 +6151,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cloud/sessions/{cloud_session_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to stop a cloud session
+         * @description A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish and one for a session that ended change nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+         */
+        post: operations["stopCloudSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/{cloud_session_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whether a message in doubt is sent again
+         * @description For a session in the state `message_unclear`: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 `conflict` with `reason` `message_not_unclear` when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+         */
+        post: operations["answerCloudSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cloud/log": {
         parameters: {
             query?: never;
@@ -6202,7 +6242,7 @@ export interface paths {
         put?: never;
         /**
          * Report accounts, cloud sessions and log entries
-         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A part that is invalid is not stored and named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of a wrong form, a text with a control character or the form of a token, a second `active` account, the removal of an account the same report names, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form, for example an unknown member.
          */
         post: operations["submitCloudReport"];
         delete?: never;
@@ -14012,6 +14052,12 @@ export interface components {
             branch?: string;
             /** @description ID of the session at the provider; absent until it is known. */
             session_ref?: string;
+            /** @description When the owner asked to stop the session; absent without the wish and once the session ended. */
+            stop_requested_at?: components["schemas"]["Timestamp"];
+            /** @description The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`. */
+            unclear_message_id?: string;
+            /** @description The answer of the owner about `unclear_message_id`; absent before it. */
+            send_again?: boolean;
             /**
              * Format: uri
              * @description Address of the session on claude.ai, made from `session_ref`.
@@ -14055,12 +14101,14 @@ export interface components {
         CloudAccountReport: {
             /** @description ID that the local service chose, never an ID of the provider. */
             id: components["schemas"]["Uuid"];
-            /** @description Name the owner chose; never an email address, so `@` is refused. */
+            /** @description Name the owner chose; never an email address: with an `@` the account is skipped. */
             label: string;
             /** @description The account may take cloud sessions. */
             cloud_enabled: boolean;
             /** @description Whether the local machines can use the login of this account, and whether they use it now. */
             local_login: components["schemas"]["CloudLocalLogin"];
+            /** @description Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`. */
+            local_login_since: components["schemas"]["Timestamp"];
             /** @description A new reading; absent keeps the stored one. */
             usage?: components["schemas"]["CloudUsage"];
             /** @description When the login expires; absent when unknown. */
@@ -14070,24 +14118,26 @@ export interface components {
         CloudSessionReport: {
             /** @description ID that the cloud service chose. */
             id: components["schemas"]["Uuid"];
-            /** @description State. */
-            state: components["schemas"]["CloudSessionState"];
+            /** @description A value of `CloudSessionState`; with another one the session is skipped. */
+            state: string;
             /** @description When this entry last changed at the service; an older entry than the stored one is skipped. */
             changed_at: components["schemas"]["Timestamp"];
             /** @description Thread the session works for. */
             thread_id?: components["schemas"]["Uuid"];
             /** @description Account the session runs on. */
             account_id?: components["schemas"]["Uuid"];
-            /** @description Branch with the result. */
+            /** @description Branch with the result, as git allows it, without `@`. */
             branch?: string;
             /** @description ID of the session at the provider; absent until it is known. */
             session_ref?: string;
+            /** @description With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message. */
+            unclear_message_id?: string;
         };
         /** @description Report of a local service. Every member is optional. */
         CloudReport: {
             /** @description Accounts to create or replace. At most one is `active`; it ends the active login of every other account. */
             accounts?: components["schemas"]["CloudAccountReport"][];
-            /** @description Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back. */
+            /** @description Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back. */
             removed_account_ids?: components["schemas"]["Uuid"][];
             /** @description Cloud sessions to create or replace. */
             sessions?: components["schemas"]["CloudSessionReport"][];
@@ -14105,12 +14155,34 @@ export interface components {
             /** @description The channel of that thread. */
             channel_id: components["schemas"]["Uuid"];
         };
+        /** @description The answer of the owner about a message in doubt. */
+        CloudMessageAnswer: {
+            /** @description The session. */
+            session_id: components["schemas"]["Uuid"];
+            /** @description The message, as the service reported it. */
+            message_id: string;
+            /** @description True: send it again. False: leave it. */
+            send_again: boolean;
+        };
+        /** @description Request of `cloud.session.answer`. */
+        CloudSessionAnswer: {
+            /** @description `unclear_message_id` of the session, so an answer never meets a later message. */
+            message_id: string;
+            /** @description True: send it again. False: leave it. */
+            send_again: boolean;
+        };
         /** @description What the services have to respect. */
         CloudWishes: {
             /** @description Pause, default place and limits. */
             settings: components["schemas"]["CloudSettings"];
             /** @description Accounts the owner paused. */
             paused_account_ids: components["schemas"]["Uuid"][];
+            /** @description Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended. */
+            stop_session_ids: components["schemas"]["Uuid"][];
+            /** @description Answers of the owner about messages in doubt; each stays until the service reports another state or message. */
+            message_answers: components["schemas"]["CloudMessageAnswer"][];
+            /** @description Parts of this report that were not stored because they are invalid. The pointer names the member of the request; everything else was stored. */
+            skipped: components["schemas"]["FieldError"][];
         };
         /** @description Computer sessions of the owner (`computer.session.read`). */
         ComputerSessionList: {
@@ -27750,6 +27822,81 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    stopCloudSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    answerCloudSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

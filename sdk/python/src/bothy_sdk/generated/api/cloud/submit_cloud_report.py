@@ -96,12 +96,14 @@ def sync_detailed(
     """Report accounts, cloud sessions and log entries
 
      For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5).
-    Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
-    in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
-    a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
-    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
-    read, change or log time ahead of the clock counts as now.
+    Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the
+    stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated.
+    An account or session that is not named stays as it is. A part that is invalid is not stored and
+    named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of
+    a wrong form, a text with a control character or the form of a token, a second `active` account, the
+    removal of an account the same report names, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form,
+    for example an unknown member.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -136,12 +138,14 @@ def sync(
     """Report accounts, cloud sessions and log entries
 
      For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5).
-    Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
-    in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
-    a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
-    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
-    read, change or log time ahead of the clock counts as now.
+    Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the
+    stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated.
+    An account or session that is not named stays as it is. A part that is invalid is not stored and
+    named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of
+    a wrong form, a text with a control character or the form of a token, a second `active` account, the
+    removal of an account the same report names, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form,
+    for example an unknown member.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -171,12 +175,14 @@ async def asyncio_detailed(
     """Report accounts, cloud sessions and log entries
 
      For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5).
-    Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
-    in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
-    a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
-    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
-    read, change or log time ahead of the clock counts as now.
+    Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the
+    stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated.
+    An account or session that is not named stays as it is. A part that is invalid is not stored and
+    named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of
+    a wrong form, a text with a control character or the form of a token, a second `active` account, the
+    removal of an account the same report names, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form,
+    for example an unknown member.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -209,12 +215,14 @@ async def asyncio(
     """Report accounts, cloud sessions and log entries
 
      For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5).
-    Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
-    in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
-    a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
-    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
-    read, change or log time ahead of the clock counts as now.
+    Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the
+    stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated.
+    An account or session that is not named stays as it is. A part that is invalid is not stored and
+    named in `skipped`, and everything else is stored: an unknown state or thread, a label or branch of
+    a wrong form, a text with a control character or the form of a token, a second `active` account, the
+    removal of an account the same report names, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form,
+    for example an unknown member.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.

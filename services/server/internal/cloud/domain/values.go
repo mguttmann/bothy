@@ -5,10 +5,28 @@ package domain
 import (
 	"regexp"
 	"time"
+	"unicode/utf8"
 )
 
 // earliest is before every report: the cloud agents are younger.
 var earliest = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// branchForm is what git allows as a branch, without spaces, control characters and @.
+var branchForm = regexp.MustCompile(`^[^\x00-\x20\x7f~^:?*\[\\@/.-][^\x00-\x20\x7f~^:?*\[\\@]{0,254}$`)
+
+var (
+	refForm     = regexp.MustCompile(`^session_[A-Za-z0-9_-]{1,128}$`)
+	messageForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
+)
+
+// ValidBranch reports whether s can be the name of a branch.
+func ValidBranch(s string) bool { return utf8.ValidString(s) && branchForm.MatchString(s) }
+
+// ValidSessionRef reports whether s is a session ID of the provider.
+func ValidSessionRef(s string) bool { return refForm.MatchString(s) }
+
+// ValidMessageID reports whether s is the random ID of a message (28 section 6.1).
+func ValidMessageID(s string) bool { return messageForm.MatchString(s) }
 
 // farthest is how far ahead a reset or an expiry may lie.
 const farthest = 10 * 365 * 24 * time.Hour
@@ -21,7 +39,7 @@ func PlausibleTime(t, now time.Time) bool {
 // secretForm matches the known forms of a credential: keys of Anthropic and OpenAI, tokens of
 // GitHub, GitLab, Slack, AWS and Bothy, webhook secrets, JSON Web Tokens and PEM blocks. A form
 // starts at a word, so the branch work/task-cleanup is none.
-var secretForm = regexp.MustCompile(`(?i)(^|[^a-z0-9])(sk-(ant|proj|svcacct|admin)-|sk-[a-z0-9]{20}|gh[pousr]_[a-z0-9]{8}|github_pat_|glpat-|xox[abeprs]-|bothy_[a-z]+_[a-z0-9]{6}|` +
+var secretForm = regexp.MustCompile(`(?i)(^|[^a-z0-9])(sk-(ant|proj|svcacct|admin)-|sk-[a-z0-9]{20}|gh[pousr]_[a-z0-9]{8}|github_pat_|glpat-|xox[abeprs]-|bothy_(agt|app|pat|whi|hpc|pvw)_[a-z0-9]{16}|` +
 	`wh(sec|sk)_|akia[0-9a-z]{12}|eyj[a-z0-9_-]{8,}\.[a-z0-9_-]+)|-----begin`)
 
 // LooksLikeSecret reports whether s contains a known form of a credential.

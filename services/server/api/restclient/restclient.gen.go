@@ -9989,11 +9989,14 @@ type CloudAccountReport struct {
 	// Id ID that the local service chose, never an ID of the provider.
 	Id Uuid `json:"id"`
 
-	// Label Name the owner chose; never an email address, so `@` is refused.
+	// Label Name the owner chose; never an email address: with an `@` the account is skipped.
 	Label string `json:"label"`
 
 	// LocalLogin Whether the local machines can use the login of this account, and whether they use it now.
 	LocalLogin CloudLocalLogin `json:"local_login"`
+
+	// LocalLoginSince Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
+	LocalLoginSince Timestamp `json:"local_login_since"`
 
 	// LoginExpiresAt When the login expires; absent when unknown.
 	LoginExpiresAt *Timestamp `json:"login_expires_at,omitempty"`
@@ -10045,6 +10048,18 @@ type CloudLogPage struct {
 
 // CloudLogSubject What it did it to.
 type CloudLogSubject string
+
+// CloudMessageAnswer The answer of the owner about a message in doubt.
+type CloudMessageAnswer struct {
+	// MessageId The message, as the service reported it.
+	MessageId string `json:"message_id"`
+
+	// SendAgain True: send it again. False: leave it.
+	SendAgain bool `json:"send_again"`
+
+	// SessionId The session.
+	SessionId Uuid `json:"session_id"`
+}
 
 // CloudPlace The switch of one channel or thread and the place that applies to a session that starts now. Exactly one of `channel_id` and `thread_id` is set.
 type CloudPlace struct {
@@ -10128,7 +10143,7 @@ type CloudReport struct {
 	// Log New log entries.
 	Log *[]CloudLogEntry `json:"log,omitempty"`
 
-	// RemovedAccountIds Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.
+	// RemovedAccountIds Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back.
 	RemovedAccountIds *[]Uuid `json:"removed_account_ids,omitempty"`
 
 	// Sessions Cloud sessions to create or replace.
@@ -10188,6 +10203,9 @@ type CloudSession struct {
 	// RunState State of the run that belongs to it.
 	RunState CloudRunState `json:"run_state"`
 
+	// SendAgain The answer of the owner about `unclear_message_id`; absent before it.
+	SendAgain *bool `json:"send_again,omitempty"`
+
 	// SessionRef ID of the session at the provider; absent until it is known.
 	SessionRef *string `json:"session_ref,omitempty"`
 
@@ -10197,11 +10215,26 @@ type CloudSession struct {
 	// StateSince When the session entered the state.
 	StateSince Timestamp `json:"state_since"`
 
+	// StopRequestedAt When the owner asked to stop the session; absent without the wish and once the session ended.
+	StopRequestedAt *Timestamp `json:"stop_requested_at,omitempty"`
+
 	// ThreadId Thread the session works for.
 	ThreadId *Uuid `json:"thread_id,omitempty"`
 
+	// UnclearMessageId The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
+	UnclearMessageId *string `json:"unclear_message_id,omitempty"`
+
 	// Url Address of the session on claude.ai, made from `session_ref`.
 	Url *string `json:"url,omitempty"`
+}
+
+// CloudSessionAnswer Request of `cloud.session.answer`.
+type CloudSessionAnswer struct {
+	// MessageId `unclear_message_id` of the session, so an answer never meets a later message.
+	MessageId string `json:"message_id"`
+
+	// SendAgain True: send it again. False: leave it.
+	SendAgain bool `json:"send_again"`
 }
 
 // CloudSessionPage One page of cloud sessions.
@@ -10220,7 +10253,7 @@ type CloudSessionReport struct {
 	// AccountId Account the session runs on.
 	AccountId *Uuid `json:"account_id,omitempty"`
 
-	// Branch Branch with the result.
+	// Branch Branch with the result, as git allows it, without `@`.
 	Branch *string `json:"branch,omitempty"`
 
 	// ChangedAt When this entry last changed at the service; an older entry than the stored one is skipped.
@@ -10232,11 +10265,14 @@ type CloudSessionReport struct {
 	// SessionRef ID of the session at the provider; absent until it is known.
 	SessionRef *string `json:"session_ref,omitempty"`
 
-	// State State.
-	State CloudSessionState `json:"state"`
+	// State A value of `CloudSessionState`; with another one the session is skipped.
+	State string `json:"state"`
 
 	// ThreadId Thread the session works for.
 	ThreadId *Uuid `json:"thread_id,omitempty"`
+
+	// UnclearMessageId With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message.
+	UnclearMessageId *string `json:"unclear_message_id,omitempty"`
 }
 
 // CloudSessionState State of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -10331,11 +10367,20 @@ type CloudUsageWindow struct {
 
 // CloudWishes What the services have to respect.
 type CloudWishes struct {
+	// MessageAnswers Answers of the owner about messages in doubt; each stays until the service reports another state or message.
+	MessageAnswers []CloudMessageAnswer `json:"message_answers"`
+
 	// PausedAccountIds Accounts the owner paused.
 	PausedAccountIds []Uuid `json:"paused_account_ids"`
 
 	// Settings Pause, default place and limits.
 	Settings CloudSettings `json:"settings"`
+
+	// Skipped Parts of this report that were not stored because they are invalid. The pointer names the member of the request; everything else was stored.
+	Skipped []FieldError `json:"skipped"`
+
+	// StopSessionIds Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
+	StopSessionIds []Uuid `json:"stop_session_ids"`
 }
 
 // Command defines model for Command.
@@ -21724,6 +21769,18 @@ type ListCloudSessionsParams struct {
 	ThreadId *Uuid `form:"thread_id,omitempty" json:"thread_id,omitempty"`
 }
 
+// AnswerCloudSessionParams defines parameters for AnswerCloudSession.
+type AnswerCloudSessionParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// StopCloudSessionParams defines parameters for StopCloudSession.
+type StopCloudSessionParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // PutCloudSettingsParams defines parameters for PutCloudSettings.
 type PutCloudSettingsParams struct {
 	// IfMatch ETag of the version the change is based on, e.g. `"7"`. Mismatch gives 412 `version_conflict`.
@@ -23464,6 +23521,9 @@ type SetCloudAccountPauseJSONRequestBody = CloudAccountPausePut
 
 // SubmitCloudReportJSONRequestBody defines body for SubmitCloudReport for application/json ContentType.
 type SubmitCloudReportJSONRequestBody = CloudReport
+
+// AnswerCloudSessionJSONRequestBody defines body for AnswerCloudSession for application/json ContentType.
+type AnswerCloudSessionJSONRequestBody = CloudSessionAnswer
 
 // PutCloudSettingsJSONRequestBody defines body for PutCloudSettings for application/json ContentType.
 type PutCloudSettingsJSONRequestBody = CloudSettingsPut

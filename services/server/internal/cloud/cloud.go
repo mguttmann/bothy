@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -32,6 +33,10 @@ const (
 	LoginAvailable = "available"
 	LoginActive    = "active"
 )
+
+// ReasonMessageNotUnclear is the reason of a conflict: the session waits for no answer about this
+// message.
+const ReasonMessageNotUnclear = "message_not_unclear"
 
 // The levels that have a switch.
 const (
@@ -74,14 +79,22 @@ type Overview interface {
 	Sessions(ctx context.Context, f SessionFilter, p Page) (SessionPage, error)
 	// Session returns one session. Errors: forbidden, not_found.
 	Session(ctx context.Context, id ids.ID) (Session, error)
+	// StopSession wishes that a session ends; the wish stays until the service reports the end. A
+	// second wish and one for an ended session change nothing. Audited. Errors: forbidden,
+	// not_found.
+	StopSession(ctx context.Context, id ids.ID) (Session, error)
+	// AnswerMessage says whether the message in doubt is sent again; the last answer counts.
+	// Audited. Errors: forbidden, not_found, conflict with ReasonMessageNotUnclear when the
+	// session does not wait for an answer about this message.
+	AnswerMessage(ctx context.Context, a MessageAnswer) (Session, error)
 	// Log returns one page of the log, newest first. Errors: forbidden, cursor_invalid.
 	Log(ctx context.Context, p Page) (LogPage, error)
 }
 
 // Reports takes the reports of the local services (28 section 17.5).
 type Reports interface {
-	// Report stores a report in one unit of work, all or nothing, and returns the wishes; an
-	// empty report only reads them. Errors: forbidden, scope_missing, validation_failed.
+	// Report stores a report in one unit of work and returns the wishes and the parts it skipped
+	// because they are invalid; an empty report only reads them. Errors: forbidden, scope_missing.
 	Report(ctx context.Context, r Report) (Answer, error)
 	// CheckRun tells the cloud service about the run an order names: whether it is active and
 	// where it works. Errors: forbidden, scope_missing, not_found, which is one answer for an
@@ -180,6 +193,8 @@ type Account struct {
 	CloudEnabled bool
 	// LocalLogin is LoginNone, LoginAvailable or LoginActive; at most one account is active.
 	LocalLogin string
+	// LocalLoginSince is the time of LocalLogin at the service; an older report changes nothing.
+	LocalLoginSince time.Time
 	// Paused is the owner's wish: no new cloud session on this account.
 	Paused bool
 	Usage  Usage
@@ -200,8 +215,14 @@ type Session struct {
 	State, RunState, Actor string
 	StateSince             time.Time
 	// ThreadID and AccountID are zero, Branch and SessionRef "" when unknown.
-	ThreadID, AccountID   ids.ID
-	Branch, SessionRef    string
+	ThreadID, AccountID ids.ID
+	Branch, SessionRef  string
+	// StopRequestedAt is zero without the wish of the owner to stop.
+	StopRequestedAt time.Time
+	// UnclearMessageID is the message the owner decides about, "" for none; SendAgain is the
+	// answer, nil before it.
+	UnclearMessageID      string
+	SendAgain             *bool
 	CreatedAt, ReportedAt time.Time
 }
 
@@ -242,6 +263,15 @@ type SessionReport struct {
 	ChangedAt           time.Time
 	ThreadID, AccountID ids.ID
 	Branch, SessionRef  string
+	// UnclearMessageID is the message in doubt in the state message_unclear.
+	UnclearMessageID string
+}
+
+// MessageAnswer is the answer of the owner whether a message in doubt is sent again.
+type MessageAnswer struct {
+	SessionID ids.ID
+	MessageID string
+	SendAgain bool
 }
 
 // Report is a report of a local service. Paused and ReportedAt of its accounts are ignored.
@@ -256,4 +286,9 @@ type Report struct {
 type Answer struct {
 	Settings       Settings
 	PausedAccounts []ids.ID
+	// StopSessions are the open sessions the owner wants to end.
+	StopSessions   []ids.ID
+	MessageAnswers []MessageAnswer
+	// Skipped names the parts of the report that were not stored.
+	Skipped []errs.FieldError
 }

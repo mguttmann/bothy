@@ -32,6 +32,11 @@ class CloudSession:
         account_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         branch (str | Unset): Branch with the result.
         session_ref (str | Unset): ID of the session at the provider; absent until it is known.
+        stop_requested_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
+            `Z`.
+        unclear_message_id (str | Unset): The message of which nobody knows whether it arrived; `answerCloudSession`
+            decides about it. Only with the state `message_unclear`.
+        send_again (bool | Unset): The answer of the owner about `unclear_message_id`; absent before it.
         url (str | Unset): Address of the session on claude.ai, made from `session_ref`.
     """
 
@@ -46,6 +51,9 @@ class CloudSession:
     account_id: UUID | Unset = UNSET
     branch: str | Unset = UNSET
     session_ref: str | Unset = UNSET
+    stop_requested_at: datetime.datetime | Unset = UNSET
+    unclear_message_id: str | Unset = UNSET
+    send_again: bool | Unset = UNSET
     url: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -76,6 +84,14 @@ class CloudSession:
 
         session_ref = self.session_ref
 
+        stop_requested_at: str | Unset = UNSET
+        if not isinstance(self.stop_requested_at, Unset):
+            stop_requested_at = self.stop_requested_at.isoformat()
+
+        unclear_message_id = self.unclear_message_id
+
+        send_again = self.send_again
+
         url = self.url
 
         field_dict: dict[str, Any] = {}
@@ -99,6 +115,12 @@ class CloudSession:
             field_dict["branch"] = branch
         if session_ref is not UNSET:
             field_dict["session_ref"] = session_ref
+        if stop_requested_at is not UNSET:
+            field_dict["stop_requested_at"] = stop_requested_at
+        if unclear_message_id is not UNSET:
+            field_dict["unclear_message_id"] = unclear_message_id
+        if send_again is not UNSET:
+            field_dict["send_again"] = send_again
         if url is not UNSET:
             field_dict["url"] = url
 
@@ -139,6 +161,17 @@ class CloudSession:
 
         session_ref = d.pop("session_ref", UNSET)
 
+        _stop_requested_at = d.pop("stop_requested_at", UNSET)
+        stop_requested_at: datetime.datetime | Unset
+        if isinstance(_stop_requested_at, Unset):
+            stop_requested_at = UNSET
+        else:
+            stop_requested_at = datetime.datetime.fromisoformat(_stop_requested_at)
+
+        unclear_message_id = d.pop("unclear_message_id", UNSET)
+
+        send_again = d.pop("send_again", UNSET)
+
         url = d.pop("url", UNSET)
 
         cloud_session = cls(
@@ -153,6 +186,9 @@ class CloudSession:
             account_id=account_id,
             branch=branch,
             session_ref=session_ref,
+            stop_requested_at=stop_requested_at,
+            unclear_message_id=unclear_message_id,
+            send_again=send_again,
             url=url,
         )
 

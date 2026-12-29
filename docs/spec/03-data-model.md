@@ -3090,6 +3090,7 @@ Purpose: an account as the services report it, and the owner's wish `paused`. Mo
 | `label` | `text` | no | | 1 to 64 characters without `@` |
 | `cloud_enabled` | `boolean` | no | | may take cloud sessions |
 | `local_login` | `text` | no | | `CHECK (local_login IN ('none','available','active'))` |
+| `local_login_since` | `timestamptz` | no | | time of `local_login` at the service; an older report does not change it |
 | `paused` | `boolean` | no | `false` | wish; a report never changes it |
 | `usage_read_at` | `timestamptz` | yes | | time of the reading |
 | `five_hour_percent` | `integer` | yes | | 0 to 100 |
@@ -3131,13 +3132,17 @@ Purpose: a cloud session as the cloud service reports it. Module: `cloud`.
 | `state_since` | `timestamptz` | no | | |
 | `thread_id` | `uuid` | yes | | |
 | `account_id` | `uuid` | yes | | no FK: the session stays after its account |
-| `branch` | `text` | yes | | 1 to 255 of the letters, digits, `.`, `_`, `/` and `-`, the first a letter or digit |
+| `branch` | `text` | yes | | 1 to 255 characters that git allows in a branch, without `@` |
 | `session_ref` | `text` | yes | | session ID `session_...` of the provider |
+| `stop_requested_at` | `timestamptz` | yes | | wish of the owner; NULL again when the session ended |
+| `unclear_message_id` | `text` | yes | | 32 hex digits; only with state `message_unclear` |
+| `send_again` | `boolean` | yes | | answer of the owner about `unclear_message_id`; NULL before it |
 | `changed_at` | `timestamptz` | no | | last change at the service; an older report is skipped |
 | `created_at` | `timestamptz` | no | `now()` | first report |
 | `updated_at` | `timestamptz` | no | `now()` | last report |
 
-PK: `id`. FK: `thread_id` -> `threads(id)` ON DELETE RESTRICT. Indexes: `(created_at DESC, id
+PK: `id`. FK: `thread_id` -> `threads(id)` ON DELETE RESTRICT. Checks: `unclear_message_id IS NULL OR
+state = 'message_unclear'`; `send_again` only with `unclear_message_id`. Indexes: `(created_at DESC, id
 DESC)`; `(thread_id, created_at DESC, id DESC) WHERE thread_id IS NOT NULL`; `(updated_at, id)`.
 Retention: `ops` (period `retention.cloud` after `updated_at`).
 

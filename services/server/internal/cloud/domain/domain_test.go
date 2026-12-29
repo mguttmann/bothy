@@ -67,8 +67,9 @@ func TestResolve(t *testing.T) {
 func TestLooksLikeSecret(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]bool{
-		"sk-ant-oat01-EXAMPLE": true, "work/ghp_EXAMPLE0001": true, "my bothy_pat_EXAMPLE1": true, "-----" + "BEGIN": true,
-		"work/task-cleanup": false, "risk-assessment-of-everything": false, "needs the host": false, "": false,
+		"sk-ant-oat01-EXAMPLE": true, "work/ghp_EXAMPLE0001": true, "my bothy_pat_EXAMPLE0123456789": true, "-----" + "BEGIN": true,
+		"work/task-cleanup": false, "risk-assessment-of-everything": false, "needs the host": false, "work/bothy_cloud_service": false,
+		"fix/bothy_hermes_adapter": false, "needs bothy_terminal_session here": false, "work/bothy_app_settings_screen": false, "": false,
 	} {
 		if got := LooksLikeSecret(text); got != want {
 			t.Errorf("LooksLikeSecret(%q) = %v", text, got)

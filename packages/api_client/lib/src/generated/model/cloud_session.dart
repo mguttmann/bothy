@@ -23,6 +23,9 @@ part 'cloud_session.g.dart';
 /// * [accountId] - Account the session runs on.
 /// * [branch] - Branch with the result.
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
+/// * [stopRequestedAt] - When the owner asked to stop the session; absent without the wish and once the session ended.
+/// * [unclearMessageId] - The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
+/// * [sendAgain] - The answer of the owner about `unclear_message_id`; absent before it.
 /// * [url] - Address of the session on claude.ai, made from `session_ref`.
 /// * [createdAt] - First report.
 /// * [reportedAt] - Last report.
@@ -67,6 +70,18 @@ abstract class CloudSession
   /// ID of the session at the provider; absent until it is known.
   @BuiltValueField(wireName: r'session_ref')
   String? get sessionRef;
+
+  /// When the owner asked to stop the session; absent without the wish and once the session ended.
+  @BuiltValueField(wireName: r'stop_requested_at')
+  DateTime? get stopRequestedAt;
+
+  /// The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
+  @BuiltValueField(wireName: r'unclear_message_id')
+  String? get unclearMessageId;
+
+  /// The answer of the owner about `unclear_message_id`; absent before it.
+  @BuiltValueField(wireName: r'send_again')
+  bool? get sendAgain;
 
   /// Address of the session on claude.ai, made from `session_ref`.
   @BuiltValueField(wireName: r'url')
@@ -154,6 +169,27 @@ class _$CloudSessionSerializer implements PrimitiveSerializer<CloudSession> {
       yield serializers.serialize(
         object.sessionRef,
         specifiedType: const FullType(String),
+      );
+    }
+    if (object.stopRequestedAt != null) {
+      yield r'stop_requested_at';
+      yield serializers.serialize(
+        object.stopRequestedAt,
+        specifiedType: const FullType(DateTime),
+      );
+    }
+    if (object.unclearMessageId != null) {
+      yield r'unclear_message_id';
+      yield serializers.serialize(
+        object.unclearMessageId,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.sendAgain != null) {
+      yield r'send_again';
+      yield serializers.serialize(
+        object.sendAgain,
+        specifiedType: const FullType(bool),
       );
     }
     if (object.url != null) {
@@ -266,6 +302,30 @@ class _$CloudSessionSerializer implements PrimitiveSerializer<CloudSession> {
           ) as String?;
           if (valueDes == null) continue;
           result.sessionRef = valueDes;
+          break;
+        case r'stop_requested_at':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(DateTime),
+          ) as DateTime?;
+          if (valueDes == null) continue;
+          result.stopRequestedAt = valueDes;
+          break;
+        case r'unclear_message_id':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.unclearMessageId = valueDes;
+          break;
+        case r'send_again':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(bool),
+          ) as bool?;
+          if (valueDes == null) continue;
+          result.sendAgain = valueDes;
           break;
         case r'url':
           final valueDes = serializers.deserialize(

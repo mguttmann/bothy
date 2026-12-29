@@ -8,7 +8,9 @@ from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
 if TYPE_CHECKING:
+    from ..models.cloud_message_answer import CloudMessageAnswer
     from ..models.cloud_settings import CloudSettings
+    from ..models.field_error import FieldError
 
 
 T = TypeVar("T", bound="CloudWishes")
@@ -22,10 +24,19 @@ class CloudWishes:
         settings (CloudSettings): The wishes of the owner for cloud sessions. An absent limit means the own value of the
             cloud service.
         paused_account_ids (list[UUID]): Accounts the owner paused.
+        stop_session_ids (list[UUID]): Sessions the owner wants to end; each stays in the list until the service reports
+            a state in which the session ended.
+        message_answers (list[CloudMessageAnswer]): Answers of the owner about messages in doubt; each stays until the
+            service reports another state or message.
+        skipped (list[FieldError]): Parts of this report that were not stored because they are invalid. The pointer
+            names the member of the request; everything else was stored.
     """
 
     settings: CloudSettings
     paused_account_ids: list[UUID]
+    stop_session_ids: list[UUID]
+    message_answers: list[CloudMessageAnswer]
+    skipped: list[FieldError]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -36,12 +47,30 @@ class CloudWishes:
             paused_account_ids_item = str(paused_account_ids_item_data)
             paused_account_ids.append(paused_account_ids_item)
 
+        stop_session_ids = []
+        for stop_session_ids_item_data in self.stop_session_ids:
+            stop_session_ids_item = str(stop_session_ids_item_data)
+            stop_session_ids.append(stop_session_ids_item)
+
+        message_answers = []
+        for message_answers_item_data in self.message_answers:
+            message_answers_item = message_answers_item_data.to_dict()
+            message_answers.append(message_answers_item)
+
+        skipped = []
+        for skipped_item_data in self.skipped:
+            skipped_item = skipped_item_data.to_dict()
+            skipped.append(skipped_item)
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
                 "settings": settings,
                 "paused_account_ids": paused_account_ids,
+                "stop_session_ids": stop_session_ids,
+                "message_answers": message_answers,
+                "skipped": skipped,
             }
         )
 
@@ -49,7 +78,9 @@ class CloudWishes:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.cloud_message_answer import CloudMessageAnswer
         from ..models.cloud_settings import CloudSettings
+        from ..models.field_error import FieldError
 
         d = dict(src_dict)
         settings = CloudSettings.from_dict(d.pop("settings"))
@@ -61,9 +92,35 @@ class CloudWishes:
 
             paused_account_ids.append(paused_account_ids_item)
 
+        stop_session_ids = []
+        _stop_session_ids = d.pop("stop_session_ids")
+        for stop_session_ids_item_data in _stop_session_ids:
+            stop_session_ids_item = UUID(stop_session_ids_item_data)
+
+            stop_session_ids.append(stop_session_ids_item)
+
+        message_answers = []
+        _message_answers = d.pop("message_answers")
+        for message_answers_item_data in _message_answers:
+            message_answers_item = CloudMessageAnswer.from_dict(
+                message_answers_item_data
+            )
+
+            message_answers.append(message_answers_item)
+
+        skipped = []
+        _skipped = d.pop("skipped")
+        for skipped_item_data in _skipped:
+            skipped_item = FieldError.from_dict(skipped_item_data)
+
+            skipped.append(skipped_item)
+
         cloud_wishes = cls(
             settings=settings,
             paused_account_ids=paused_account_ids,
+            stop_session_ids=stop_session_ids,
+            message_answers=message_answers,
+            skipped=skipped,
         )
 
         cloud_wishes.additional_properties = d

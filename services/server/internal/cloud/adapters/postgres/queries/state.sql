@@ -16,11 +16,12 @@ UPDATE cloud_accounts SET paused = @paused WHERE id = @id AND removed_at IS NULL
 
 -- An older reading than the stored one changes nothing of the usage; the wish paused is never touched.
 -- name: UpsertAccount :exec
-INSERT INTO cloud_accounts AS a (id, label, cloud_enabled, local_login, usage_read_at, five_hour_percent, five_hour_resets_at,
+INSERT INTO cloud_accounts AS a (id, label, cloud_enabled, local_login, local_login_since, usage_read_at, five_hour_percent, five_hour_resets_at,
     seven_day_percent, seven_day_resets_at, login_expires_at, updated_at)
-VALUES (@id, @label, @cloud_enabled, @local_login, sqlc.narg(usage_read_at), sqlc.narg(five_hour_percent), sqlc.narg(five_hour_resets_at),
+VALUES (@id, @label, @cloud_enabled, @local_login, @local_login_since, sqlc.narg(usage_read_at), sqlc.narg(five_hour_percent), sqlc.narg(five_hour_resets_at),
     sqlc.narg(seven_day_percent), sqlc.narg(seven_day_resets_at), sqlc.narg(login_expires_at), @updated_at)
 ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, cloud_enabled = EXCLUDED.cloud_enabled, local_login = EXCLUDED.local_login,
+    local_login_since = EXCLUDED.local_login_since,
     removed_at = NULL,
     login_expires_at = EXCLUDED.login_expires_at, updated_at = EXCLUDED.updated_at,
     usage_read_at = CASE WHEN EXCLUDED.usage_read_at >= COALESCE(a.usage_read_at, '-infinity') THEN EXCLUDED.usage_read_at ELSE a.usage_read_at END,
@@ -31,7 +32,7 @@ ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, cloud_enabled = EXCLUDED.
 
 -- One login of the local machines is active: a report that names it ends the one before.
 -- name: EndActiveLogin :exec
-UPDATE cloud_accounts SET local_login = 'available' WHERE local_login = 'active' AND id <> @id;
+UPDATE cloud_accounts SET local_login = 'available', local_login_since = @since WHERE local_login = 'active' AND id <> @id;
 
 -- name: DeleteAccount :exec
 DELETE FROM cloud_accounts WHERE id = @id AND NOT paused;
@@ -57,16 +58,32 @@ ON CONFLICT (account_id, hour) DO UPDATE SET
 SELECT hour, five_hour_percent, seven_day_percent FROM cloud_account_usage
 WHERE account_id = @account_id AND hour >= @from_hour AND hour < @to_hour ORDER BY hour;
 
--- An entry that is older than the stored one is skipped; state_since moves only with the state.
+-- An entry that is older than the stored one is skipped; state_since moves only with the state. An
+-- answer holds only for its message, and an ended session needs no stop.
 -- name: UpsertSession :exec
-INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, branch, session_ref, changed_at, created_at, updated_at)
-VALUES (@id, @state, @changed_at, sqlc.narg(thread_id), sqlc.narg(account_id), sqlc.narg(branch), sqlc.narg(session_ref), @changed_at,
+INSERT INTO cloud_sessions AS s (id, state, state_since, thread_id, account_id, branch, session_ref, unclear_message_id, changed_at, created_at, updated_at)
+VALUES (@id, @state, @changed_at, sqlc.narg(thread_id), sqlc.narg(account_id), sqlc.narg(branch), sqlc.narg(session_ref), sqlc.narg(unclear_message_id), @changed_at,
     @now, @now)
 ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state,
     state_since = CASE WHEN s.state = EXCLUDED.state THEN s.state_since ELSE EXCLUDED.state_since END,
     thread_id = EXCLUDED.thread_id, account_id = EXCLUDED.account_id, branch = EXCLUDED.branch,
+    send_again = CASE WHEN EXCLUDED.unclear_message_id = s.unclear_message_id THEN s.send_again END,
+    unclear_message_id = EXCLUDED.unclear_message_id,
+    stop_requested_at = CASE WHEN @ended::boolean THEN NULL ELSE s.stop_requested_at END,
     session_ref = EXCLUDED.session_ref, changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at
 WHERE EXCLUDED.changed_at >= s.changed_at;
+
+-- name: StopSession :exec
+UPDATE cloud_sessions SET stop_requested_at = @at WHERE id = @id AND state = ANY(@states::text[]) AND stop_requested_at IS NULL;
+
+-- name: AnswerMessage :execrows
+UPDATE cloud_sessions SET send_again = @send_again::boolean WHERE id = @id AND unclear_message_id = @message_id::text;
+
+-- name: SessionIDsToStop :many
+SELECT id FROM cloud_sessions WHERE stop_requested_at IS NOT NULL ORDER BY id;
+
+-- name: ListMessageAnswers :many
+SELECT id, unclear_message_id, send_again FROM cloud_sessions WHERE send_again IS NOT NULL ORDER BY id;
 
 -- name: GetSession :one
 SELECT * FROM cloud_sessions WHERE id = @id;
