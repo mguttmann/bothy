@@ -35,6 +35,9 @@ final String accountB = uuid(0xa2);
 final String chatA = uuid(0x301);
 final String chatB = uuid(0x302);
 
+/// The message in doubt of a session in `message_unclear`.
+const String messageId = '0123456789abcdef0123456789abcdef';
+
 CloudAccountInfo account(
   String id,
   String label, {
@@ -80,6 +83,8 @@ CloudSession session(
   int since = 5,
   int? created,
   CloudActor? actor,
+  bool stopAsked = false,
+  bool? sendAgain,
 }) => CloudSession(
   (b) => b
     ..id = uuid(0xc00 + n)
@@ -91,6 +96,11 @@ CloudSession session(
     ..accountId = accountId
     ..branch = branch
     ..url = url
+    ..stopRequestedAt = stopAsked ? ago(0) : null
+    ..unclearMessageId = state == CloudSessionState.messageUnclear
+        ? messageId
+        : null
+    ..sendAgain = sendAgain
     ..createdAt = ago(created ?? since)
     ..reportedAt = ago(1),
 );
@@ -100,19 +110,21 @@ CloudSettings wishes({
   CloudPlaceValue place = CloudPlaceValue.local,
   int version = 1,
   int? maxSessions,
+  int perAccount = 15,
 }) => CloudSettings(
   (b) => b
     ..startsPaused = paused
     ..defaultPlace = place
     ..maxSessions = maxSessions
+    ..maxSessionsPerAccount = perAccount
     ..version = version
     ..updatedAt = ago(60),
 );
 
 /// A refusal as the client reports it.
-DioException refusal(int status, String code) => DioException(
+DioException refusal(int status, String code, {String? reason}) => DioException(
   requestOptions: RequestOptions(path: '/cloud'),
-  error: ApiProblem(status: status, code: code),
+  error: ApiProblem(status: status, code: code, reason: reason),
   type: DioExceptionType.badResponse,
 );
 
@@ -175,7 +187,7 @@ class MemoryCloud implements CloudPort {
         ..startsPaused = next.startsPaused
         ..defaultPlace = next.defaultPlace
         ..maxSessions = next.maxSessions
-        ..maxSessionsPerAccount = next.maxSessionsPerAccount
+        ..maxSessionsPerAccount = next.maxSessionsPerAccount ?? 15
         ..maxOrdersPerRun = next.maxOrdersPerRun
         ..maxOrdersPerDay = next.maxOrdersPerDay
         ..version = version + 1
@@ -240,6 +252,28 @@ class MemoryCloud implements CloudPort {
       (s) => s.id == id,
       orElse: () => throw refusal(404, 'not_found'),
     );
+  }
+
+  void _change(String id, void Function(CloudSessionBuilder b) change) =>
+      sessionList = [
+        for (final s in sessionList) s.id == id ? s.rebuild(change) : s,
+      ];
+
+  @override
+  Future<void> stopSession(String id) async =>
+      _change(id, (b) => b..stopRequestedAt = cloudNow);
+
+  @override
+  Future<void> answerSession(
+    String id, {
+    required String messageId,
+    required bool sendAgain,
+  }) async {
+    final now = sessionList.firstWhere((s) => s.id == id);
+    if (now.unclearMessageId != messageId) {
+      throw refusal(409, 'conflict', reason: 'message_not_unclear');
+    }
+    _change(id, (b) => b..sendAgain = sendAgain);
   }
 
   @override

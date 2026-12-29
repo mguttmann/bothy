@@ -85,10 +85,10 @@ class CloudNote extends StatelessWidget {
   );
 }
 
-/// A bordered block; with [onTap] the whole block opens something.
+/// A bordered block; with [onTap] the whole block opens something, except [actions] at its end.
 class CloudCard extends StatelessWidget {
   /// Creates the block.
-  const CloudCard({super.key, required this.child, this.onTap});
+  const CloudCard({super.key, required this.child, this.onTap, this.actions});
 
   /// The content.
   final Widget child;
@@ -96,11 +96,19 @@ class CloudCard extends StatelessWidget {
   /// Opens the target, or null.
   final VoidCallback? onTap;
 
+  /// Buttons below [child], or null.
+  final Widget? actions;
+
   @override
   Widget build(BuildContext context) {
+    final actions = this.actions;
     final body = Container(
       width: double.infinity,
       padding: const EdgeInsets.all(DsSpace.s12),
+      child: child,
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: DsSpace.s8),
       decoration: BoxDecoration(
         border: Border.all(
           color: context.dsColors.borderDefault,
@@ -108,15 +116,28 @@ class CloudCard extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(DsRadius.md),
       ),
-      child: child,
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: DsSpace.s8),
-      child: onTap == null
-          ? body
-          : MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onTap == null)
+            body
+          else
+            MergeSemantics(
               child: DsTappable(onTap: onTap, radius: DsRadius.md, child: body),
             ),
+          if (actions != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                DsSpace.s12,
+                0,
+                DsSpace.s12,
+                DsSpace.s12,
+              ),
+              child: actions,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -227,6 +248,7 @@ class CloudSessionCard extends StatelessWidget {
     required this.accounts,
     required this.times,
     required this.onOpen,
+    this.actions,
   });
 
   /// The session.
@@ -241,12 +263,16 @@ class CloudSessionCard extends StatelessWidget {
   /// Opens the page of the session.
   final VoidCallback onOpen;
 
+  /// What the owner can decide right here, or null.
+  final Widget? actions;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final info = cloudStateOf(session);
     return CloudCard(
       onTap: onOpen,
+      actions: actions,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -268,6 +294,8 @@ class CloudSessionCard extends StatelessWidget {
             style: dsTextStyle(DsType.body)
                 .copyWith(color: context.dsColors.textPrimary),
           ),
+          if (session.state == CloudSessionState.loginExpired)
+            const CloudLoginOnMac(),
           const SizedBox(height: DsSpace.s4),
           CloudNote(
             [
@@ -393,6 +421,19 @@ class CloudUsageBars extends StatelessWidget {
         : l.cloudLoginExpired(times.when(at)),
     warn: at.isBefore(times.now.add(warning)),
   );
+}
+
+/// On the phone, where a login is not renewed: that this happens on the Mac (28 18.4). Nothing on
+/// a computer.
+class CloudLoginOnMac extends ConsumerWidget {
+  /// Creates the line.
+  const CloudLoginOnMac({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(appPortsProvider).platform.isPhone
+      ? CloudNote(AppLocalizations.of(context).cloudLoginOnMac)
+      : const SizedBox.shrink();
 }
 
 /// "Show more" under a list of which the server has another page.

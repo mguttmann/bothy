@@ -53,8 +53,10 @@ void main() {
   test('every state of the contract is in the table', () {
     expect(
       cloudStates.keys.toSet(),
-      CloudSessionState.values.toSet()
-        ..remove(CloudSessionState.unknownDefaultOpenApi),
+      CloudSessionState.values.toSet()..removeAll([
+        CloudSessionState.unknown,
+        CloudSessionState.unknownDefaultOpenApi,
+      ]),
     );
   });
 
@@ -82,6 +84,32 @@ void main() {
         expect(info.sentence(en), en.cloudStateUnknown);
         expect(info.sentence(de), de.cloudStateUnknown);
       }
+      final service = cloudStateOf(session(1, CloudSessionState.unknown));
+      expect(service.sentence(en), en.cloudStateServiceUnknown);
+      expect(service.runState, CloudRunState.running);
     },
   );
+
+  test('once the owner decided, the sentence says what happens next and '
+      'nobody has to act', () {
+    for (final (s, sentence) in [
+      (
+        session(1, CloudSessionState.loginExpired, stopAsked: true),
+        en.cloudStopAsked,
+      ),
+      (
+        session(1, CloudSessionState.messageUnclear, sendAgain: true),
+        en.cloudAnswerSend,
+      ),
+      (
+        session(1, CloudSessionState.messageUnclear, sendAgain: false),
+        en.cloudAnswerLeave,
+      ),
+    ]) {
+      final info = cloudStateOf(s);
+      expect(info.sentence(en), sentence);
+      expect(info.actor, CloudActor.nobody);
+      expect(info.runState, CloudRunState.running);
+    }
+  });
 }

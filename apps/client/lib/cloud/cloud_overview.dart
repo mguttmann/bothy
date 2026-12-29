@@ -20,6 +20,7 @@ import 'cloud_api.dart';
 import 'cloud_data.dart';
 import 'cloud_facts.dart';
 import 'cloud_polled.dart';
+import 'cloud_session_actions.dart';
 import 'cloud_settings_page.dart' show cloudPauseStarts;
 import 'cloud_states.dart';
 import 'cloud_widgets.dart';
@@ -73,6 +74,9 @@ class _OverviewBody extends ConsumerWidget {
       accounts: data.accounts,
       times: times,
       onOpen: () => open(s),
+      actions: cloudAsksToSendAgain(s)
+          ? CloudSessionActions(port: port, session: s, refresh: refresh)
+          : null,
     );
     final shown = {for (final s in needs.sessions) s.id};
     List<CloudSession> inState(CloudRunState state) => [
@@ -168,6 +172,7 @@ class _OverviewBody extends ConsumerWidget {
                     Duration.zero,
                   ).text,
                 ),
+                const CloudLoginOnMac(),
               ],
             ),
           ),

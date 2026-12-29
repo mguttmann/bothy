@@ -14,7 +14,7 @@ CREATE TABLE cloud_settings (
     starts_paused            boolean     NOT NULL DEFAULT false,
     default_place            text        NOT NULL DEFAULT 'local',
     max_sessions             integer,
-    max_sessions_per_account integer,
+    max_sessions_per_account integer     NOT NULL DEFAULT 15,
     max_orders_per_run       integer,
     max_orders_per_day       integer,
     version                  bigint      NOT NULL DEFAULT 1,
@@ -50,6 +50,7 @@ CREATE TABLE cloud_accounts (
     label               text        NOT NULL,
     cloud_enabled       boolean     NOT NULL,
     local_login         text        NOT NULL,
+    local_login_since   timestamptz NOT NULL,
     paused              boolean     NOT NULL DEFAULT false,
     usage_read_at       timestamptz,
     five_hour_percent   integer,
@@ -98,18 +99,28 @@ CREATE TABLE cloud_sessions (
     account_id  uuid,
     branch      text,
     session_ref text,
+    -- The wishes of the owner about this session, and the message in doubt one of them answers.
+    stop_requested_at  timestamptz,
+    unclear_message_id text,
+    send_again         boolean,
     changed_at  timestamptz NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (id),
     FOREIGN KEY (thread_id) REFERENCES threads (id) ON DELETE RESTRICT,
-    -- The states of 28 section 10.
-    CONSTRAINT cloud_sessions_state_check CHECK (state IN ('waiting_place', 'waiting_account', 'starts_paused',
-        'launching', 'launch_failed', 'unknown_dialog', 'starting', 'working', 'sending', 'message_unclear',
-        'unreadable', 'settling', 'limit_reached', 'login_expired', 'machine_lost', 'finished',
-        'finished_without_marker', 'stopping', 'stopped', 'out_of_time')),
-    CONSTRAINT cloud_sessions_branch_check CHECK (branch ~ '^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$'),
-    CONSTRAINT cloud_sessions_session_ref_check CHECK (session_ref ~ '^session_[A-Za-z0-9_-]{1,128}$')
+    -- The states of 28 section 10 and unknown.
+    CONSTRAINT cloud_sessions_state_check CHECK (state IN (
+        'waiting_place', 'waiting_account', 'account_blocked', 'clock_unknown', 'starts_paused',
+        'not_prepared', 'launching', 'launch_failed', 'unknown_dialog', 'starting', 'working', 'sending',
+        'message_unclear', 'unreadable', 'settling', 'importing', 'waiting_agent', 'client_missing',
+        'limit_reached', 'login_expired', 'paid_usage_on', 'machine_lost', 'finished',
+        'finished_without_marker', 'import_failed', 'limit_too_long', 'records_broken', 'result_refused',
+        'stopping', 'stopped', 'platform_tools', 'out_of_time', 'unknown')),
+    CONSTRAINT cloud_sessions_branch_check CHECK (branch ~ '^[^[:cntrl:][:space:]~^:?*\\@[]{1,255}$'),
+    CONSTRAINT cloud_sessions_session_ref_check CHECK (session_ref ~ '^session_[A-Za-z0-9_-]{1,128}$'),
+    CONSTRAINT cloud_sessions_unclear_message_id_check CHECK (unclear_message_id IS NULL OR
+        (unclear_message_id ~ '^[0-9a-f]{32}$' AND state = 'message_unclear')),
+    CONSTRAINT cloud_sessions_send_again_check CHECK (send_again IS NULL OR unclear_message_id IS NOT NULL)
 );
 CREATE INDEX cloud_sessions_created_at_idx ON cloud_sessions (created_at DESC, id DESC);
 CREATE INDEX cloud_sessions_thread_idx ON cloud_sessions (thread_id, created_at DESC, id DESC) WHERE thread_id IS NOT NULL;

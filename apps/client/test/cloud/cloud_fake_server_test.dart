@@ -32,6 +32,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_instance.dart';
 import '../support/widgets.dart';
+import 'support.dart' show messageId;
 
 void main() {
   HttpOverrides? saved;
@@ -151,6 +152,33 @@ void main() {
     final open = c.listen(title, (_, _) {});
     addTearDown(open.close);
     expect(await c.read(title.future), 'Release notes');
+  });
+
+  test('a stop and an answer reach the server; a late answer is refused as '
+      'too late', () async {
+    final cloud = fake.server.world.cloud;
+    String unclear() => cloud.addSession(
+      state: 'message_unclear',
+      runState: 'running',
+      actor: 'owner',
+      unclearMessageId: messageId,
+    );
+    final a = unclear();
+    final b = unclear();
+    await login(WorldSeed.alexLogin);
+    final port = c.read(cloudPortProvider)!;
+    expect((await port.settings()).maxSessionsPerAccount, 15);
+    await port.stopSession(a);
+    expect((await port.session(a)).stopRequestedAt, isNotNull);
+    await port.answerSession(b, messageId: messageId, sendAgain: false);
+    expect((await port.session(b)).sendAgain, isFalse);
+    cloud.sessions[b]!['state'] = 'working';
+    await expectLater(
+      port.answerSession(b, messageId: messageId, sendAgain: true),
+      throwsA(
+        predicate((e) => apiFailureOf(e!)?.reason == 'message_not_unclear'),
+      ),
+    );
   });
 
   test('places inherit, and the settings take one version once', () async {

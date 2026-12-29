@@ -14,7 +14,7 @@ class _$CloudSettings extends CloudSettings {
   @override
   final int? maxSessions;
   @override
-  final int? maxSessionsPerAccount;
+  final int maxSessionsPerAccount;
   @override
   final int? maxOrdersPerRun;
   @override
@@ -31,7 +31,7 @@ class _$CloudSettings extends CloudSettings {
     required this.startsPaused,
     required this.defaultPlace,
     this.maxSessions,
-    this.maxSessionsPerAccount,
+    required this.maxSessionsPerAccount,
     this.maxOrdersPerRun,
     this.maxOrdersPerDay,
     required this.version,
@@ -176,7 +176,11 @@ class CloudSettingsBuilder
             'defaultPlace',
           ),
           maxSessions: maxSessions,
-          maxSessionsPerAccount: maxSessionsPerAccount,
+          maxSessionsPerAccount: BuiltValueNullFieldError.checkNotNull(
+            maxSessionsPerAccount,
+            r'CloudSettings',
+            'maxSessionsPerAccount',
+          ),
           maxOrdersPerRun: maxOrdersPerRun,
           maxOrdersPerDay: maxOrdersPerDay,
           version: BuiltValueNullFieldError.checkNotNull(

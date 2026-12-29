@@ -20168,11 +20168,29 @@ abstract class AppLocalizations {
   /// **'Waits until an account has room again.'**
   String get cloudStateWaitingAccount;
 
+  /// Sentence of the state account_blocked of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The account cannot be used. Sign in again, or switch paid usage off.'**
+  String get cloudStateAccountBlocked;
+
+  /// Sentence of the state clock_unknown of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The clock of the host is wrong. Set it right to continue.'**
+  String get cloudStateClockUnknown;
+
   /// Sentence of the state starts_paused of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
   /// **'Starts are paused. Switch them on to continue.'**
   String get cloudStateStartsPaused;
+
+  /// Sentence of the state not_prepared of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The order could not be prepared. Look at the reason, then order again.'**
+  String get cloudStateNotPrepared;
 
   /// Sentence of the state launching of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
@@ -20189,7 +20207,7 @@ abstract class AppLocalizations {
   /// Sentence of the state unknown_dialog of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The Claude client asks something that Bothy does not answer. Look at the question in the log.'**
+  /// **'The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order.'**
   String get cloudStateUnknownDialog;
 
   /// Sentence of the state starting of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20228,6 +20246,24 @@ abstract class AppLocalizations {
   /// **'The cloud session seems to be finished. Bothy checks once more.'**
   String get cloudStateSettling;
 
+  /// Sentence of the state importing of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The result is being fetched and checked.'**
+  String get cloudStateImporting;
+
+  /// Sentence of the state waiting_agent of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Something that the session started in the background has not reported for a long time.'**
+  String get cloudStateWaitingAgent;
+
+  /// Sentence of the state client_missing of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards.'**
+  String get cloudStateClientMissing;
+
   /// Sentence of the state limit_reached of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
@@ -20239,6 +20275,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The login of the account has expired. Sign in again.'**
   String get cloudStateLoginExpired;
+
+  /// Sentence of the state paid_usage_on of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'Paid usage is on for the account. Switch it off to continue.'**
+  String get cloudStatePaidUsageOn;
 
   /// Sentence of the state machine_lost of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
@@ -20258,6 +20300,30 @@ abstract class AppLocalizations {
   /// **'The cloud session stopped without a final report. This is what it left.'**
   String get cloudStateFinishedWithoutMarker;
 
+  /// Sentence of the state import_failed of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The result could not be fetched in time. The commit is named and not checked.'**
+  String get cloudStateImportFailed;
+
+  /// Sentence of the state limit_too_long of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The account stayed at its limit for too long. Send a new message to go on.'**
+  String get cloudStateLimitTooLong;
+
+  /// Sentence of the state records_broken of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'What the host stored of this session cannot be read. Look at the session on claude.ai.'**
+  String get cloudStateRecordsBroken;
+
+  /// Sentence of the state result_refused of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The result did not pass the checks. Look at the reason.'**
+  String get cloudStateResultRefused;
+
   /// Sentence of the state stopping of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
@@ -20270,6 +20336,12 @@ abstract class AppLocalizations {
   /// **'Stopped.'**
   String get cloudStateStopped;
 
+  /// Sentence of the state platform_tools of a cloud session (docs/spec/28-cloud-agents.md 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again.'**
+  String get cloudStatePlatformTools;
+
   /// Sentence of the state out_of_time of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
@@ -20281,6 +20353,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The cloud session is in a state that this app does not know yet.'**
   String get cloudStateUnknown;
+
+  /// Sentence when the server does not know the state the service reported (28 section 10).
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud service reports a state that this version of Bothy does not know.'**
+  String get cloudStateServiceUnknown;
+
+  /// Sentence of an open cloud session after the owner pressed Stop, until the service reports the end.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked to stop it. The cloud session ends in a moment.'**
+  String get cloudStopAsked;
+
+  /// Sentence of a cloud session after the owner chose to send the uncertain message again.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message is sent again in a moment.'**
+  String get cloudAnswerSend;
+
+  /// Sentence of a cloud session after the owner chose not to send the uncertain message again.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message is not sent again.'**
+  String get cloudAnswerLeave;
 
   /// Badge of a cloud session or account that waits for the owner.
   ///
@@ -20516,6 +20612,30 @@ abstract class AppLocalizations {
   /// **'Open on claude.ai'**
   String get cloudOpenClaude;
 
+  /// Button on the page of an open cloud session: the service ends it.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get cloudStop;
+
+  /// Button of a cloud session with an uncertain message.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get cloudSendAgain;
+
+  /// Button of a cloud session with an uncertain message: leave it.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not send'**
+  String get cloudSendNot;
+
+  /// The server refused the answer because the session no longer waits for it.
+  ///
+  /// In en, this message translates to:
+  /// **'The session went on already. No answer is needed any more.'**
+  String get cloudAnswerLate;
+
   /// Heading of the history of a cloud session.
   ///
   /// In en, this message translates to:
@@ -20623,6 +20743,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Login expiry not known'**
   String get cloudLoginUnknown;
+
+  /// On the phone, below an account login that has expired or expires soon.
+  ///
+  /// In en, this message translates to:
+  /// **'You renew the login on your Mac.'**
+  String get cloudLoginOnMac;
 
   /// Opens the usage chart of an account.
   ///
@@ -20915,13 +21041,13 @@ abstract class AppLocalizations {
   /// Hint of the limits.
   ///
   /// In en, this message translates to:
-  /// **'Leave a field empty to let the service decide.'**
+  /// **'Empty means: 15 sessions per account, no limit for all accounts together. For orders the service decides.'**
   String get cloudSetLimitsHint;
 
   /// Limit.
   ///
   /// In en, this message translates to:
-  /// **'Sessions at the same time'**
+  /// **'Sessions at the same time, all accounts'**
   String get cloudSetMaxSessions;
 
   /// Limit.

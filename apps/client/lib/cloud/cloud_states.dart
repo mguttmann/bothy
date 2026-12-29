@@ -36,10 +36,25 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
     CloudActor.nobody,
     (l) => l.cloudStateWaitingAccount,
   ),
+  CloudSessionState.accountBlocked: CloudStateInfo(
+    CloudRunState.queued,
+    CloudActor.owner,
+    (l) => l.cloudStateAccountBlocked,
+  ),
+  CloudSessionState.clockUnknown: CloudStateInfo(
+    CloudRunState.queued,
+    CloudActor.owner,
+    (l) => l.cloudStateClockUnknown,
+  ),
   CloudSessionState.startsPaused: CloudStateInfo(
     CloudRunState.queued,
     CloudActor.owner,
     (l) => l.cloudStateStartsPaused,
+  ),
+  CloudSessionState.notPrepared: CloudStateInfo(
+    CloudRunState.failed,
+    CloudActor.owner,
+    (l) => l.cloudStateNotPrepared,
   ),
   CloudSessionState.launching: CloudStateInfo(
     CloudRunState.running,
@@ -86,6 +101,21 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
     CloudActor.nobody,
     (l) => l.cloudStateSettling,
   ),
+  CloudSessionState.importing: CloudStateInfo(
+    CloudRunState.running,
+    CloudActor.nobody,
+    (l) => l.cloudStateImporting,
+  ),
+  CloudSessionState.waitingAgent: CloudStateInfo(
+    CloudRunState.running,
+    CloudActor.nobody,
+    (l) => l.cloudStateWaitingAgent,
+  ),
+  CloudSessionState.clientMissing: CloudStateInfo(
+    CloudRunState.running,
+    CloudActor.owner,
+    (l) => l.cloudStateClientMissing,
+  ),
   CloudSessionState.limitReached: CloudStateInfo(
     CloudRunState.running,
     CloudActor.nobody,
@@ -95,6 +125,11 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
     CloudRunState.running,
     CloudActor.owner,
     (l) => l.cloudStateLoginExpired,
+  ),
+  CloudSessionState.paidUsageOn: CloudStateInfo(
+    CloudRunState.running,
+    CloudActor.owner,
+    (l) => l.cloudStatePaidUsageOn,
   ),
   CloudSessionState.machineLost: CloudStateInfo(
     CloudRunState.running,
@@ -111,6 +146,26 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
     CloudActor.nobody,
     (l) => l.cloudStateFinishedWithoutMarker,
   ),
+  CloudSessionState.importFailed: CloudStateInfo(
+    CloudRunState.failed,
+    CloudActor.owner,
+    (l) => l.cloudStateImportFailed,
+  ),
+  CloudSessionState.limitTooLong: CloudStateInfo(
+    CloudRunState.failed,
+    CloudActor.owner,
+    (l) => l.cloudStateLimitTooLong,
+  ),
+  CloudSessionState.recordsBroken: CloudStateInfo(
+    CloudRunState.failed,
+    CloudActor.owner,
+    (l) => l.cloudStateRecordsBroken,
+  ),
+  CloudSessionState.resultRefused: CloudStateInfo(
+    CloudRunState.failed,
+    CloudActor.owner,
+    (l) => l.cloudStateResultRefused,
+  ),
   CloudSessionState.stopping: CloudStateInfo(
     CloudRunState.cancelled,
     CloudActor.nobody,
@@ -121,6 +176,11 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
     CloudActor.nobody,
     (l) => l.cloudStateStopped,
   ),
+  CloudSessionState.platformTools: CloudStateInfo(
+    CloudRunState.failed,
+    CloudActor.owner,
+    (l) => l.cloudStatePlatformTools,
+  ),
   CloudSessionState.outOfTime: CloudStateInfo(
     CloudRunState.failed,
     CloudActor.owner,
@@ -128,10 +188,31 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
   ),
 };
 
-/// What the apps say about [session]: the entry of its state, or for a state of a newer server
-/// the neutral sentence with the run state and the actor the server names.
+/// What the apps say about [session]: the entry of its state, or, once the owner decided, what
+/// happens next; until the service reports it, nobody has to act any more. For a state of a
+/// newer service or server it is a neutral sentence with the run state and the actor the server
+/// names.
 ///
 /// Example: `cloudStateOf(session).sentence(l)`.
-CloudStateInfo cloudStateOf(CloudSession session) =>
-    cloudStates[session.state] ??
-    CloudStateInfo(session.runState, session.actor, (l) => l.cloudStateUnknown);
+CloudStateInfo cloudStateOf(CloudSession session) {
+  CloudStateInfo decided(String Function(AppLocalizations l) sentence) =>
+      CloudStateInfo(session.runState, CloudActor.nobody, sentence);
+  if (session.stopRequestedAt != null) return decided((l) => l.cloudStopAsked);
+  if (session.state == CloudSessionState.messageUnclear) {
+    switch (session.sendAgain) {
+      case true:
+        return decided((l) => l.cloudAnswerSend);
+      case false:
+        return decided((l) => l.cloudAnswerLeave);
+      case null:
+    }
+  }
+  return cloudStates[session.state] ??
+      CloudStateInfo(
+        session.runState,
+        session.actor,
+        session.state == CloudSessionState.unknown
+            ? (l) => l.cloudStateServiceUnknown
+            : (l) => l.cloudStateUnknown,
+      );
+}

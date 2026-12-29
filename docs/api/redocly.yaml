@@ -139,7 +139,9 @@ rules:
         - cloud.report.submit
         - cloud.run.read
         - cloud.run_place.read
+        - cloud.session.answer
         - cloud.session.read
+        - cloud.session.stop
         - cloud.settings.read
         - cloud.settings.set
         - command.autocomplete
@@ -445,7 +447,9 @@ rules:
         - cloud.report.submit
         - cloud.run.read
         - cloud.run_place.read
+        - cloud.session.answer
         - cloud.session.read
+        - cloud.session.stop
         - cloud.settings.read
         - cloud.settings.set
         - command.autocomplete

@@ -13,6 +13,7 @@ type CloudAccount struct {
 	Label            string
 	CloudEnabled     bool
 	LocalLogin       string
+	LocalLoginSince  pgtype.Timestamptz
 	Paused           bool
 	UsageReadAt      pgtype.Timestamptz
 	FiveHourPercent  pgtype.Int4
@@ -43,16 +44,19 @@ type CloudPlace struct {
 }
 
 type CloudSession struct {
-	ID         pgtype.UUID
-	State      string
-	StateSince pgtype.Timestamptz
-	ThreadID   pgtype.UUID
-	AccountID  pgtype.UUID
-	Branch     pgtype.Text
-	SessionRef pgtype.Text
-	ChangedAt  pgtype.Timestamptz
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
+	ID               pgtype.UUID
+	State            string
+	StateSince       pgtype.Timestamptz
+	ThreadID         pgtype.UUID
+	AccountID        pgtype.UUID
+	Branch           pgtype.Text
+	SessionRef       pgtype.Text
+	StopRequestedAt  pgtype.Timestamptz
+	UnclearMessageID pgtype.Text
+	SendAgain        pgtype.Bool
+	ChangedAt        pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 type CloudSetting struct {
@@ -60,7 +64,7 @@ type CloudSetting struct {
 	StartsPaused          bool
 	DefaultPlace          string
 	MaxSessions           pgtype.Int4
-	MaxSessionsPerAccount pgtype.Int4
+	MaxSessionsPerAccount int32
 	MaxOrdersPerRun       pgtype.Int4
 	MaxOrdersPerDay       pgtype.Int4
 	Version               int64

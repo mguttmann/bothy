@@ -12838,8 +12838,20 @@ class AppLocalizationsDe extends AppLocalizations {
       'Wartet, bis ein Konto wieder Luft hat.';
 
   @override
+  String get cloudStateAccountBlocked =>
+      'Das Konto ist gerade nicht nutzbar. Melde es neu an oder schalte die bezahlte Nutzung aus.';
+
+  @override
+  String get cloudStateClockUnknown =>
+      'Die Uhr des Rechners geht falsch. Stelle sie richtig, damit es weitergeht.';
+
+  @override
   String get cloudStateStartsPaused =>
       'Starts sind angehalten. Schalte sie ein, damit es weitergeht.';
+
+  @override
+  String get cloudStateNotPrepared =>
+      'Der Auftrag ließ sich nicht vorbereiten. Sieh dir den Grund an und beauftrage ihn dann neu.';
 
   @override
   String get cloudStateLaunching => 'Die Cloud-Sitzung wird gestartet.';
@@ -12850,7 +12862,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateUnknownDialog =>
-      'Der Claude-Client fragt etwas, das Bothy nicht beantwortet. Sieh dir die Frage im Protokoll an.';
+      'Der Claude-Client fragt etwas, das Bothy nicht beantwortet. Sieh dir die Frage im Ordner des Auftrags an.';
 
   @override
   String get cloudStateStarting =>
@@ -12875,12 +12887,27 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Cloud-Sitzung scheint fertig zu sein. Bothy prüft noch einmal.';
 
   @override
+  String get cloudStateImporting => 'Das Ergebnis wird geholt und geprüft.';
+
+  @override
+  String get cloudStateWaitingAgent =>
+      'Etwas, das die Sitzung im Hintergrund gestartet hat, meldet sich seit Langem nicht.';
+
+  @override
+  String get cloudStateClientMissing =>
+      'Der Claude-Client lässt sich auf dem Rechner nicht starten. Sieh dir den Grund an. Deine Nachricht bleibt erhalten und geht danach raus.';
+
+  @override
   String get cloudStateLimitReached =>
       'Das Konto ist am Limit. Nach dem Zurücksetzen geht es weiter.';
 
   @override
   String get cloudStateLoginExpired =>
       'Die Anmeldung des Kontos ist abgelaufen. Melde es neu an.';
+
+  @override
+  String get cloudStatePaidUsageOn =>
+      'Für das Konto ist die bezahlte Nutzung eingeschaltet. Schalte sie aus, damit es weitergeht.';
 
   @override
   String get cloudStateMachineLost =>
@@ -12894,11 +12921,31 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Cloud-Sitzung hat ohne Abschlussbericht aufgehört. Das hat sie hinterlassen.';
 
   @override
+  String get cloudStateImportFailed =>
+      'Das Ergebnis ließ sich nicht rechtzeitig holen. Der Commit ist genannt, aber nicht geprüft.';
+
+  @override
+  String get cloudStateLimitTooLong =>
+      'Das Konto war zu lange am Limit. Schick eine neue Nachricht, damit es weitergeht.';
+
+  @override
+  String get cloudStateRecordsBroken =>
+      'Was der Rechner zu dieser Sitzung gespeichert hat, ist nicht lesbar. Sieh dir die Sitzung auf claude.ai an.';
+
+  @override
+  String get cloudStateResultRefused =>
+      'Das Ergebnis hat die Prüfungen nicht bestanden. Sieh dir den Grund an.';
+
+  @override
   String get cloudStateStopping =>
       'Gestoppt. Die Cloud-Sitzung arbeitet vielleicht noch einen Moment.';
 
   @override
   String get cloudStateStopped => 'Gestoppt.';
+
+  @override
+  String get cloudStatePlatformTools =>
+      'Die Sitzung hatte Werkzeuge, die andere Sitzungen starten können, und wurde deshalb gestoppt. Sieh dir den Grund und deine Sitzungen auf claude.ai an und beauftrage sie dann neu.';
 
   @override
   String get cloudStateOutOfTime =>
@@ -12907,6 +12954,22 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get cloudStateUnknown =>
       'Die Cloud-Sitzung ist in einem Zustand, den diese App noch nicht kennt.';
+
+  @override
+  String get cloudStateServiceUnknown =>
+      'Der Cloud-Dienst meldet einen Zustand, den diese Version von Bothy nicht kennt.';
+
+  @override
+  String get cloudStopAsked =>
+      'Du hast sie gestoppt. Die Cloud-Sitzung endet gleich.';
+
+  @override
+  String get cloudAnswerSend =>
+      'Deine Nachricht wird gleich noch einmal gesendet.';
+
+  @override
+  String get cloudAnswerLeave =>
+      'Deine Nachricht wird nicht noch einmal gesendet.';
 
   @override
   String get cloudTurnOwner => 'Du wirst gebraucht';
@@ -13058,6 +13121,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get cloudOpenClaude => 'Auf claude.ai öffnen';
 
   @override
+  String get cloudStop => 'Stoppen';
+
+  @override
+  String get cloudSendAgain => 'Noch einmal senden';
+
+  @override
+  String get cloudSendNot => 'Nicht senden';
+
+  @override
+  String get cloudAnswerLate =>
+      'Die Sitzung ist schon weiter. Eine Antwort ist nicht mehr nötig.';
+
+  @override
   String get cloudHistoryTitle => 'Verlauf';
 
   @override
@@ -13123,6 +13199,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudLoginUnknown => 'Ablauf der Anmeldung nicht bekannt';
+
+  @override
+  String get cloudLoginOnMac => 'Du erneuerst die Anmeldung auf deinem Mac.';
 
   @override
   String get cloudChartShow => 'Letzte 7 Tage anzeigen';
@@ -13293,10 +13372,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudSetLimitsHint =>
-      'Lass ein Feld leer, dann entscheidet der Dienst.';
+      'Leer heißt: 15 Sitzungen je Konto, keine Grenze für alle Konten zusammen. Bei Aufträgen entscheidet der Dienst.';
 
   @override
-  String get cloudSetMaxSessions => 'Sitzungen gleichzeitig';
+  String get cloudSetMaxSessions => 'Sitzungen gleichzeitig, alle Konten';
 
   @override
   String get cloudSetMaxPerAccount => 'Sitzungen gleichzeitig je Konto';

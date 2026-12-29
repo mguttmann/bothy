@@ -226,24 +226,40 @@ may be added without both.
 |---|---|---|---|
 | `waiting_place` | `queued` | `nobody` | Waits for a free place in the cloud. |
 | `waiting_account` | `queued` | `nobody` | Waits until an account has room again. |
+| `account_blocked` | `queued` | `owner` | The account cannot be used. Sign in again, or switch paid usage off. |
+| `clock_unknown` | `queued` | `owner` | The clock of the host is wrong. Set it right to continue. |
 | `starts_paused` | `queued` | `owner` | Starts are paused. Switch them on to continue. |
+| `not_prepared` | `failed` | `owner` | The order could not be prepared. Look at the reason, then order again. |
 | `launching` | `running` | `nobody` | The cloud session is being started. |
 | `launch_failed` | `failed` | `owner` | The cloud session did not start. Look on claude.ai whether one exists, then order again. |
-| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the log. |
+| `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order. |
 | `starting` | `running` | `nobody` | The cloud session has the order and prepares its machine. |
 | `working` | `running` | `nobody` | The cloud session works. |
 | `sending` | `running` | `nobody` | Your message is on its way. |
 | `message_unclear` | `running` | `owner` | It is not certain that your message arrived. Say whether to send it again. |
 | `unreadable` | `running` | `nobody` | The cloud session cannot be read at the moment. Bothy tries again and sends nothing until then. |
 | `settling` | `running` | `nobody` | The cloud session seems to be finished. Bothy checks once more. |
+| `importing` | `running` | `nobody` | The result is being fetched and checked. |
+| `waiting_agent` | `running` | `nobody` | Something that the session started in the background has not reported for a long time. |
+| `client_missing` | `running` | `owner` | The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards. |
 | `limit_reached` | `running` | `nobody` | The account is at its limit. Work goes on after the reset. |
 | `login_expired` | `running` | `owner` | The login of the account has expired. Sign in again. |
+| `paid_usage_on` | `running` | `owner` | Paid usage is on for the account. Switch it off to continue. |
 | `machine_lost` | `running` | `nobody` | The machine is gone. Bothy goes on in a new session. |
 | `finished` | `completed` | `nobody` | The cloud session is finished. |
 | `finished_without_marker` | `completed` | `nobody` | The cloud session stopped without a final report. This is what it left. |
+| `import_failed` | `failed` | `owner` | The result could not be fetched in time. The commit is named and not checked. |
+| `limit_too_long` | `failed` | `owner` | The account stayed at its limit for too long. Send a new message to go on. |
+| `records_broken` | `failed` | `owner` | What the host stored of this session cannot be read. Look at the session on claude.ai. |
+| `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the reason. |
 | `stopping` | `cancelled` | `nobody` | Stopped. The cloud session may still work for a moment. |
 | `stopped` | `cancelled` | `nobody` | Stopped. |
+| `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again. |
 | `out_of_time` | `failed` | `owner` | The order took too long and was stopped. Decide whether to go on. |
+
+The server has one more state, `unknown`, `running` and `nobody`: it stands for a state that a newer
+service reports and this server does not know (17.5). Its sentence: The cloud service reports a state
+that this version of Bothy does not know. It is not in the table, because no service reports it.
 
 ## 11. Risks
 
@@ -291,19 +307,23 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T14 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
 | CA-T15 | A runner that never asks for the place | its runs work as before |
 | CA-T16 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; a suspended app | `403`, nothing changed; `401` |
-| CA-T17 | Report: empty, repeated, late, at the same time, with something 17.5 refuses; the active login moves; a paused account goes and comes back | wishes; no double; no step back; refused as a whole; one active login; still paused |
+| CA-T17 | Report: empty, repeated, late, at the same time, with something 17.5 skips, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad part is left out and named; `unknown` and named; `400`; one active login; still paused |
 | CA-T18 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T19 | Retention of history, sessions and log | only rows before the cutoff go |
 | CA-T20 | Check of a run: of the owner, ended, of another person, of a removed owner, unknown, in a deleted thread or channel; as anyone but the app | `200` for the first two; one and the same `404`; `403` |
 | CA-T21 | A follow-up and an interaction of another person and of the owner in a cloud run | `local` and `cloud`; the follow-up not passed on becomes a local run |
-| CA-T22 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
-| CA-T23 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
-| CA-T24 | App: no reading, a reading from before the reset | "no reading", never 0 |
-| CA-T25 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
-| CA-T26 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
-| CA-T27 | App, menu bar: near a limit, used up, old, no reading, something needs the owner | the first of D-CA-25-4 decides icon and color; "?" and never 0 |
-| CA-T28 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
-| CA-T29 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
+| CA-T22 | Stop, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
+| CA-T23 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
+| CA-T24 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
+| CA-T25 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
+| CA-T26 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
+| CA-T27 | App: no reading, a reading from before the reset | "no reading", never 0 |
+| CA-T28 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
+| CA-T29 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
+| CA-T30 | App, menu bar: near a limit, used up, old, no reading, something needs the owner | the first of D-CA-25-4 decides icon and color; "?" and never 0 |
+| CA-T31 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
+| CA-T32 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
+| CA-T33 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence and no button; "went on already" |
 
 ## 14. Tickets
 
@@ -342,6 +362,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-13 | The server holds what the owner sees; the truth about sessions and accounts stays with the services. | They must work on while the server restarts, and nobody can order them from outside. |
 | R-CA-14 | The services report as an app with the one scope `cloud:report` and read the wishes in the answer. | One narrow credential that shows neither accounts nor usage, and no second request. |
 | R-CA-15 | One account is one entry with one pause; cloud use and local login are two facts of it. | The cloud and the local machines use the same accounts, so two entries would show one usage twice. |
+| R-CA-16 | A stop and the answer about a message are wishes like the pause; the answer names its message. | The services are not reachable from outside, and an answer must never meet a later message. |
 
 ## 16. The switch cloud or local
 
@@ -408,6 +429,9 @@ with the answer of the server.
    its author (09 section 7), whose place is `local` after 16.3. An interaction it did not pass on
    changes nothing in the session.
 
+Control commands (09 section 10.1), for example a reset, are never passed into a cloud session: the
+runner carries them out itself or refuses them.
+
 The server delivers follow-ups and interactions as before: whether a run works in the cloud is known
 to the runner first, and local runs keep their behavior.
 
@@ -427,7 +451,8 @@ So one account is one entry with one usage and one pause, and two facts say what
 | `cloud_enabled` | the account may take cloud sessions |
 | `local_login` | `none`: the local machines cannot use it; `available`: they can; `active`: it is their login now |
 
-At most one account is `active`. A report that names another one makes the former `available`.
+At most one account is `active`. A report that names another one makes the former `available`. The
+report says since when the login is so (`local_login_since`), so a late one cannot move it back.
 
 `listCloudAccounts` shows per account what section 9 allows: label, these two facts, used percent and
 reset of both windows with the time of the reading, and the login expiry. The ID is one that the
@@ -450,6 +475,23 @@ server from the session ID, `https://claude.ai/code/<session ID>`, so a report c
 address there. `open`, `actor` and `thread_id` filter the list. The server stores no title and no
 text of a session.
 
+The owner has two wishes about a session. Like the pause they are stored, audited and read by the
+service with the answer of its next report; nothing reaches the service at once.
+
+| Operation | Wish | It stays in the answer until |
+|---|---|---|
+| `stopCloudSession` | the session ends; section 8 says what that means | the service reports a state whose run state is `completed`, `failed` or `cancelled` |
+| `answerCloudSession` | the message in doubt is sent again, or not | the service reports another state or another message |
+
+A stop can be repeated and changes nothing for a session that ended. Until the end is reported the
+session shows its old state and `stop_requested_at`. Work that a later message starts in the same
+session is not stopped by an old wish, because the end took the wish away.
+
+For `message_unclear` the service reports the random ID of the message (6.1) as `unclear_message_id`,
+and the owner answers for exactly this message. The last answer counts. `409 conflict` with `reason`
+`message_not_unclear` when the session does not wait for an answer about it: it went on already, or
+the service reported no ID. The service does what 6.2 says for a repetition, or drops the message.
+
 ### 17.3 Log
 
 `listCloudLog` lists what Bothy started, changed or stopped: time, action, subject (`session`,
@@ -459,29 +501,48 @@ free text. What an owner changed is in the audit log.
 ### 17.4 Wishes
 
 `getCloudSettings` and `putCloudSettings` (with `If-Match`): no new starts, the default place, and
-four limits: sessions at the same time, sessions per account, orders per run and orders per day. An
-absent limit means the own value of the service.
+four limits:
+
+| Limit | Without a value |
+|---|---|
+| sessions at the same time on one account | 15, and the service always gets a number, so its own smaller default never applies |
+| sessions at the same time on all accounts together | no total limit |
+| orders per run, orders per day | the own value of the service |
 
 ### 17.5 Report
 
 `submitCloudReport` takes accounts, removed accounts, sessions and log entries and answers with the
-wishes and the IDs of the paused accounts.
+wishes, the IDs of the paused accounts, the sessions to stop, the answers about messages in doubt and
+the parts it skipped.
 
 1. **Credential.** The caller is an app whose one scope is `cloud:report`. It can read no account,
    no session and no log entry back; besides the wishes it learns only 17.6.
 2. **Every member is optional.** An empty report only reads the wishes. What is not named stays as
    it is; an account goes only through `removed_account_ids`, with its history, and its sessions
    and log entries stay.
-3. **All or nothing.** The whole report is refused with `400` for an unknown state, thread or
-   member; two accounts that are `active`; an account that is reported and removed at once; a
-   branch with other characters than letters, digits, `.`, `_`, `/` and `-`; a label with control
-   characters; a text with the known form of a key or token; and a time before 2020 or, for resets
-   and expiry, more than ten years ahead.
-4. **Repeating is safe.** A session entry older than the stored one (`changed_at`) and an older
-   reading (`read_at`) are skipped, and so is a log entry with a known ID. A time ahead of the
-   server's clock counts as the time of arrival. Reports at the same time are stored one after the
-   other.
-5. **Order of updates.** The server is updated before the services: it refuses members it does not
+3. **A bad part is skipped, not the report.** One wrong entry must not keep a pause or a stop from
+   the service. So an invalid part is not stored and named in `skipped` with the pointer to its
+   member, and all other parts are stored in one transaction. Skipped are: an unknown thread; a
+   second `active` account; the zero UUID as an ID; the removal of an account that the same report
+   names; a label with an `@` or a control character; a branch that git does not allow or with an
+   `@`; a wrong session or message ID; a text with the known form of a key or token; and a time before 2020 or,
+   for resets and expiry, more than ten years ahead. Only a body of a wrong form, for example with an
+   unknown member, is refused as a whole with `400`. A session in a state that the server does not
+   know is stored all the same, as `unknown` (10) and without a message ID, and only its state is
+   named in `skipped`.
+4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
+   UUID of any version but the zero one, the same one for the same thing every time. How it derives
+   one from its own IDs is its matter. The server looks them up only among the entries of this
+   chapter, so one never stands for a thread, a run or anything else of the server. A session entry
+   older than the stored one (`changed_at`) and an older reading (`read_at`) are skipped, and so is a
+   log entry with a known ID. A time ahead of the server's clock counts as the time of arrival.
+   Reports at the same time are stored one after the other.
+5. **Size.** One report takes 200 sessions, 200 log entries and 50 accounts, which holds the sessions
+   of ten accounts at the default limit with room to spare. A longer list is refused as a whole with
+   `400`, and nothing of it is stored. A service with more sends the rest in its next report at once:
+   what a report does not name stays as it is, so two reports do the same as one. The wishes in the
+   answer always cover all sessions and accounts, however many the report named.
+6. **Order of updates.** The server is updated before the services: it refuses members it does not
    know (06 section 2). An older service that knows less than the server keeps working.
 
 ### 17.6 Check of a run
@@ -517,16 +578,22 @@ connection. A link to a hidden area shows "Not found or no access".
 ### 18.1 States
 
 One table in the app (`cloud_states.dart`) maps every state to its run state, its actor and one
-sentence in both languages; it follows section 10, and a test fails for a state without a row. For
-a state the app does not know it shows the neutral sentence "The cloud session is in a state that
-this app does not know yet." with the run state and actor of the server.
+sentence in both languages; it follows section 10, and a test fails for a state without a row.
+`unknown` has the sentence of section 10. For a state the app does not know it shows the neutral
+sentence "The cloud session is in a state that this app does not know yet." with the run state and
+actor of the server.
+
+Once the owner decided (17.2), the app says what happens next instead: "You asked to stop it. The
+cloud session ends in a moment.", "Your message is sent again in a moment." or "Your message is not
+sent again." Until the service reports the next state nobody has to act, so the session no longer
+counts as something that needs the owner.
 
 ### 18.2 Overview
 
 The first line answers whether anything needs the owner: "Nothing needs you" or how many things do,
 with the time of the newest report. Below it stand, in this order: the banner while starts are
 paused, with "Resume" and how many orders wait; what needs the owner, each with its sentence, since
-when and a link; the running sessions; the waiting ones; the accounts.
+when and a link, for an uncertain message also with "Send again" and "Do not send"; the running sessions; the waiting ones; the accounts.
 
 These need the owner:
 
@@ -539,7 +606,8 @@ These need the owner:
 ### 18.3 Sessions and log
 
 The list has the filters all, open, needs you and ended. The page of a session shows its chat, the
-sentence of its state, since when, account, branch, first and last report, its history and two
+sentence of its state, since when, "Stop" while the session is open, "Send again" and "Do not send"
+for an uncertain message (17.2), account, branch, first and last report, its history and two
 links: the chat, and the session on claude.ai (only `https`, in the browser of the system). The
 history are the entries about this session on the newest pages of the log; the page says when older
 entries may exist. The log shows time, action, subject and the code of the service.
@@ -553,7 +621,8 @@ percent and its reset. It shows "no reading" and never 0 when the server has non
 was reset since the reading or when the reading is older than the window. The history of seven days
 shows the highest used share per hour, with gaps where no reading exists. The pause applies to new
 cloud sessions only; it leaves open ones and the login on the computers alone, and the switch is
-missing where an account takes no cloud sessions.
+missing where an account takes no cloud sessions. Where a login has expired or ends soon, the phone
+adds "You renew the login on your Mac.", because a login is never renewed on the phone.
 
 ### 18.5 The switch and the projects
 
@@ -574,7 +643,8 @@ version, no load and no error text of a service, so the page shows none.
 ### 18.7 Settings
 
 The pause of the starts applies at once and changes nothing else. The default place and the four
-limits are saved together with `If-Match`; an empty limit is the own value of the service. When the
+limits are saved together with `If-Match`; the page says what an empty limit means (17.4), and an
+empty one per account comes back as 15. When the
 settings changed in between, the page says so and keeps the entries, and the next save applies them
 to the new version.
 

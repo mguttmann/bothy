@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The REST side of the cloud agents in the apps (docs/spec/28-cloud-agents.md 16, 17): what an
-/// owner reads and sets. There is no operation that adds, renews or removes an account and none
-/// that stops a cloud session; the server has none.
+/// owner reads and sets. There is no operation that adds, renews or removes an account; the server
+/// has none.
 library;
 
 import 'package:api_client/api_client.dart';
@@ -111,6 +111,17 @@ abstract interface class CloudPort {
   /// One cloud session (`getCloudSession`).
   Future<CloudSession> session(String id);
 
+  /// Asks the service to stop the session [id] (`stopCloudSession`); a repetition is harmless.
+  Future<void> stopSession(String id);
+
+  /// Says whether the message [messageId] of the session [id] is sent again
+  /// (`answerCloudSession`); `409 conflict` when the session no longer waits for it.
+  Future<void> answerSession(
+    String id, {
+    required String messageId,
+    required bool sendAgain,
+  });
+
   /// One page of the log, newest first (`listCloudLog`).
   Future<CloudPageOf<CloudLogEntry>> log({String? cursor});
 
@@ -197,6 +208,28 @@ final class ApiCloudPort implements CloudPort {
   @override
   Future<CloudSession> session(String id) async =>
       (await _cloud.getCloudSession(cloudSessionId: id)).data!;
+
+  // Both name the wished state, so a repetition needs no key.
+  @override
+  Future<void> stopSession(String id) async {
+    await _cloud.stopCloudSession(cloudSessionId: id);
+  }
+
+  @override
+  Future<void> answerSession(
+    String id, {
+    required String messageId,
+    required bool sendAgain,
+  }) async {
+    await _cloud.answerCloudSession(
+      cloudSessionId: id,
+      cloudSessionAnswer: CloudSessionAnswer(
+        (b) => b
+          ..messageId = messageId
+          ..sendAgain = sendAgain,
+      ),
+    );
+  }
 
   @override
   Future<CloudPageOf<CloudLogEntry>> log({String? cursor}) async {

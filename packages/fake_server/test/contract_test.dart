@@ -1403,6 +1403,24 @@ void main() {
       );
       await cloud.listCloudSessions(open: true, actor: CloudActor.nobody);
       await cloud.getCloudSession(cloudSessionId: session);
+      const message = '0123456789abcdef0123456789abcdef';
+      final unclear = world.cloud.addSession(
+        state: 'message_unclear',
+        runState: 'running',
+        actor: 'owner',
+        unclearMessageId: message,
+      );
+      Future<Object?> answer(String messageId) => cloud.answerCloudSession(
+        cloudSessionId: unclear,
+        cloudSessionAnswer: CloudSessionAnswer(
+          (b) => b
+            ..messageId = messageId
+            ..sendAgain = true,
+        ),
+      );
+      await answer(message);
+      await refused(answer('f' * 32), 409, 'conflict');
+      await cloud.stopCloudSession(cloudSessionId: unclear);
       await cloud.listCloudLog();
       final thread = h.seed.releaseNotes;
       final channel = world.threads[thread]!['channel_id']! as String;

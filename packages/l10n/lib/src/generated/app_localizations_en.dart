@@ -12764,8 +12764,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Waits until an account has room again.';
 
   @override
+  String get cloudStateAccountBlocked =>
+      'The account cannot be used. Sign in again, or switch paid usage off.';
+
+  @override
+  String get cloudStateClockUnknown =>
+      'The clock of the host is wrong. Set it right to continue.';
+
+  @override
   String get cloudStateStartsPaused =>
       'Starts are paused. Switch them on to continue.';
+
+  @override
+  String get cloudStateNotPrepared =>
+      'The order could not be prepared. Look at the reason, then order again.';
 
   @override
   String get cloudStateLaunching => 'The cloud session is being started.';
@@ -12776,7 +12788,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateUnknownDialog =>
-      'The Claude client asks something that Bothy does not answer. Look at the question in the log.';
+      'The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order.';
 
   @override
   String get cloudStateStarting =>
@@ -12801,12 +12813,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'The cloud session seems to be finished. Bothy checks once more.';
 
   @override
+  String get cloudStateImporting => 'The result is being fetched and checked.';
+
+  @override
+  String get cloudStateWaitingAgent =>
+      'Something that the session started in the background has not reported for a long time.';
+
+  @override
+  String get cloudStateClientMissing =>
+      'The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards.';
+
+  @override
   String get cloudStateLimitReached =>
       'The account is at its limit. Work goes on after the reset.';
 
   @override
   String get cloudStateLoginExpired =>
       'The login of the account has expired. Sign in again.';
+
+  @override
+  String get cloudStatePaidUsageOn =>
+      'Paid usage is on for the account. Switch it off to continue.';
 
   @override
   String get cloudStateMachineLost =>
@@ -12820,11 +12847,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'The cloud session stopped without a final report. This is what it left.';
 
   @override
+  String get cloudStateImportFailed =>
+      'The result could not be fetched in time. The commit is named and not checked.';
+
+  @override
+  String get cloudStateLimitTooLong =>
+      'The account stayed at its limit for too long. Send a new message to go on.';
+
+  @override
+  String get cloudStateRecordsBroken =>
+      'What the host stored of this session cannot be read. Look at the session on claude.ai.';
+
+  @override
+  String get cloudStateResultRefused =>
+      'The result did not pass the checks. Look at the reason.';
+
+  @override
   String get cloudStateStopping =>
       'Stopped. The cloud session may still work for a moment.';
 
   @override
   String get cloudStateStopped => 'Stopped.';
+
+  @override
+  String get cloudStatePlatformTools =>
+      'The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again.';
 
   @override
   String get cloudStateOutOfTime =>
@@ -12833,6 +12880,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cloudStateUnknown =>
       'The cloud session is in a state that this app does not know yet.';
+
+  @override
+  String get cloudStateServiceUnknown =>
+      'The cloud service reports a state that this version of Bothy does not know.';
+
+  @override
+  String get cloudStopAsked =>
+      'You asked to stop it. The cloud session ends in a moment.';
+
+  @override
+  String get cloudAnswerSend => 'Your message is sent again in a moment.';
+
+  @override
+  String get cloudAnswerLeave => 'Your message is not sent again.';
 
   @override
   String get cloudTurnOwner => 'You are needed';
@@ -12984,6 +13045,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudOpenClaude => 'Open on claude.ai';
 
   @override
+  String get cloudStop => 'Stop';
+
+  @override
+  String get cloudSendAgain => 'Send again';
+
+  @override
+  String get cloudSendNot => 'Do not send';
+
+  @override
+  String get cloudAnswerLate =>
+      'The session went on already. No answer is needed any more.';
+
+  @override
   String get cloudHistoryTitle => 'History';
 
   @override
@@ -13049,6 +13123,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudLoginUnknown => 'Login expiry not known';
+
+  @override
+  String get cloudLoginOnMac => 'You renew the login on your Mac.';
 
   @override
   String get cloudChartShow => 'Show last 7 days';
@@ -13219,10 +13296,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudSetLimitsHint =>
-      'Leave a field empty to let the service decide.';
+      'Empty means: 15 sessions per account, no limit for all accounts together. For orders the service decides.';
 
   @override
-  String get cloudSetMaxSessions => 'Sessions at the same time';
+  String get cloudSetMaxSessions => 'Sessions at the same time, all accounts';
 
   @override
   String get cloudSetMaxPerAccount => 'Sessions at the same time per account';

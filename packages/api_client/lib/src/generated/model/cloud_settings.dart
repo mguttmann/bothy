@@ -9,13 +9,13 @@ import 'package:built_value/serializer.dart';
 
 part 'cloud_settings.g.dart';
 
-/// The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service.
+/// The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service.
 ///
 /// Properties:
 /// * [startsPaused] - No new cloud session starts while true.
 /// * [defaultPlace] - Place of a channel without an own switch.
-/// * [maxSessions] - Most cloud sessions at the same time.
-/// * [maxSessionsPerAccount] - Most cloud sessions at the same time on one account.
+/// * [maxSessions] - Most cloud sessions at the same time on all accounts together. Absent: no total limit.
+/// * [maxSessionsPerAccount] - Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
 /// * [maxOrdersPerRun] - Most orders of one run.
 /// * [maxOrdersPerDay] - Most orders of one day.
 /// * [version] - Version for `If-Match`.
@@ -32,13 +32,13 @@ abstract class CloudSettings
   CloudPlaceValue get defaultPlace;
   // enum defaultPlaceEnum {  cloud,  local,  };
 
-  /// Most cloud sessions at the same time.
+  /// Most cloud sessions at the same time on all accounts together. Absent: no total limit.
   @BuiltValueField(wireName: r'max_sessions')
   int? get maxSessions;
 
-  /// Most cloud sessions at the same time on one account.
+  /// Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
   @BuiltValueField(wireName: r'max_sessions_per_account')
-  int? get maxSessionsPerAccount;
+  int get maxSessionsPerAccount;
 
   /// Most orders of one run.
   @BuiltValueField(wireName: r'max_orders_per_run')
@@ -98,13 +98,11 @@ class _$CloudSettingsSerializer implements PrimitiveSerializer<CloudSettings> {
         specifiedType: const FullType(int),
       );
     }
-    if (object.maxSessionsPerAccount != null) {
-      yield r'max_sessions_per_account';
-      yield serializers.serialize(
-        object.maxSessionsPerAccount,
-        specifiedType: const FullType(int),
-      );
-    }
+    yield r'max_sessions_per_account';
+    yield serializers.serialize(
+      object.maxSessionsPerAccount,
+      specifiedType: const FullType(int),
+    );
     if (object.maxOrdersPerRun != null) {
       yield r'max_orders_per_run';
       yield serializers.serialize(
@@ -181,9 +179,8 @@ class _$CloudSettingsSerializer implements PrimitiveSerializer<CloudSettings> {
         case r'max_sessions_per_account':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType.nullable(int),
-          ) as int?;
-          if (valueDes == null) continue;
+            specifiedType: const FullType(int),
+          ) as int;
           result.maxSessionsPerAccount = valueDes;
           break;
         case r'max_orders_per_run':

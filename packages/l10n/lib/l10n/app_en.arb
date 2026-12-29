@@ -18997,9 +18997,21 @@
   "@cloudStateWaitingAccount": {
     "description": "Sentence of the state waiting_account of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
+  "cloudStateAccountBlocked": "The account cannot be used. Sign in again, or switch paid usage off.",
+  "@cloudStateAccountBlocked": {
+    "description": "Sentence of the state account_blocked of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateClockUnknown": "The clock of the host is wrong. Set it right to continue.",
+  "@cloudStateClockUnknown": {
+    "description": "Sentence of the state clock_unknown of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
   "cloudStateStartsPaused": "Starts are paused. Switch them on to continue.",
   "@cloudStateStartsPaused": {
     "description": "Sentence of the state starts_paused of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateNotPrepared": "The order could not be prepared. Look at the reason, then order again.",
+  "@cloudStateNotPrepared": {
+    "description": "Sentence of the state not_prepared of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
   "cloudStateLaunching": "The cloud session is being started.",
   "@cloudStateLaunching": {
@@ -19009,7 +19021,7 @@
   "@cloudStateLaunchFailed": {
     "description": "Sentence of the state launch_failed of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateUnknownDialog": "The Claude client asks something that Bothy does not answer. Look at the question in the log.",
+  "cloudStateUnknownDialog": "The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order.",
   "@cloudStateUnknownDialog": {
     "description": "Sentence of the state unknown_dialog of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19037,6 +19049,18 @@
   "@cloudStateSettling": {
     "description": "Sentence of the state settling of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
+  "cloudStateImporting": "The result is being fetched and checked.",
+  "@cloudStateImporting": {
+    "description": "Sentence of the state importing of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateWaitingAgent": "Something that the session started in the background has not reported for a long time.",
+  "@cloudStateWaitingAgent": {
+    "description": "Sentence of the state waiting_agent of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateClientMissing": "The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards.",
+  "@cloudStateClientMissing": {
+    "description": "Sentence of the state client_missing of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
   "cloudStateLimitReached": "The account is at its limit. Work goes on after the reset.",
   "@cloudStateLimitReached": {
     "description": "Sentence of the state limit_reached of a cloud session (docs/spec/28-cloud-agents.md 10)."
@@ -19044,6 +19068,10 @@
   "cloudStateLoginExpired": "The login of the account has expired. Sign in again.",
   "@cloudStateLoginExpired": {
     "description": "Sentence of the state login_expired of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStatePaidUsageOn": "Paid usage is on for the account. Switch it off to continue.",
+  "@cloudStatePaidUsageOn": {
+    "description": "Sentence of the state paid_usage_on of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
   "cloudStateMachineLost": "The machine is gone. Bothy goes on in a new session.",
   "@cloudStateMachineLost": {
@@ -19057,6 +19085,22 @@
   "@cloudStateFinishedWithoutMarker": {
     "description": "Sentence of the state finished_without_marker of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
+  "cloudStateImportFailed": "The result could not be fetched in time. The commit is named and not checked.",
+  "@cloudStateImportFailed": {
+    "description": "Sentence of the state import_failed of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateLimitTooLong": "The account stayed at its limit for too long. Send a new message to go on.",
+  "@cloudStateLimitTooLong": {
+    "description": "Sentence of the state limit_too_long of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateRecordsBroken": "What the host stored of this session cannot be read. Look at the session on claude.ai.",
+  "@cloudStateRecordsBroken": {
+    "description": "Sentence of the state records_broken of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
+  "cloudStateResultRefused": "The result did not pass the checks. Look at the reason.",
+  "@cloudStateResultRefused": {
+    "description": "Sentence of the state result_refused of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
   "cloudStateStopping": "Stopped. The cloud session may still work for a moment.",
   "@cloudStateStopping": {
     "description": "Sentence of the state stopping of a cloud session (docs/spec/28-cloud-agents.md 10)."
@@ -19065,6 +19109,10 @@
   "@cloudStateStopped": {
     "description": "Sentence of the state stopped of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
+  "cloudStatePlatformTools": "The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again.",
+  "@cloudStatePlatformTools": {
+    "description": "Sentence of the state platform_tools of a cloud session (docs/spec/28-cloud-agents.md 10)."
+  },
   "cloudStateOutOfTime": "The order took too long and was stopped. Decide whether to go on.",
   "@cloudStateOutOfTime": {
     "description": "Sentence of the state out_of_time of a cloud session (docs/spec/28-cloud-agents.md 10)."
@@ -19072,6 +19120,22 @@
   "cloudStateUnknown": "The cloud session is in a state that this app does not know yet.",
   "@cloudStateUnknown": {
     "description": "Neutral sentence for a state of a newer server (28 18)."
+  },
+  "cloudStateServiceUnknown": "The cloud service reports a state that this version of Bothy does not know.",
+  "@cloudStateServiceUnknown": {
+    "description": "Sentence when the server does not know the state the service reported (28 section 10)."
+  },
+  "cloudStopAsked": "You asked to stop it. The cloud session ends in a moment.",
+  "@cloudStopAsked": {
+    "description": "Sentence of an open cloud session after the owner pressed Stop, until the service reports the end."
+  },
+  "cloudAnswerSend": "Your message is sent again in a moment.",
+  "@cloudAnswerSend": {
+    "description": "Sentence of a cloud session after the owner chose to send the uncertain message again."
+  },
+  "cloudAnswerLeave": "Your message is not sent again.",
+  "@cloudAnswerLeave": {
+    "description": "Sentence of a cloud session after the owner chose not to send the uncertain message again."
   },
   "cloudTurnOwner": "You are needed",
   "@cloudTurnOwner": {
@@ -19283,6 +19347,22 @@
   "@cloudOpenClaude": {
     "description": "Opens the cloud session in the browser."
   },
+  "cloudStop": "Stop",
+  "@cloudStop": {
+    "description": "Button on the page of an open cloud session: the service ends it."
+  },
+  "cloudSendAgain": "Send again",
+  "@cloudSendAgain": {
+    "description": "Button of a cloud session with an uncertain message."
+  },
+  "cloudSendNot": "Do not send",
+  "@cloudSendNot": {
+    "description": "Button of a cloud session with an uncertain message: leave it."
+  },
+  "cloudAnswerLate": "The session went on already. No answer is needed any more.",
+  "@cloudAnswerLate": {
+    "description": "The server refused the answer because the session no longer waits for it."
+  },
   "cloudHistoryTitle": "History",
   "@cloudHistoryTitle": {
     "description": "Heading of the history of a cloud session."
@@ -19394,6 +19474,10 @@
   "cloudLoginUnknown": "Login expiry not known",
   "@cloudLoginUnknown": {
     "description": "The service did not report when the login expires."
+  },
+  "cloudLoginOnMac": "You renew the login on your Mac.",
+  "@cloudLoginOnMac": {
+    "description": "On the phone, below an account login that has expired or expires soon."
   },
   "cloudChartShow": "Show last 7 days",
   "@cloudChartShow": {
@@ -19651,11 +19735,11 @@
   "@cloudSetLimits": {
     "description": "Heading of the limits."
   },
-  "cloudSetLimitsHint": "Leave a field empty to let the service decide.",
+  "cloudSetLimitsHint": "Empty means: 15 sessions per account, no limit for all accounts together. For orders the service decides.",
   "@cloudSetLimitsHint": {
     "description": "Hint of the limits."
   },
-  "cloudSetMaxSessions": "Sessions at the same time",
+  "cloudSetMaxSessions": "Sessions at the same time, all accounts",
   "@cloudSetMaxSessions": {
     "description": "Limit."
   },

@@ -23,6 +23,7 @@ final class FakeCloud {
   late final JsonMap settings = {
     'starts_paused': false,
     'default_place': 'local',
+    'max_sessions_per_account': 15,
     'version': 1,
     'updated_at': _world.stamp(),
   };
@@ -96,6 +97,7 @@ final class FakeCloud {
     String? accountId,
     String? branch,
     String? sessionRef,
+    String? unclearMessageId,
     DateTime? since,
     DateTime? createdAt,
   }) {
@@ -110,6 +112,7 @@ final class FakeCloud {
       'account_id': ?accountId,
       'branch': ?branch,
       'session_ref': ?sessionRef,
+      'unclear_message_id': ?unclearMessageId,
       if (sessionRef != null) 'url': 'https://claude.ai/code/$sessionRef',
       'created_at': _world.stamp(createdAt ?? since),
       'reported_at': _world.stamp(),

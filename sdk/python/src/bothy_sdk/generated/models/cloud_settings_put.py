@@ -13,21 +13,24 @@ T = TypeVar("T", bound="CloudSettingsPut")
 
 @_attrs_define
 class CloudSettingsPut:
-    """Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service.
+    """Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent
+    `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service.
 
-    Attributes:
-        starts_paused (bool): No new cloud session starts while true.
-        default_place (CloudPlaceValue): Where a session works.
-        max_sessions (int | Unset): Most cloud sessions at the same time.
-        max_sessions_per_account (int | Unset): Most cloud sessions at the same time on one account.
-        max_orders_per_run (int | Unset): Most orders of one run.
-        max_orders_per_day (int | Unset): Most orders of one day.
+        Attributes:
+            starts_paused (bool): No new cloud session starts while true.
+            default_place (CloudPlaceValue): Where a session works.
+            max_sessions (int | Unset): Most cloud sessions at the same time on all accounts together. Absent: no total
+                limit.
+            max_sessions_per_account (int | Unset): Most cloud sessions at the same time on one account; 15 when the owner
+                sets nothing. Default: 15.
+            max_orders_per_run (int | Unset): Most orders of one run.
+            max_orders_per_day (int | Unset): Most orders of one day.
     """
 
     starts_paused: bool
     default_place: CloudPlaceValue
     max_sessions: int | Unset = UNSET
-    max_sessions_per_account: int | Unset = UNSET
+    max_sessions_per_account: int | Unset = 15
     max_orders_per_run: int | Unset = UNSET
     max_orders_per_day: int | Unset = UNSET
 

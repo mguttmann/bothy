@@ -7,7 +7,8 @@
 /// `reason` `owner_only` otherwise), lists are newest first and page with an offset as cursor,
 /// a direct message, a deleted channel and their threads have no switch (`404`) and are not in
 /// the list, a reason with control characters or an access key is `400 validation_failed`, and
-/// the settings check `If-Match` (`412 version_conflict`). With `offered` false every operation
+/// the settings check `If-Match` (`412 version_conflict`), and an answer about a message the
+/// session does not wait for is `409 conflict`. With `offered` false every operation
 /// is an unknown path, as on a server before stage CA. `submitCloudReport`, `getRunCloudPlace`
 /// and `checkCloudRun` are not served: no app calls them.
 library;
@@ -112,6 +113,13 @@ void registerCloudHandlers(RestFake rest) {
     return place(r);
   }
 
+  /// The session of a wish of the owner.
+  JsonMap wished(FakeRequest r) {
+    owner(r);
+    return cloud.sessions[r.param('cloud_session_id')] ??
+        (throw const FakeProblem(404, 'not_found'));
+  }
+
   rest
     ..handle('getCloudSettings', (r) {
       owner(r);
@@ -126,6 +134,7 @@ void registerCloudHandlers(RestFake rest) {
       cloud.settings
         ..clear()
         ..addAll({
+          'max_sessions_per_account': 15,
           ...r.json,
           'version': version + 1,
           'updated_at': world.stamp(),
@@ -177,6 +186,22 @@ void registerCloudHandlers(RestFake rest) {
         cloud.sessions[r.param('cloud_session_id')] ??
             (throw const FakeProblem(404, 'not_found')),
       );
+    })
+    ..handle('stopCloudSession', (r) {
+      final session = wished(r);
+      if (const {'queued', 'running'}.contains(session['run_state'])) {
+        session['stop_requested_at'] ??= world.stamp();
+      }
+      return FakeResponse(200, {...session});
+    })
+    ..handle('answerCloudSession', (r) {
+      final session = wished(r);
+      if (session['state'] != 'message_unclear' ||
+          session['unclear_message_id'] != r.json['message_id']) {
+        throw const FakeProblem(409, 'conflict', reason: 'message_not_unclear');
+      }
+      session['send_again'] = r.json['send_again'];
+      return FakeResponse(200, {...session});
     })
     ..handle('listCloudLog', (r) {
       owner(r);

@@ -2,6 +2,8 @@ button, label "Back to Me", action tap
 header, label "Cloud"
 live region, label "1 thing needs you\nNewest report: Today, 8:59 AM"
 button, label "⁨Printer setup⁩\nYou are needed\nIt is not certain that your message arrived. Say whether to send it again.\nSince: Today, 8:29 AM · ⁨Account B⁩", action tap
+button, label "Send again", action tap
+button, label "Do not send", action tap
 header, label "Running: 1"
 button, label "⁨Release notes⁩\nRunning\nThe cloud session works.\nSince: Today, 8:48 AM · ⁨Account A⁩", action tap
 header, label "Waiting: 1"

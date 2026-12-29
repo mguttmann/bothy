@@ -3011,6 +3011,28 @@ actions:
   rights_change: false
   rl_class: rl.read
   effect: read
+- id: cloud.session.stop
+  section: cloud
+  description: 'ask the cloud service to stop a cloud session ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.session.answer
+  section: cloud
+  description: 'say whether a message in doubt is sent again to a cloud session ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
 - id: cloud.log.read
   section: cloud
   description: 'read the log of what Bothy started, changed or stopped ([28-cloud-agents.md](28-cloud-agents.md) 17.3, CA-18)'

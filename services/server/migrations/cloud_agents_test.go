@@ -78,7 +78,8 @@ func TestMigration_CloudRules(t *testing.T) {
 	wantCheckViolation(t, exec(app, place, id2, nil, w.thread, "inherit", nil), "a stored inherit")
 	wantCheckViolation(t, exec(app, place, id2, nil, w.thread, "local", strings.Repeat("x", 201)), "a long reason")
 
-	account := `INSERT INTO cloud_accounts (id, label, cloud_enabled, local_login, usage_read_at, five_hour_percent) VALUES ($1, $2, true, $3, $4, $5)`
+	account := `INSERT INTO cloud_accounts (id, label, cloud_enabled, local_login, local_login_since, usage_read_at, five_hour_percent)
+		VALUES ($1, $2, true, $3, now(), $4, $5)`
 	mustExec(t, app, account, id1, "Example account", "active", time.Now(), 40)
 	wantCheckViolation(t, exec(app, account, id2, "alex@example.com", "none", nil, nil), "an email address as a label")
 	wantCheckViolation(t, exec(app, account, id2, "Second", "both", nil, nil), "an unknown login state")
@@ -95,6 +96,9 @@ func TestMigration_CloudRules(t *testing.T) {
 	wantCheckViolation(t, exec(app, session, id2, "dreaming", nil), "an unknown state")
 	wantCheckViolation(t, exec(app, session, id2, "working", "https://example.com"), "a reference that is no session ID")
 	wantCheckViolation(t, exec(app, `UPDATE cloud_sessions SET branch = E'work/a\nb' WHERE id = $1`, id1), "a newline in a branch")
+	mustExec(t, app, `UPDATE cloud_sessions SET branch = 'fix/#12+café' WHERE id = $1`, id1)
+	wantCheckViolation(t, exec(app, `UPDATE cloud_sessions SET unclear_message_id = repeat('a', 32) WHERE id = $1`, id1), "a message in doubt while the session works")
+	wantCheckViolation(t, exec(app, `UPDATE cloud_sessions SET send_again = true WHERE id = $1`, id1), "an answer without a question")
 
 	entry := `INSERT INTO cloud_log_entries (id, occurred_at, action, subject, subject_id, code) VALUES ($1, now(), $2, $3, $4, $5)`
 	mustExec(t, app, entry, id1, "started", "session", id1, "session_launched")

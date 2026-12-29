@@ -20,6 +20,7 @@ import '../forum/post_list_header.dart' show FilterChipButton;
 import 'cloud_api.dart';
 import 'cloud_log.dart' show CloudLogRow;
 import 'cloud_polled.dart';
+import 'cloud_session_actions.dart';
 import 'cloud_states.dart';
 import 'cloud_widgets.dart';
 
@@ -202,11 +203,15 @@ class _CloudSessionViewState extends ConsumerState<CloudSessionView> {
     load: _load,
     builder: (context, data, refresh) => switch (data.detail) {
       null => widget.notFound,
-      final detail => _body(context, detail),
+      final detail => _body(context, detail, refresh),
     },
   );
 
-  Widget _body(BuildContext context, _Detail data) {
+  Widget _body(
+    BuildContext context,
+    _Detail data,
+    Future<void> Function() refresh,
+  ) {
     final l = AppLocalizations.of(context);
     final times = CloudTimes.of(context, ref);
     final session = data.session;
@@ -242,8 +247,17 @@ class _CloudSessionViewState extends ConsumerState<CloudSessionView> {
           style: dsTextStyle(DsType.body)
               .copyWith(color: context.dsColors.textPrimary),
         ),
+        if (session.state == CloudSessionState.loginExpired)
+          const CloudLoginOnMac(),
         CloudNote(l.cloudSince(times.when(session.stateSince))),
         const SizedBox(height: DsSpace.s12),
+        CloudSessionActions(
+          port: widget.port,
+          session: session,
+          refresh: refresh,
+          withStop: true,
+        ),
+        const SizedBox(height: DsSpace.s8),
         Wrap(
           spacing: DsSpace.s8,
           runSpacing: DsSpace.s8,

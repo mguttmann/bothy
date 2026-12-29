@@ -135,6 +135,80 @@ void main() {
         expect(at(), '/cloud/sessions/${uuid(0xc02)}');
       });
 
+      testWidgets('"send again?" is answered in the overview', (tester) async {
+        final cloud = busyCloud();
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(find.byKey(const ValueKey('cloud.session.stop')), findsNothing);
+        await tap(tester, 'cloud.session.sendAgain');
+        expect(cloud.sessionList[1].sendAgain, isTrue);
+        expect(at(), '/cloud');
+        expect(find.text(en.cloudNothingNeedsYou), findsOneWidget);
+        expect(find.text(en.cloudAnswerSend), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('cloud.session.sendNot')),
+          findsNothing,
+        );
+      });
+
+      testWidgets('an answer that comes too late says so', (tester) async {
+        final cloud = busyCloud();
+        final id = uuid(0xc02);
+        await pump(tester, cloud, '/cloud/sessions/$id', phone: phone);
+        // The service went on since the page was read.
+        cloud.sessionList = [session(2, CloudSessionState.working)];
+        await tap(tester, 'cloud.session.sendNot');
+        expect(find.text(en.cloudAnswerLate), findsOneWidget);
+        expect(find.text(en.cloudStateWorking), findsOneWidget);
+      });
+
+      testWidgets('an open session can be stopped once, an ended one not', (
+        tester,
+      ) async {
+        final cloud = busyCloud();
+        await pump(
+          tester,
+          cloud,
+          '/cloud/sessions/${uuid(0xc01)}',
+          phone: phone,
+        );
+        await tap(tester, 'cloud.session.stop');
+        expect(cloud.sessionList.first.stopRequestedAt, isNotNull);
+        expect(find.text(en.cloudStopAsked), findsOneWidget);
+        expect(find.byKey(const ValueKey('cloud.session.stop')), findsNothing);
+        cloud.sessionList = [session(1, CloudSessionState.finished)];
+        router.go('/cloud');
+        await tester.pumpAndSettle();
+        router.go('/cloud/sessions/${uuid(0xc01)}');
+        await tester.pumpAndSettle();
+        expect(find.text(en.cloudStateFinished), findsOneWidget);
+        expect(find.byKey(const ValueKey('cloud.session.stop')), findsNothing);
+      });
+
+      testWidgets('a login that ends is renewed on the Mac, says the phone', (
+        tester,
+      ) async {
+        final cloud = MemoryCloud()
+          ..accountList = [
+            account(accountA, 'Account A', loginExpiresAt: ago(1)),
+          ];
+        final matcher = phone ? findsOneWidget : findsNothing;
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(
+          find.text(en.cloudAccountLoginExpired(dsIsolate('Account A'))),
+          findsOneWidget,
+        );
+        expect(find.text(en.cloudLoginOnMac), matcher);
+        router.go('/cloud/accounts');
+        await tester.pumpAndSettle();
+        expect(find.text(en.cloudLoginOnMac), matcher);
+        cloud
+          ..accountList = []
+          ..sessionList = [session(1, CloudSessionState.loginExpired)];
+        router.go('/cloud/sessions/${uuid(0xc01)}');
+        await tester.pumpAndSettle();
+        expect(find.text(en.cloudLoginOnMac), matcher);
+      });
+
       testWidgets('nothing needs the owner', (tester) async {
         final cloud = busyCloud()
           ..sessionList = [
@@ -385,6 +459,11 @@ void main() {
         await tap(tester, 'cloud.settings.save');
         expect(cloud.current.maxOrdersPerDay, 20);
         expect(cloud.current.maxSessions, isNull);
+        // An empty limit per account is 15 again.
+        await tester.enterText(limit('perAccount'), '');
+        await tester.pump();
+        await tap(tester, 'cloud.settings.save');
+        expect(find.widgetWithText(TextField, '15'), findsOneWidget);
         expect(cloud.current.defaultPlace, CloudPlaceValue.cloud);
         expect(find.text(en.cloudSetSaved), findsOneWidget);
       });

@@ -127,6 +127,7 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
           if (account.usage case final usage?)
             CloudNote(l.cloudReadAt(times.when(usage.readAt))),
           CloudNote(login.text, color: login.warn ? colors.warningFg : null),
+          if (login.warn) const CloudLoginOnMac(),
           // The pause is about cloud sessions alone.
           if (account.cloudEnabled)
             SwitchListTile(

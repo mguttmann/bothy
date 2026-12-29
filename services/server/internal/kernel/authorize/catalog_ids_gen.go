@@ -147,8 +147,12 @@ const (
 	ActionCloudRunRead Action = "cloud.run.read"
 	// ActionCloudRunPlaceRead is the action cloud.run_place.read.
 	ActionCloudRunPlaceRead Action = "cloud.run_place.read"
+	// ActionCloudSessionAnswer is the action cloud.session.answer.
+	ActionCloudSessionAnswer Action = "cloud.session.answer"
 	// ActionCloudSessionRead is the action cloud.session.read.
 	ActionCloudSessionRead Action = "cloud.session.read"
+	// ActionCloudSessionStop is the action cloud.session.stop.
+	ActionCloudSessionStop Action = "cloud.session.stop"
 	// ActionCloudSettingsRead is the action cloud.settings.read.
 	ActionCloudSettingsRead Action = "cloud.settings.read"
 	// ActionCloudSettingsSet is the action cloud.settings.set.
@@ -598,7 +602,9 @@ var actionByID = map[string]Action{
 	"cloud.report.submit":          ActionCloudReportSubmit,
 	"cloud.run.read":               ActionCloudRunRead,
 	"cloud.run_place.read":         ActionCloudRunPlaceRead,
+	"cloud.session.answer":         ActionCloudSessionAnswer,
 	"cloud.session.read":           ActionCloudSessionRead,
+	"cloud.session.stop":           ActionCloudSessionStop,
 	"cloud.settings.read":          ActionCloudSettingsRead,
 	"cloud.settings.set":           ActionCloudSettingsSet,
 	"command.autocomplete":         ActionCommandAutocomplete,
@@ -859,7 +865,9 @@ var actionList = []Action{
 	ActionCloudReportSubmit,
 	ActionCloudRunRead,
 	ActionCloudRunPlaceRead,
+	ActionCloudSessionAnswer,
 	ActionCloudSessionRead,
+	ActionCloudSessionStop,
 	ActionCloudSettingsRead,
 	ActionCloudSettingsSet,
 	ActionCommandAutocomplete,
