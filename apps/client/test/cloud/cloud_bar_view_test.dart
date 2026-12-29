@@ -259,7 +259,7 @@ void main() {
 
   test('the view reaches the panel unchanged', () {
     final v = viewOf(
-      [active(loginExpiresAt: ago(1)), account(accountB, 'Konto "Ü"')],
+      [active(loginExpiresAt: ago(1)), account(accountB, 'Account "é"')],
       usage: {
         accountA: [hour(0, 30), hour(24, 24)],
       },
@@ -268,7 +268,7 @@ void main() {
     final back = CloudBarView.decode(v.encode());
     expect(back.encode(), v.encode());
     expect(jsonDecode(back.encode()), jsonDecode(v.encode()));
-    expect(back.rows.last.name, 'Konto "Ü"');
+    expect(back.rows.last.name, 'Account "é"');
     expect(back.rows.first.points, v.rows.first.points);
   });
 
