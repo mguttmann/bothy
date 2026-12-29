@@ -86,6 +86,7 @@ from claude_code_runner.builder import AgentBuilder
 from claude_code_runner.causes import ADAPTER_STOPPED, cause
 from claude_code_runner.channel_skills import resolve_channel_skills
 from claude_code_runner.channels import RESYNC_EVENTS, ChannelCache
+from claude_code_runner.cloudorders import CloudDesk, sweep_cloud
 from claude_code_runner.commandline import (
     ArgumentError,
     SessionChoice,
@@ -285,6 +286,12 @@ class RunnerHandler(AgentHandler):
         self._resync_lock = asyncio.Lock()
         self._resyncing: asyncio.Task[None] | None = None
         self._sweeping: asyncio.Task[None] | None = None
+        self.cloud: CloudDesk | None = (
+            CloudDesk(config) if config.cloud_state_dir is not None else None
+        )
+        """The orders of the runs with the tool ``bothy_cloud`` (docs/spec/28-cloud-agents.md 19);
+        ``None`` without ``runner.cloud_state_dir``."""
+        self._delivering: asyncio.Task[None] | None = None
         self.slots = SlotPool(config.max_parallel_runs)
         """The slots of every turn of the process, shared with hosted agents (26 3.2 item 3)."""
         self.hosting: HostedAgents | None = None
@@ -650,6 +657,28 @@ class RunnerHandler(AgentHandler):
         """Start the timer of `sweep_periodically` (once); `close` cancels it."""
         if self._sweeping is None or self._sweeping.done():
             self._sweeping = asyncio.get_running_loop().create_task(self.sweep_periodically())
+
+    def _cloud_runs(self) -> set[str]:
+        """The runs whose orders belong to them: active here, or left for an adoption."""
+        return self.active_runs() | recorded_runs(self.config.state_dir)
+
+    async def _post_cloud_result(self, thread_id: UUID, text: str, client_msg_id: UUID) -> str:
+        """Post a message of no run in a thread, once per ``client_msg_id``."""
+        if self.adapter is None:
+            raise RuntimeError("no adapter")
+        with self.adapter.client.unbound():
+            entry = await self.adapter.outbox.send_message(
+                thread_id, text, client_msg_id=client_msg_id
+            )
+        return entry.state.value
+
+    def start_cloud(self) -> None:
+        """Start posting the results of orders whose run has ended (once); `close` cancels it."""
+        if self.cloud is None or (self._delivering is not None and not self._delivering.done()):
+            return
+        self._delivering = asyncio.get_running_loop().create_task(
+            self.cloud.run(self._cloud_runs, self._post_cloud_result)
+        )
 
     async def on_followup(self, inv: Invocation, run: RunHandle) -> None:
         """A follow-up of a run of this runner: held until its turn starts, or offered (18.5).
@@ -1282,7 +1311,7 @@ class RunnerHandler(AgentHandler):
             await self.hosting.close()
         await self.provisioner.close()
         await self.trash.close()
-        for timer in (self._resyncing, self._trashing, self._sweeping):
+        for timer in (self._resyncing, self._trashing, self._sweeping, self._delivering):
             if timer is not None and not timer.done():
                 timer.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -1793,6 +1822,7 @@ class Runner:
         # What a crashed runner left of computer use; a run with a record stays for adoption.
         for state_dir in (self.config.state_dir, *sorted(self.config.state_dir.glob("hosted/*"))):
             sweep_computer(state_dir, recorded_runs(state_dir))
+        sweep_cloud(self.config.state_dir, recorded_runs(self.config.state_dir))
 
     async def run(self) -> CloseReason:
         """Build the adapter and run it until it stops.
@@ -1817,6 +1847,7 @@ class Runner:
             self.handler.start_resync()
             self.handler.start_trash()
             self.handler.start_sweep()
+            self.handler.start_cloud()
             return await adapter.run()
         finally:
             await self.handler.close()
@@ -1851,6 +1882,7 @@ def _sweep_after_turn(config: RunnerConfig, active: set[str]) -> None:
     with contextlib.suppress(OSError):
         sweep(config.state_dir, config.stream_log_retention, active=active)
         sweep_computer(config.state_dir, active | recorded_runs(config.state_dir))
+        sweep_cloud(config.state_dir, active | recorded_runs(config.state_dir))
 
 
 def _transcriber(

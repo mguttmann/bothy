@@ -363,6 +363,7 @@ class ProcessState:
         followup_grace: float,
         stop_grace: float,
         preparing: int = 0,
+        ordered: bool = False,
     ) -> Decision:
         """The stdin and stop rule now (09 18.5; the order of the runner's checks).
 
@@ -374,6 +375,8 @@ class ProcessState:
                 files are fetched or transcribed); stdin does not close under them.
             followup_grace: ``runner.followup_grace``.
             stop_grace: ``runner.stop_grace``.
+            ordered: Work the run ordered elsewhere is open: a cloud order
+                (docs/spec/28-cloud-agents.md 19.2). It holds like a background task.
 
         Returns:
             The decision; the caller acts on it (it never changes this object).
@@ -394,7 +397,7 @@ class ProcessState:
                 if now - wait.last_at >= self._retry.pause(wait.retries):
                     return Decision.RETRY
             return Decision.HOLD  # stdin stays open for the retry, with or without a task
-        if stdin_open and self.background.holds(now, followup_grace):
+        if stdin_open and (ordered or self.background.holds(now, followup_grace)):
             return Decision.HOLD
         if self.background.input_waiting:
             return Decision.WAIT

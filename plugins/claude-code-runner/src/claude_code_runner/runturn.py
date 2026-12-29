@@ -146,6 +146,7 @@ from claude_code_runner.causes import (
     cause,
     turn_end_cause,
 )
+from claude_code_runner.cloudorders import CloudDesk, CloudWatch, guard_settings
 from claude_code_runner.commandline import HostedArgs, SessionChoice, build_argv, reported_model
 from claude_code_runner.computer import (
     ComputerPaths,
@@ -222,7 +223,7 @@ from claude_code_runner.reply_upload import (
     remove_run_files,
     send_answer_with_attachments,
 )
-from claude_code_runner.statedir import ensure_private_dir, write_private
+from claude_code_runner.statedir import StateDirError, ensure_private_dir, write_private
 from claude_code_runner.stop import StoppableGroup
 from claude_code_runner.streamreader import StreamReader
 from claude_code_runner.team import (
@@ -720,6 +721,9 @@ class RunTurn:
         self._computer_task: asyncio.Task[None] | None = None
         # The desktops listed at the start of the run for the prompt (D-CU-speed-3-2).
         self._computer_desktops: list[dict[str, Any]] | None = None
+        # ---- runner.cloud_state_dir (docs/spec/28-cloud-agents.md 19) ----
+        self.cloud: CloudWatch | None = None
+        """The orders of the thread while the run has the tool; ``None`` without it."""
         self._last_bg: BgSession | None = None
         """The run's latest background session, which the end of a computer run removes."""
 
@@ -741,6 +745,7 @@ class RunTurn:
         try:
             self._computer_start(adopt=False)
             await self._computer_list()
+            await self._cloud_start(adopt=False)
             await self._drive(_Attempt(resume=self.session.resume), precheck=False)
         except asyncio.CancelledError:
             await self._on_cancelled()
@@ -749,6 +754,7 @@ class RunTurn:
             await self._on_error(exc)
             raise
         finally:
+            await self._cloud_finish()
             await self._computer_finish()
             self._end()
 
@@ -1120,6 +1126,84 @@ class RunTurn:
         mark_left(self.cfg.state_dir, self.state.thread_id, config_dir, ref)
         return cause("computer_transcript_left")
 
+    # ---- cloud agents (docs/spec/28-cloud-agents.md 19) --------------------------------------
+
+    async def _cloud_start(self, *, adopt: bool) -> None:
+        """Give a run of the owner the tool ``bothy_cloud`` while the service answers (28 19.1).
+
+        Only the runner's own agent under ``host``, on a person's own message, in the billing mode
+        whose trigger is the holder of the subscription: never a team run, a run of another
+        person or agent, or a hosted turn. An adopted run has the tool when its first runner gave
+        it.
+        """
+        desk: CloudDesk | None = getattr(self.h, "cloud", None)
+        if desk is None or self.cloud is not None or self.state.hosted is not None:
+            return
+        context = self.state.context
+        if not adopt and (
+            self.cfg.tool_class != "host"
+            or self.state.team_run
+            or self.state.mode != "personal"
+            or context is None
+            or not is_owner_trigger(context.trigger_message)
+        ):
+            return
+        watch = CloudWatch(
+            desk,
+            self.handle.run_id,
+            self.state.thread_id,
+            write=self._cloud_line,
+            idle=self._cloud_idle,
+            show=self._cloud_step,
+            clock=self.monotonic,
+        )
+        try:
+            if await watch.start(adopt=adopt):
+                self.cloud = watch
+        except (OSError, StateDirError) as err:  # the run goes on without the tool
+            _warn("cloud_unavailable", error=type(err).__name__, **self.ids)
+
+    async def _cloud_line(self, text: str, line_uuid: str) -> bool:
+        """Write the line of an ended order, only into a turn process (never a compaction)."""
+        if self.ledger.kind != "turn":
+            return False
+        return await self.offer_input(text, line_uuid=line_uuid)
+
+    def _cloud_idle(self) -> bool:
+        return not self.background.turn_open and not self.background.input_waiting
+
+    def _cloud_step(self, order: str, title: str, status: str, detail: dict[str, Any]) -> None:
+        if self.live is None:
+            return
+        self.live.cloud_order(order, title, status, detail)
+        if self.live.steps_changed:
+            self._persist()  # the step id before its patch goes out (note 12 b)
+
+    def _cloud_holds(self) -> bool:
+        """Whether an order keeps the run open; the process then counts as one with such work."""
+        if self.cloud is None:
+            return False
+        if self.cloud.seen:
+            self.background.seen = True
+        return self.cloud.holds(self.ps.last_result_at)
+
+    async def _cloud_finish(self, *, kept: bool = False) -> None:
+        """The run ends or stays for a next runner (28 19.2)."""
+        watch, self.cloud = self.cloud, None
+        if watch is None:
+            return
+        process = self.process or self.adopted_group
+        alive = process is not None and not isinstance(process, BgSession) and process.alive()
+        finishing = self.ledger.finishing
+        try:
+            await watch.finish(
+                completed=finishing is not None and finishing["state"] == "completed",
+                stop_reason=self.stop_reason,
+                kept=kept or alive or self.handed_over or self._handing_over(),
+            )
+        except (OSError, StateDirError) as err:
+            _warn("cloud_finish_failed", error=type(err).__name__, **self.ids)
+
     def _crash(self, point: str) -> None:
         """The test-only crash hook after a step of the handshake (`crash_point`)."""
         hook = type(self).crash_point
@@ -1359,6 +1443,7 @@ class RunTurn:
                 computer_use=self.computer is not None,
                 owner_trust=self.cfg.owner_trust,
                 computer_desktops=self._computer_desktops,
+                cloud_agents=self.cloud is not None,
             )
         if attempt.hint:
             path = paths.system_prompt.with_name(f"{self.handle.run_id}.retry-prompt.md")
@@ -1380,6 +1465,7 @@ class RunTurn:
             computer_use=self.computer is not None,
             owner_trust=self.cfg.owner_trust,
             computer_desktops=self._computer_desktops,
+            cloud_agents=self.cloud is not None,
         )
         if attempt.hint:
             text = text.rstrip() + "\n\n## Retry\n\n" + RETRY_HINT + "\n"
@@ -1409,6 +1495,8 @@ class RunTurn:
             plugin_dirs=self.state.plugin_dirs,
             max_budget_usd=self.state.max_budget_usd,
             computer_mcp=self._computer_mcp(),
+            cloud_mcp=self.cloud.files.mcp if self.cloud is not None else None,
+            cloud_settings=self.cloud.settings_file() if self.cloud is not None else None,
         )
 
     async def _rebase_once(self, attempt: _Attempt) -> None:
@@ -1920,6 +2008,8 @@ class RunTurn:
                 # An API error the CLI writes as an assistant message is no work (note 8 b).
                 no_error = api_error_text(message) is None
                 self._worked = self._worked or (self.ledger.init_seen and no_error)
+                if self.cloud is not None:
+                    self.cloud.called(message)
                 if self.live_cost.assistant(message):
                     self._report_cost()
             elif kind == "user" and message.get("isReplay") is True:
@@ -1972,6 +2062,7 @@ class RunTurn:
             return
         if self._bg_held and self.ps.failed_at is None:
             return  # `ps` has not seen the withheld messages; `_login_overdue` bounds this
+        ordered = self._cloud_holds()
         decision = self.ps.decide(
             self.monotonic(),
             stdin_open=self.phase == "open",
@@ -1979,6 +2070,7 @@ class RunTurn:
             followup_grace=self.cfg.followup_grace,
             stop_grace=self.cfg.stop_grace,
             preparing=self.followup_order.offered,
+            ordered=ordered,
         )
         if decision is Decision.STOP and self.stopping is None:
             # The CLI keeps a process with background work after its stdin ended; a failed turn
@@ -1994,7 +2086,7 @@ class RunTurn:
             # Background work outlives the turn: once its input ended the CLI takes no line and
             # stops the work some time after, so stdin stays open, and every follow-up becomes a
             # turn of its own (09 18.5).
-            if self.background.running and self.live is not None:
+            if (self.background.running or ordered) and self.live is not None:
                 self.live.keepalive()
             if self.ps.last_result_at is not None and not self._held_logged:
                 self._held_logged = True
@@ -2520,6 +2612,8 @@ class RunTurn:
         """
         if self.owner_codes is not None:
             self.owner_codes.taken(line_uuid)
+        if self.cloud is not None:
+            self.cloud.taken(line_uuid)
         if adopted:
             item = next((f for f in self.followups if f.uuid == line_uuid), None)
             if item is not None:
@@ -3169,7 +3263,9 @@ class RunTurn:
 
     # ---- handover and adoption with full rights (09 18.19.3 to 18.19.7) ---------------------
 
-    async def offer_input(self, text: str, *, autonomous: bool = False) -> bool:
+    async def offer_input(
+        self, text: str, *, autonomous: bool = False, line_uuid: str | None = None
+    ) -> bool:
         """Write one further input line into an open stdin, like a follow-up (18.19.7).
 
         The path of a wake input and of a nudge: the line is recorded with its ``uuid`` before
@@ -3179,6 +3275,7 @@ class RunTurn:
         Args:
             text: The text of the user line.
             autonomous: The line is an autonomous input (counted by `ProcessState`, 5.8.6).
+            line_uuid: The ``uuid`` of a line its caller stored before; a new one without it.
 
         Returns:
             True once every byte reached the pipe; False when stdin is not open.
@@ -3187,7 +3284,7 @@ class RunTurn:
             process = self.process
             if process is None or self.phase != "open" or self.stop_reason is not None:
                 return False
-            line, line_uuid = user_line([text])
+            line, line_uuid = user_line([text], line_uuid)
             data = line.encode("utf-8") + b"\n"
             self.lines[line_uuid] = data
             self._written(process, line_uuid)
@@ -3295,6 +3392,7 @@ class RunTurn:
         self._restore(record, known_steps, fresh=phase == "transcribing")
         try:
             self._computer_start(adopt=True)
+            await self._cloud_start(adopt=True)
             if self.ledger.finishing is not None:
                 # The previous runner decided the end and may have stored its costs: repeat it.
                 decided = self.ledger.finishing
@@ -3310,6 +3408,7 @@ class RunTurn:
             await self._on_error(exc)
             raise
         finally:
+            await self._cloud_finish()
             await self._computer_finish()
             self._end()
 
@@ -3803,7 +3902,8 @@ class RunTurn:
         own = own_agent_messages(
             self.state.env, hosted=hosted is not None, tool_class=self.cfg.tool_class
         )
-        document = settings_document(self.state.env, base, own_messages=own)
+        guard = guard_settings(self.cfg, self.handle.run_id) if self.cloud is not None else None
+        document = settings_document(self.state.env, base, own_messages=own, cloud_guard=guard)
         write_private(files.settings, json.dumps(document, sort_keys=True))
         argv = background_argv(
             claude_bin=self.h.claude_bin or self.cfg.claude_bin,
@@ -3820,6 +3920,7 @@ class RunTurn:
             plugin_dirs=self.state.plugin_dirs,
             own_messages=own,
             computer_mcp=self._computer_mcp(),
+            cloud_mcp=self.cloud.files.mcp if self.cloud is not None else None,
         )
         await self._rebase_once(attempt)
         self.process = None
@@ -4547,6 +4648,7 @@ class RunTurn:
         done = False
         try:
             self._computer_start(adopt=True)
+            await self._cloud_start(adopt=True)
             if self.ledger.finishing is not None:
                 # The previous runner decided the end and may have stored its costs: repeat it.
                 await self._terminate(session, self.ids)
@@ -4600,6 +4702,7 @@ class RunTurn:
             raise
         finally:
             # An orderly stop of this runner keeps the record for the next start.
+            await self._cloud_finish(kept=not done)
             await self._computer_finish(kept=not done)
             if done:
                 self.phase = "ended"
@@ -4725,6 +4828,7 @@ class RunTurn:
         done = False
         try:
             self._computer_start(adopt=True)
+            await self._cloud_start(adopt=True)
             if self.ledger.finishing is not None:
                 # The previous runner decided the end and may have stored its costs: repeat it.
                 decided = self.ledger.finishing
@@ -4774,6 +4878,7 @@ class RunTurn:
             raise
         finally:
             # An orderly stop of this runner keeps the record for the next start (D-M2-35-20).
+            await self._cloud_finish(kept=not done)
             await self._computer_finish(kept=not done)
             if done:
                 self.phase = "ended"

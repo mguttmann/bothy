@@ -1183,6 +1183,12 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (17.5) |  |
 | `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (17.3); without it every order is refused |  |
 | `cloud.work_repository` |  | Cloud service |  | empty | `module:function` of the work repository; without it no order can be prepared |  |
+| `runner.cloud_state_dir` |  | Runner |  | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |  |
+| `runner.cloud_results_repository` |  | Runner |  | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |  |
+| `runner.cloud_guard` |  | Runner |  | `log` | stage of the hook on local agents: `log`, `prefer` or `always` (19.4) |  |
+| `runner.cloud_guard_places` |  | Runner |  | `5` | places per account the hook counts with; the value of `cloud.places_per_account` (19.4) |  |
+| `runner.cloud_poll_interval` |  | Runner |  | `15s` | pause between two looks at the orders of a run, and at results of ended runs (19.2) |  |
+| `runner.cloud_service_wait` |  | Runner |  | `15m` | how long an open order keeps a run open while the service does not answer (19.2) |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets
