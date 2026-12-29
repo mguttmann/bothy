@@ -176,6 +176,13 @@ class World:
         self.append = append
         self.launch_refusal: str | None = None
         """The reason ``checkRunLaunch`` refuses with, ``None`` to allow (09 18.19.6)."""
+        self.cloud_place: tuple[str, str] | None = None
+        """``place`` and ``source`` of ``getRunCloudPlace`` (28 16.3); ``None`` answers ``404``
+        like a server that does not know the operation."""
+        self.cloud_input_authors: set[UUID] = set()
+        """Whose follow-ups may go into a cloud session (28 16.4): the active owners."""
+        self.cloud_asked: list[str | None] = []
+        """The follow-up each ``getRunCloudPlace`` named, ``None`` for the run itself."""
         self.instance_id = uuid7()
         self.sync_epoch = uuid7()
         self.space_id = uuid7()
@@ -1077,6 +1084,28 @@ class World:
         if self.launch_refusal is not None:
             raise FakeProblem("conflict", reason=self.launch_refusal)
         return {"tool_class": self.tool_class, "billing_mode": self.billing_mode}
+
+    def run_cloud_place(self, run_id: str, message_id: str | None) -> dict[str, Any]:
+        """``getRunCloudPlace`` (28 16.3, 16.4): the scripted place of the run.
+
+        With a follow-up the answer is ``local`` by ``run`` unless its author is in
+        ``cloud_input_authors``.
+
+        Raises:
+            FakeProblem: ``not_found`` without a scripted place, run or follow-up.
+        """
+        self.cloud_asked.append(message_id)
+        run = self.run_or_404(run_id)
+        if self.cloud_place is None:
+            raise FakeProblem("not_found")
+        place, source = self.cloud_place
+        if message_id is not None:
+            if message_id not in run.live.get("followups", {}):
+                raise FakeProblem("not_found")
+            author = self.message_or_404(message_id)["author"]["id"]
+            if UUID(author) not in self.cloud_input_authors:
+                place, source = "local", "run"
+        return {"place": place, "source": source}
 
     def finish(self, run_id: str, body: Any) -> dict[str, Any]:
         """``finishRun`` with the server's reason rules."""

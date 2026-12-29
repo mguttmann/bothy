@@ -131,6 +131,28 @@ const (
 	ActionChannelUpdate Action = "channel.update"
 	// ActionClientMetricsSubmit is the action client_metrics.submit.
 	ActionClientMetricsSubmit Action = "client_metrics.submit"
+	// ActionCloudAccountPause is the action cloud.account.pause.
+	ActionCloudAccountPause Action = "cloud.account.pause"
+	// ActionCloudAccountRead is the action cloud.account.read.
+	ActionCloudAccountRead Action = "cloud.account.read"
+	// ActionCloudLogRead is the action cloud.log.read.
+	ActionCloudLogRead Action = "cloud.log.read"
+	// ActionCloudPlaceRead is the action cloud.place.read.
+	ActionCloudPlaceRead Action = "cloud.place.read"
+	// ActionCloudPlaceSet is the action cloud.place.set.
+	ActionCloudPlaceSet Action = "cloud.place.set"
+	// ActionCloudReportSubmit is the action cloud.report.submit.
+	ActionCloudReportSubmit Action = "cloud.report.submit"
+	// ActionCloudRunRead is the action cloud.run.read.
+	ActionCloudRunRead Action = "cloud.run.read"
+	// ActionCloudRunPlaceRead is the action cloud.run_place.read.
+	ActionCloudRunPlaceRead Action = "cloud.run_place.read"
+	// ActionCloudSessionRead is the action cloud.session.read.
+	ActionCloudSessionRead Action = "cloud.session.read"
+	// ActionCloudSettingsRead is the action cloud.settings.read.
+	ActionCloudSettingsRead Action = "cloud.settings.read"
+	// ActionCloudSettingsSet is the action cloud.settings.set.
+	ActionCloudSettingsSet Action = "cloud.settings.set"
 	// ActionCommandAutocomplete is the action command.autocomplete.
 	ActionCommandAutocomplete Action = "command.autocomplete"
 	// ActionCommandAutocompleteRespond is the action command.autocomplete.respond.
@@ -568,6 +590,17 @@ var actionByID = map[string]Action{
 	"channel.restore":              ActionChannelRestore,
 	"channel.update":               ActionChannelUpdate,
 	"client_metrics.submit":        ActionClientMetricsSubmit,
+	"cloud.account.pause":          ActionCloudAccountPause,
+	"cloud.account.read":           ActionCloudAccountRead,
+	"cloud.log.read":               ActionCloudLogRead,
+	"cloud.place.read":             ActionCloudPlaceRead,
+	"cloud.place.set":              ActionCloudPlaceSet,
+	"cloud.report.submit":          ActionCloudReportSubmit,
+	"cloud.run.read":               ActionCloudRunRead,
+	"cloud.run_place.read":         ActionCloudRunPlaceRead,
+	"cloud.session.read":           ActionCloudSessionRead,
+	"cloud.settings.read":          ActionCloudSettingsRead,
+	"cloud.settings.set":           ActionCloudSettingsSet,
 	"command.autocomplete":         ActionCommandAutocomplete,
 	"command.autocomplete.respond": ActionCommandAutocompleteRespond,
 	"command.invoke":               ActionCommandInvoke,
@@ -818,6 +851,17 @@ var actionList = []Action{
 	ActionChannelRestore,
 	ActionChannelUpdate,
 	ActionClientMetricsSubmit,
+	ActionCloudAccountPause,
+	ActionCloudAccountRead,
+	ActionCloudLogRead,
+	ActionCloudPlaceRead,
+	ActionCloudPlaceSet,
+	ActionCloudReportSubmit,
+	ActionCloudRunRead,
+	ActionCloudRunPlaceRead,
+	ActionCloudSessionRead,
+	ActionCloudSettingsRead,
+	ActionCloudSettingsSet,
 	ActionCommandAutocomplete,
 	ActionCommandAutocompleteRespond,
 	ActionCommandInvoke,

@@ -34,6 +34,9 @@ type RetentionConfig struct {
 	ImportAfterCompletion time.Duration `config:"retention.import_after_completion"`
 	// WebhookDeliveries is retention.webhook_deliveries.
 	WebhookDeliveries time.Duration `config:"retention.webhook_deliveries"`
+	// Cloud is retention.cloud, the period of the usage history, the sessions and the log of the
+	// cloud agents.
+	Cloud time.Duration `config:"retention.cloud"`
 	// Audit is retention.audit, the period of the trim of the audit log.
 	Audit time.Duration `config:"retention.audit"`
 	// IPKeyRetention is privacy.audit_ip_key_retention, the period after which an IP key is

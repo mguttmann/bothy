@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cloud
+
+import (
+	"context"
+	"time"
+
+	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+)
+
+// The places of a session and the choice of a switch (28 section 16.1).
+const (
+	PlaceCloud   = "cloud"
+	PlaceLocal   = "local"
+	PlaceInherit = "inherit"
+)
+
+// What decided a place (28 sections 16.2 and 16.3).
+const (
+	SourceSession = "session"
+	SourceRun     = "run"
+	SourceThread  = "thread"
+	SourceChannel = "channel"
+	SourceDefault = "default"
+)
+
+// Whether the local machines can use the login of an account, and whether it is their login now
+// (28 section 17.1).
+const (
+	LoginNone      = "none"
+	LoginAvailable = "available"
+	LoginActive    = "active"
+)
+
+// The levels that have a switch.
+const (
+	LevelChannel = "channel"
+	LevelThread  = "thread"
+)
+
+// Places are the switches cloud or local for the principal of ctx (28 section 16).
+type Places interface {
+	// Place returns the switch of a channel or thread and the place that applies. Errors:
+	// forbidden, not_found (unknown, deleted, or in a DM channel, which has no switch).
+	Place(ctx context.Context, t Target) (Place, error)
+	// SetPlace sets the switch; PlaceInherit removes it. It changes no existing session. Audited.
+	// Errors: those of Place, validation_failed.
+	SetPlace(ctx context.Context, t Target, place, reason string) (Place, error)
+	// ListPlaces returns one page of the switches that are not inherit, with the default.
+	// Errors: forbidden, cursor_invalid.
+	ListPlaces(ctx context.Context, p Page) (PlacePage, error)
+	// RunPlace returns where the session of a run works, for the agent of the run (28 section
+	// 16.3); with an input the answer is for passing that input into the run (16.4). Errors:
+	// forbidden, not_found (also for an input of another run), validation_failed.
+	RunPlace(ctx context.Context, runID ids.ID, in RunInput) (RunPlace, error)
+}
+
+// Overview is what the owner sees and wishes (28 section 17), for the principal of ctx.
+type Overview interface {
+	// Settings returns the wishes. Errors: forbidden.
+	Settings(ctx context.Context) (Settings, error)
+	// PutSettings replaces the wishes when version is the stored one; ok false is an If-Match
+	// that names no version. Audited. Errors: forbidden, version_conflict.
+	PutSettings(ctx context.Context, w Wishes, version int64, ok bool) (Settings, error)
+	// Accounts returns the accounts by label. Errors: forbidden.
+	Accounts(ctx context.Context) ([]Account, error)
+	// PauseAccount sets the wish paused of an account. Audited. Errors: forbidden, not_found.
+	PauseAccount(ctx context.Context, id ids.ID, paused bool) (Account, error)
+	// Usage returns the hours with a reading in [from, to), at most UsageRangeMax. Errors:
+	// forbidden, not_found, validation_failed.
+	Usage(ctx context.Context, id ids.ID, from, to time.Time) ([]UsageHour, error)
+	// Sessions returns one page, newest first. Errors: forbidden, cursor_invalid.
+	Sessions(ctx context.Context, f SessionFilter, p Page) (SessionPage, error)
+	// Session returns one session. Errors: forbidden, not_found.
+	Session(ctx context.Context, id ids.ID) (Session, error)
+	// Log returns one page of the log, newest first. Errors: forbidden, cursor_invalid.
+	Log(ctx context.Context, p Page) (LogPage, error)
+}
+
+// Reports takes the reports of the local services (28 section 17.5).
+type Reports interface {
+	// Report stores a report in one unit of work, all or nothing, and returns the wishes; an
+	// empty report only reads them. Errors: forbidden, scope_missing, validation_failed.
+	Report(ctx context.Context, r Report) (Answer, error)
+	// CheckRun tells the cloud service about the run an order names: whether it is active and
+	// where it works. Errors: forbidden, scope_missing, not_found, which is one answer for an
+	// unknown run, a run no active owner triggered and a run in a deleted thread or channel.
+	CheckRun(ctx context.Context, id ids.ID) (RunCheck, error)
+}
+
+// UsageRangeMax is the longest range of Overview.Usage.
+const UsageRangeMax = 31 * 24 * time.Hour
+
+// Target is a channel or a thread with a switch.
+type Target struct {
+	// Level is LevelChannel or LevelThread.
+	Level string
+	ID    ids.ID
+}
+
+// Place is the switch of a target and what applies.
+type Place struct {
+	Target Target
+	// Choice is the own switch, PlaceInherit without one.
+	Choice, Reason string
+	// Effective is the place after inheritance; Source the level that decided.
+	Effective, Source string
+	// UpdatedAt is zero for PlaceInherit.
+	UpdatedAt time.Time
+}
+
+// PlaceSetting is one stored switch.
+type PlaceSetting struct {
+	ID            ids.ID
+	Target        Target
+	Place, Reason string
+	UpdatedAt     time.Time
+}
+
+// Page is a requested page: the opaque cursor ("" for the first) and the size (0 for the default).
+type Page struct {
+	Cursor string
+	Limit  int
+}
+
+// PlacePage is one page of the switches.
+type PlacePage struct {
+	Default    string
+	Items      []PlaceSetting
+	NextCursor string
+}
+
+// RunInput names an input of a person into an active run: a follow-up by its message, or an
+// interaction. At most one is set; the zero value asks for the run itself.
+type RunInput struct{ MessageID, InteractionID ids.ID }
+
+// RunPlace is where the session of a run works.
+type RunPlace struct{ Place, Source string }
+
+// RunCheck is a run that an active owner of the instance triggered.
+type RunCheck struct {
+	RunID, ThreadID, ChannelID ids.ID
+	// Active reports that the run has not ended.
+	Active bool
+}
+
+// Wishes are the values the owner sets; a limit of 0 means the own value of the cloud service.
+type Wishes struct {
+	StartsPaused                                                         bool
+	DefaultPlace                                                         string
+	MaxSessions, MaxSessionsPerAccount, MaxOrdersPerRun, MaxOrdersPerDay int
+}
+
+// Settings are the stored wishes.
+type Settings struct {
+	Wishes
+	Version   int64
+	UpdatedAt time.Time
+}
+
+// Window is one usage window; nil Percent means no reading.
+type Window struct {
+	Percent  *int
+	ResetsAt time.Time
+}
+
+// Usage is a reading of both windows; a zero ReadAt means none.
+type Usage struct {
+	ReadAt             time.Time
+	FiveHour, SevenDay Window
+}
+
+// Account is an account as the services report it, plus the owner's wish Paused.
+type Account struct {
+	ID ids.ID
+	// Label is the name the owner chose, never an email address.
+	Label string
+	// CloudEnabled reports that the account may take cloud sessions.
+	CloudEnabled bool
+	// LocalLogin is LoginNone, LoginAvailable or LoginActive; at most one account is active.
+	LocalLogin string
+	// Paused is the owner's wish: no new cloud session on this account.
+	Paused bool
+	Usage  Usage
+	// LoginExpiresAt is zero when unknown.
+	LoginExpiresAt, ReportedAt time.Time
+}
+
+// UsageHour is the highest used share of both windows in one hour.
+type UsageHour struct {
+	Hour               time.Time
+	FiveHour, SevenDay *int
+}
+
+// Session is a cloud session.
+type Session struct {
+	ID ids.ID
+	// State is a state of 28 section 10; RunState and Actor follow from it.
+	State, RunState, Actor string
+	StateSince             time.Time
+	// ThreadID and AccountID are zero, Branch and SessionRef "" when unknown.
+	ThreadID, AccountID   ids.ID
+	Branch, SessionRef    string
+	CreatedAt, ReportedAt time.Time
+}
+
+// SessionFilter narrows Sessions; zero members do not.
+type SessionFilter struct {
+	Open     *bool
+	Actor    string
+	ThreadID ids.ID
+}
+
+// SessionPage is one page of sessions.
+type SessionPage struct {
+	Items      []Session
+	NextCursor string
+}
+
+// LogEntry is one thing Bothy started, changed or stopped.
+type LogEntry struct {
+	ID         ids.ID
+	OccurredAt time.Time
+	// Action is started, changed or stopped; Subject session, account or service.
+	Action, Subject string
+	// SubjectID is zero for the service.
+	SubjectID ids.ID
+	Code      string
+}
+
+// LogPage is one page of the log.
+type LogPage struct {
+	Items      []LogEntry
+	NextCursor string
+}
+
+// SessionReport is the current state of one session in a report.
+type SessionReport struct {
+	ID                  ids.ID
+	State               string
+	ChangedAt           time.Time
+	ThreadID, AccountID ids.ID
+	Branch, SessionRef  string
+}
+
+// Report is a report of a local service. Paused and ReportedAt of its accounts are ignored.
+type Report struct {
+	Accounts        []Account
+	RemovedAccounts []ids.ID
+	Sessions        []SessionReport
+	Log             []LogEntry
+}
+
+// Answer is what the services have to respect.
+type Answer struct {
+	Settings       Settings
+	PausedAccounts []ids.ID
+}

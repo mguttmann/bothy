@@ -32,7 +32,7 @@ The additions requested during drafting are now in the core contract (section 15
 | Operator of a channel | yes | no |
 | Triggered by | messages, commands, components from people | commands, components, subscribed events |
 | Backend policy | yes ([10-backend-policy.md](10-backend-policy.md)) | no |
-| Scopes | all except `users:read` and `costs:reconcile`, implicit (05 section 2.6) | only granted ones |
+| Scopes | all except `users:read`, `costs:reconcile` and `cloud:report`, implicit (05 section 2.6) | only granted ones |
 | Manifest | no (configuration in `agents`) | yes |
 | Highest level | `write` | `write` |
 | Triggers agents | never | never |
@@ -276,6 +276,7 @@ use:
 | `users:read` | resolving names |
 | `events:subscribe` | every subscribing app |
 | `costs:reconcile` | cost reconciliation ([10-backend-policy.md](10-backend-policy.md) 12.4; [ADR 0055](../adr/0055-cost-reconciliation-as-its-own-app-admin-key-never-in-the-server.md)) |
+| `cloud:report` | report of the local cloud services and their check of a run ([28-cloud-agents.md](28-cloud-agents.md) 17.5 and 17.6) |
 
 Reason for both: grants say "where", scopes say "what". An app with `write` on a channel
 but without `messages:read` can post without reading along.

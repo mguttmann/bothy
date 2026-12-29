@@ -86,6 +86,8 @@ from claude_code_runner.builder import AgentBuilder
 from claude_code_runner.causes import ADAPTER_STOPPED, cause
 from claude_code_runner.channel_skills import resolve_channel_skills
 from claude_code_runner.channels import RESYNC_EVENTS, ChannelCache
+from claude_code_runner.cloudorders import CloudDesk, sweep_cloud
+from claude_code_runner.cloudplace import in_cloud, run_place
 from claude_code_runner.commandline import (
     ArgumentError,
     SessionChoice,
@@ -285,6 +287,12 @@ class RunnerHandler(AgentHandler):
         self._resync_lock = asyncio.Lock()
         self._resyncing: asyncio.Task[None] | None = None
         self._sweeping: asyncio.Task[None] | None = None
+        self.cloud: CloudDesk | None = (
+            CloudDesk(config) if config.cloud_state_dir is not None else None
+        )
+        """The orders of the runs with the tool ``bothy_cloud`` (docs/spec/28-cloud-agents.md 19);
+        ``None`` without ``runner.cloud_state_dir``."""
+        self._delivering: asyncio.Task[None] | None = None
         self.slots = SlotPool(config.max_parallel_runs)
         """The slots of every turn of the process, shared with hosted agents (26 3.2 item 3)."""
         self.hosting: HostedAgents | None = None
@@ -650,6 +658,28 @@ class RunnerHandler(AgentHandler):
         """Start the timer of `sweep_periodically` (once); `close` cancels it."""
         if self._sweeping is None or self._sweeping.done():
             self._sweeping = asyncio.get_running_loop().create_task(self.sweep_periodically())
+
+    def _cloud_runs(self) -> set[str]:
+        """The runs whose orders belong to them: active here, or left for an adoption."""
+        return self.active_runs() | recorded_runs(self.config.state_dir)
+
+    async def _post_cloud_result(self, thread_id: UUID, text: str, client_msg_id: UUID) -> str:
+        """Post a message of no run in a thread, once per ``client_msg_id``."""
+        if self.adapter is None:
+            raise RuntimeError("no adapter")
+        with self.adapter.client.unbound():
+            entry = await self.adapter.outbox.send_message(
+                thread_id, text, client_msg_id=client_msg_id
+            )
+        return entry.state.value
+
+    def start_cloud(self) -> None:
+        """Start posting the results of orders whose run has ended (once); `close` cancels it."""
+        if self.cloud is None or (self._delivering is not None and not self._delivering.done()):
+            return
+        self._delivering = asyncio.get_running_loop().create_task(
+            self.cloud.run(self._cloud_runs, self._post_cloud_result)
+        )
 
     async def on_followup(self, inv: Invocation, run: RunHandle) -> None:
         """A follow-up of a run of this runner: held until its turn starts, or offered (18.5).
@@ -1282,7 +1312,7 @@ class RunnerHandler(AgentHandler):
             await self.hosting.close()
         await self.provisioner.close()
         await self.trash.close()
-        for timer in (self._resyncing, self._trashing, self._sweeping):
+        for timer in (self._resyncing, self._trashing, self._sweeping, self._delivering):
             if timer is not None and not timer.done():
                 timer.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -1380,8 +1410,11 @@ class RunnerHandler(AgentHandler):
         runner_config = binding.runner_config if binding is not None else None
         model_value = getattr(runner_config, "model", None)
         allowed = getattr(runner_config, "allowed_tools", None)
+        row = state.agent_session
+        if self.config.cloud_state_dir is not None and await self._leaves_cloud(run, row, ids):
+            state.left_cloud, state.session_mode = True, "new"
         try:
-            state.session = choose_session(state.agent_session)
+            state.session = choose_session(None if state.left_cloud else row)
             model = model_value if isinstance(model_value, str) else None
             state.model = choose_model(model, self.config.default_model)
             binding_tools = list(allowed) if isinstance(allowed, list | tuple) else None
@@ -1411,6 +1444,31 @@ class RunnerHandler(AgentHandler):
             model=reported_model(state.model),
             external_session_ref=state.session.ref,
             billing_evidence=state.evidence,
+        )
+
+    async def _leaves_cloud(self, run: RunHandle, row: AgentSession | None, ids: Any) -> bool:
+        """Ask for the place of the run (docs/spec/28-cloud-agents.md 16.3, 19.5).
+
+        Returns:
+            True when the thread has a cloud session that this run must not continue: it starts a
+            new session on this host.
+
+        Raises:
+            RunRefused: The run belongs into the cloud session of its thread, which this runner
+                cannot continue, or the server does not say whose run it is.
+        """
+        place, source = await run_place(run.client, run.run_id)
+        if row is None or not in_cloud(row.external_session_ref):
+            if place == "cloud":
+                log("cloud_place_works_here", source=source, **ids)
+            return False
+        if (place, source) == ("local", "run"):
+            log("cloud_session_left", **ids)
+            return True
+        refuse(
+            "cloud_session_not_served" if place == "cloud" else "cloud_place_unknown",
+            "adapter_error",
+            ids,
         )
 
     def _working_folder(self, binding: Any, ids: Mapping[str, Any]) -> Path:
@@ -1793,6 +1851,7 @@ class Runner:
         # What a crashed runner left of computer use; a run with a record stays for adoption.
         for state_dir in (self.config.state_dir, *sorted(self.config.state_dir.glob("hosted/*"))):
             sweep_computer(state_dir, recorded_runs(state_dir))
+        sweep_cloud(self.config.state_dir, recorded_runs(self.config.state_dir))
 
     async def run(self) -> CloseReason:
         """Build the adapter and run it until it stops.
@@ -1817,6 +1876,7 @@ class Runner:
             self.handler.start_resync()
             self.handler.start_trash()
             self.handler.start_sweep()
+            self.handler.start_cloud()
             return await adapter.run()
         finally:
             await self.handler.close()
@@ -1851,6 +1911,7 @@ def _sweep_after_turn(config: RunnerConfig, active: set[str]) -> None:
     with contextlib.suppress(OSError):
         sweep(config.state_dir, config.stream_log_retention, active=active)
         sweep_computer(config.state_dir, active | recorded_runs(config.state_dir))
+        sweep_cloud(config.state_dir, active | recorded_runs(config.state_dir))
 
 
 def _transcriber(
@@ -1895,6 +1956,7 @@ def _state_of(
         state.cwd = Path(str(record["cwd"]))
     state.session = SessionChoice(str(record.get("session_ref")), resume=True, new=False)
     state.session_mode = str(record.get("session_mode") or "resume")
+    state.left_cloud = record.get("left_cloud") is True
     run = record.get("run")
     run = run if isinstance(run, Mapping) else {}
     state.model = str(run.get("model") or "")

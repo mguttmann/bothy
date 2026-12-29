@@ -192,6 +192,9 @@ class LiveBox:
         # Workflow agents by "<task_id>/<agent key>" and the detail last sent for each.
         self._agents: dict[str, UUID] = {}
         self._agent_detail: dict[UUID, dict[str, Any]] = {}
+        self._clouds: dict[str, UUID] = {}
+        """The step of each cloud order (docs/spec/28-cloud-agents.md 19.3)."""
+        self._cloud_sent: dict[UUID, tuple[str, dict[str, Any]]] = {}
         self._ambient: set[str] = set()
         self._ended: set[UUID] = set()
         self.subagents = 0
@@ -209,7 +212,9 @@ class LiveBox:
         so a line read twice reuses its step id and a result ends the step its call opened.
         """
         self.steps_changed = False
+        clouds = {"clouds": {k: str(v) for k, v in self._clouds.items()}} if self._clouds else {}
         return {
+            **clouds,
             "tools": {k: str(v) for k, v in self._tools.items()},
             "tasks": {k: [str(v), kind] for k, (v, kind) in self._tasks.items()},
             "agents": {k: str(v) for k, v in self._agents.items()},
@@ -237,6 +242,7 @@ class LiveBox:
         tasks = raw.get("tasks")
         self._tools.update(_known_steps(raw.get("tools"), known))
         self._agents.update(_known_steps(raw.get("agents"), known))
+        self._clouds.update(_known_steps(raw.get("clouds"), known))
         if isinstance(tasks, Mapping):
             for key, value in tasks.items():
                 if isinstance(key, str) and isinstance(value, list) and len(value) == 2:
@@ -309,6 +315,38 @@ class LiveBox:
         if (self._now() - self._last_change).total_seconds() >= self._progress_interval:
             self.progress_events += 1
             self._patch.set_metric("progress_events", self.progress_events)
+
+    def cloud_order(self, order: str, title: str, status: str, detail: dict[str, Any]) -> None:
+        """Show a cloud order as a ``subagent`` step and keep the step equal to its state.
+
+        An order that works again after its end gets a new step.
+
+        Args:
+            order: The ID of the order.
+            title: Its title.
+            status: The step status.
+            detail: Its state, sentence and link.
+        """
+        over = status in ("completed", "failed", "cancelled")
+        step = self._clouds.get(order)
+        if step is not None and step in self._ended:
+            if over:
+                return
+            step = None
+        if step is None:
+            step = self._clouds[order] = self._patch.add_step(
+                "subagent",
+                "cloud_agent",
+                title=title,
+                status="running" if over else status,
+                detail=detail,
+            )
+            self.steps_changed = True
+        elif self._cloud_sent.get(step) != (status, detail):
+            self._patch.update_step(step, status=None if over else status, detail=detail)
+        self._cloud_sent[step] = (status, detail)
+        if over:
+            self._end(step, status)
 
     # ---- assistant and user ---------------------------------------------------------------
 

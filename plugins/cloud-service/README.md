@@ -1,7 +1,7 @@
 # Cloud service
 
-Status: built (CA-03 to CA-06), planned (CA-07, CA-08). The program starts, but it refuses every
-order until a check of the owner's run is configured (CA-08). Contract:
+Status: built (CA-03 to CA-06, CA-08), planned (CA-07). The program starts, but it refuses every
+order until `run_check` is configured. Contract:
 [28-cloud-agents.md](../../docs/spec/28-cloud-agents.md); reasons:
 [ADR 0080](../../docs/adr/0080-cloud-sessions-through-a-local-cloud-service.md).
 
@@ -33,7 +33,9 @@ folder of its own, never in the everyday one.
 | `clientslots` | how many clients run at the same time (20.4) |
 | `account`, `usage` | the provider for one account and the reading of its usage (20.5) |
 | `ports` | the interfaces: check of a run, accounts, work repository |
-| `report`, `wishes`, `serverlink` | the report to the Bothy server and the owner's wishes from its answer (20.8) |
+| `runcheck` | the check of a run at the Bothy server (17.6, 20.3) |
+| `serverlink` | one request to the Bothy server, for the check and the report |
+| `report`, `wishes` | the report to the Bothy server and the owner's wishes from its answer (20.8) |
 | `states`, `hostclock`, `journal` | sentences for the owner, trust in the clock, the log |
 
 ## Start
@@ -47,8 +49,8 @@ model = "model-name"
 account_label = "main"
 account_login = "/path/to/login-folder"
 environment = "environment-id"
-run_check = "example_check:make"  # comes with CA-08; without it every order is refused
-server_url = "https://chat.example.com"  # optional: report and wishes of the owner
+run_check = "bothy_cloud_service.runcheck:server_run_check"
+server_url = "https://chat.example.com"  # check of a run, report, wishes of the owner
 server_token_file = "/path/to/token-file"  # mode 0600, an app with the scope cloud:report
 work_host_url = "git@code.example.com:alex/example-work.git"
 work_session_url = "https://code.example.com/alex/example-work.git"

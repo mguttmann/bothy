@@ -62,3 +62,11 @@ reads and takes them along.
   need a service each.
 - An agent of a team (`teammate_spawned`) is not seen as open work: how its end looks is not known.
 - The reports without a status (28 section 7.3) are not recorded from a cloud session yet.
+- The session does not learn the names of the repositories; the service has no question for them. A
+  wrong name is refused and costs one call (CA-08).
+- `runner.cloud_guard_places` repeats `cloud.places_per_account`, and an account's own number is not
+  seen; `health.json` could name the places (CA-10).
+- Whether the apps show `detail.url` of a step `cloud_agent` as a link was not looked at (CA-08).
+- Whether a real client drops a second line with the same `uuid` is not known; the line is repeated
+  only after `runner.followup_grace` in an idle session (CA-08).
+- The hook does not find `claude -p` that a script file or another program starts (CA-10).

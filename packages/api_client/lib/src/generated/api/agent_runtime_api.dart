@@ -18,6 +18,7 @@ import 'package:api_client/src/generated/model/agent_session_report.dart';
 import 'package:api_client/src/generated/model/agent_triggerers.dart';
 import 'package:api_client/src/generated/model/api_token_created.dart';
 import 'package:api_client/src/generated/model/autocomplete_answer.dart';
+import 'package:api_client/src/generated/model/cloud_run_place.dart';
 import 'package:api_client/src/generated/model/computer_desktop_list.dart';
 import 'package:api_client/src/generated/model/computer_session_grant.dart';
 import 'package:api_client/src/generated/model/computer_session_open.dart';
@@ -1207,6 +1208,118 @@ class AgentRuntimeApi {
     }
 
     return Response<ConsumerState>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Read where the session of a run works
+  /// Only the agent of the run. The runner asks before it starts or resumes a session (docs/spec/28-cloud-agents.md 16.3). The first that applies: a run that no active owner triggered, judged at the time of the question, works &#x60;local&#x60; (&#x60;source: run&#x60;), also when its thread has a cloud session, which it then must not resume: it starts a new local session. An existing session keeps its place (&#x60;source: session&#x60;). Otherwise the switch of the thread, of the channel or the default applies.  Before the runner passes a person&#39;s input into a session that already runs in the cloud, it asks again with &#x60;message_id&#x60; (a follow-up) or &#x60;interaction_id&#x60; (16.4). Then the author of that input must be an active owner too. Any answer but &#x60;place: cloud&#x60; means: do not pass it on. 404 for an input that does not belong to the run.  A runner works locally when the server does not know this operation (404).
+  ///
+  /// Parameters:
+  /// * [runId]
+  /// * [messageId] - A follow-up of this run; the answer is for passing it on. Not together with `interaction_id`.
+  /// * [interactionId] - An interaction with a card of this agent in the thread of the run; the answer is for passing it on.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [CloudRunPlace] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<CloudRunPlace>> getRunCloudPlace({
+    required String runId,
+    String? messageId,
+    String? interactionId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/runs/{run_id}/cloud-place'.replaceAll(
+      '{'
+      r'run_id'
+      '}',
+      encodeQueryParameter(
+        _serializers,
+        runId,
+        const FullType(String),
+      ).toString(),
+    );
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'consoleSession',
+            'keyName': '__Host-console_session',
+            'where': '',
+          },
+          {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (messageId != null)
+        r'message_id': encodeQueryParameter(
+          _serializers,
+          messageId,
+          const FullType(String),
+        ),
+      if (interactionId != null)
+        r'interaction_id': encodeQueryParameter(
+          _serializers,
+          interactionId,
+          const FullType(String),
+        ),
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    CloudRunPlace? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null
+          ? null
+          : _serializers.deserialize(
+              rawResponse,
+              specifiedType: const FullType(CloudRunPlace),
+            ) as CloudRunPlace;
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<CloudRunPlace>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

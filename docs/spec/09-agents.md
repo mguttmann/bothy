@@ -4081,6 +4081,13 @@ system prompt file gains the section `## Computer use`; a run that opened a comp
 its Claude Code session after the run (27 10.5). Without the key the argument list is exactly as
 above.
 
+Stage CA (addendum of 2026-12-29, [28-cloud-agents.md](28-cloud-agents.md) 19): with
+`runner.cloud_state_dir` a run of the owner under `host` (28 19.1) gains a second file of
+`--mcp-config` for the MCP server `bothy_cloud` and, in its `--settings` file, a `PreToolUse` hook
+on local agents; its system prompt file gains the section `## Cloud agents`. An open cloud order
+keeps the run open like background work (18.5). Without the key, and while the cloud service does
+not answer at the start of the run, all of it is exactly as above.
+
 Background mode (addendum of 2026-11-16, FEAT-RUNNER-BG-SESSIONS, `docs/decisions.d/FEAT-RUNNER-BG-SESSIONS.md`,
 changed by FIX-RUNNER-BG-INBOX-AUTH, `docs/decisions.d/FIX-RUNNER-BG-INBOX-AUTH.md`; the
 design with its evidence is [runner-background-sessions.md](../design/runner-background-sessions.md)).

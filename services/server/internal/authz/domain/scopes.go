@@ -18,6 +18,7 @@ const (
 	ScopeUsersRead       = "users:read"
 	ScopeEventsSubscribe = "events:subscribe"
 	ScopeCostsReconcile  = "costs:reconcile"
+	ScopeCloudReport     = "cloud:report"
 )
 
 // appScopes maps an action to the scope an app needs for it (05 section 2.6); "" means no scope
@@ -51,6 +52,8 @@ var appScopes = map[string]string{
 	"events.catch_up":              ScopeEventsSubscribe,
 	"cost.reconcile.read":          ScopeCostsReconcile,
 	"cost.reconcile.submit":        ScopeCostsReconcile,
+	"cloud.report.submit":          ScopeCloudReport,
+	"cloud.run.read":               ScopeCloudReport,
 	"self.read":                    "",
 	"instance.read":                "",
 	"status.read":                  "",
@@ -89,7 +92,7 @@ func CheckAppScope(action string, granted, token []string, hasToken bool) Reason
 
 // AppScopeNames returns the scopes of the catalogue (05 section 2.6), ascending.
 func AppScopeNames() []string {
-	return []string{ScopeCommandsWrite, ScopeComponentsWrite, ScopeCostsReconcile, ScopeEventsSubscribe, ScopeFilesRead,
+	return []string{ScopeCloudReport, ScopeCommandsWrite, ScopeComponentsWrite, ScopeCostsReconcile, ScopeEventsSubscribe, ScopeFilesRead,
 		ScopeFilesWrite, ScopeMessagesRead, ScopeMessagesWrite, ScopeUsersRead}
 }
 

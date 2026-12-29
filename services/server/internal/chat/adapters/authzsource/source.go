@@ -148,6 +148,7 @@ func facts(c app.ChannelRow) authz.ChannelFacts {
 		EffectiveOperatorID: ch.Operator(c.SpaceDefaultOperatorID).EffectiveAgentID,
 		RequireMention:      ch.RequireMention, ThreadRequireMention: ch.ThreadRequireMention, FreeResponse: ch.FreeResponse,
 		AllowMentionedAgents: ch.AllowMentionedAgents, Archived: ch.Archived() || c.SpaceArchived,
+		Deleted:      ch.Deleted(),
 		ProjectBound: c.ProjectBound, ProjectReady: c.ProjectReady,
 	}
 }

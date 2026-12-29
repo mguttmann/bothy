@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The way to the Bothy server: one request, one answer (docs/spec/28-cloud-agents.md 20.8).
+"""The way to the Bothy server: one request, one answer (docs/spec/28-cloud-agents.md 17.6, 20.8).
 
 The token is read from its file for each request, so a renewed one counts at once. It goes to the
 configured server only: a redirect is not followed and no proxy is used.
@@ -85,16 +85,21 @@ class ServerLink:
         Raises:
             NoAnswerError: no connection, no usable token, or an answer that is too long.
         """
+        headers = {"Content-Type": "application/json", "Idempotency-Key": _uuid7()}
+        return self._ask("POST", path, json.dumps(body).encode(), headers)
+
+    def get(self, path: str) -> Reply:
+        """Ask for `path` and return the answer, whatever its status.
+
+        Raises:
+            NoAnswerError: as for `post`.
+        """
+        return self._ask("GET", path, None, {})
+
+    def _ask(self, method: str, path: str, body: bytes | None, headers: Mapping[str, str]) -> Reply:
+        own = {"Authorization": f"Bearer {self._token()}", "Accept": "application/json"}
         request = urllib.request.Request(  # noqa: S310 - the scheme was checked
-            self._server + path,
-            data=json.dumps(body).encode(),
-            headers={
-                "Authorization": f"Bearer {self._token()}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-                "Idempotency-Key": _uuid7(),
-            },
-            method="POST",
+            self._server + path, data=body, headers={**own, **headers}, method=method
         )
         try:
             with self._opener.open(request, timeout=self._timeout) as answer:

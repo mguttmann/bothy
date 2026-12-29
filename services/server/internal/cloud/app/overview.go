@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package app
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/OWNER/bothy/services/server/internal/cloud"
+	"github.com/OWNER/bothy/services/server/internal/cloud/domain"
+	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
+	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
+	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
+	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+)
+
+// Settings implements cloud.Overview.
+func (s *Service) Settings(ctx context.Context) (cloud.Settings, error) {
+	if err := s.check(ctx, authorize.ActionCloudSettingsRead, instance); err != nil {
+		return cloud.Settings{}, err
+	}
+	return s.d.Repo.Settings(ctx)
+}
+
+// PutSettings implements cloud.Overview.
+func (s *Service) PutSettings(ctx context.Context, w cloud.Wishes, version int64, ok bool) (cloud.Settings, error) {
+	var out cloud.Settings
+	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
+		if err := s.check(ctx, authorize.ActionCloudSettingsSet, instance); err != nil {
+			return err
+		}
+		if err := s.d.Repo.LockSettings(ctx); err != nil {
+			return err
+		}
+		cur, err := s.d.Repo.Settings(ctx)
+		if err != nil {
+			return err
+		}
+		if !ok || version != cur.Version {
+			return errs.VersionConflict(cur)
+		}
+		if err := s.d.Repo.PutSettings(ctx, w, s.d.Clock.Now()); err != nil {
+			return err
+		}
+		if err := s.record(ctx, authorize.ActionCloudSettingsSet, instance, auditing.Attrs{
+			attrStartsPaused: auditing.Bool(w.StartsPaused), attrDefaultPlace: auditing.Code(w.DefaultPlace)}); err != nil {
+			return err
+		}
+		out, err = s.d.Repo.Settings(ctx)
+		return err
+	})
+	return out, err
+}
+
+// Accounts implements cloud.Overview.
+func (s *Service) Accounts(ctx context.Context) ([]cloud.Account, error) {
+	if err := s.check(ctx, authorize.ActionCloudAccountRead, instance); err != nil {
+		return nil, err
+	}
+	return s.d.Repo.Accounts(ctx)
+}
+
+// PauseAccount implements cloud.Overview.
+func (s *Service) PauseAccount(ctx context.Context, id ids.ID, paused bool) (cloud.Account, error) {
+	var out cloud.Account
+	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
+		if err := s.check(ctx, authorize.ActionCloudAccountPause, instance); err != nil {
+			return err
+		}
+		a, found, err := s.d.Repo.PauseAccount(ctx, id, paused)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return notFound()
+		}
+		out = a
+		return s.record(ctx, authorize.ActionCloudAccountPause, instance, auditing.Attrs{
+			"account_id": auditing.ID(id), attrPaused: auditing.Bool(paused)})
+	})
+	return out, err
+}
+
+// Usage implements cloud.Overview.
+func (s *Service) Usage(ctx context.Context, id ids.ID, from, to time.Time) ([]cloud.UsageHour, error) {
+	if err := s.check(ctx, authorize.ActionCloudAccountRead, instance); err != nil {
+		return nil, err
+	}
+	if !from.Before(to) || to.Sub(from) > cloud.UsageRangeMax {
+		return nil, invalid("/to", "the range is empty or longer than 31 days")
+	}
+	if _, found, err := s.d.Repo.Account(ctx, id); err != nil || !found {
+		if err == nil {
+			err = notFound()
+		}
+		return nil, err
+	}
+	return s.d.Repo.Usage(ctx, id, from, to)
+}
+
+// Sessions implements cloud.Overview.
+func (s *Service) Sessions(ctx context.Context, f cloud.SessionFilter, p cloud.Page) (cloud.SessionPage, error) {
+	if err := s.check(ctx, authorize.ActionCloudSessionRead, instance); err != nil {
+		return cloud.SessionPage{}, err
+	}
+	open := "any"
+	if f.Open != nil {
+		open = fmt.Sprint(*f.Open)
+	}
+	filter := open + "\x00" + f.Actor + "\x00" + f.ThreadID.String()
+	pos, err := s.position(ctx, listSessions, filter, p.Cursor)
+	if err != nil {
+		return cloud.SessionPage{}, err
+	}
+	limit := s.pageSize(p.Limit)
+	items, err := s.d.Repo.Sessions(ctx, domain.StatesWhere(f.Open, f.Actor), f.ThreadID, pos, limit+1)
+	if err != nil {
+		return cloud.SessionPage{}, err
+	}
+	out := cloud.SessionPage{Items: items}
+	if len(items) > limit {
+		out.Items = items[:limit]
+		last := out.Items[limit-1]
+		out.NextCursor, err = s.next(ctx, listSessions, filter, Position{At: last.CreatedAt, ID: last.ID})
+	}
+	for i := range out.Items {
+		withState(&out.Items[i])
+	}
+	return out, err
+}
+
+// Session implements cloud.Overview.
+func (s *Service) Session(ctx context.Context, id ids.ID) (cloud.Session, error) {
+	if err := s.check(ctx, authorize.ActionCloudSessionRead, instance); err != nil {
+		return cloud.Session{}, err
+	}
+	out, found, err := s.d.Repo.Session(ctx, id)
+	if err != nil {
+		return cloud.Session{}, err
+	}
+	if !found {
+		return cloud.Session{}, notFound()
+	}
+	withState(&out)
+	return out, nil
+}
+
+// Log implements cloud.Overview.
+func (s *Service) Log(ctx context.Context, p cloud.Page) (cloud.LogPage, error) {
+	if err := s.check(ctx, authorize.ActionCloudLogRead, instance); err != nil {
+		return cloud.LogPage{}, err
+	}
+	pos, err := s.position(ctx, listLog, "", p.Cursor)
+	if err != nil {
+		return cloud.LogPage{}, err
+	}
+	limit := s.pageSize(p.Limit)
+	items, err := s.d.Repo.Log(ctx, pos, limit+1)
+	if err != nil {
+		return cloud.LogPage{}, err
+	}
+	out := cloud.LogPage{Items: items}
+	if len(items) > limit {
+		out.Items = items[:limit]
+		last := out.Items[limit-1]
+		out.NextCursor, err = s.next(ctx, listLog, "", Position{At: last.OccurredAt, ID: last.ID})
+	}
+	return out, err
+}
+
+// withState fills what follows from the state; the database holds only known states.
+func withState(s *cloud.Session) {
+	st, _ := domain.StateOf(s.State)
+	s.RunState, s.Actor = st.RunState, st.Actor
+}

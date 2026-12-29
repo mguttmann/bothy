@@ -44,6 +44,11 @@ channel.reorder
 channel.restore
 channel.update
 client_metrics.submit
+cloud.account.pause
+cloud.place.set
+cloud.report.submit
+cloud.run_place.read
+cloud.settings.set
 command.autocomplete
 command.autocomplete.respond
 command.invoke

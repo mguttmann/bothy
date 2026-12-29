@@ -17,6 +17,7 @@ import 'package:api_client/src/generated/api/apps_api.dart';
 import 'package:api_client/src/generated/api/audit_api.dart';
 import 'package:api_client/src/generated/api/auth_api.dart';
 import 'package:api_client/src/generated/api/channels_api.dart';
+import 'package:api_client/src/generated/api/cloud_api.dart';
 import 'package:api_client/src/generated/api/commands_api.dart';
 import 'package:api_client/src/generated/api/devices_api.dart';
 import 'package:api_client/src/generated/api/discovery_api.dart';
@@ -203,6 +204,12 @@ class ApiClient {
   /// by doing that all interceptors will not be executed
   ChannelsApi getChannelsApi() {
     return ChannelsApi(dio, serializers);
+  }
+
+  /// Get CloudApi instance, base route and serializer can be overridden by a given but be careful,
+  /// by doing that all interceptors will not be executed
+  CloudApi getCloudApi() {
+    return CloudApi(dio, serializers);
   }
 
   /// Get CommandsApi instance, base route and serializer can be overridden by a given but be careful,

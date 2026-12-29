@@ -54,6 +54,9 @@ sessions".
 | `channel_skills.py` | Channel skills behind `runner.channel_skills_dir`, only in `host` turns (26 5.9) |
 | `computer.py` | Computer use behind `runner.computer_use`: the per-turn MCP file of `bothy-computer-mcp`, the request folder and its calls of the server, the system prompt section and the deletion of a computer run's transcript (27 10) |
 | `tests/fake_claude/fake_computer.py`, `tests/computer_mcp/` | The scripted agent of computer use (scenario key `computer`): starts the server of the per-turn file of `--mcp-config` and calls the tools of a script with marks and gates; its test against the `bothy-computer-mcp` of the tree and the end-to-end test CU-T24 run with `make computer-e2e` |
+| `cloudorders.py`, `cloudmcp.py`, `cloudsocket.py` | Cloud agents behind `runner.cloud_state_dir`: the open orders of a run, the way of their end into the session or the thread, the MCP server `bothy_cloud` and its question to the cloud service (28 19.1 to 19.3) |
+| `cloudplace.py` | The place of a run and of a follow-up, as the server names it (28 16.3, 16.4, 19.5) |
+| `cloudguard.py` | The `PreToolUse` hook on local agents of a run with cloud agents (28 19.4) |
 | `transcribe.py` | The local transcriber of audio attachments and the note without a transcript (09 18.14) |
 | `searchassist.py` | The search assistant: one call without tools per question, the reply parsed into picks and terms (09 18.17) |
 | `provision.py` | Folder creation of a binding with `provision` `init` or `clone`, its creation record and the readiness reasons (09 18.12, M4-43) |
@@ -881,6 +884,29 @@ argument list, the environment and the system prompt are exactly as before.
   cache folder of `HOME` names the server only). After `claude stop`, `claude rm` and the
   runner's deletion of those two paths no file holds it. So the fallback of 27 16 (removing the
   whole project folder) is not taken.
+
+## Cloud agents (docs/spec/28-cloud-agents.md 19, CA-08, CA-10)
+
+With `runner.cloud_state_dir` set to the state folder of the
+[cloud service](../cloud-service/README.md), a run of the owner under tool class `host` in billing
+mode `personal` gets the tool `bothy_cloud` while the service answers. Without the key nothing
+changes. The runner and the service run as the same user.
+
+- **Switch on in steps.** Start with `cloud_guard = "log"` and read
+  `<runner.state_dir>/cloud/guard.jsonl`: it names every local agent and why it passed. Then
+  `prefer`, and `always` only when no local agent is wanted while the service works.
+- **Files.** `<runner.state_dir>/turns/<run_id>.cloud.mcp.json` and `.cloud.settings.json` live as
+  long as the run; `<runner.state_dir>/cloud/<thread_id>.json` as long as the service keeps an order of
+  the thread. All are private to the user and hold no credential.
+- **Log codes.** `cloud_order_ended` (the session was told), `cloud_result_posted` (the thread was),
+  `cloud_unavailable` (the run goes on without the tool), `cloud_service_silent`,
+  `cloud_hold_released` (the wait for a silent service is over), `cloud_look_failed`,
+  `cloud_delivery_failed`, `cloud_finish_failed`, `cloud_book_unreadable`.
+- **Threads with a cloud session.** The runner cannot continue one yet: a run of the owner ends with
+  the cause `cloud_session_not_served`, a run of anybody else starts a new session on the host (log
+  `cloud_session_left`).
+- **Switch off.** Empty the key and restart. Open orders go on in the service, but nobody tells the
+  thread of their end.
 
 ## Costs
 

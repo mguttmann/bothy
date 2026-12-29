@@ -937,6 +937,7 @@ Source: [20-privacy.md](../spec/20-privacy.md), section 13.
 | `retention.import_after_completion` | `BOTHY_RETENTION__IMPORT_AFTER_COMPLETION` | Server | duration | `90d` | import state (the source and its items) after the completion or cancellation of the source | active |
 | `retention.privacy_job` | `BOTHY_RETENTION__PRIVACY_JOB` | Server | duration | `1095d` | privacy requests (without export packages) | active |
 | `retention.ops` | `BOTHY_RETENTION__OPS` | Server | duration | `395d` | status page | active |
+| `retention.cloud` | `BOTHY_RETENTION__CLOUD` | Server | duration | `90d` | usage history, sessions and log of the cloud agents, from the hour, the last report and the time of the entry | active |
 | `retention.stats_minutes` | `BOTHY_RETENTION__STATS_MINUTES` | Server | duration | `90d` | minute aggregates of the own measurement (`stats_minutes`); at least the longest SLO period | active |
 | `retention.webhook_deliveries` | `BOTHY_RETENTION__WEBHOOK_DELIVERIES` | Server | duration | `30d` | delivery attempts of outgoing webhooks | active |
 | `retention.job_interval` | `BOTHY_RETENTION__JOB_INTERVAL` | Server | duration | `1h` | interval of the jobs `retention.<class>`; it also bounds the time one run may take | active |
@@ -1150,8 +1151,8 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.message_max_bytes` |  | Cloud service |  | `48000` | longest message with its marker |  |
 | `cloud.transcript_max_bytes` |  | Cloud service |  | `67108864` | longest answer of one read |  |
 | `cloud.transcript_page_entries` |  | Cloud service |  | `1000` | entries asked for per page (5.5) |  |
-| `cloud.places_per_account` |  | Cloud service |  | `15` | sessions at once on one account that names no number of its own; there is no limit on all together (17.4) |  |
-| `cloud.orders_per_run` |  | Cloud service |  | `200` | all orders of one run; only there to stop a run that orders without end (17.3) |  |
+| `cloud.places_per_account` |  | Cloud service |  | `15` | sessions at once on one account that names no number of its own; there is no limit on all together (20.4) |  |
+| `cloud.orders_per_run` |  | Cloud service |  | `200` | all orders of one run; only there to stop a run that orders without end (20.3) |  |
 | `cloud.orders_per_day` |  | Cloud service |  | `0` | all orders of any 24 hours; 0 is no limit |  |
 | `cloud.order_max_depth` |  | Cloud service |  | `1` | 1: an ordered session cannot order |  |
 | `cloud.order_wrap_up_after` |  | Cloud service |  | `7200s` | then the session is told to commit and finish |  |
@@ -1163,9 +1164,9 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.start_headroom` |  | Cloud service |  | `10` | percent that must be free in both windows for a new session |  |
 | `cloud.usage_max_age` |  | Cloud service |  | `600s` | oldest reading of the usage that allows a paid turn |  |
 | `cloud.usage_timeout` |  | Cloud service |  | `60s` | longest reading of the usage |  |
-| `cloud.read_interval` |  | Cloud service |  | `60s` | shortest pause between two reads of a working session, except to check its end (17.4) |  |
-| `cloud.read_interval_longest` |  | Cloud service |  | `300s` | pause for a session without anything new for a long time (17.4) |  |
-| `cloud.reads_per_minute` |  | Cloud service |  | `40` | regular reads of all sessions together; with more sessions the pause grows (17.4) |  |
+| `cloud.read_interval` |  | Cloud service |  | `60s` | shortest pause between two reads of a working session, except to check its end (20.4) |  |
+| `cloud.read_interval_longest` |  | Cloud service |  | `300s` | pause for a session without anything new for a long time (20.4) |  |
+| `cloud.reads_per_minute` |  | Cloud service |  | `40` | regular reads of all sessions together; with more sessions the pause grows (20.4) |  |
 | `cloud.retry_min` |  | Cloud service |  | `15s` | first pause after a failure; it doubles each time |  |
 | `cloud.retry_max` |  | Cloud service |  | `900s` | longest pause after a failure |  |
 | `cloud.send_start_attempts` |  | Cloud service |  | `5` | sendings without a client before the owner is told (6.2) |  |
@@ -1175,7 +1176,7 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.stop_longest` |  | Cloud service |  | `3600s` | then a stopped order ends whatever its session does |  |
 | `cloud.order_retention` |  | Cloud service |  | `2592000s` | then an ended order is deleted with its messages and its transcript copy |  |
 | `cloud.workers` |  | Cloud service |  | `8` | steps at the same time; not the number of sessions |  |
-| `cloud.client_processes` |  | Cloud service |  | `4` | clients at the same time, each about 160 MB; not the number of sessions (17.4) |  |
+| `cloud.client_processes` |  | Cloud service |  | `4` | clients at the same time, each about 160 MB; not the number of sessions (20.4) |  |
 | `cloud.client` |  | Cloud service |  | no default, required | absolute path of the client |  |
 | `cloud.state_dir` |  | Cloud service |  | no default, required | private folder of the service with its socket |  |
 | `cloud.model` |  | Cloud service |  | no default, required | model of every session |  |
@@ -1185,27 +1186,33 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.account_label` |  | Cloud service |  | empty | label of the account of the shipped provider |  |
 | `cloud.account_login` |  | Cloud service |  | empty | its login folder |  |
 | `cloud.environment` |  | Cloud service |  | empty | ID of its cloud environment |  |
-| `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (17.5) |  |
-| `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (17.3); without it every order is refused |  |
-| `cloud.server_url` |  | Cloud service |  | empty | https address of the Bothy server for the report (17.8); without it nothing is reported and no wish of the server is known |  |
-| `cloud.server_token_file` |  | Cloud service |  | empty | private file (mode 0600) with the token of an app whose one scope is `cloud:report` |  |
+| `cloud.accounts` |  | Cloud service |  | empty | `module:function` of another account provider (20.5) |  |
+| `cloud.run_check` |  | Cloud service |  | empty | `module:function` of the check of a run (20.3); without it every order is refused; the product ships `bothy_cloud_service.runcheck:server_run_check` |  |
+| `cloud.server_url` |  | Cloud service |  | empty | address of the Bothy server for the check of a run and the report (20.8): `https`, or `http` on the host itself; without it nothing is reported and no wish of the server is known |  |
+| `cloud.server_token_file` |  | Cloud service |  | empty | absolute path of the private file (mode `0600`) with the token of the app with the scope `cloud:report` |  |
 | `cloud.server_interval` |  | Cloud service |  | `30s` | longest time between two reports, and so until a wish of the owner arrives |  |
-| `cloud.work_host_url` |  | Cloud service |  | empty | address of the work repository for the host, which may write every branch (16.1); without it no order can be prepared |  |
+| `cloud.work_host_url` |  | Cloud service |  | empty | address of the work repository for the host, which may write every branch (18.1); without it no order can be prepared |  |
 | `cloud.work_session_url` |  | Cloud service |  | empty | its https address for the sessions |  |
-| `cloud.work_rules_file` |  | Cloud service |  | empty | file with the working rules for every launch folder (16.3) |  |
+| `cloud.work_rules_file` |  | Cloud service |  | empty | file with the working rules for every launch folder (18.3) |  |
 | `cloud.work_ssh_key` |  | Cloud service |  | empty | file with the key of the host for an ssh address |  |
 | `cloud.work_repository` |  | Cloud service |  | empty | `module:function` of another work repository, instead of the four above |  |
-| `cloud.git_timeout` |  | Cloud service |  | `600s` | longest git call on the host (16) |  |
-| `cloud.stop_check_interval` |  | Cloud service |  | `60s` | shortest time between two looks of a session at its stop branch (16.4) |  |
-| `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order or of a result (16.5) |  |
-| `cloud.result_max_bytes` |  | Cloud service |  | `536870912` | all new files of one result together (16.5) |  |
-| `cloud.result_max_commits` |  | Cloud service |  | `500` | commits of one result since its base (16.5) |  |
-| `cloud.result_max_entries` |  | Cloud service |  | `1000000` | files and folders of one commit, which is what a checkout creates; also the entries of all different folders that are read (16.5) |  |
-| `cloud.result_max_changes` |  | Cloud service |  | `200000` | changed files and folders of all commits of one result together (16.5) |  |
-| `cloud.result_max_trees` |  | Cloud service |  | `100000` | different folders that are read for the count (16.5) |  |
-| `cloud.result_max_tree_bytes` |  | Cloud service |  | `33554432` | size of those folders in git together (16.5) |  |
-| `cloud.result_max_path_bytes` |  | Cloud service |  | `33554432` | length of all paths of one commit together, and of all changed paths of all commits of one result together (16.5) |  |
-| `cloud.result_check_timeout` |  | Cloud service |  | `600s` | longest check of a fetched result, git and own work together; also of a base (16.5) |  |
+| `cloud.git_timeout` |  | Cloud service |  | `600s` | longest git call on the host (18) |  |
+| `cloud.stop_check_interval` |  | Cloud service |  | `60s` | shortest time between two looks of a session at its stop branch (18.4) |  |
+| `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order or of a result (18.5) |  |
+| `cloud.result_max_bytes` |  | Cloud service |  | `536870912` | all new files of one result together (18.5) |  |
+| `cloud.result_max_commits` |  | Cloud service |  | `500` | commits of one result since its base (18.5) |  |
+| `cloud.result_max_entries` |  | Cloud service |  | `1000000` | files and folders of one commit, which is what a checkout creates; also the entries of all different folders that are read (18.5) |  |
+| `cloud.result_max_changes` |  | Cloud service |  | `200000` | changed files and folders of all commits of one result together (18.5) |  |
+| `cloud.result_max_trees` |  | Cloud service |  | `100000` | different folders that are read for the count (18.5) |  |
+| `cloud.result_max_tree_bytes` |  | Cloud service |  | `33554432` | size of those folders in git together (18.5) |  |
+| `cloud.result_max_path_bytes` |  | Cloud service |  | `33554432` | length of all paths of one commit together, and of all changed paths of all commits of one result together (18.5) |  |
+| `cloud.result_check_timeout` |  | Cloud service |  | `600s` | longest check of a fetched result, git and own work together; also of a base (18.5) |  |
+| `runner.cloud_state_dir` |  | Runner |  | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |  |
+| `runner.cloud_results_repository` |  | Runner |  | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |  |
+| `runner.cloud_guard` |  | Runner |  | `log` | stage of the hook on local agents: `log`, `prefer` or `always` (19.4) |  |
+| `runner.cloud_guard_places` |  | Runner |  | `15` | places per account the hook counts with; the value of `cloud.places_per_account` (19.4) |  |
+| `runner.cloud_poll_interval` |  | Runner |  | `15s` | pause between two looks at the orders of a run, and at results of ended runs (19.2) |  |
+| `runner.cloud_service_wait` |  | Runner |  | `15m` | how long an open order keeps a run open while the service does not answer (19.2) |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets

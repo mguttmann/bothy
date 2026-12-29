@@ -1491,6 +1491,7 @@
   "adminAppScopeUsersRead": "Profile von Personen lesen",
   "adminAppScopeEventsSubscribe": "Ereignisse empfangen und verpasste nachholen",
   "adminAppScopeCostsReconcile": "Kostenabgleiche lesen und einreichen",
+  "adminAppScopeCloudReport": "Konten und Cloud-Sitzungen melden",
   "adminAppScopeUnknown": "Keine Beschreibung in dieser Version",
   "adminAppScopeRequired": "erforderlich",
   "adminAppScopeOptional": "optional",

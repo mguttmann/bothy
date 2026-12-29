@@ -159,6 +159,9 @@ type ChannelFacts struct {
 	// Archived reports that the channel or its space is archived: every effective level there is
 	// at most read, owners included (07 section 4.5 point 1). chat reports it from M1-52 and M1-53.
 	Archived bool
+	// Deleted reports a deleted channel (03 channels.deleted_at). authorize ignores it; the cloud
+	// module hides the switch of such a channel (CA-17).
+	Deleted bool
 }
 
 // SpaceDetail is what the answers of authz show of a space (OpenAPI Space; M1-49): its name and

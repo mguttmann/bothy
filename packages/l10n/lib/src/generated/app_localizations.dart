@@ -9059,6 +9059,12 @@ abstract class AppLocalizations {
   /// **'Read and submit cost reconciliations'**
   String get adminAppScopeCostsReconcile;
 
+  /// Plain meaning of the app scope cloud:report (05 2.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Report accounts and cloud sessions'**
+  String get adminAppScopeCloudReport;
+
   /// Meaning of a scope this version does not know.
   ///
   /// In en, this message translates to:

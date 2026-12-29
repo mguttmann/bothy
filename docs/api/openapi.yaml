@@ -95,6 +95,8 @@ tags:
   description: 'Connected hosts for the terminal: registration, pairing, fingerprint, LLM login declaration (I6).'
 - name: Terminal
   description: Terminal sessions on connected hosts; the stream itself is end-to-end encrypted and runs over the channels in asyncapi.yaml.
+- name: Cloud
+  description: 'Cloud sessions of the owner: place of a run, accounts, sessions, log, wishes and the report of the local services.'
 - name: Webhook events
   description: Events delivered to subscribed apps (Standard Webhooks).
 
@@ -21633,6 +21635,902 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /cloud/places:
+    get:
+      operationId: listCloudPlaces
+      summary: List the switches cloud or local
+      tags: [Cloud]
+      description: |-
+        Every channel and thread that does not inherit its place, with the default of the instance (docs/spec/28-cloud-agents.md 16). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.place.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudPlacePage'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    default_place: local
+                    items:
+                    - channel_id: 0192f4a0-7b1c-7c01-8a04-5b6c7d8e9f04
+                      place: cloud
+                      updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /channels/{channel_id}/cloud-place:
+    get:
+      operationId: getChannelCloudPlace
+      summary: Read the place of a channel
+      tags: [Cloud]
+      description: |-
+        The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.place.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/ChannelIdPath'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudPlace'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    channel_id: 0192f4a0-7b1c-7c01-8a04-5b6c7d8e9f04
+                    place: local
+                    reason: Needs the screen of this computer
+                    effective: local
+                    source: channel
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setChannelCloudPlace
+      summary: Set the place of a channel
+      tags: [Cloud]
+      description: |-
+        Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.place.set
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/ChannelIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudPlacePut'
+            examples:
+              default:
+                summary: Request
+                value:
+                  place: local
+                  reason: Needs the screen of this computer
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudPlace'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    channel_id: 0192f4a0-7b1c-7c01-8a04-5b6c7d8e9f04
+                    place: local
+                    reason: Needs the screen of this computer
+                    effective: local
+                    source: channel
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /threads/{thread_id}/cloud-place:
+    get:
+      operationId: getThreadCloudPlace
+      summary: Read the place of a thread
+      tags: [Cloud]
+      description: |-
+        The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.place.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/ThreadIdPath'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudPlace'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    place: local
+                    reason: Needs the screen of this computer
+                    effective: local
+                    source: thread
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setThreadCloudPlace
+      summary: Set the place of a thread
+      tags: [Cloud]
+      description: |-
+        Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.place.set
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/ThreadIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudPlacePut'
+            examples:
+              default:
+                summary: Request
+                value:
+                  place: local
+                  reason: Needs the screen of this computer
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudPlace'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    place: local
+                    reason: Needs the screen of this computer
+                    effective: local
+                    source: thread
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /runs/{run_id}/cloud-place:
+    get:
+      operationId: getRunCloudPlace
+      summary: Read where the session of a run works
+      tags: [Agent runtime]
+      description: |-
+        Only the agent of the run. The runner asks before it starts or resumes a session (docs/spec/28-cloud-agents.md 16.3). The first that applies: a run that no active owner triggered, judged at the time of the question, works `local` (`source: run`), also when its thread has a cloud session, which it then must not resume: it starts a new local session. An existing session keeps its place (`source: session`). Otherwise the switch of the thread, of the channel or the default applies.
+
+        Before the runner passes a person's input into a session that already runs in the cloud, it asks again with `message_id` (a follow-up) or `interaction_id` (16.4). Then the author of that input must be an active owner too. Any answer but `place: cloud` means: do not pass it on. 404 for an input that does not belong to the run.
+
+        A runner works locally when the server does not know this operation (404).
+      x-authz-action: cloud.run_place.read
+      x-rate-limit-class: rl.agent_runtime
+      parameters:
+      - $ref: '#/components/parameters/RunIdPath'
+      - name: message_id
+        in: query
+        description: A follow-up of this run; the answer is for passing it on. Not together with `interaction_id`.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: interaction_id
+        in: query
+        description: An interaction with a card of this agent in the thread of the run; the answer is for passing it on.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudRunPlace'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    place: local
+                    source: default
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/settings:
+    get:
+      operationId: getCloudSettings
+      summary: Read the wishes for cloud sessions
+      tags: [Cloud]
+      description: |-
+        Pause of new starts, default place and limits (docs/spec/28-cloud-agents.md 17.4). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.settings.read
+      x-rate-limit-class: rl.read
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSettings'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    starts_paused: false
+                    default_place: local
+                    max_sessions: 4
+                    version: 2
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCloudSettings
+      summary: Set the wishes for cloud sessions
+      tags: [Cloud]
+      description: |-
+        Replaces all wishes. An absent limit means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.settings.set
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/IfMatchRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudSettingsPut'
+            examples:
+              default:
+                summary: Request
+                value:
+                  starts_paused: false
+                  default_place: local
+                  max_sessions: 4
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSettings'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    starts_paused: false
+                    default_place: local
+                    max_sessions: 4
+                    version: 2
+                    updated_at: '2026-12-29T09:30:00.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/accounts:
+    get:
+      operationId: listCloudAccounts
+      summary: List the accounts
+      tags: [Cloud]
+      description: |-
+        The accounts the local services reported, by label, with the used share and reset of both windows and the login expiry (docs/spec/28-cloud-agents.md 17.1). Never an email address, an organization, an ID of the provider or anything of a login. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.read
+      x-rate-limit-class: rl.read
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccountList'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    items:
+                    - id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                      label: Example account
+                      cloud_enabled: true
+                      local_login: available
+                      paused: false
+                      usage:
+                        read_at: '2026-12-29T09:30:00.000Z'
+                        five_hour:
+                          used_percent: 40
+                          resets_at: '2026-12-29T13:00:00.000Z'
+                        seven_day:
+                          used_percent: 12
+                          resets_at: '2027-01-02T08:00:00.000Z'
+                      login_expires_at: '2027-01-20T08:00:00.000Z'
+                      reported_at: '2026-12-29T09:30:01.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/accounts/{account_id}/pause:
+    put:
+      operationId: setCloudAccountPause
+      summary: Pause an account or end its pause
+      tags: [Cloud]
+      description: |-
+        A wish that the services read with their next report: the account takes no new cloud session. Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.pause
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/CloudAccountIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudAccountPausePut'
+            examples:
+              default:
+                summary: Request
+                value:
+                  paused: true
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudAccount'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    label: Example account
+                    cloud_enabled: true
+                    local_login: available
+                    paused: true
+                    usage:
+                      read_at: '2026-12-29T09:30:00.000Z'
+                      five_hour:
+                        used_percent: 40
+                        resets_at: '2026-12-29T13:00:00.000Z'
+                      seven_day:
+                        used_percent: 12
+                        resets_at: '2027-01-02T08:00:00.000Z'
+                    login_expires_at: '2027-01-20T08:00:00.000Z'
+                    reported_at: '2026-12-29T09:30:01.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/accounts/{account_id}/usage:
+    get:
+      operationId: listCloudAccountUsage
+      summary: Usage history of an account
+      tags: [Cloud]
+      description: |-
+        One item per hour with a reading, oldest first: the highest used share of each window in that hour. The range is at most 31 days (docs/spec/28-cloud-agents.md 17.1). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.account.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/CloudAccountIdPath'
+      - name: from
+        in: query
+        description: Start of the range (inclusive).
+        required: true
+        schema:
+          $ref: '#/components/schemas/Timestamp'
+      - name: to
+        in: query
+        description: End of the range (exclusive).
+        required: true
+        schema:
+          $ref: '#/components/schemas/Timestamp'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudUsageHistory'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    items:
+                    - hour: '2026-12-29T09:00:00.000Z'
+                      five_hour_percent: 40
+                      seven_day_percent: 12
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/sessions:
+    get:
+      operationId: listCloudSessions
+      summary: List the cloud sessions
+      tags: [Cloud]
+      description: |-
+        Newest first (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.session.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      - name: open
+        in: query
+        description: '`true` for sessions whose run is queued or running, `false` for ended ones; without it, all.'
+        schema:
+          type: boolean
+      - name: actor
+        in: query
+        description: Only sessions in a state in which this actor has to act.
+        schema:
+          $ref: '#/components/schemas/CloudActor'
+      - name: thread_id
+        in: query
+        description: Only sessions of this thread.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSessionPage'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    items:
+                    - id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                      state: working
+                      run_state: running
+                      actor: nobody
+                      state_since: '2026-12-29T09:31:00.000Z'
+                      thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                      account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                      branch: work/example
+                      session_ref: session_EXAMPLE0001
+                      url: https://claude.ai/code/session_EXAMPLE0001
+                      created_at: '2026-12-29T09:30:30.000Z'
+                      reported_at: '2026-12-29T09:31:01.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/sessions/{cloud_session_id}:
+    get:
+      operationId: getCloudSession
+      summary: Read a cloud session
+      tags: [Cloud]
+      description: |-
+        One cloud session (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.session.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/CloudSessionIdPath'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudSession'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                    state: working
+                    run_state: running
+                    actor: nobody
+                    state_since: '2026-12-29T09:31:00.000Z'
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    branch: work/example
+                    session_ref: session_EXAMPLE0001
+                    url: https://claude.ai/code/session_EXAMPLE0001
+                    created_at: '2026-12-29T09:30:30.000Z'
+                    reported_at: '2026-12-29T09:31:01.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/log:
+    get:
+      operationId: listCloudLog
+      summary: List what Bothy started, changed or stopped
+      tags: [Cloud]
+      description: |-
+        Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. Only an active owner in a session (07 2.16).
+      x-authz-action: cloud.log.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudLogPage'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    items:
+                    - id: 0192f4a0-7b1c-7d33-8a03-5b6c7d8e9f03
+                      occurred_at: '2026-12-29T09:30:30.000Z'
+                      action: started
+                      subject: session
+                      subject_id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                      code: session_launched
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/runs/{run_id}:
+    get:
+      operationId: checkCloudRun
+      summary: Check the run an order names
+      tags: [Cloud]
+      description: |-
+        For the cloud service, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.6). 200 means that an active owner of the instance, judged now, triggered this run; `active` tells whether it still runs. A run that does not exist, one that nobody or somebody else triggered, one whose person is no owner any more, and one in a deleted thread or channel get the same 404. The service accepts an order only for 200 with `active: true`.
+      x-authz-action: cloud.run.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/RunIdPath'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudRunCheck'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    run_id: 0192f4a0-7b1c-7e44-8a04-5b6c7d8e9f04
+                    active: true
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    channel_id: 0192f4a0-7b1c-7c01-8a06-5b6c7d8e9f06
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /cloud/reports:
+    post:
+      operationId: submitCloudReport
+      summary: Report accounts, cloud sessions and log entries
+      tags: [Cloud]
+      description: |-
+        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
+      x-authz-action: cloud.report.submit
+      x-rate-limit-class: rl.write
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloudReport'
+            examples:
+              default:
+                summary: Request
+                value:
+                  accounts:
+                  - id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    label: Example account
+                    cloud_enabled: true
+                    local_login: available
+                    usage:
+                      read_at: '2026-12-29T09:30:00.000Z'
+                      five_hour:
+                        used_percent: 40
+                        resets_at: '2026-12-29T13:00:00.000Z'
+                  sessions:
+                  - id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                    state: working
+                    changed_at: '2026-12-29T09:31:00.000Z'
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    account_id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
+                    branch: work/example
+                    session_ref: session_EXAMPLE0001
+                  log:
+                  - id: 0192f4a0-7b1c-7d33-8a03-5b6c7d8e9f03
+                    occurred_at: '2026-12-29T09:30:30.000Z'
+                    action: started
+                    subject: session
+                    subject_id: 0192f4a0-7b1c-7d22-8a02-5b6c7d8e9f02
+                    code: session_launched
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudWishes'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    settings:
+                      starts_paused: false
+                      default_place: local
+                      max_sessions: 4
+                      version: 2
+                      updated_at: '2026-12-29T09:30:00.000Z'
+                    paused_account_ids: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
   /hosts/{host_id}/terminal/sessions:
     post:
       operationId: openTerminalSession
@@ -24283,6 +25181,18 @@ components:
       description: Only computer sessions in this state; without it, all states.
       schema:
         $ref: '#/components/schemas/ComputerSessionState'
+    CloudAccountIdPath:
+      name: account_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    CloudSessionIdPath:
+      name: cloud_session_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
     ConsumerPath:
       name: consumer
       in: path
@@ -26614,6 +27524,7 @@ components:
       - users:read
       - events:subscribe
       - costs:reconcile
+      - cloud:report
     Group:
       type: object
       required: [id, name, description, source, member_count, created_at]
@@ -36489,6 +37400,528 @@ components:
           description: 'Version of the session row, raised by every change.'
           type: integer
           format: int64
+    CloudPlaceValue:
+      description: 'Where a session works.'
+      type: string
+      enum: [cloud, local]
+    CloudPlaceChoice:
+      description: 'A switch: a place, or the place of the level above.'
+      type: string
+      enum: [inherit, cloud, local]
+    CloudPlaceSource:
+      description: 'The level whose switch applies.'
+      type: string
+      enum: [thread, channel, default]
+    CloudRunPlaceSource:
+      description: 'What decided the place of a run: the run itself (no active owner triggered it or gave the named input), its existing session, or a switch.'
+      type: string
+      enum: [session, run, thread, channel, default]
+    CloudLocalLogin:
+      description: '`none`: the local machines cannot use this login; `available`: they can switch to it; `active`: they use it now. At most one account is `active`.'
+      type: string
+      enum: [none, available, active]
+    CloudSessionState:
+      description: 'State of a cloud session (docs/spec/28-cloud-agents.md 10).'
+      type: string
+      enum: [waiting_place, waiting_account, starts_paused, launching, launch_failed, unknown_dialog, starting, working, sending, message_unclear, unreadable, settling, limit_reached, login_expired, machine_lost, finished, finished_without_marker, stopping, stopped, out_of_time]
+    CloudRunState:
+      description: 'State of the run that belongs to a state of a cloud session.'
+      type: string
+      enum: [queued, running, completed, failed, cancelled]
+    CloudActor:
+      description: 'Who has to act in a state.'
+      type: string
+      enum: [nobody, owner]
+    CloudLogAction:
+      description: 'What Bothy did.'
+      type: string
+      enum: [started, changed, stopped]
+    CloudLogSubject:
+      description: 'What it did it to.'
+      type: string
+      enum: [session, account, service]
+    CloudPlacePut:
+      description: 'Request of `cloud.place.set`.'
+      type: object
+      additionalProperties: false
+      required: [place]
+      properties:
+        place:
+          description: 'The switch.'
+          $ref: '#/components/schemas/CloudPlaceChoice'
+        reason:
+          description: 'Why, for example why this work stays local; not stored for `inherit`.'
+          type: string
+          minLength: 1
+          maxLength: 200
+    CloudPlace:
+      description: 'The switch of one channel or thread and the place that applies to a session that starts now. Exactly one of `channel_id` and `thread_id` is set.'
+      type: object
+      required: [place, effective, source]
+      properties:
+        channel_id:
+          description: 'The channel.'
+          $ref: '#/components/schemas/Uuid'
+        thread_id:
+          description: 'The thread.'
+          $ref: '#/components/schemas/Uuid'
+        place:
+          description: 'The own switch.'
+          $ref: '#/components/schemas/CloudPlaceChoice'
+        reason:
+          description: 'Reason of the own switch.'
+          type: string
+          minLength: 1
+          maxLength: 200
+        effective:
+          description: 'The place after inheritance.'
+          $ref: '#/components/schemas/CloudPlaceValue'
+        source:
+          description: 'The level that decided.'
+          $ref: '#/components/schemas/CloudPlaceSource'
+        updated_at:
+          description: 'Last change of the own switch; absent for `inherit`.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudPlaceSetting:
+      description: 'One switch that is not `inherit`. Exactly one of `channel_id` and `thread_id` is set.'
+      type: object
+      required: [place, updated_at]
+      properties:
+        channel_id:
+          description: 'The channel.'
+          $ref: '#/components/schemas/Uuid'
+        thread_id:
+          description: 'The thread.'
+          $ref: '#/components/schemas/Uuid'
+        place:
+          description: 'The place.'
+          $ref: '#/components/schemas/CloudPlaceValue'
+        reason:
+          description: 'Why.'
+          type: string
+          minLength: 1
+          maxLength: 200
+        updated_at:
+          description: 'Last change.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudPlacePage:
+      description: 'One page of switches.'
+      type: object
+      required: [default_place, items]
+      properties:
+        default_place:
+          description: 'Place of a channel without an own switch.'
+          $ref: '#/components/schemas/CloudPlaceValue'
+        items:
+          description: 'The switches.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudPlaceSetting'
+        next_cursor:
+          description: 'Absent on the last page.'
+          $ref: '#/components/schemas/Cursor'
+    CloudRunPlace:
+      description: 'Where the session of a run works.'
+      type: object
+      required: [place, source]
+      properties:
+        place:
+          description: 'The place.'
+          $ref: '#/components/schemas/CloudPlaceValue'
+        source:
+          description: 'What decided.'
+          $ref: '#/components/schemas/CloudRunPlaceSource'
+    CloudSettingsPut:
+      description: 'Request of `cloud.settings.set`: all wishes; an absent limit means the own value of the cloud service.'
+      type: object
+      additionalProperties: false
+      required: [starts_paused, default_place]
+      properties:
+        starts_paused:
+          description: 'No new cloud session starts while true.'
+          type: boolean
+        default_place:
+          description: 'Place of a channel without an own switch.'
+          $ref: '#/components/schemas/CloudPlaceValue'
+        max_sessions:
+          description: 'Most cloud sessions at the same time.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+        max_sessions_per_account:
+          description: 'Most cloud sessions at the same time on one account.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+        max_orders_per_run:
+          description: 'Most orders of one run.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+        max_orders_per_day:
+          description: 'Most orders of one day.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+    CloudSettings:
+      description: 'The wishes of the owner for cloud sessions. An absent limit means the own value of the cloud service.'
+      type: object
+      required: [starts_paused, default_place, version, updated_at]
+      properties:
+        starts_paused:
+          description: 'No new cloud session starts while true.'
+          type: boolean
+        default_place:
+          description: 'Place of a channel without an own switch.'
+          $ref: '#/components/schemas/CloudPlaceValue'
+        max_sessions:
+          description: 'Most cloud sessions at the same time.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+        max_sessions_per_account:
+          description: 'Most cloud sessions at the same time on one account.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+        max_orders_per_run:
+          description: 'Most orders of one run.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+        max_orders_per_day:
+          description: 'Most orders of one day.'
+          type: integer
+          minimum: 1
+          maximum: 10000
+        version:
+          description: 'Version for `If-Match`.'
+          type: integer
+          format: int64
+        updated_at:
+          description: 'Last change.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudUsageWindow:
+      description: 'One usage window of an account.'
+      type: object
+      additionalProperties: false
+      required: [used_percent]
+      properties:
+        used_percent:
+          description: 'Used share.'
+          type: integer
+          minimum: 0
+          maximum: 100
+        resets_at:
+          description: 'Time of the reset; absent when unknown.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudUsage:
+      description: 'A reading of the usage of an account.'
+      type: object
+      additionalProperties: false
+      required: [read_at]
+      properties:
+        read_at:
+          description: 'Time of the reading. An old reading counts as unknown.'
+          $ref: '#/components/schemas/Timestamp'
+        five_hour:
+          description: 'The window of five hours; absent when it was not readable.'
+          $ref: '#/components/schemas/CloudUsageWindow'
+        seven_day:
+          description: 'The window of seven days; absent when it was not readable.'
+          $ref: '#/components/schemas/CloudUsageWindow'
+    CloudAccount:
+      description: 'An account of the owner. Never an email address, an organization, an ID of the provider or anything of a login.'
+      type: object
+      required: [id, label, cloud_enabled, local_login, paused, reported_at]
+      properties:
+        id:
+          description: 'ID that the local service chose, never an ID of the provider.'
+          $ref: '#/components/schemas/Uuid'
+        label:
+          description: 'Name the owner chose; never an email address, so `@` is refused.'
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[^@]+$'
+        cloud_enabled:
+          description: 'The account may take cloud sessions.'
+          type: boolean
+        local_login:
+          description: 'Whether the local machines can use the login of this account, and whether they use it now.'
+          $ref: '#/components/schemas/CloudLocalLogin'
+        paused:
+          description: 'The owner paused the account for new cloud sessions. It does not move the local login.'
+          type: boolean
+        usage:
+          description: 'Last reading; absent before the first one.'
+          $ref: '#/components/schemas/CloudUsage'
+        login_expires_at:
+          description: 'When the login expires; absent when unknown.'
+          $ref: '#/components/schemas/Timestamp'
+        reported_at:
+          description: 'Last report.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudAccountList:
+      description: 'The accounts by label.'
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: 'The accounts.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudAccount'
+    CloudAccountPausePut:
+      description: 'Request of `cloud.account.pause`.'
+      type: object
+      additionalProperties: false
+      required: [paused]
+      properties:
+        paused:
+          description: 'Whether the account is paused.'
+          type: boolean
+    CloudUsageHour:
+      description: 'The highest used share of each window in one hour.'
+      type: object
+      required: [hour]
+      properties:
+        hour:
+          description: 'Start of the hour.'
+          $ref: '#/components/schemas/Timestamp'
+        five_hour_percent:
+          description: 'Window of five hours; absent without a reading.'
+          type: integer
+          minimum: 0
+          maximum: 100
+        seven_day_percent:
+          description: 'Window of seven days; absent without a reading.'
+          type: integer
+          minimum: 0
+          maximum: 100
+    CloudUsageHistory:
+      description: 'Usage history of one account, oldest first.'
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: 'The hours with a reading.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudUsageHour'
+    CloudSession:
+      description: 'A cloud session.'
+      type: object
+      required: [id, state, run_state, actor, state_since, created_at, reported_at]
+      properties:
+        id:
+          description: 'ID that the cloud service chose.'
+          $ref: '#/components/schemas/Uuid'
+        state:
+          description: 'State.'
+          $ref: '#/components/schemas/CloudSessionState'
+        run_state:
+          description: 'State of the run that belongs to it.'
+          $ref: '#/components/schemas/CloudRunState'
+        actor:
+          description: 'Who has to act.'
+          $ref: '#/components/schemas/CloudActor'
+        state_since:
+          description: 'When the session entered the state.'
+          $ref: '#/components/schemas/Timestamp'
+        thread_id:
+          description: 'Thread the session works for.'
+          $ref: '#/components/schemas/Uuid'
+        account_id:
+          description: 'Account the session runs on.'
+          $ref: '#/components/schemas/Uuid'
+        branch:
+          description: 'Branch with the result.'
+          type: string
+          maxLength: 255
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
+        session_ref:
+          description: 'ID of the session at the provider; absent until it is known.'
+          type: string
+          pattern: '^session_[A-Za-z0-9_-]{1,128}$'
+        url:
+          description: 'Address of the session on claude.ai, made from `session_ref`.'
+          type: string
+          format: uri
+        created_at:
+          description: 'First report.'
+          $ref: '#/components/schemas/Timestamp'
+        reported_at:
+          description: 'Last report.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudSessionPage:
+      description: 'One page of cloud sessions.'
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: 'The sessions.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudSession'
+        next_cursor:
+          description: 'Absent on the last page.'
+          $ref: '#/components/schemas/Cursor'
+    CloudLogEntry:
+      description: 'One entry of the log.'
+      type: object
+      additionalProperties: false
+      required: [id, occurred_at, action, subject, code]
+      properties:
+        id:
+          description: 'ID that the service chose.'
+          $ref: '#/components/schemas/Uuid'
+        occurred_at:
+          description: 'When.'
+          $ref: '#/components/schemas/Timestamp'
+        action:
+          description: 'What Bothy did.'
+          $ref: '#/components/schemas/CloudLogAction'
+        subject:
+          description: 'To what.'
+          $ref: '#/components/schemas/CloudLogSubject'
+        subject_id:
+          description: 'The session or account; absent for `service`.'
+          $ref: '#/components/schemas/Uuid'
+        code:
+          description: 'Machine-readable detail, for example `session_launched`; never free text.'
+          type: string
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]*$'
+    CloudLogPage:
+      description: 'One page of the log.'
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: 'The entries.'
+          type: array
+          items:
+            $ref: '#/components/schemas/CloudLogEntry'
+        next_cursor:
+          description: 'Absent on the last page.'
+          $ref: '#/components/schemas/Cursor'
+    CloudAccountReport:
+      description: 'The state of one account in a report.'
+      type: object
+      additionalProperties: false
+      required: [id, label, cloud_enabled, local_login]
+      properties:
+        id:
+          description: 'ID that the local service chose, never an ID of the provider.'
+          $ref: '#/components/schemas/Uuid'
+        label:
+          description: 'Name the owner chose; never an email address, so `@` is refused.'
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[^@]+$'
+        cloud_enabled:
+          description: 'The account may take cloud sessions.'
+          type: boolean
+        local_login:
+          description: 'Whether the local machines can use the login of this account, and whether they use it now.'
+          $ref: '#/components/schemas/CloudLocalLogin'
+        usage:
+          description: 'A new reading; absent keeps the stored one.'
+          $ref: '#/components/schemas/CloudUsage'
+        login_expires_at:
+          description: 'When the login expires; absent when unknown.'
+          $ref: '#/components/schemas/Timestamp'
+    CloudSessionReport:
+      description: 'The whole current state of one cloud session in a report.'
+      type: object
+      additionalProperties: false
+      required: [id, state, changed_at]
+      properties:
+        id:
+          description: 'ID that the cloud service chose.'
+          $ref: '#/components/schemas/Uuid'
+        state:
+          description: 'State.'
+          $ref: '#/components/schemas/CloudSessionState'
+        changed_at:
+          description: 'When this entry last changed at the service; an older entry than the stored one is skipped.'
+          $ref: '#/components/schemas/Timestamp'
+        thread_id:
+          description: 'Thread the session works for.'
+          $ref: '#/components/schemas/Uuid'
+        account_id:
+          description: 'Account the session runs on.'
+          $ref: '#/components/schemas/Uuid'
+        branch:
+          description: 'Branch with the result.'
+          type: string
+          maxLength: 255
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
+        session_ref:
+          description: 'ID of the session at the provider; absent until it is known.'
+          type: string
+          pattern: '^session_[A-Za-z0-9_-]{1,128}$'
+    CloudReport:
+      description: 'Report of a local service. Every member is optional.'
+      type: object
+      additionalProperties: false
+      properties:
+        accounts:
+          description: 'Accounts to create or replace. At most one is `active`; it ends the active login of every other account.'
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CloudAccountReport'
+        removed_account_ids:
+          description: 'Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.'
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/Uuid'
+        sessions:
+          description: 'Cloud sessions to create or replace.'
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/CloudSessionReport'
+        log:
+          description: 'New log entries.'
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/CloudLogEntry'
+    CloudRunCheck:
+      description: 'A run that an active owner of the instance triggered.'
+      type: object
+      required: [run_id, active, thread_id, channel_id]
+      properties:
+        run_id:
+          description: 'The run.'
+          $ref: '#/components/schemas/Uuid'
+        active:
+          description: 'True while the run is `queued`, `running` or `waiting_input`; false once it ended.'
+          type: boolean
+        thread_id:
+          description: 'The thread the run works in.'
+          $ref: '#/components/schemas/Uuid'
+        channel_id:
+          description: 'The channel of that thread.'
+          $ref: '#/components/schemas/Uuid'
+    CloudWishes:
+      description: 'What the services have to respect.'
+      type: object
+      required: [settings, paused_account_ids]
+      properties:
+        settings:
+          description: 'Pause, default place and limits.'
+          $ref: '#/components/schemas/CloudSettings'
+        paused_account_ids:
+          description: 'Accounts the owner paused.'
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
     ComputerSessionList:
       description: 'Computer sessions of the owner (`computer.session.read`).'
       type: object
