@@ -142,17 +142,30 @@ func (r *Repository) PauseAccount(ctx context.Context, id ids.ID, paused bool) (
 // PutAccount implements app.Repository.
 func (r *Repository) PutAccount(ctx context.Context, a cloud.Account) error {
 	return r.write(ctx, "storing an account", func(q *sqlcgen.Queries) error {
-		return q.UpsertAccount(ctx, sqlcgen.UpsertAccountParams{ID: pg.UUID(a.ID), Label: a.Label, Use: a.Use, ActiveLocal: a.ActiveLocal,
-			UsageReadAt: optionalTime(a.Usage.ReadAt), FiveHourPercent: percent(a.Usage.FiveHour.Percent),
+		return q.UpsertAccount(ctx, sqlcgen.UpsertAccountParams{ID: pg.UUID(a.ID), Label: a.Label, CloudEnabled: a.CloudEnabled,
+			LocalLogin: a.LocalLogin, UsageReadAt: optionalTime(a.Usage.ReadAt), FiveHourPercent: percent(a.Usage.FiveHour.Percent),
 			FiveHourResetsAt: optionalTime(a.Usage.FiveHour.ResetsAt), SevenDayPercent: percent(a.Usage.SevenDay.Percent),
 			SevenDayResetsAt: optionalTime(a.Usage.SevenDay.ResetsAt), LoginExpiresAt: optionalTime(a.LoginExpiresAt),
 			UpdatedAt: pg.Timestamptz(a.ReportedAt)})
 	})
 }
 
-// DeleteAccount implements app.Repository.
-func (r *Repository) DeleteAccount(ctx context.Context, id ids.ID) error {
-	return r.write(ctx, "deleting an account", func(q *sqlcgen.Queries) error { return q.DeleteAccount(ctx, pg.UUID(id)) })
+// EndActiveLogin implements app.Repository.
+func (r *Repository) EndActiveLogin(ctx context.Context, except ids.ID) error {
+	return r.write(ctx, "ending the active login", func(q *sqlcgen.Queries) error { return q.EndActiveLogin(ctx, pg.UUID(except)) })
+}
+
+// RemoveAccount implements app.Repository.
+func (r *Repository) RemoveAccount(ctx context.Context, id ids.ID, at time.Time) error {
+	return r.write(ctx, "removing an account", func(q *sqlcgen.Queries) error {
+		if err := q.DeleteUsageOfAccount(ctx, pg.UUID(id)); err != nil {
+			return err
+		}
+		if err := q.DeleteAccount(ctx, pg.UUID(id)); err != nil {
+			return err
+		}
+		return q.KeepPauseOfAccount(ctx, sqlcgen.KeepPauseOfAccountParams{ID: pg.UUID(id), RemovedAt: pg.Timestamptz(at)})
+	})
 }
 
 // AddUsage implements app.Repository.
@@ -220,7 +233,7 @@ func toPlace(p sqlcgen.CloudPlace) cloud.PlaceSetting {
 }
 
 func toAccount(a sqlcgen.CloudAccount) cloud.Account {
-	return cloud.Account{ID: pg.IDOf(a.ID), Label: a.Label, Use: a.Use, ActiveLocal: a.ActiveLocal, Paused: a.Paused,
+	return cloud.Account{ID: pg.IDOf(a.ID), Label: a.Label, CloudEnabled: a.CloudEnabled, LocalLogin: a.LocalLogin, Paused: a.Paused,
 		Usage: cloud.Usage{ReadAt: pg.TimeOf(a.UsageReadAt),
 			FiveHour: cloud.Window{Percent: percentOf(a.FiveHourPercent), ResetsAt: pg.TimeOf(a.FiveHourResetsAt)},
 			SevenDay: cloud.Window{Percent: percentOf(a.SevenDayPercent), ResetsAt: pg.TimeOf(a.SevenDayResetsAt)}},

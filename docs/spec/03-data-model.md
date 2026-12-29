@@ -3088,8 +3088,8 @@ Purpose: an account as the services report it, and the owner's wish `paused`. Mo
 |---|---|---|---|---|
 | `id` | `uuid` | no | | chosen by the service |
 | `label` | `text` | no | | 1 to 64 characters without `@` |
-| `use` | `text` | no | | `CHECK (use IN ('cloud','local'))` |
-| `active_local` | `boolean` | no | | active login of the host |
+| `cloud_enabled` | `boolean` | no | | may take cloud sessions |
+| `local_login` | `text` | no | | `CHECK (local_login IN ('none','available','active'))` |
 | `paused` | `boolean` | no | `false` | wish; a report never changes it |
 | `usage_read_at` | `timestamptz` | yes | | time of the reading |
 | `five_hour_percent` | `integer` | yes | | 0 to 100 |
@@ -3098,9 +3098,12 @@ Purpose: an account as the services report it, and the owner's wish `paused`. Mo
 | `seven_day_resets_at` | `timestamptz` | yes | | |
 | `login_expires_at` | `timestamptz` | yes | | |
 | `updated_at` | `timestamptz` | no | `now()` | last report |
+| `removed_at` | `timestamptz` | yes | | set for a removed account that is paused |
 
-PK: `id`. FK: none. Checks: percent and reset only with `usage_read_at`. Indexes: covered by the
-PK. Retention: `config` (removed by a report).
+PK: `id`. FK: none. Checks: percent and reset only with `usage_read_at`; `removed_at IS NULL OR
+(paused AND local_login = 'none')`. Unique: `local_login` `WHERE local_login = 'active'`.
+Retention: `config`: a report removes the row; a paused one keeps only its ID and the pause, so the
+pause holds when the account comes back.
 
 #### `cloud_account_usage`
 
@@ -3128,7 +3131,7 @@ Purpose: a cloud session as the cloud service reports it. Module: `cloud`.
 | `state_since` | `timestamptz` | no | | |
 | `thread_id` | `uuid` | yes | | |
 | `account_id` | `uuid` | yes | | no FK: the session stays after its account |
-| `branch` | `text` | yes | | 1 to 255 characters |
+| `branch` | `text` | yes | | 1 to 255 of the letters, digits, `.`, `_`, `/` and `-`, the first a letter or digit |
 | `session_ref` | `text` | yes | | session ID `session_...` of the provider |
 | `changed_at` | `timestamptz` | no | | last change at the service; an older report is skipped |
 | `created_at` | `timestamptz` | no | `now()` | first report |

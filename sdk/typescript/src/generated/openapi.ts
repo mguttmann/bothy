@@ -6012,7 +6012,11 @@ export interface paths {
         };
         /**
          * Read where the session of a run works
-         * @description Only the agent of the run. The runner asks before it starts a session (docs/spec/28-cloud-agents.md 16.3): an existing session keeps its place (`source: session`), a run that no active owner triggered works `local` (`source: run`), otherwise the switch of the thread, of the channel or the default applies. A runner works locally when the server does not know this operation (404).
+         * @description Only the agent of the run. The runner asks before it starts or resumes a session (docs/spec/28-cloud-agents.md 16.3). The first that applies: a run that no active owner triggered, judged at the time of the question, works `local` (`source: run`), also when its thread has a cloud session, which it then must not resume: it starts a new local session. An existing session keeps its place (`source: session`). Otherwise the switch of the thread, of the channel or the default applies.
+         *
+         *     Before the runner passes a person's input into a session that already runs in the cloud, it asks again with `message_id` (a follow-up) or `interaction_id` (16.4). Then the author of that input must be an active owner too. Any answer but `place: cloud` means: do not pass it on. 404 for an input that does not belong to the run.
+         *
+         *     A runner works locally when the server does not know this operation (404).
          */
         get: operations["getRunCloudPlace"];
         put?: never;
@@ -6077,7 +6081,7 @@ export interface paths {
         get?: never;
         /**
          * Pause an account or end its pause
-         * @description A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+         * @description A wish that the services read with their next report: the account takes no new cloud session. Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
          */
         put: operations["setCloudAccountPause"];
         post?: never;
@@ -6167,6 +6171,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cloud/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check the run an order names
+         * @description For the cloud service, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.6). 200 means that an active owner of the instance, judged now, triggered this run; `active` tells whether it still runs. A run that does not exist, one that nobody or somebody else triggered, one whose person is no owner any more, and one in a deleted thread or channel get the same 404. The service accepts an order only for 200 with `active: true`.
+         */
+        get: operations["checkCloudRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cloud/reports": {
         parameters: {
             query?: never;
@@ -6178,7 +6202,7 @@ export interface paths {
         put?: never;
         /**
          * Report accounts, cloud sessions and log entries
-         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
          */
         post: operations["submitCloudReport"];
         delete?: never;
@@ -13785,15 +13809,15 @@ export interface components {
          */
         CloudPlaceSource: "thread" | "channel" | "default";
         /**
-         * @description What decided the place of a run: its existing session, the run itself (no active owner triggered it), or a switch.
+         * @description What decided the place of a run: the run itself (no active owner triggered it or gave the named input), its existing session, or a switch.
          * @enum {string}
          */
         CloudRunPlaceSource: "session" | "run" | "thread" | "channel" | "default";
         /**
-         * @description `cloud`: a login for cloud sessions; `local`: a login of the local machines.
+         * @description `none`: the local machines cannot use this login; `available`: they can switch to it; `active`: they use it now. At most one account is `active`.
          * @enum {string}
          */
-        CloudAccountUse: "cloud" | "local";
+        CloudLocalLogin: "none" | "available" | "active";
         /**
          * @description State of a cloud session (docs/spec/28-cloud-agents.md 10).
          * @enum {string}
@@ -13931,11 +13955,11 @@ export interface components {
             id: components["schemas"]["Uuid"];
             /** @description Name the owner chose; never an email address, so `@` is refused. */
             label: string;
-            /** @description What the login is for. */
-            use: components["schemas"]["CloudAccountUse"];
-            /** @description This account is the active login of the local machines. */
-            active_local: boolean;
-            /** @description The owner paused the account. */
+            /** @description The account may take cloud sessions. */
+            cloud_enabled: boolean;
+            /** @description Whether the local machines can use the login of this account, and whether they use it now. */
+            local_login: components["schemas"]["CloudLocalLogin"];
+            /** @description The owner paused the account for new cloud sessions. It does not move the local login. */
             paused: boolean;
             /** @description Last reading; absent before the first one. */
             usage?: components["schemas"]["CloudUsage"];
@@ -14033,10 +14057,10 @@ export interface components {
             id: components["schemas"]["Uuid"];
             /** @description Name the owner chose; never an email address, so `@` is refused. */
             label: string;
-            /** @description What the login is for. */
-            use: components["schemas"]["CloudAccountUse"];
-            /** @description This account is the active login of the local machines. */
-            active_local: boolean;
+            /** @description The account may take cloud sessions. */
+            cloud_enabled: boolean;
+            /** @description Whether the local machines can use the login of this account, and whether they use it now. */
+            local_login: components["schemas"]["CloudLocalLogin"];
             /** @description A new reading; absent keeps the stored one. */
             usage?: components["schemas"]["CloudUsage"];
             /** @description When the login expires; absent when unknown. */
@@ -14061,14 +14085,25 @@ export interface components {
         };
         /** @description Report of a local service. Every member is optional. */
         CloudReport: {
-            /** @description Accounts to create or replace. */
+            /** @description Accounts to create or replace. At most one is `active`; it ends the active login of every other account. */
             accounts?: components["schemas"]["CloudAccountReport"][];
-            /** @description Accounts to remove with their usage history. */
+            /** @description Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back. */
             removed_account_ids?: components["schemas"]["Uuid"][];
             /** @description Cloud sessions to create or replace. */
             sessions?: components["schemas"]["CloudSessionReport"][];
             /** @description New log entries. */
             log?: components["schemas"]["CloudLogEntry"][];
+        };
+        /** @description A run that an active owner of the instance triggered. */
+        CloudRunCheck: {
+            /** @description The run. */
+            run_id: components["schemas"]["Uuid"];
+            /** @description True while the run is `queued`, `running` or `waiting_input`; false once it ended. */
+            active: boolean;
+            /** @description The thread the run works in. */
+            thread_id: components["schemas"]["Uuid"];
+            /** @description The channel of that thread. */
+            channel_id: components["schemas"]["Uuid"];
         };
         /** @description What the services have to respect. */
         CloudWishes: {
@@ -27453,7 +27488,12 @@ export interface operations {
     };
     getRunCloudPlace: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A follow-up of this run; the answer is for passing it on. Not together with `interaction_id`. */
+                message_id?: components["schemas"]["Uuid"];
+                /** @description An interaction with a card of this agent in the thread of the run; the answer is for passing it on. */
+                interaction_id?: components["schemas"]["Uuid"];
+            };
             header?: never;
             path: {
                 run_id: components["parameters"]["RunIdPath"];
@@ -27474,6 +27514,7 @@ export interface operations {
                     "application/json": components["schemas"]["CloudRunPlace"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -27741,6 +27782,37 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    checkCloudRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudRunCheck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

@@ -21895,11 +21895,25 @@ paths:
       summary: Read where the session of a run works
       tags: [Agent runtime]
       description: |-
-        Only the agent of the run. The runner asks before it starts a session (docs/spec/28-cloud-agents.md 16.3): an existing session keeps its place (`source: session`), a run that no active owner triggered works `local` (`source: run`), otherwise the switch of the thread, of the channel or the default applies. A runner works locally when the server does not know this operation (404).
+        Only the agent of the run. The runner asks before it starts or resumes a session (docs/spec/28-cloud-agents.md 16.3). The first that applies: a run that no active owner triggered, judged at the time of the question, works `local` (`source: run`), also when its thread has a cloud session, which it then must not resume: it starts a new local session. An existing session keeps its place (`source: session`). Otherwise the switch of the thread, of the channel or the default applies.
+
+        Before the runner passes a person's input into a session that already runs in the cloud, it asks again with `message_id` (a follow-up) or `interaction_id` (16.4). Then the author of that input must be an active owner too. Any answer but `place: cloud` means: do not pass it on. 404 for an input that does not belong to the run.
+
+        A runner works locally when the server does not know this operation (404).
       x-authz-action: cloud.run_place.read
       x-rate-limit-class: rl.agent_runtime
       parameters:
       - $ref: '#/components/parameters/RunIdPath'
+      - name: message_id
+        in: query
+        description: A follow-up of this run; the answer is for passing it on. Not together with `interaction_id`.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: interaction_id
+        in: query
+        description: An interaction with a card of this agent in the thread of the run; the answer is for passing it on.
+        schema:
+          $ref: '#/components/schemas/Uuid'
       responses:
         '200':
           description: OK.
@@ -21920,6 +21934,8 @@ paths:
                   value:
                     place: local
                     source: default
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -22066,8 +22082,8 @@ paths:
                     items:
                     - id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
                       label: Example account
-                      use: cloud
-                      active_local: false
+                      cloud_enabled: true
+                      local_login: available
                       paused: false
                       usage:
                         read_at: '2026-12-29T09:30:00.000Z'
@@ -22094,7 +22110,7 @@ paths:
       summary: Pause an account or end its pause
       tags: [Cloud]
       description: |-
-        A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+        A wish that the services read with their next report: the account takes no new cloud session. Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
       x-authz-action: cloud.account.pause
       x-rate-limit-class: rl.write
       parameters:
@@ -22130,8 +22146,8 @@ paths:
                   value:
                     id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
                     label: Example account
-                    use: cloud
-                    active_local: false
+                    cloud_enabled: true
+                    local_login: available
                     paused: true
                     usage:
                       read_at: '2026-12-29T09:30:00.000Z'
@@ -22383,13 +22399,59 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /cloud/runs/{run_id}:
+    get:
+      operationId: checkCloudRun
+      summary: Check the run an order names
+      tags: [Cloud]
+      description: |-
+        For the cloud service, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.6). 200 means that an active owner of the instance, judged now, triggered this run; `active` tells whether it still runs. A run that does not exist, one that nobody or somebody else triggered, one whose person is no owner any more, and one in a deleted thread or channel get the same 404. The service accepts an order only for 200 with `active: true`.
+      x-authz-action: cloud.run.read
+      x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/RunIdPath'
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudRunCheck'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    run_id: 0192f4a0-7b1c-7e44-8a04-5b6c7d8e9f04
+                    active: true
+                    thread_id: 0192f4a0-7b1c-7c02-8a05-5b6c7d8e9f05
+                    channel_id: 0192f4a0-7b1c-7c01-8a06-5b6c7d8e9f06
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+
   /cloud/reports:
     post:
       operationId: submitCloudReport
       summary: Report accounts, cloud sessions and log entries
       tags: [Cloud]
       description: |-
-        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+        For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
       x-authz-action: cloud.report.submit
       x-rate-limit-class: rl.write
       parameters:
@@ -22407,8 +22469,8 @@ paths:
                   accounts:
                   - id: 0192f4a0-7b1c-7d11-8a01-5b6c7d8e9f01
                     label: Example account
-                    use: cloud
-                    active_local: false
+                    cloud_enabled: true
+                    local_login: available
                     usage:
                       read_at: '2026-12-29T09:30:00.000Z'
                       five_hour:
@@ -37351,13 +37413,13 @@ components:
       type: string
       enum: [thread, channel, default]
     CloudRunPlaceSource:
-      description: 'What decided the place of a run: its existing session, the run itself (no active owner triggered it), or a switch.'
+      description: 'What decided the place of a run: the run itself (no active owner triggered it or gave the named input), its existing session, or a switch.'
       type: string
       enum: [session, run, thread, channel, default]
-    CloudAccountUse:
-      description: '`cloud`: a login for cloud sessions; `local`: a login of the local machines.'
+    CloudLocalLogin:
+      description: '`none`: the local machines cannot use this login; `available`: they can switch to it; `active`: they use it now. At most one account is `active`.'
       type: string
-      enum: [cloud, local]
+      enum: [none, available, active]
     CloudSessionState:
       description: 'State of a cloud session (docs/spec/28-cloud-agents.md 10).'
       type: string
@@ -37571,7 +37633,7 @@ components:
     CloudAccount:
       description: 'An account of the owner. Never an email address, an organization, an ID of the provider or anything of a login.'
       type: object
-      required: [id, label, use, active_local, paused, reported_at]
+      required: [id, label, cloud_enabled, local_login, paused, reported_at]
       properties:
         id:
           description: 'ID that the local service chose, never an ID of the provider.'
@@ -37582,14 +37644,14 @@ components:
           minLength: 1
           maxLength: 64
           pattern: '^[^@]+$'
-        use:
-          description: 'What the login is for.'
-          $ref: '#/components/schemas/CloudAccountUse'
-        active_local:
-          description: 'This account is the active login of the local machines.'
+        cloud_enabled:
+          description: 'The account may take cloud sessions.'
           type: boolean
+        local_login:
+          description: 'Whether the local machines can use the login of this account, and whether they use it now.'
+          $ref: '#/components/schemas/CloudLocalLogin'
         paused:
-          description: 'The owner paused the account.'
+          description: 'The owner paused the account for new cloud sessions. It does not move the local login.'
           type: boolean
         usage:
           description: 'Last reading; absent before the first one.'
@@ -37676,8 +37738,8 @@ components:
         branch:
           description: 'Branch with the result.'
           type: string
-          minLength: 1
           maxLength: 255
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
         session_ref:
           description: 'ID of the session at the provider; absent until it is known.'
           type: string
@@ -37748,7 +37810,7 @@ components:
       description: 'The state of one account in a report.'
       type: object
       additionalProperties: false
-      required: [id, label, use, active_local]
+      required: [id, label, cloud_enabled, local_login]
       properties:
         id:
           description: 'ID that the local service chose, never an ID of the provider.'
@@ -37759,12 +37821,12 @@ components:
           minLength: 1
           maxLength: 64
           pattern: '^[^@]+$'
-        use:
-          description: 'What the login is for.'
-          $ref: '#/components/schemas/CloudAccountUse'
-        active_local:
-          description: 'This account is the active login of the local machines.'
+        cloud_enabled:
+          description: 'The account may take cloud sessions.'
           type: boolean
+        local_login:
+          description: 'Whether the local machines can use the login of this account, and whether they use it now.'
+          $ref: '#/components/schemas/CloudLocalLogin'
         usage:
           description: 'A new reading; absent keeps the stored one.'
           $ref: '#/components/schemas/CloudUsage'
@@ -37795,8 +37857,8 @@ components:
         branch:
           description: 'Branch with the result.'
           type: string
-          minLength: 1
           maxLength: 255
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
         session_ref:
           description: 'ID of the session at the provider; absent until it is known.'
           type: string
@@ -37807,13 +37869,13 @@ components:
       additionalProperties: false
       properties:
         accounts:
-          description: 'Accounts to create or replace.'
+          description: 'Accounts to create or replace. At most one is `active`; it ends the active login of every other account.'
           type: array
           maxItems: 50
           items:
             $ref: '#/components/schemas/CloudAccountReport'
         removed_account_ids:
-          description: 'Accounts to remove with their usage history.'
+          description: 'Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.'
           type: array
           maxItems: 50
           items:
@@ -37830,6 +37892,23 @@ components:
           maxItems: 200
           items:
             $ref: '#/components/schemas/CloudLogEntry'
+    CloudRunCheck:
+      description: 'A run that an active owner of the instance triggered.'
+      type: object
+      required: [run_id, active, thread_id, channel_id]
+      properties:
+        run_id:
+          description: 'The run.'
+          $ref: '#/components/schemas/Uuid'
+        active:
+          description: 'True while the run is `queued`, `running` or `waiting_input`; false once it ended.'
+          type: boolean
+        thread_id:
+          description: 'The thread the run works in.'
+          $ref: '#/components/schemas/Uuid'
+        channel_id:
+          description: 'The channel of that thread.'
+          $ref: '#/components/schemas/Uuid'
     CloudWishes:
       description: 'What the services have to respect.'
       type: object

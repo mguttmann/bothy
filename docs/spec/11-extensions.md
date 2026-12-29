@@ -276,7 +276,7 @@ use:
 | `users:read` | resolving names |
 | `events:subscribe` | every subscribing app |
 | `costs:reconcile` | cost reconciliation ([10-backend-policy.md](10-backend-policy.md) 12.4; [ADR 0055](../adr/0055-cost-reconciliation-as-its-own-app-admin-key-never-in-the-server.md)) |
-| `cloud:report` | report of the local cloud services ([28-cloud-agents.md](28-cloud-agents.md) 17.5) |
+| `cloud:report` | report of the local cloud services and their check of a run ([28-cloud-agents.md](28-cloud-agents.md) 17.5 and 17.6) |
 
 Reason for both: grants say "where", scopes say "what". An app with `write` on a channel
 but without `messages:read` can post without reading along.

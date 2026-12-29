@@ -10,7 +10,7 @@ Where a new agent session works, and what the owner sees and wishes about the cl
 ## Code
 
 - `cloud.go`: the ports `Places`, `Overview` and `Reports` with their DTOs.
-- `domain/` (pure): `place.go` (`Resolve`: thread, then channel, then default), `states.go` (the states of a cloud session, chapter 28 section 10).
+- `domain/` (pure): `place.go` (`Resolve`: thread, then channel, then default), `states.go` (the states of a cloud session, chapter 28 section 10), `values.go` (forms of a secret, plausible times).
 - `app/`: `Service` implements the three ports. Every use case calls `authorize` first and writes the audit entry of its change in the same unit of work.
 - `adapters/postgres/`: queries, `sqlcgen/`, `Repository` and `Retention`.
 - `adapters/httpapi/`: the strict-server handlers.
@@ -48,7 +48,7 @@ Only this module writes and reads these tables by SQL (03-data-model.md, princip
 
 ## Actions (05-actions.md)
 
-`cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.session.read`, `cloud.log.read`, `cloud.report.submit`.
+`cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.session.read`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read`.
 
 ## Events and WebSocket ops
 

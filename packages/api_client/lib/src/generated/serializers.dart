@@ -147,8 +147,8 @@ import 'package:api_client/src/generated/model/cloud_account.dart';
 import 'package:api_client/src/generated/model/cloud_account_list.dart';
 import 'package:api_client/src/generated/model/cloud_account_pause_put.dart';
 import 'package:api_client/src/generated/model/cloud_account_report.dart';
-import 'package:api_client/src/generated/model/cloud_account_use.dart';
 import 'package:api_client/src/generated/model/cloud_actor.dart';
+import 'package:api_client/src/generated/model/cloud_local_login.dart';
 import 'package:api_client/src/generated/model/cloud_log_action.dart';
 import 'package:api_client/src/generated/model/cloud_log_entry.dart';
 import 'package:api_client/src/generated/model/cloud_log_page.dart';
@@ -161,6 +161,7 @@ import 'package:api_client/src/generated/model/cloud_place_setting.dart';
 import 'package:api_client/src/generated/model/cloud_place_source.dart';
 import 'package:api_client/src/generated/model/cloud_place_value.dart';
 import 'package:api_client/src/generated/model/cloud_report.dart';
+import 'package:api_client/src/generated/model/cloud_run_check.dart';
 import 'package:api_client/src/generated/model/cloud_run_place.dart';
 import 'package:api_client/src/generated/model/cloud_run_place_source.dart';
 import 'package:api_client/src/generated/model/cloud_run_state.dart';
@@ -893,8 +894,8 @@ part 'serializers.g.dart';
   CloudAccountList,
   CloudAccountPausePut,
   CloudAccountReport,
-  CloudAccountUse,
   CloudActor,
+  CloudLocalLogin,
   CloudLogAction,
   CloudLogEntry,
   CloudLogPage,
@@ -907,6 +908,7 @@ part 'serializers.g.dart';
   CloudPlaceSource,
   CloudPlaceValue,
   CloudReport,
+  CloudRunCheck,
   CloudRunPlace,
   CloudRunPlaceSource,
   CloudRunState,

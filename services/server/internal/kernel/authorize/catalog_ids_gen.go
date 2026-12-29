@@ -143,6 +143,8 @@ const (
 	ActionCloudPlaceSet Action = "cloud.place.set"
 	// ActionCloudReportSubmit is the action cloud.report.submit.
 	ActionCloudReportSubmit Action = "cloud.report.submit"
+	// ActionCloudRunRead is the action cloud.run.read.
+	ActionCloudRunRead Action = "cloud.run.read"
 	// ActionCloudRunPlaceRead is the action cloud.run_place.read.
 	ActionCloudRunPlaceRead Action = "cloud.run_place.read"
 	// ActionCloudSessionRead is the action cloud.session.read.
@@ -594,6 +596,7 @@ var actionByID = map[string]Action{
 	"cloud.place.read":             ActionCloudPlaceRead,
 	"cloud.place.set":              ActionCloudPlaceSet,
 	"cloud.report.submit":          ActionCloudReportSubmit,
+	"cloud.run.read":               ActionCloudRunRead,
 	"cloud.run_place.read":         ActionCloudRunPlaceRead,
 	"cloud.session.read":           ActionCloudSessionRead,
 	"cloud.settings.read":          ActionCloudSettingsRead,
@@ -854,6 +857,7 @@ var actionList = []Action{
 	ActionCloudPlaceRead,
 	ActionCloudPlaceSet,
 	ActionCloudReportSubmit,
+	ActionCloudRunRead,
 	ActionCloudRunPlaceRead,
 	ActionCloudSessionRead,
 	ActionCloudSettingsRead,

@@ -28,7 +28,7 @@ func TestPurgeOnlyExpired(t *testing.T) {
 		}
 	}
 	account := ids.New()
-	exec(`INSERT INTO cloud_accounts (id, label, use, active_local, updated_at) VALUES ($1, 'Example account', 'cloud', false, '2020-01-01Z')`, account)
+	exec(`INSERT INTO cloud_accounts (id, label, cloud_enabled, local_login, updated_at) VALUES ($1, 'Example account', true, 'none', '2020-01-01Z')`, account)
 	for _, at := range []time.Time{cutoff.Add(-48 * time.Hour), cutoff.Add(-time.Hour), cutoff} {
 		exec(`INSERT INTO cloud_account_usage (id, account_id, hour, five_hour_percent) VALUES ($1, $2, $3, 1)`, ids.New(), account, at)
 		exec(`INSERT INTO cloud_sessions (id, state, state_since, changed_at, updated_at) VALUES ($1, 'finished', $2, $2, $2)`, ids.New(), at)

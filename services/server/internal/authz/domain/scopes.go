@@ -53,6 +53,7 @@ var appScopes = map[string]string{
 	"cost.reconcile.read":          ScopeCostsReconcile,
 	"cost.reconcile.submit":        ScopeCostsReconcile,
 	"cloud.report.submit":          ScopeCloudReport,
+	"cloud.run.read":               ScopeCloudReport,
 	"self.read":                    "",
 	"instance.read":                "",
 	"status.read":                  "",

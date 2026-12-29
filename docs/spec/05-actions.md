@@ -224,7 +224,7 @@ Besides grants, an app needs a granted scope (`app_installations.granted_scopes`
 | `user.read` | `users:read` |
 | Event subscriptions, `gateway.connect`, `events.catch_up` | `events:subscribe` |
 | `cost.reconcile.read`, `cost.reconcile.submit` | `costs:reconcile` |
-| `cloud.report.submit` | `cloud:report` |
+| `cloud.report.submit`, `cloud.run.read` | `cloud:report` |
 | `self.read`, `instance.read`, `status.read`, `command.read`, `agent.read` | no scope; only metadata that every logged-in principal with matching grants sees |
 | `webhook_in.post` | no scope; token of the incoming webhook |
 
@@ -657,7 +657,7 @@ Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 an
 |---|---|---|---|---|---|---|---|---|
 | `cloud.place.read` | read the switch cloud or local of a channel or thread, or all switches of the instance ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | instance, channel, thread | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.place.set` | set the switch cloud, local or inherit of a channel or thread; it applies to sessions that start later ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | channel, thread | an active owner in a session | yes | no | yes | no | `rl.write` |
-| `cloud.run_place.read` | read where the session of a run works: the place of its existing session, otherwise the switches; `local` for a run that no active owner triggered ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17) | run | agent-self of the run's agent | no | no | no | no | `rl.agent_runtime` |
+| `cloud.run_place.read` | read where the session of a run works: `local` for a run or a named input of anybody but an active owner, otherwise the place of its existing session, otherwise the switches ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17) | run | agent-self of the run's agent | no | no | no | no | `rl.agent_runtime` |
 | `cloud.settings.read` | read the wishes of the owner for cloud sessions: starts paused, default place, limits ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.settings.set` | change the wishes of the owner for cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |
 | `cloud.account.read` | read the accounts with their used shares, resets and login expiry, and the usage history ([28-cloud-agents.md](28-cloud-agents.md) 17.1, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
@@ -665,13 +665,14 @@ Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 an
 | `cloud.session.read` | read the cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.log.read` | read the log of what Bothy started, changed or stopped ([28-cloud-agents.md](28-cloud-agents.md) 17.3, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.report.submit` | the local services report accounts, usage, cloud sessions and log entries and read the wishes of the owner in the answer ([28-cloud-agents.md](28-cloud-agents.md) 17.5, CA-18) | instance | app with scope `cloud:report` | no | no | denials | no | `rl.write` |
+| `cloud.run.read` | the cloud service checks the run an order names: active now, triggered by an active owner, its thread and channel; any other run is `404` ([28-cloud-agents.md](28-cloud-agents.md) 17.6, CA-18) | instance | app with scope `cloud:report` | no | no | denials | no | `rl.read` |
 <!-- END GENERATED: actions.cloud -->
 
 The switches, accounts, sessions, wishes and the log of the cloud agents belong to the owners of the
 instance: a person who is not an owner, an agent, an app and a personal token get `403 forbidden`.
 Two actions are not for an owner: a runner reads the place of a run it carries with
-`cloud.run_place.read`, and a local service reports with `cloud.report.submit` as an app whose one
-scope is `cloud:report` (R-AZ-39).
+`cloud.run_place.read`, and a local service reports with `cloud.report.submit` and checks the run of
+an order with `cloud.run.read` as an app whose one scope is `cloud:report` (R-AZ-39).
 
 ## 5. Agent invocation `agent.invoke`
 

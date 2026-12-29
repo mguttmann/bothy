@@ -1220,10 +1220,12 @@ class AgentRuntimeApi {
   }
 
   /// Read where the session of a run works
-  /// Only the agent of the run. The runner asks before it starts a session (docs/spec/28-cloud-agents.md 16.3): an existing session keeps its place (&#x60;source: session&#x60;), a run that no active owner triggered works &#x60;local&#x60; (&#x60;source: run&#x60;), otherwise the switch of the thread, of the channel or the default applies. A runner works locally when the server does not know this operation (404).
+  /// Only the agent of the run. The runner asks before it starts or resumes a session (docs/spec/28-cloud-agents.md 16.3). The first that applies: a run that no active owner triggered, judged at the time of the question, works &#x60;local&#x60; (&#x60;source: run&#x60;), also when its thread has a cloud session, which it then must not resume: it starts a new local session. An existing session keeps its place (&#x60;source: session&#x60;). Otherwise the switch of the thread, of the channel or the default applies.  Before the runner passes a person&#39;s input into a session that already runs in the cloud, it asks again with &#x60;message_id&#x60; (a follow-up) or &#x60;interaction_id&#x60; (16.4). Then the author of that input must be an active owner too. Any answer but &#x60;place: cloud&#x60; means: do not pass it on. 404 for an input that does not belong to the run.  A runner works locally when the server does not know this operation (404).
   ///
   /// Parameters:
   /// * [runId]
+  /// * [messageId] - A follow-up of this run; the answer is for passing it on. Not together with `interaction_id`.
+  /// * [interactionId] - An interaction with a card of this agent in the thread of the run; the answer is for passing it on.
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -1235,6 +1237,8 @@ class AgentRuntimeApi {
   /// Throws [DioException] if API call or serialization fails
   Future<Response<CloudRunPlace>> getRunCloudPlace({
     required String runId,
+    String? messageId,
+    String? interactionId,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -1271,9 +1275,25 @@ class AgentRuntimeApi {
       validateStatus: validateStatus,
     );
 
+    final _queryParameters = <String, dynamic>{
+      if (messageId != null)
+        r'message_id': encodeQueryParameter(
+          _serializers,
+          messageId,
+          const FullType(String),
+        ),
+      if (interactionId != null)
+        r'interaction_id': encodeQueryParameter(
+          _serializers,
+          interactionId,
+          const FullType(String),
+        ),
+    };
+
     final _response = await _dio.request<Object>(
       _path,
       options: _options,
+      queryParameters: _queryParameters,
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
       onReceiveProgress: onReceiveProgress,

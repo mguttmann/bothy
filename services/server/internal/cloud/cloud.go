@@ -25,6 +25,14 @@ const (
 	SourceDefault = "default"
 )
 
+// Whether the local machines can use the login of an account, and whether it is their login now
+// (28 section 17.1).
+const (
+	LoginNone      = "none"
+	LoginAvailable = "available"
+	LoginActive    = "active"
+)
+
 // The levels that have a switch.
 const (
 	LevelChannel = "channel"
@@ -43,8 +51,9 @@ type Places interface {
 	// Errors: forbidden, cursor_invalid.
 	ListPlaces(ctx context.Context, p Page) (PlacePage, error)
 	// RunPlace returns where the session of a run works, for the agent of the run (28 section
-	// 16.3). Errors: forbidden, not_found.
-	RunPlace(ctx context.Context, runID ids.ID) (RunPlace, error)
+	// 16.3); with an input the answer is for passing that input into the run (16.4). Errors:
+	// forbidden, not_found (also for an input of another run), validation_failed.
+	RunPlace(ctx context.Context, runID ids.ID, in RunInput) (RunPlace, error)
 }
 
 // Overview is what the owner sees and wishes (28 section 17), for the principal of ctx.
@@ -74,6 +83,10 @@ type Reports interface {
 	// Report stores a report in one unit of work, all or nothing, and returns the wishes; an
 	// empty report only reads them. Errors: forbidden, scope_missing, validation_failed.
 	Report(ctx context.Context, r Report) (Answer, error)
+	// CheckRun tells the cloud service about the run an order names: whether it is active and
+	// where it works. Errors: forbidden, scope_missing, not_found, which is one answer for an
+	// unknown run, a run no active owner triggered and a run in a deleted thread or channel.
+	CheckRun(ctx context.Context, id ids.ID) (RunCheck, error)
 }
 
 // UsageRangeMax is the longest range of Overview.Usage.
@@ -118,8 +131,19 @@ type PlacePage struct {
 	NextCursor string
 }
 
+// RunInput names an input of a person into an active run: a follow-up by its message, or an
+// interaction. At most one is set; the zero value asks for the run itself.
+type RunInput struct{ MessageID, InteractionID ids.ID }
+
 // RunPlace is where the session of a run works.
 type RunPlace struct{ Place, Source string }
+
+// RunCheck is a run that an active owner of the instance triggered.
+type RunCheck struct {
+	RunID, ThreadID, ChannelID ids.ID
+	// Active reports that the run has not ended.
+	Active bool
+}
 
 // Wishes are the values the owner sets; a limit of 0 means the own value of the cloud service.
 type Wishes struct {
@@ -152,10 +176,13 @@ type Account struct {
 	ID ids.ID
 	// Label is the name the owner chose, never an email address.
 	Label string
-	// Use is what the login is for: cloud or local.
-	Use                 string
-	ActiveLocal, Paused bool
-	Usage               Usage
+	// CloudEnabled reports that the account may take cloud sessions.
+	CloudEnabled bool
+	// LocalLogin is LoginNone, LoginAvailable or LoginActive; at most one account is active.
+	LocalLogin string
+	// Paused is the owner's wish: no new cloud session on this account.
+	Paused bool
+	Usage  Usage
 	// LoginExpiresAt is zero when unknown.
 	LoginExpiresAt, ReportedAt time.Time
 }

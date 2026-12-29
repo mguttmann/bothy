@@ -137,6 +137,7 @@ rules:
         - cloud.place.read
         - cloud.place.set
         - cloud.report.submit
+        - cloud.run.read
         - cloud.run_place.read
         - cloud.session.read
         - cloud.settings.read
@@ -442,6 +443,7 @@ rules:
         - cloud.place.read
         - cloud.place.set
         - cloud.report.submit
+        - cloud.run.read
         - cloud.run_place.read
         - cloud.session.read
         - cloud.settings.read

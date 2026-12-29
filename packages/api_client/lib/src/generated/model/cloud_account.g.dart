@@ -12,9 +12,9 @@ class _$CloudAccount extends CloudAccount {
   @override
   final String label;
   @override
-  final CloudAccountUse use;
+  final bool cloudEnabled;
   @override
-  final bool activeLocal;
+  final CloudLocalLogin localLogin;
   @override
   final bool paused;
   @override
@@ -30,8 +30,8 @@ class _$CloudAccount extends CloudAccount {
   _$CloudAccount._({
     required this.id,
     required this.label,
-    required this.use,
-    required this.activeLocal,
+    required this.cloudEnabled,
+    required this.localLogin,
     required this.paused,
     this.usage,
     this.loginExpiresAt,
@@ -50,8 +50,8 @@ class _$CloudAccount extends CloudAccount {
     return other is CloudAccount &&
         id == other.id &&
         label == other.label &&
-        use == other.use &&
-        activeLocal == other.activeLocal &&
+        cloudEnabled == other.cloudEnabled &&
+        localLogin == other.localLogin &&
         paused == other.paused &&
         usage == other.usage &&
         loginExpiresAt == other.loginExpiresAt &&
@@ -63,8 +63,8 @@ class _$CloudAccount extends CloudAccount {
     var _$hash = 0;
     _$hash = $jc(_$hash, id.hashCode);
     _$hash = $jc(_$hash, label.hashCode);
-    _$hash = $jc(_$hash, use.hashCode);
-    _$hash = $jc(_$hash, activeLocal.hashCode);
+    _$hash = $jc(_$hash, cloudEnabled.hashCode);
+    _$hash = $jc(_$hash, localLogin.hashCode);
     _$hash = $jc(_$hash, paused.hashCode);
     _$hash = $jc(_$hash, usage.hashCode);
     _$hash = $jc(_$hash, loginExpiresAt.hashCode);
@@ -78,8 +78,8 @@ class _$CloudAccount extends CloudAccount {
     return (newBuiltValueToStringHelper(r'CloudAccount')
           ..add('id', id)
           ..add('label', label)
-          ..add('use', use)
-          ..add('activeLocal', activeLocal)
+          ..add('cloudEnabled', cloudEnabled)
+          ..add('localLogin', localLogin)
           ..add('paused', paused)
           ..add('usage', usage)
           ..add('loginExpiresAt', loginExpiresAt)
@@ -100,13 +100,14 @@ class CloudAccountBuilder
   String? get label => _$this._label;
   set label(String? label) => _$this._label = label;
 
-  CloudAccountUse? _use;
-  CloudAccountUse? get use => _$this._use;
-  set use(CloudAccountUse? use) => _$this._use = use;
+  bool? _cloudEnabled;
+  bool? get cloudEnabled => _$this._cloudEnabled;
+  set cloudEnabled(bool? cloudEnabled) => _$this._cloudEnabled = cloudEnabled;
 
-  bool? _activeLocal;
-  bool? get activeLocal => _$this._activeLocal;
-  set activeLocal(bool? activeLocal) => _$this._activeLocal = activeLocal;
+  CloudLocalLogin? _localLogin;
+  CloudLocalLogin? get localLogin => _$this._localLogin;
+  set localLogin(CloudLocalLogin? localLogin) =>
+      _$this._localLogin = localLogin;
 
   bool? _paused;
   bool? get paused => _$this._paused;
@@ -134,8 +135,8 @@ class CloudAccountBuilder
     if ($v != null) {
       _id = $v.id;
       _label = $v.label;
-      _use = $v.use;
-      _activeLocal = $v.activeLocal;
+      _cloudEnabled = $v.cloudEnabled;
+      _localLogin = $v.localLogin;
       _paused = $v.paused;
       _usage = $v.usage?.toBuilder();
       _loginExpiresAt = $v.loginExpiresAt;
@@ -174,15 +175,15 @@ class CloudAccountBuilder
               r'CloudAccount',
               'label',
             ),
-            use: BuiltValueNullFieldError.checkNotNull(
-              use,
+            cloudEnabled: BuiltValueNullFieldError.checkNotNull(
+              cloudEnabled,
               r'CloudAccount',
-              'use',
+              'cloudEnabled',
             ),
-            activeLocal: BuiltValueNullFieldError.checkNotNull(
-              activeLocal,
+            localLogin: BuiltValueNullFieldError.checkNotNull(
+              localLogin,
               r'CloudAccount',
-              'activeLocal',
+              'localLogin',
             ),
             paused: BuiltValueNullFieldError.checkNotNull(
               paused,

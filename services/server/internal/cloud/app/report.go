@@ -8,13 +8,9 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/cloud"
-	"github.com/OWNER/bothy/services/server/internal/cloud/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
-
-// subjectService is the log subject without an ID.
-const subjectService = "service"
 
 // Report implements cloud.Reports. A time ahead of the server's clock counts as now, so a fast
 // clock of a service cannot block its own later reports.
@@ -37,11 +33,44 @@ func (s *Service) Report(ctx context.Context, r cloud.Report) (cloud.Answer, err
 	return out, err
 }
 
-// store writes the parts of a report inside the unit of work of Report.
+// CheckRun implements cloud.Reports (28 section 17.6).
+func (s *Service) CheckRun(ctx context.Context, id ids.ID) (cloud.RunCheck, error) {
+	if err := s.check(ctx, authorize.ActionCloudRunRead, instance); err != nil {
+		return cloud.RunCheck{}, err
+	}
+	run, found, err := s.d.Runs.CloudRun(ctx, id, cloud.RunInput{})
+	if err != nil {
+		return cloud.RunCheck{}, err
+	}
+	if !found || !run.OwnersOnly {
+		return cloud.RunCheck{}, notFound()
+	}
+	th, found, err := s.d.Structure.Thread(ctx, run.ThreadID)
+	if err != nil {
+		return cloud.RunCheck{}, err
+	}
+	if !found || th.Deleted {
+		return cloud.RunCheck{}, notFound()
+	}
+	return cloud.RunCheck{RunID: id, ThreadID: run.ThreadID, ChannelID: th.ChannelID, Active: run.Active}, nil
+}
+
+// store writes the parts of a report inside the unit of work of Report. Reports that change
+// something run one after the other through the lock of the wishes: two that name the same rows in
+// another order, or move the active login, would lock each other out otherwise.
 func (s *Service) store(ctx context.Context, r cloud.Report) error {
+	if len(r.Accounts)+len(r.RemovedAccounts)+len(r.Sessions)+len(r.Log) == 0 {
+		return nil
+	}
 	now := s.d.Clock.Now()
+	if err := checkReport(r, now); err != nil {
+		return err
+	}
+	if err := s.d.Repo.LockSettings(ctx); err != nil {
+		return err
+	}
 	for _, id := range r.RemovedAccounts {
-		if err := s.d.Repo.DeleteAccount(ctx, id); err != nil {
+		if err := s.d.Repo.RemoveAccount(ctx, id, now); err != nil {
 			return err
 		}
 	}
@@ -55,15 +84,7 @@ func (s *Service) store(ctx context.Context, r cloud.Report) error {
 			return err
 		}
 	}
-	return s.reportLog(ctx, r.Log, now)
-}
-
-// reportLog adds the log entries of a report.
-func (s *Service) reportLog(ctx context.Context, entries []cloud.LogEntry, now time.Time) error {
-	for i, e := range entries {
-		if (e.Subject == subjectService) != e.SubjectID.IsZero() {
-			return invalid(fmt.Sprintf("/log/%d/subject_id", i), "present exactly when the subject is no service")
-		}
+	for _, e := range r.Log {
 		e.OccurredAt = notAfter(e.OccurredAt, now)
 		if err := s.d.Repo.AddLog(ctx, e); err != nil {
 			return err
@@ -78,6 +99,11 @@ func (s *Service) reportAccount(ctx context.Context, a cloud.Account, now time.T
 	if !a.Usage.ReadAt.IsZero() {
 		a.Usage.ReadAt = notAfter(a.Usage.ReadAt, now)
 	}
+	if a.LocalLogin == cloud.LoginActive {
+		if err := s.d.Repo.EndActiveLogin(ctx, a.ID); err != nil {
+			return err
+		}
+	}
 	if err := s.d.Repo.PutAccount(ctx, a); err != nil {
 		return err
 	}
@@ -90,9 +116,6 @@ func (s *Service) reportAccount(ctx context.Context, a cloud.Account, now time.T
 
 // reportSession stores the state of the session at index i of the report.
 func (s *Service) reportSession(ctx context.Context, i int, c cloud.SessionReport, now time.Time) error {
-	if _, ok := domain.StateOf(c.State); !ok {
-		return invalid(fmt.Sprintf("/sessions/%d/state", i), "unknown state")
-	}
 	if c.ThreadID != (ids.ID{}) {
 		_, found, err := s.d.Structure.Thread(ctx, c.ThreadID)
 		if err != nil {

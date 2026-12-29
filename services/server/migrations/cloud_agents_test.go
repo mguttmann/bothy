@@ -78,12 +78,14 @@ func TestMigration_CloudRules(t *testing.T) {
 	wantCheckViolation(t, exec(app, place, id2, nil, w.thread, "inherit", nil), "a stored inherit")
 	wantCheckViolation(t, exec(app, place, id2, nil, w.thread, "local", strings.Repeat("x", 201)), "a long reason")
 
-	account := `INSERT INTO cloud_accounts (id, label, use, active_local, usage_read_at, five_hour_percent) VALUES ($1, $2, $3, false, $4, $5)`
-	mustExec(t, app, account, id1, "Example account", "cloud", time.Now(), 40)
-	wantCheckViolation(t, exec(app, account, id2, "alex@example.com", "cloud", nil, nil), "an email address as a label")
-	wantCheckViolation(t, exec(app, account, id2, "Second", "both", nil, nil), "an unknown use")
-	wantCheckViolation(t, exec(app, account, id2, "Second", "cloud", time.Now(), 101), "more than all")
-	wantCheckViolation(t, exec(app, account, id2, "Second", "cloud", nil, 40), "a share without its time")
+	account := `INSERT INTO cloud_accounts (id, label, cloud_enabled, local_login, usage_read_at, five_hour_percent) VALUES ($1, $2, true, $3, $4, $5)`
+	mustExec(t, app, account, id1, "Example account", "active", time.Now(), 40)
+	wantCheckViolation(t, exec(app, account, id2, "alex@example.com", "none", nil, nil), "an email address as a label")
+	wantCheckViolation(t, exec(app, account, id2, "Second", "both", nil, nil), "an unknown login state")
+	wantState(t, exec(app, account, id2, "Second", "active", nil, nil), "23505", "a second active login")
+	wantCheckViolation(t, exec(app, `UPDATE cloud_accounts SET removed_at = now(), local_login = 'none' WHERE id = $1`, id1), "a removed account without a pause")
+	wantCheckViolation(t, exec(app, account, id2, "Second", "none", time.Now(), 101), "more than all")
+	wantCheckViolation(t, exec(app, account, id2, "Second", "none", nil, 40), "a share without its time")
 	mustExec(t, app, `INSERT INTO cloud_account_usage (id, account_id, hour, five_hour_percent) VALUES ($1, $2, date_trunc('hour', now()), 40)`, id2, id1)
 	mustExec(t, app, `DELETE FROM cloud_accounts WHERE id = $1`, id1)
 	wantState(t, exec(app, `INSERT INTO cloud_account_usage (id, account_id, hour) VALUES ($1, $1, now())`, id2), "23503", "usage without an account")
@@ -92,6 +94,7 @@ func TestMigration_CloudRules(t *testing.T) {
 	mustExec(t, app, session, id1, "working", "session_EXAMPLE0001")
 	wantCheckViolation(t, exec(app, session, id2, "dreaming", nil), "an unknown state")
 	wantCheckViolation(t, exec(app, session, id2, "working", "https://example.com"), "a reference that is no session ID")
+	wantCheckViolation(t, exec(app, `UPDATE cloud_sessions SET branch = E'work/a\nb' WHERE id = $1`, id1), "a newline in a branch")
 
 	entry := `INSERT INTO cloud_log_entries (id, occurred_at, action, subject, subject_id, code) VALUES ($1, now(), $2, $3, $4, $5)`
 	mustExec(t, app, entry, id1, "started", "session", id1, "session_launched")

@@ -1351,24 +1351,6 @@ func (e ClientMetricsBatchTheme) Valid() bool {
 	}
 }
 
-// Defines values for CloudAccountUse.
-const (
-	CloudAccountUseCloud CloudAccountUse = "cloud"
-	CloudAccountUseLocal CloudAccountUse = "local"
-)
-
-// Valid indicates whether the value is a known member of the CloudAccountUse enum.
-func (e CloudAccountUse) Valid() bool {
-	switch e {
-	case CloudAccountUseCloud:
-		return true
-	case CloudAccountUseLocal:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for CloudActor.
 const (
 	CloudActorNobody CloudActor = "nobody"
@@ -1381,6 +1363,27 @@ func (e CloudActor) Valid() bool {
 	case CloudActorNobody:
 		return true
 	case CloudActorOwner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CloudLocalLogin.
+const (
+	CloudLocalLoginActive    CloudLocalLogin = "active"
+	CloudLocalLoginAvailable CloudLocalLogin = "available"
+	CloudLocalLoginNone      CloudLocalLogin = "none"
+)
+
+// Valid indicates whether the value is a known member of the CloudLocalLogin enum.
+func (e CloudLocalLogin) Valid() bool {
+	switch e {
+	case CloudLocalLoginActive:
+		return true
+	case CloudLocalLoginAvailable:
+		return true
+	case CloudLocalLoginNone:
 		return true
 	default:
 		return false
@@ -9941,8 +9944,8 @@ type ClientVersionRequirement struct {
 
 // CloudAccount An account of the owner. Never an email address, an organization, an ID of the provider or anything of a login.
 type CloudAccount struct {
-	// ActiveLocal This account is the active login of the local machines.
-	ActiveLocal bool `json:"active_local"`
+	// CloudEnabled The account may take cloud sessions.
+	CloudEnabled bool `json:"cloud_enabled"`
 
 	// Id ID that the local service chose, never an ID of the provider.
 	Id Uuid `json:"id"`
@@ -9950,10 +9953,13 @@ type CloudAccount struct {
 	// Label Name the owner chose; never an email address, so `@` is refused.
 	Label string `json:"label"`
 
+	// LocalLogin Whether the local machines can use the login of this account, and whether they use it now.
+	LocalLogin CloudLocalLogin `json:"local_login"`
+
 	// LoginExpiresAt When the login expires; absent when unknown.
 	LoginExpiresAt *Timestamp `json:"login_expires_at,omitempty"`
 
-	// Paused The owner paused the account.
+	// Paused The owner paused the account for new cloud sessions. It does not move the local login.
 	Paused bool `json:"paused"`
 
 	// ReportedAt Last report.
@@ -9961,9 +9967,6 @@ type CloudAccount struct {
 
 	// Usage Last reading; absent before the first one.
 	Usage *CloudUsage `json:"usage,omitempty"`
-
-	// Use What the login is for.
-	Use CloudAccountUse `json:"use"`
 }
 
 // CloudAccountList The accounts by label.
@@ -9980,8 +9983,8 @@ type CloudAccountPausePut struct {
 
 // CloudAccountReport The state of one account in a report.
 type CloudAccountReport struct {
-	// ActiveLocal This account is the active login of the local machines.
-	ActiveLocal bool `json:"active_local"`
+	// CloudEnabled The account may take cloud sessions.
+	CloudEnabled bool `json:"cloud_enabled"`
 
 	// Id ID that the local service chose, never an ID of the provider.
 	Id Uuid `json:"id"`
@@ -9989,21 +9992,21 @@ type CloudAccountReport struct {
 	// Label Name the owner chose; never an email address, so `@` is refused.
 	Label string `json:"label"`
 
+	// LocalLogin Whether the local machines can use the login of this account, and whether they use it now.
+	LocalLogin CloudLocalLogin `json:"local_login"`
+
 	// LoginExpiresAt When the login expires; absent when unknown.
 	LoginExpiresAt *Timestamp `json:"login_expires_at,omitempty"`
 
 	// Usage A new reading; absent keeps the stored one.
 	Usage *CloudUsage `json:"usage,omitempty"`
-
-	// Use What the login is for.
-	Use CloudAccountUse `json:"use"`
 }
-
-// CloudAccountUse `cloud`: a login for cloud sessions; `local`: a login of the local machines.
-type CloudAccountUse string
 
 // CloudActor Who has to act in a state.
 type CloudActor string
+
+// CloudLocalLogin `none`: the local machines cannot use this login; `available`: they can switch to it; `active`: they use it now. At most one account is `active`.
+type CloudLocalLogin string
 
 // CloudLogAction What Bothy did.
 type CloudLogAction string
@@ -10119,17 +10122,32 @@ type CloudPlaceValue string
 
 // CloudReport Report of a local service. Every member is optional.
 type CloudReport struct {
-	// Accounts Accounts to create or replace.
+	// Accounts Accounts to create or replace. At most one is `active`; it ends the active login of every other account.
 	Accounts *[]CloudAccountReport `json:"accounts,omitempty"`
 
 	// Log New log entries.
 	Log *[]CloudLogEntry `json:"log,omitempty"`
 
-	// RemovedAccountIds Accounts to remove with their usage history.
+	// RemovedAccountIds Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.
 	RemovedAccountIds *[]Uuid `json:"removed_account_ids,omitempty"`
 
 	// Sessions Cloud sessions to create or replace.
 	Sessions *[]CloudSessionReport `json:"sessions,omitempty"`
+}
+
+// CloudRunCheck A run that an active owner of the instance triggered.
+type CloudRunCheck struct {
+	// Active True while the run is `queued`, `running` or `waiting_input`; false once it ended.
+	Active bool `json:"active"`
+
+	// ChannelId The channel of that thread.
+	ChannelId Uuid `json:"channel_id"`
+
+	// RunId The run.
+	RunId Uuid `json:"run_id"`
+
+	// ThreadId The thread the run works in.
+	ThreadId Uuid `json:"thread_id"`
 }
 
 // CloudRunPlace Where the session of a run works.
@@ -10141,7 +10159,7 @@ type CloudRunPlace struct {
 	Source CloudRunPlaceSource `json:"source"`
 }
 
-// CloudRunPlaceSource What decided the place of a run: its existing session, the run itself (no active owner triggered it), or a switch.
+// CloudRunPlaceSource What decided the place of a run: the run itself (no active owner triggered it or gave the named input), its existing session, or a switch.
 type CloudRunPlaceSource string
 
 // CloudRunState State of the run that belongs to a state of a cloud session.
@@ -22297,6 +22315,15 @@ type ListActiveRunsParams struct {
 type CancelRunParams struct {
 	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetRunCloudPlaceParams defines parameters for GetRunCloudPlace.
+type GetRunCloudPlaceParams struct {
+	// MessageId A follow-up of this run; the answer is for passing it on. Not together with `interaction_id`.
+	MessageId *Uuid `form:"message_id,omitempty" json:"message_id,omitempty"`
+
+	// InteractionId An interaction with a card of this agent in the thread of the run; the answer is for passing it on.
+	InteractionId *Uuid `form:"interaction_id,omitempty" json:"interaction_id,omitempty"`
 }
 
 // RetryRunParams defines parameters for RetryRun.

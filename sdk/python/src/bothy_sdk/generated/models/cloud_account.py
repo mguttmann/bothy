@@ -8,7 +8,7 @@ from uuid import UUID
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
-from ..models.cloud_account_use import CloudAccountUse
+from ..models.cloud_local_login import CloudLocalLogin
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -25,9 +25,10 @@ class CloudAccount:
     Attributes:
         id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
         label (str): Name the owner chose; never an email address, so `@` is refused.
-        use (CloudAccountUse): `cloud`: a login for cloud sessions; `local`: a login of the local machines.
-        active_local (bool): This account is the active login of the local machines.
-        paused (bool): The owner paused the account.
+        cloud_enabled (bool): The account may take cloud sessions.
+        local_login (CloudLocalLogin): `none`: the local machines cannot use this login; `available`: they can switch to
+            it; `active`: they use it now. At most one account is `active`.
+        paused (bool): The owner paused the account for new cloud sessions. It does not move the local login.
         reported_at (datetime.datetime): RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
         usage (CloudUsage | Unset): A reading of the usage of an account.
         login_expires_at (datetime.datetime | Unset): RFC 3339 timestamp in UTC with millisecond precision and suffix
@@ -36,8 +37,8 @@ class CloudAccount:
 
     id: UUID
     label: str
-    use: CloudAccountUse
-    active_local: bool
+    cloud_enabled: bool
+    local_login: CloudLocalLogin
     paused: bool
     reported_at: datetime.datetime
     usage: CloudUsage | Unset = UNSET
@@ -49,9 +50,9 @@ class CloudAccount:
 
         label = self.label
 
-        use = self.use.value
+        cloud_enabled = self.cloud_enabled
 
-        active_local = self.active_local
+        local_login = self.local_login.value
 
         paused = self.paused
 
@@ -71,8 +72,8 @@ class CloudAccount:
             {
                 "id": id,
                 "label": label,
-                "use": use,
-                "active_local": active_local,
+                "cloud_enabled": cloud_enabled,
+                "local_login": local_login,
                 "paused": paused,
                 "reported_at": reported_at,
             }
@@ -93,9 +94,9 @@ class CloudAccount:
 
         label = d.pop("label")
 
-        use = CloudAccountUse(d.pop("use"))
+        cloud_enabled = d.pop("cloud_enabled")
 
-        active_local = d.pop("active_local")
+        local_login = CloudLocalLogin(d.pop("local_login"))
 
         paused = d.pop("paused")
 
@@ -118,8 +119,8 @@ class CloudAccount:
         cloud_account = cls(
             id=id,
             label=label,
-            use=use,
-            active_local=active_local,
+            cloud_enabled=cloud_enabled,
+            local_login=local_login,
             paused=paused,
             reported_at=reported_at,
             usage=usage,

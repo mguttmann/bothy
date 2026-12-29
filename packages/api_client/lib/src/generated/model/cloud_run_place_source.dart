@@ -9,7 +9,7 @@ import 'package:built_value/serializer.dart';
 
 part 'cloud_run_place_source.g.dart';
 
-/// What decided the place of a run: its existing session, the run itself (no active owner triggered it), or a switch.
+/// What decided the place of a run: the run itself (no active owner triggered it or gave the named input), its existing session, or a switch.
 class CloudRunPlaceSource extends EnumClass {
   @BuiltValueEnumConst(wireName: r'session')
   static const CloudRunPlaceSource session = _$session;

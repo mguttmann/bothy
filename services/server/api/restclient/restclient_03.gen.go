@@ -16,6 +16,71 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// NewListCloudAccountUsageRequest constructs an http.Request for the ListCloudAccountUsage method
+func NewListCloudAccountUsageRequest(server string, accountId CloudAccountIdPath, params *ListCloudAccountUsageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/cloud/accounts/%s/usage", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListCloudLogRequest constructs an http.Request for the ListCloudLog method
 func NewListCloudLogRequest(server string, params *ListCloudLogParams) (*http.Request, error) {
 	var err error
@@ -198,6 +263,40 @@ func NewSubmitCloudReportRequestWithBody(server string, params *SubmitCloudRepor
 			req.Header.Set("Idempotency-Key", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewCheckCloudRunRequest constructs an http.Request for the CheckCloudRun method
+func NewCheckCloudRunRequest(server string, runId RunIdPath) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/cloud/runs/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -8204,7 +8303,7 @@ func NewCancelRunRequestWithBody(server string, runId RunIdPath, params *CancelR
 }
 
 // NewGetRunCloudPlaceRequest constructs an http.Request for the GetRunCloudPlace method
-func NewGetRunCloudPlaceRequest(server string, runId RunIdPath) (*http.Request, error) {
+func NewGetRunCloudPlaceRequest(server string, runId RunIdPath, params *GetRunCloudPlaceParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -8227,6 +8326,45 @@ func NewGetRunCloudPlaceRequest(server string, runId RunIdPath) (*http.Request, 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MessageId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "message_id", *params.MessageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.InteractionId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "interaction_id", *params.InteractionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -15407,7 +15545,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetCloudAccountPauseWithBodyWithResponse Pause an account or end its pause
 	//
-	// A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+	// A wish that the services read with their next report: the account takes no new cloud session. Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15416,7 +15554,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetCloudAccountPauseWithResponse Pause an account or end its pause
 	//
-	// A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+	// A wish that the services read with their next report: the account takes no new cloud session. Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15452,7 +15590,7 @@ type ClientWithResponsesInterface interface {
 
 	// SubmitCloudReportWithBodyWithResponse Report accounts, cloud sessions and log entries
 	//
-	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15461,12 +15599,21 @@ type ClientWithResponsesInterface interface {
 
 	// SubmitCloudReportWithResponse Report accounts, cloud sessions and log entries
 	//
-	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A thread the server does not know is refused with 400 `validation_failed`.
+	// For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. All of it is stored in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a control character or the form of a token, and a time before 2020 or more than ten years ahead. A read, change or log time ahead of the clock counts as now.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /cloud/reports (the `SubmitCloudReport` operationId).
 	SubmitCloudReportWithResponse(ctx context.Context, params *SubmitCloudReportParams, body SubmitCloudReportJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitCloudReportResponse, error)
+
+	// CheckCloudRunWithResponse Check the run an order names
+	//
+	// For the cloud service, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.6). 200 means that an active owner of the instance, judged now, triggered this run; `active` tells whether it still runs. A run that does not exist, one that nobody or somebody else triggered, one whose person is no owner any more, and one in a deleted thread or channel get the same 404. The service accepts an order only for 200 with `active: true`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /cloud/runs/{run_id} (the `CheckCloudRun` operationId).
+	CheckCloudRunWithResponse(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*CheckCloudRunResponse, error)
 
 	// ListCloudSessionsWithResponse List the cloud sessions
 	//
@@ -17565,12 +17712,16 @@ type ClientWithResponsesInterface interface {
 
 	// GetRunCloudPlaceWithResponse Read where the session of a run works
 	//
-	// Only the agent of the run. The runner asks before it starts a session (docs/spec/28-cloud-agents.md 16.3): an existing session keeps its place (`source: session`), a run that no active owner triggered works `local` (`source: run`), otherwise the switch of the thread, of the channel or the default applies. A runner works locally when the server does not know this operation (404).
+	// Only the agent of the run. The runner asks before it starts or resumes a session (docs/spec/28-cloud-agents.md 16.3). The first that applies: a run that no active owner triggered, judged at the time of the question, works `local` (`source: run`), also when its thread has a cloud session, which it then must not resume: it starts a new local session. An existing session keeps its place (`source: session`). Otherwise the switch of the thread, of the channel or the default applies.
+	//
+	// Before the runner passes a person's input into a session that already runs in the cloud, it asks again with `message_id` (a follow-up) or `interaction_id` (16.4). Then the author of that input must be an active owner too. Any answer but `place: cloud` means: do not pass it on. 404 for an input that does not belong to the run.
+	//
+	// A runner works locally when the server does not know this operation (404).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /runs/{run_id}/cloud-place (the `GetRunCloudPlace` operationId).
-	GetRunCloudPlaceWithResponse(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*GetRunCloudPlaceResponse, error)
+	GetRunCloudPlaceWithResponse(ctx context.Context, runId RunIdPath, params *GetRunCloudPlaceParams, reqEditors ...RequestEditorFn) (*GetRunCloudPlaceResponse, error)
 
 	// GetRunContextWithResponse Load the context of an own active run
 	//
@@ -23948,160 +24099,6 @@ func (r GetAppResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetAppResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetAppResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// UpgradeAppManifestResponse200Headers the declared response headers of an HTTP 200 response for UpgradeAppManifest
-type UpgradeAppManifestResponse200Headers struct {
-	CorrelationId   *CorrelationId
-	RateLimit       *string
-	RateLimitPolicy *string
-}
-
-// UpgradeAppManifestResponse400Headers the declared response headers of an HTTP 400 response for UpgradeAppManifest
-type UpgradeAppManifestResponse400Headers struct {
-	CorrelationId *CorrelationId
-}
-
-// UpgradeAppManifestResponse401Headers the declared response headers of an HTTP 401 response for UpgradeAppManifest
-type UpgradeAppManifestResponse401Headers struct {
-	CorrelationId   *CorrelationId
-	DPoPNonce       *string
-	SetCookie       *string
-	WWWAuthenticate *string
-}
-
-// UpgradeAppManifestResponse403Headers the declared response headers of an HTTP 403 response for UpgradeAppManifest
-type UpgradeAppManifestResponse403Headers struct {
-	CorrelationId *CorrelationId
-}
-
-// UpgradeAppManifestResponse404Headers the declared response headers of an HTTP 404 response for UpgradeAppManifest
-type UpgradeAppManifestResponse404Headers struct {
-	CorrelationId *CorrelationId
-}
-
-// UpgradeAppManifestResponse409Headers the declared response headers of an HTTP 409 response for UpgradeAppManifest
-type UpgradeAppManifestResponse409Headers struct {
-	CorrelationId *CorrelationId
-}
-
-// UpgradeAppManifestResponse429Headers the declared response headers of an HTTP 429 response for UpgradeAppManifest
-type UpgradeAppManifestResponse429Headers struct {
-	CorrelationId   *CorrelationId
-	RateLimit       *string
-	RateLimitPolicy *string
-	RetryAfter      *int
-}
-
-// UpgradeAppManifestResponseDefaultHeaders the declared response headers of an HTTP default response for UpgradeAppManifest
-type UpgradeAppManifestResponseDefaultHeaders struct {
-	CorrelationId *CorrelationId
-}
-
-type UpgradeAppManifestResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *App
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *BadRequest
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Unauthorized
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Forbidden
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *NotFound
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Conflict
-	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *TooManyRequests
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-	// Headers200 the parsed response headers for an HTTP 200 response
-	Headers200 *UpgradeAppManifestResponse200Headers
-	// Headers400 the parsed response headers for an HTTP 400 response
-	Headers400 *UpgradeAppManifestResponse400Headers
-	// Headers401 the parsed response headers for an HTTP 401 response
-	Headers401 *UpgradeAppManifestResponse401Headers
-	// Headers403 the parsed response headers for an HTTP 403 response
-	Headers403 *UpgradeAppManifestResponse403Headers
-	// Headers404 the parsed response headers for an HTTP 404 response
-	Headers404 *UpgradeAppManifestResponse404Headers
-	// Headers409 the parsed response headers for an HTTP 409 response
-	Headers409 *UpgradeAppManifestResponse409Headers
-	// Headers429 the parsed response headers for an HTTP 429 response
-	Headers429 *UpgradeAppManifestResponse429Headers
-	// HeadersDefault the parsed response headers for an HTTP default response
-	HeadersDefault *UpgradeAppManifestResponseDefaultHeaders
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpgradeAppManifestResponse) GetJSON200() *App {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r UpgradeAppManifestResponse) GetApplicationproblemJSON400() *BadRequest {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r UpgradeAppManifestResponse) GetApplicationproblemJSON401() *Unauthorized {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r UpgradeAppManifestResponse) GetApplicationproblemJSON403() *Forbidden {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r UpgradeAppManifestResponse) GetApplicationproblemJSON404() *NotFound {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r UpgradeAppManifestResponse) GetApplicationproblemJSON409() *Conflict {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r UpgradeAppManifestResponse) GetApplicationproblemJSON429() *TooManyRequests {
-	return r.ApplicationproblemJSON429
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r UpgradeAppManifestResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r UpgradeAppManifestResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r UpgradeAppManifestResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r UpgradeAppManifestResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}

@@ -354,6 +354,9 @@ type ServerInterface interface {
 	// SubmitCloudReport Report accounts, cloud sessions and log entries
 	// (POST /cloud/reports)
 	SubmitCloudReport(w http.ResponseWriter, r *http.Request, params SubmitCloudReportParams)
+	// CheckCloudRun Check the run an order names
+	// (GET /cloud/runs/{run_id})
+	CheckCloudRun(w http.ResponseWriter, r *http.Request, runId RunIdPath)
 	// ListCloudSessions List the cloud sessions
 	// (GET /cloud/sessions)
 	ListCloudSessions(w http.ResponseWriter, r *http.Request, params ListCloudSessionsParams)
@@ -836,7 +839,7 @@ type ServerInterface interface {
 	CancelRun(w http.ResponseWriter, r *http.Request, runId RunIdPath, params CancelRunParams)
 	// GetRunCloudPlace Read where the session of a run works
 	// (GET /runs/{run_id}/cloud-place)
-	GetRunCloudPlace(w http.ResponseWriter, r *http.Request, runId RunIdPath)
+	GetRunCloudPlace(w http.ResponseWriter, r *http.Request, runId RunIdPath, params GetRunCloudPlaceParams)
 	// GetRunContext Load the context of an own active run
 	// (GET /runs/{run_id}/context)
 	GetRunContext(w http.ResponseWriter, r *http.Request, runId RunIdPath)
@@ -5696,6 +5699,32 @@ func (siw *ServerInterfaceWrapper) SubmitCloudReport(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SubmitCloudReport(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckCloudRun operation middleware
+func (siw *ServerInterfaceWrapper) CheckCloudRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run_id" -------------
+	var runId RunIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckCloudRun(w, r, runId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11637,8 +11666,37 @@ func (siw *ServerInterfaceWrapper) GetRunCloudPlace(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunCloudPlaceParams
+
+	// ------------- Optional query parameter "message_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "message_id", r.URL.Query(), &params.MessageId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "message_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "interaction_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "interaction_id", r.URL.Query(), &params.InteractionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "interaction_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "interaction_id", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetRunCloudPlace(w, r, runId)
+		siw.Handler.GetRunCloudPlace(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16713,6 +16771,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/sessions", wrapper.ListCloudSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/sessions/{cloud_session_id}", wrapper.GetCloudSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/log", wrapper.ListCloudLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cloud/runs/{run_id}", wrapper.CheckCloudRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cloud/reports", wrapper.SubmitCloudReport)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/hosts/{host_id}/terminal/sessions", wrapper.OpenTerminalSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/terminal/sessions", wrapper.ListTerminalSessions)

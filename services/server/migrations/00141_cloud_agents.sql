@@ -48,8 +48,8 @@ CREATE TABLE cloud_places (
 CREATE TABLE cloud_accounts (
     id                  uuid        NOT NULL,
     label               text        NOT NULL,
-    use                 text        NOT NULL,
-    active_local        boolean     NOT NULL,
+    cloud_enabled       boolean     NOT NULL,
+    local_login         text        NOT NULL,
     paused              boolean     NOT NULL DEFAULT false,
     usage_read_at       timestamptz,
     five_hour_percent   integer,
@@ -58,15 +58,21 @@ CREATE TABLE cloud_accounts (
     seven_day_resets_at timestamptz,
     login_expires_at    timestamptz,
     updated_at          timestamptz NOT NULL DEFAULT now(),
+    removed_at          timestamptz,
     PRIMARY KEY (id),
     -- A label is a name the owner chose; an email address has an @ and is refused.
     CONSTRAINT cloud_accounts_label_check CHECK (char_length(label) BETWEEN 1 AND 64 AND strpos(label, '@') = 0),
-    CONSTRAINT cloud_accounts_use_check CHECK (use IN ('cloud', 'local')),
+    CONSTRAINT cloud_accounts_local_login_check CHECK (local_login IN ('none', 'available', 'active')),
+    -- A removed account stays only for the owner's pause, which holds again when it comes back.
+    CONSTRAINT cloud_accounts_removed_check CHECK (removed_at IS NULL OR (paused AND local_login = 'none')),
     CONSTRAINT cloud_accounts_five_hour_check CHECK (five_hour_percent BETWEEN 0 AND 100),
     CONSTRAINT cloud_accounts_seven_day_check CHECK (seven_day_percent BETWEEN 0 AND 100),
     CONSTRAINT cloud_accounts_usage_check CHECK (usage_read_at IS NOT NULL OR
         num_nonnulls(five_hour_percent, five_hour_resets_at, seven_day_percent, seven_day_resets_at) = 0)
 );
+
+-- The local machines have one login at a time.
+CREATE UNIQUE INDEX cloud_accounts_active_login_key ON cloud_accounts (local_login) WHERE local_login = 'active';
 
 -- One row per account and hour with a reading: the highest used share of each window.
 CREATE TABLE cloud_account_usage (
@@ -102,7 +108,7 @@ CREATE TABLE cloud_sessions (
         'launching', 'launch_failed', 'unknown_dialog', 'starting', 'working', 'sending', 'message_unclear',
         'unreadable', 'settling', 'limit_reached', 'login_expired', 'machine_lost', 'finished',
         'finished_without_marker', 'stopping', 'stopped', 'out_of_time')),
-    CONSTRAINT cloud_sessions_branch_check CHECK (char_length(branch) BETWEEN 1 AND 255),
+    CONSTRAINT cloud_sessions_branch_check CHECK (branch ~ '^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$'),
     CONSTRAINT cloud_sessions_session_ref_check CHECK (session_ref ~ '^session_[A-Za-z0-9_-]{1,128}$')
 );
 CREATE INDEX cloud_sessions_created_at_idx ON cloud_sessions (created_at DESC, id DESC);

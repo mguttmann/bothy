@@ -9,11 +9,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -250,6 +253,64 @@ func TestPlace_OnlyOwnersRunsGoToTheCloud(t *testing.T) {
 	}
 }
 
+// TestPlace_NonOwnerNeverContinuesACloudSession (CA-T14): who triggered a run decides before the session of
+// its thread does, also when the owner of the run stopped being one. The local session such a run
+// starts is then the one of the thread.
+func TestPlace_NonOwnerNeverContinuesACloudSession(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.events(e.lotse)
+	thread, run := e.thread(e.owner, "Support/Allgemein", e.lotse)
+	e.set("thread", thread, "cloud")
+	e.start(e.lotse, run, "session_EXAMPLE0001")
+	e.wantRun(e.lotse, run, "cloud", "session")
+	e.finish(e.lotse, run)
+
+	e.say(e.alex, thread, "And from me?")
+	second := e.runOf(thread, e.lotse, run)
+	e.wantRun(e.lotse, second, "local", "run")
+
+	// While Alex is an owner the cloud session goes on; afterwards the same run is local.
+	e.exec(`INSERT INTO owners (id, user_id, granted_by, reason) VALUES ($1, $2, $3, 'Deputy')`, ids.New().String(), e.alex.PrincipalID, e.owner.PrincipalID)
+	e.wantRun(e.lotse, second, "cloud", "session")
+	e.exec(`UPDATE owners SET revoked_at = now() WHERE user_id = $1`, e.alex.PrincipalID)
+	e.wantRun(e.lotse, second, "local", "run")
+
+	// The runner starts a local session and reports it, which replaces the reference of the thread.
+	e.start(e.lotse, second, "0f0e0d0c-local")
+	etag := fmt.Sprintf(`"%d"`, e.count(`SELECT version FROM agent_sessions WHERE thread_id = $1 AND is_current`, thread))
+	if got := e.lotse.Do(t.Context(), harness.Request{Method: http.MethodPost, Path: "/threads/" + thread + "/agent-sessions/report",
+		Header: http.Header{"If-Match": {etag}}, Body: map[string]any{"external_session_ref": "0f0e0d0c-local", "started": true}}); got.Status != http.StatusOK {
+		t.Fatalf("report of the session: %d %s", got.Status, got.Body)
+	}
+	e.finish(e.lotse, second)
+	e.say(e.owner, thread, "Go on")
+	third := ""
+	testkit.Until(t, "the third run", func() bool {
+		return e.s.AdminDB().QueryRow(t.Context(), `SELECT id::text FROM runs WHERE thread_id = $1 AND triggered_by = $2 AND id::text <> $3`,
+			thread, e.owner.PrincipalID, run).Scan(&third) == nil
+	})
+	e.wantRun(e.lotse, third, "local", "session")
+}
+
+// say posts text into thread as c and returns the message.
+func (e *env) say(c *harness.Client, thread, text string) string {
+	e.Helper()
+	var m struct {
+		ID string `json:"id"`
+	}
+	e.must(c, http.MethodPost, "/threads/"+thread+"/messages",
+		map[string]any{"client_msg_id": ids.New().String(), "content_md": text}, http.StatusCreated).JSON(e.T, &m)
+	return m.ID
+}
+
+func (e *env) exec(query string, args ...any) {
+	e.Helper()
+	if _, err := e.s.AdminDB().Exec(e.Context(), query, args...); err != nil {
+		e.Fatal(err)
+	}
+}
+
 func (e *env) count(query string, args ...any) (n int) {
 	e.Helper()
 	if err := e.s.AdminDB().QueryRow(context.Background(), query, args...).Scan(&n); err != nil {
@@ -286,23 +347,39 @@ func (e *env) ownerRoutes(thread, account, session string) []route {
 	}
 }
 
+// strangers are principals that are signed in and no owner of the instance: persons without and
+// with a right in the channel, one that manages it, and an agent.
+func (e *env) strangers() map[string]*harness.Client {
+	e.Helper()
+	robin := e.w.People["Robin"]
+	e.must(e.owner, http.MethodPost, "/grants", map[string]any{"subject_kind": "user", "subject_id": robin.PrincipalID, "target_kind": "space",
+		"target_id": e.w.Spaces["Support"], "level": "trigger", "capabilities": []string{"manage"}, "reason": "Runs the space"}, http.StatusCreated)
+	return map[string]*harness.Client{"a person": e.alex, "a reader": e.w.People["Sam"], "a manager of the space": robin, "an agent": e.lotse}
+}
+
 // TestRoutes_OnlyTheOwner (CA-T16): every route refuses a person, an agent and the reporting app, changes
 // nothing then, and answers the owner; the report refuses everybody but an app with its scope.
 func TestRoutes_OnlyTheOwner(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	thread, _ := e.thread(e.alex, "Support/Allgemein", e.lotse)
+	thread, run := e.thread(e.owner, "Support/Allgemein", e.lotse)
 	service := e.installApp("cloud:report")
+	strangers := e.strangers()
+	e.exec(`INSERT INTO feature_flags (key, enabled) VALUES ('tokens.personal_enabled', true) ON CONFLICT (key) DO UPDATE SET enabled = true`)
+	personal := e.s.NewTokenClient(t, e.owner)
 	account, session := ids.New().String(), ids.New().String()
 	if got := e.report(service, map[string]any{
-		"accounts": []any{map[string]any{"id": account, "label": "Example account", "use": "cloud", "active_local": false}},
+		"accounts": []any{map[string]any{"id": account, "label": "Example account", "cloud_enabled": true, "local_login": "available"}},
 		"sessions": []any{map[string]any{"id": session, "state": "working", "changed_at": stamp(time.Now())}},
 	}); got.Status != http.StatusOK {
 		t.Fatalf("report: %d %s", got.Status, got.Body)
 	}
 	routes := e.ownerRoutes(thread, account, session)
 	for _, r := range routes {
-		for name, c := range map[string]*harness.Client{"a person": e.alex, "an agent": e.lotse} {
+		if got := e.status(personal, r.method, r.path, r.body); got != http.StatusForbidden {
+			t.Errorf("a personal token of the owner: %s %s: %d, want 403", r.method, r.path, got)
+		}
+		for name, c := range strangers {
 			if got := e.status(c, r.method, r.path, r.body); got != http.StatusForbidden {
 				t.Errorf("%s: %s %s: %d, want 403", name, r.method, r.path, got)
 			}
@@ -320,13 +397,336 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 			t.Errorf("the owner: %s %s: %d, want 200", r.method, r.path, got)
 		}
 	}
-	for name, c := range map[string]*harness.Client{"the owner": e.owner, "a person": e.alex, "an agent": e.lotse} {
-		if got := e.status(c, http.MethodPost, "/cloud/reports", map[string]any{}); got != http.StatusForbidden {
-			t.Errorf("%s reports: %d, want 403", name, got)
+	strangers["the owner"], strangers["a personal token"] = e.owner, personal
+	foreign := e.installApp("costs:reconcile")
+	for _, r := range []route{{http.MethodPost, "/cloud/reports", map[string]any{}}, {http.MethodGet, "/cloud/runs/" + run, nil}} {
+		for name, c := range strangers {
+			if got := e.status(c, r.method, r.path, r.body); got != http.StatusForbidden {
+				t.Errorf("%s: %s %s: %d, want 403", name, r.method, r.path, got)
+			}
+		}
+		if got := e.bearer(foreign, r.method, r.path, r.body); got.Status != http.StatusForbidden || !strings.Contains(string(got.Body), "scope_missing") {
+			t.Errorf("an app without the scope: %s %s: %d %s", r.method, r.path, got.Status, got.Body)
 		}
 	}
-	if got := e.report(e.installApp("costs:reconcile"), map[string]any{}); got.Status != http.StatusForbidden || !strings.Contains(string(got.Body), "scope_missing") {
-		t.Errorf("an app without the scope: %d %s", got.Status, got.Body)
+
+	// A suspended app is out at once.
+	var app string
+	if err := e.s.AdminDB().QueryRow(t.Context(), `SELECT id::text FROM principals WHERE kind = 'app' AND handle LIKE 'cloud%'`).Scan(&app); err != nil {
+		t.Fatal(err)
+	}
+	e.must(e.owner, http.MethodPost, "/apps/"+app+"/suspend", nil, http.StatusNoContent)
+	if got := e.report(service, map[string]any{}); got.Status != http.StatusUnauthorized {
+		t.Errorf("a suspended app: %d, want 401", got.Status)
+	}
+}
+
+// TestCheckRun (CA-T20): the cloud service learns of a run whether it still runs and where, when an
+// active owner triggered it, and gets one and the same answer for every other run.
+func TestCheckRun(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.events(e.lotse)
+	service := e.installApp("cloud:report")
+	check := func(run string) harness.Response { return e.bearer(service, http.MethodGet, "/cloud/runs/"+run, nil) }
+	want := func(name, run, thread, key string, active bool) {
+		t.Helper()
+		if got, want := e.object(check(run)), (map[string]any{"run_id": run, "active": active, "thread_id": thread, "channel_id": e.channel(key)}); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	unknown := e.object(check(ids.New().String()), "correlation_id", "instance")
+	if unknown["code"] != "not_found" {
+		t.Fatalf("an unknown run: %v", unknown)
+	}
+	refused := func(name, run string) {
+		t.Helper()
+		if got := e.object(check(run), "correlation_id", "instance"); !reflect.DeepEqual(got, unknown) {
+			t.Errorf("%s: %v, want %v", name, got, unknown)
+		}
+	}
+
+	const key = "Support/Allgemein"
+	thread, run := e.thread(e.owner, key, e.lotse)
+	want("queued", run, thread, key, true)
+	e.start(e.lotse, run, "session_EXAMPLE0001")
+	want("running", run, thread, key, true)
+	e.finish(e.lotse, run)
+	want("ended", run, thread, key, false)
+
+	foreignThread, foreign := e.thread(e.alex, key, e.lotse)
+	refused("the run of another person", foreign)
+	e.exec(`INSERT INTO owners (id, user_id, granted_by, reason) VALUES ($1, $2, $3, 'Deputy')`, ids.New().String(), e.alex.PrincipalID, e.owner.PrincipalID)
+	want("a second owner", foreign, foreignThread, key, true)
+	e.exec(`UPDATE owners SET revoked_at = now() WHERE user_id = $1`, e.alex.PrincipalID)
+	refused("the run of a removed owner", foreign)
+
+	const hidden = "Engineering/Werkzeuge"
+	gone, goneRun := e.thread(e.owner, hidden, e.runner)
+	want("another channel", goneRun, gone, hidden, true)
+	e.must(e.owner, http.MethodPost, "/threads/"+gone+"/delete", nil, http.StatusOK)
+	refused("a run in a deleted thread", goneRun)
+	_, inChannel := e.thread(e.owner, hidden, e.runner)
+	e.must(e.owner, http.MethodPost, "/channels/"+e.channel(hidden)+"/delete", nil, http.StatusOK)
+	refused("a run in a deleted channel", inChannel)
+}
+
+// TestPlace_InputIntoACloudRun (CA-T21): before the runner passes an input into an active cloud
+// session it asks for the author of the input.
+func TestPlace_InputIntoACloudRun(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.events(e.lotse)
+	thread, run := e.thread(e.owner, "Support/Allgemein", e.lotse)
+	e.start(e.lotse, run, "session_EXAMPLE0001")
+	ask := func(query, place, source string) {
+		t.Helper()
+		got := e.object(e.must(e.lotse, http.MethodGet, "/runs/"+run+"/cloud-place?"+query, nil, http.StatusOK))
+		if want := map[string]any{"place": place, "source": source}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", query, got, want)
+		}
+	}
+	theirs, own := e.say(e.alex, thread, "And from me?"), e.say(e.owner, thread, "One more thing")
+	ask("message_id="+theirs, "local", "run")
+	ask("message_id="+own, "cloud", "session")
+
+	var card struct {
+		ID         string `json:"id"`
+		Components []struct {
+			ID string `json:"id"`
+		} `json:"components"`
+	}
+	e.must(e.lotse, http.MethodPost, "/threads/"+thread+"/messages", map[string]any{"client_msg_id": ids.New().String(), "kind": "card",
+		"content_md": "Go on?", "run_id": run, "components": []any{map[string]any{"custom_id": "go", "type": "button", "single_use": false,
+			"definition": map[string]any{"label": "Go", "value": "go"}, "restricted_to": "any"}}}, http.StatusCreated).JSON(t, &card)
+	click := func(c *harness.Client) string {
+		client := ids.New().String()
+		e.must(c, http.MethodPost, "/components/"+card.Components[0].ID+"/interactions", map[string]any{"client_interaction_id": client}, http.StatusCreated)
+		var id string
+		if err := e.s.AdminDB().QueryRow(t.Context(), `SELECT id::text FROM interactions WHERE client_interaction_id = $1`, client).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	byAlex, byOwner := click(e.alex), click(e.owner)
+	ask("interaction_id="+byAlex, "local", "run")
+	ask("interaction_id="+byOwner, "cloud", "session")
+
+	for query, want := range map[string]int{
+		"message_id=" + ids.New().String():                 http.StatusNotFound,
+		"message_id=" + card.ID:                            http.StatusNotFound,
+		"interaction_id=" + ids.New().String():             http.StatusNotFound,
+		"message_id=" + own + "&interaction_id=" + byOwner: http.StatusBadRequest,
+	} {
+		if got := e.status(e.lotse, http.MethodGet, "/runs/"+run+"/cloud-place?"+query, nil); got != want {
+			t.Errorf("%s: %d, want %d", query, got, want)
+		}
+	}
+
+	// Not passed on, the follow-up of the other person becomes its own run after this one: local.
+	e.must(e.lotse, http.MethodPatch, "/runs/"+run, map[string]any{"base_version": e.count(`SELECT version FROM runs WHERE id = $1`, run),
+		"ops": []any{map[string]any{"op": "replace", "path": "/followups/" + own + "/state", "value": "absorbed"}}}, http.StatusOK)
+	e.finish(e.lotse, run)
+	e.wantRun(e.lotse, e.runOf(thread, e.lotse, run), "local", "run")
+}
+
+// TestPlace_DeletedTargets: a deleted thread or channel has no switch and is in no list.
+func TestPlace_DeletedTargets(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	const key = "Engineering/Werkzeuge"
+	ch := e.channel(key)
+	thread, _ := e.thread(e.owner, key, e.runner)
+	e.set("thread", thread, "cloud")
+	e.set("channel", ch, "cloud")
+	e.set("channel", e.channel("Support/Allgemein"), "local")
+	for _, c := range []struct {
+		target string
+		left   int
+	}{{"/threads/" + thread, 2}, {"/channels/" + ch, 1}} {
+		e.must(e.owner, http.MethodPost, c.target+"/delete", nil, http.StatusOK)
+		if got := e.status(e.owner, http.MethodGet, c.target+"/cloud-place", nil); got != http.StatusNotFound {
+			t.Errorf("read %s: %d, want 404", c.target, got)
+		}
+		if got := e.status(e.owner, http.MethodPut, c.target+"/cloud-place", map[string]any{"place": "local"}); got != http.StatusNotFound {
+			t.Errorf("set %s: %d, want 404", c.target, got)
+		}
+		if got := len(e.items("/cloud/places?limit=2")); got != c.left {
+			t.Errorf("%d switches after deleting %s, want %d", got, c.target, c.left)
+		}
+	}
+}
+
+func account(id, label, login string) map[string]any {
+	return map[string]any{"id": id, "label": label, "cloud_enabled": true, "local_login": login}
+}
+
+// TestReport_AccountsAndTheActiveLogin (CA-T17): one account is one entry; the active login moves
+// with the report that names it, and the owner's pause outlives the removal of its account.
+func TestReport_AccountsAndTheActiveLogin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	first, second := ids.New().String(), ids.New().String()
+	send := func(want int, body map[string]any) {
+		t.Helper()
+		if got := e.report(service, body); got.Status != want {
+			t.Fatalf("report: %d %s, want %d", got.Status, got.Body, want)
+		}
+	}
+	logins := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, a := range e.items("/cloud/accounts") {
+			got = append(got, a["label"].(string)+" "+a["local_login"].(string))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("accounts %v, want %v", got, want)
+		}
+	}
+	send(http.StatusOK, map[string]any{"accounts": []any{account(first, "A", "active"), account(second, "B", "available")}})
+	logins("A active", "B available")
+	send(http.StatusOK, map[string]any{"accounts": []any{account(second, "B", "active")}})
+	logins("A available", "B active")
+	send(http.StatusBadRequest, map[string]any{"accounts": []any{account(first, "A", "active"), account(second, "B", "active")}})
+	send(http.StatusBadRequest, map[string]any{"accounts": []any{account(first, "A", "none")}, "removed_account_ids": []any{first}})
+	logins("A available", "B active")
+
+	// The pause concerns new cloud sessions and leaves the login of the host alone.
+	paused := e.object(e.must(e.owner, http.MethodPut, "/cloud/accounts/"+second+"/pause", map[string]any{"paused": true}, http.StatusOK))
+	if paused["local_login"] != "active" || paused["paused"] != true {
+		t.Errorf("paused account %v", paused)
+	}
+	send(http.StatusOK, map[string]any{"removed_account_ids": []any{first, second}})
+	logins()
+	if got := e.status(e.owner, http.MethodPut, "/cloud/accounts/"+second+"/pause", map[string]any{"paused": false}); got != http.StatusNotFound {
+		t.Errorf("the pause of a removed account: %d, want 404", got)
+	}
+	send(http.StatusOK, map[string]any{"accounts": []any{account(first, "A", "active"), account(second, "B", "available")}})
+	logins("A active", "B available")
+	if got := e.object(e.report(service, map[string]any{})); !reflect.DeepEqual(got["paused_account_ids"], []any{second}) {
+		t.Errorf("paused after the return %v, want the second", got["paused_account_ids"])
+	}
+}
+
+// TestReport_RefusesWhatNobodyMayStore (CA-T17): control characters, forms of a token and absurd
+// times are a 400 and never stored.
+func TestReport_RefusesWhatNobodyMayStore(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	now := time.Now()
+	session := func(key string, v any) map[string]any {
+		m := map[string]any{"id": ids.New().String(), "state": "working", "changed_at": stamp(now)}
+		m[key] = v
+		return map[string]any{"sessions": []any{m}}
+	}
+	acct := func(key string, v any) map[string]any {
+		m := account(ids.New().String(), "Example account", "none")
+		m[key] = v
+		return map[string]any{"accounts": []any{m}}
+	}
+	entry := func(at string) map[string]any {
+		return map[string]any{"log": []any{map[string]any{"id": ids.New().String(), "occurred_at": at, "action": "changed", "subject": "service", "code": "x"}}}
+	}
+	const year1, year9999 = "0001-01-01T00:00:00.000Z", "9999-12-31T23:59:59.000Z"
+	for name, body := range map[string]map[string]any{
+		"NUL in a branch":        session("branch", "a\x00b"),
+		"newline in a branch":    session("branch", "work/a\nb"),
+		"bidi in a branch":       session("branch", "work/a\u202eb"),
+		"an address as a branch": session("branch", "alex@example.com"),
+		"a token as a branch":    session("branch", "work/sk-ant-oat01-EXAMPLE"),
+		"a change in year 1":     session("changed_at", year1),
+		"NUL in a label":         acct("label", "a\x00b"),
+		"a token as a label":     acct("label", "sk-ant-oat01-EXAMPLE"),
+		"an unknown login state": acct("local_login", "both"),
+		"a reading in year 1":    acct("usage", map[string]any{"read_at": year1}),
+		"an expiry in year 1":    acct("login_expires_at", year1),
+		"an expiry in year 9999": acct("login_expires_at", year9999),
+		"a log entry of year 1":  entry(year1),
+		"a log entry of 1970":    entry("1970-01-01T00:00:00.000Z"),
+	} {
+		if got := e.report(service, body); got.Status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", name, got.Status, got.Body)
+		} else if strings.Contains(string(got.Body), "EXAMPLE") {
+			t.Errorf("%s: the answer repeats the text: %s", name, got.Body)
+		}
+	}
+	path := "/channels/" + e.channel("Support/Allgemein") + "/cloud-place"
+	for _, reason := range []string{"a\x00b", "bothy_pat_EXAMPLE0001"} {
+		if got := e.status(e.owner, http.MethodPut, path, map[string]any{"place": "cloud", "reason": reason}); got != http.StatusBadRequest {
+			t.Errorf("reason %q: %d, want 400", reason, got)
+		}
+	}
+	if n := e.count(`SELECT (SELECT count(*) FROM cloud_sessions) + (SELECT count(*) FROM cloud_accounts) + (SELECT count(*) FROM cloud_log_entries)
+		+ (SELECT count(*) FROM cloud_places)`); n != 0 {
+		t.Errorf("%d rows of refused requests", n)
+	}
+	// Ordinary names pass, and an entry from the future counts as now.
+	if got := e.report(service, session("branch", "work/task-cleanup-of-risk-assessment")); got.Status != http.StatusOK {
+		t.Errorf("an ordinary branch: %d %s", got.Status, got.Body)
+	}
+	if got := e.report(service, entry(year9999)); got.Status != http.StatusOK || e.count(`SELECT count(*) FROM cloud_log_entries WHERE occurred_at <= now() + interval '1 minute'`) != 1 {
+		t.Errorf("an entry from the future: %d %s", got.Status, got.Body)
+	}
+}
+
+// TestReport_AtTheSameTime (CA-T17): reports that name the same rows in the opposite order, and
+// each another active login, all succeed.
+func TestReport_AtTheSameTime(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	list := make([]string, 20)
+	for i := range list {
+		list[i] = ids.New().String()
+	}
+	body := func(order []string) map[string]any {
+		var accounts, sessions []any
+		for i, id := range order {
+			login := "available"
+			if i == 0 {
+				login = "active"
+			}
+			accounts = append(accounts, account(id, "Example", login))
+			sessions = append(sessions, map[string]any{"id": id, "state": "working", "changed_at": stamp(time.Now())})
+		}
+		return map[string]any{"accounts": accounts, "sessions": sessions}
+	}
+	backward := slices.Clone(list)
+	slices.Reverse(backward)
+	bodies := []map[string]any{body(list), body(backward)}
+	var wg sync.WaitGroup
+	for i := range 24 {
+		wg.Go(func() {
+			if got := e.report(service, bodies[i%2]); got.Status != http.StatusOK {
+				t.Errorf("report %d: %d %s", i, got.Status, got.Body)
+			}
+		})
+	}
+	wg.Wait()
+	if n := e.count(`SELECT count(*) FROM cloud_accounts WHERE local_login = 'active'`); n != 1 {
+		t.Errorf("%d active logins, want 1", n)
+	}
+}
+
+// TestReport_IdempotencyReplay (CA-T17): the same key answers with the first answer, and another
+// body under it is refused.
+func TestReport_IdempotencyReplay(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	id, key := ids.New().String(), ids.New().String()
+	body := map[string]any{"accounts": []any{account(id, "Example account", "none")}}
+	first := e.keyed(service, key, http.MethodPost, "/cloud/reports", body)
+	e.must(e.owner, http.MethodPut, "/cloud/accounts/"+id+"/pause", map[string]any{"paused": true}, http.StatusOK)
+	second := e.keyed(service, key, http.MethodPost, "/cloud/reports", body)
+	if first.Status != http.StatusOK || second.Status != http.StatusOK || second.Header.Get("Idempotent-Replay") != "true" ||
+		!reflect.DeepEqual(e.object(first), e.object(second)) {
+		t.Errorf("first %d %s, second %d %s", first.Status, first.Body, second.Status, second.Body)
+	}
+	if got := e.keyed(service, key, http.MethodPost, "/cloud/reports", map[string]any{}); got.Status != http.StatusUnprocessableEntity {
+		t.Errorf("another body: %d %s, want 422", got.Status, got.Body)
 	}
 }
 
@@ -353,7 +753,7 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 	account, session, entry := ids.New().String(), ids.New().String(), ids.New().String()
 	reset := stamp(now.Add(3 * time.Hour))
 	acct := func(percent int, readAt time.Time) map[string]any {
-		return map[string]any{"id": account, "label": "Example account", "use": "cloud", "active_local": true,
+		return map[string]any{"id": account, "label": "Example account", "cloud_enabled": true, "local_login": "active",
 			"login_expires_at": reset, "usage": map[string]any{"read_at": stamp(readAt),
 				"five_hour": map[string]any{"used_percent": percent, "resets_at": reset}, "seven_day": map[string]any{"used_percent": 7}}}
 	}
@@ -404,7 +804,7 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 	}
 
 	// Each wrong report is refused as a whole: the account of the same report is not stored.
-	other := map[string]any{"id": ids.New().String(), "label": "Second account", "use": "local", "active_local": false}
+	other := map[string]any{"id": ids.New().String(), "label": "Second account", "cloud_enabled": false, "local_login": "none"}
 	with := func(member string, item map[string]any, change map[string]any) map[string]any {
 		c := map[string]any{}
 		for k, v := range item {
@@ -420,7 +820,7 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 		"an unknown thread":            with("sessions", sess("working", now), map[string]any{"thread_id": ids.New().String()}),
 		"a foreign session reference":  with("sessions", sess("working", now), map[string]any{"session_ref": "https://example.com/x"}),
 		"a log entry without subject":  with("log", map[string]any{"id": ids.New().String(), "occurred_at": stamp(now), "action": "changed", "subject": "session", "code": "x"}, nil),
-		"an email address as a label":  {"accounts": []any{other, map[string]any{"id": account, "label": "alex@example.com", "use": "cloud", "active_local": false}}},
+		"an email address as a label":  {"accounts": []any{other, map[string]any{"id": account, "label": "alex@example.com", "cloud_enabled": true, "local_login": "available"}}},
 		"a member of a later contract": {"accounts": []any{other}, "later": true},
 	} {
 		if got := e.report(service, body); got.Status != http.StatusBadRequest {
@@ -434,8 +834,13 @@ func TestReport_StoresAndAnswersWishes(t *testing.T) {
 	if got := e.report(service, map[string]any{"removed_account_ids": []any{account}}); got.Status != http.StatusOK {
 		t.Fatalf("removal: %d %s", got.Status, got.Body)
 	}
-	if n := e.count(`SELECT (SELECT count(*) FROM cloud_accounts) + (SELECT count(*) FROM cloud_account_usage)`); n != 0 {
+	// The account was paused: only its ID and the pause stay.
+	if n := e.count(`SELECT (SELECT count(*) FROM cloud_accounts WHERE NOT (paused AND removed_at IS NOT NULL AND label = 'removed'
+		AND usage_read_at IS NULL AND login_expires_at IS NULL)) + (SELECT count(*) FROM cloud_account_usage)`); n != 0 {
 		t.Errorf("%d rows of a removed account", n)
+	}
+	if n := len(e.items("/cloud/accounts")); n != 0 {
+		t.Errorf("%d accounts after the removal", n)
 	}
 	if n := len(e.items("/cloud/sessions")); n != 1 {
 		t.Errorf("the session went with its account: %d", n)
@@ -520,6 +925,12 @@ func (e *env) report(token string, body any) harness.Response {
 // bearer sends a request with an API token as a local service does.
 func (e *env) bearer(token, method, path string, body any) harness.Response {
 	e.Helper()
+	return e.keyed(token, ids.New().String(), method, path, body)
+}
+
+// keyed is bearer with a chosen idempotency key.
+func (e *env) keyed(token, key, method, path string, body any) harness.Response {
+	e.Helper()
 	var r io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -534,7 +945,7 @@ func (e *env) bearer(token, method, path string, body any) harness.Response {
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Idempotency-Key", ids.New().String())
+	req.Header.Set("Idempotency-Key", key)
 	req.Header.Set("If-Match", `"1"`)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

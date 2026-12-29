@@ -2947,7 +2947,7 @@ actions:
   effect: write
 - id: cloud.run_place.read
   section: cloud
-  description: 'read where the session of a run works: the place of its existing session, otherwise the switches; `local` for a run that no active owner triggered ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17)'
+  description: 'read where the session of a run works: `local` for a run or a named input of anybody but an active owner, otherwise the place of its existing session, otherwise the switches ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17)'
   resource: run
   right: agent-self of the run's agent
   owner: false
@@ -3033,6 +3033,18 @@ actions:
   rights_change: false
   rl_class: rl.write
   effect: write
+  app_scope: cloud:report
+- id: cloud.run.read
+  section: cloud
+  description: 'the cloud service checks the run an order names: active now, triggered by an active owner, its thread and channel; any other run is `404` ([28-cloud-agents.md](28-cloud-agents.md) 17.6, CA-18)'
+  resource: instance
+  right: app with scope `cloud:report`
+  owner: false
+  step_up: false
+  audit: denials
+  rights_change: false
+  rl_class: rl.read
+  effect: read
   app_scope: cloud:report
 events:
 - type: message.created

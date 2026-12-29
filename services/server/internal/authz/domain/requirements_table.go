@@ -120,7 +120,7 @@ var requirementGroups = []struct {
 		"cost.read.aggregate",
 	}},
 	{"app with scope `costs:reconcile`", AppKind, []string{"cost.reconcile.submit"}},
-	{"app with scope `cloud:report`", AppKind, []string{"cloud.report.submit"}},
+	{"app with scope `cloud:report`", AppKind, []string{"cloud.report.submit", "cloud.run.read"}},
 	{"owner or app with scope `costs:reconcile`", Any(Owner, AppKind), []string{"cost.reconcile.read"}},
 	{"owner or self", Any(Self, Owner), []string{"dev_environment.read", "device.approve"}},
 	{"agent-self (runner of the environment)", AgentSelf, []string{"dev_environment.report"}},
