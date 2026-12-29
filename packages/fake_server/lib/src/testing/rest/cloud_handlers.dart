@@ -5,10 +5,11 @@
 ///
 /// A small model of the server: every operation is for owners only (`403 forbidden` with
 /// `reason` `owner_only` otherwise), lists are newest first and page with an offset as cursor,
-/// a direct message and its threads have no switch (`404`), and the settings check `If-Match`
-/// (`412 version_conflict`). With `offered` false every operation is an unknown path, as on a
-/// server before stage CA. `submitCloudReport` and `getRunCloudPlace` are not served: no app
-/// calls them.
+/// a direct message, a deleted channel and their threads have no switch (`404`) and are not in
+/// the list, a reason with control characters or an access key is `400 validation_failed`, and
+/// the settings check `If-Match` (`412 version_conflict`). With `offered` false every operation
+/// is an unknown path, as on a server before stage CA. `submitCloudReport`, `getRunCloudPlace`
+/// and `checkCloudRun` are not served: no app calls them.
 library;
 
 import '../rest_fake.dart';
@@ -16,6 +17,12 @@ import '../world.dart';
 
 /// The page size of the lists without a `limit` (`api.page_size_default`).
 const int _pageSize = 50;
+
+/// What the server refuses in a reason: control characters and the form of an access key. The
+/// server knows more forms; the examples of the tests are enough here.
+final RegExp _refusedText = RegExp(
+  r'[\x00-\x1f\x7f]|\bbothy_[a-z]+_[A-Za-z0-9]{6}',
+);
 
 /// Registers the cloud handlers on [rest].
 void registerCloudHandlers(RestFake rest) {
@@ -38,6 +45,12 @@ void registerCloudHandlers(RestFake rest) {
     };
   }
 
+  /// Whether [channelId], or [threadId] in it, exists and is not deleted.
+  bool live(String? channelId, String? threadId) =>
+      channelId != null &&
+      world.listsChannel(channelId) &&
+      (threadId == null || world.threads[threadId]?['deleted_at'] == null);
+
   /// The channel of the switch [r] names, and its thread, or `404`.
   ({String key, String id, FakeChannel channel}) target(FakeRequest r) {
     final thread = r.pathParams['thread_id'];
@@ -45,7 +58,9 @@ void registerCloudHandlers(RestFake rest) {
         r.pathParams['channel_id'] ??
         world.threads[thread]?['channel_id'] as String?;
     final channel = world.channels[channelId];
-    if (channel == null || channel.json['kind'] == 'dm') {
+    if (channel == null ||
+        channel.json['kind'] == 'dm' ||
+        !live(channelId, thread)) {
       throw const FakeProblem(404, 'not_found');
     }
     return thread == null
@@ -78,6 +93,15 @@ void registerCloudHandlers(RestFake rest) {
     if (r.json['place'] == 'inherit') {
       cloud.places.remove(id);
     } else {
+      if (_refusedText.hasMatch(r.json['reason'] as String? ?? '')) {
+        throw const FakeProblem(
+          400,
+          'validation_failed',
+          errors: [
+            {'pointer': '/reason', 'code': 'invalid'},
+          ],
+        );
+      }
       cloud.places[id] = {
         key: id,
         'place': r.json['place'],
@@ -162,7 +186,15 @@ void registerCloudHandlers(RestFake rest) {
       owner(r);
       return FakeResponse(200, {
         'default_place': cloud.settings['default_place'],
-        ...page(r, cloud.places.values.toList()),
+        ...page(r, [
+          for (final p in cloud.places.values)
+            if (live(
+              (p['channel_id'] ?? world.threads[p['thread_id']]?['channel_id'])
+                  as String?,
+              p['thread_id'] as String?,
+            ))
+              p,
+        ]),
       });
     })
     ..handle('getChannelCloudPlace', place)

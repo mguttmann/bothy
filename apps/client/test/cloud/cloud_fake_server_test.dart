@@ -9,12 +9,15 @@ import 'dart:io';
 import 'package:api_client/api_client.dart'
     show
         CloudActor,
+        CloudLocalLogin,
+        CloudPlace,
         CloudPlaceChoice,
         CloudPlacePut,
         CloudPlaceSource,
         CloudPlaceValue,
         CloudSessionState,
         CloudSettingsPut;
+import 'package:client/app/api_failure.dart';
 import 'package:client/app/router.dart';
 import 'package:client/cloud/cloud_api.dart';
 import 'package:client/cloud/cloud_page.dart';
@@ -80,7 +83,11 @@ void main() {
     final world = fake.server.world;
     final cloud = world.cloud;
     final a = cloud.addAccount(label: 'Account A', fiveHour: 42);
-    final b = cloud.addAccount(label: 'Account B', use: 'local');
+    final b = cloud.addAccount(
+      label: 'Account B',
+      cloudEnabled: false,
+      localLogin: 'available',
+    );
     final id = cloud.addSession(
       state: 'message_unclear',
       runState: 'running',
@@ -156,6 +163,35 @@ void main() {
     expect(await cloudPauseStarts(en, port, paused: true), isNull);
     expect((await port.settings()).startsPaused, isTrue);
     expect((await port.settings()).defaultPlace, CloudPlaceValue.cloud);
+  });
+
+  test('a refused reason and a deleted chat', () async {
+    await login(WorldSeed.alexLogin);
+    final port = c.read(cloudPortProvider)!;
+    final chat = fake.seed.releaseNotes;
+    Future<CloudPlace> put(String reason) => port.setPlace(
+      CloudPlaceTarget.thread,
+      chat,
+      CloudPlacePut(
+        (b) => b
+          ..place = CloudPlaceChoice.local
+          ..reason = reason,
+      ),
+    );
+    Matcher fails(String code) =>
+        throwsA(predicate((Object e) => apiFailureOf(e)?.code == code));
+    await expectLater(put('two\nlines'), fails('validation_failed'));
+    await expectLater(put('bothy_app_EXAMPLE'), fails('validation_failed'));
+    expect((await port.places()).items, isEmpty);
+    await put('Needs the local network');
+    expect((await port.places()).items.single.threadId, chat);
+    fake.server.world.threads[chat]!['deleted_at'] = '2026-10-10T09:00:00.000Z';
+    expect((await port.places()).items, isEmpty);
+    await expectLater(put('Again'), fails('not_found'));
+    await expectLater(
+      port.place(CloudPlaceTarget.thread, chat),
+      fails('not_found'),
+    );
   });
 
   testWidgets('the overview shows what the server reported', (tester) async {

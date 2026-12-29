@@ -8,6 +8,7 @@ import (
 
 	agentsessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/authz"
+	"github.com/OWNER/bothy/services/server/internal/cloud"
 	cloudhttp "github.com/OWNER/bothy/services/server/internal/cloud/adapters/httpapi"
 	cloudpg "github.com/OWNER/bothy/services/server/internal/cloud/adapters/postgres"
 	cloudapp "github.com/OWNER/bothy/services/server/internal/cloud/app"
@@ -78,14 +79,15 @@ func (c cloudStructure) Thread(ctx context.Context, id ids.ID) (cloudapp.ThreadF
 	if err != nil || !found {
 		return cloudapp.ThreadFacts{}, false, err
 	}
-	ok, err := c.ChannelHasSwitch(ctx, t.ChannelID)
-	return cloudapp.ThreadFacts{ChannelID: t.ChannelID, HasSwitch: ok && !t.Deleted}, true, err
+	ch, found, err := c.src.Channel(ctx, t.ChannelID)
+	gone := t.Deleted || !found || ch.Deleted
+	return cloudapp.ThreadFacts{ChannelID: t.ChannelID, HasSwitch: !gone && ch.Kind != authz.ChannelDM, Deleted: gone}, true, err
 }
 
 // ChannelHasSwitch implements cloudapp.Structure.
 func (c cloudStructure) ChannelHasSwitch(ctx context.Context, id ids.ID) (bool, error) {
 	ch, found, err := c.src.Channel(ctx, id)
-	return found && ch.Kind != authz.ChannelDM, err
+	return found && !ch.Deleted && ch.Kind != authz.ChannelDM, err
 }
 
 // cloudRuns binds cloudapp.Runs to the run of runs, the session of agents and the owner role of
@@ -97,12 +99,15 @@ type cloudRuns struct {
 }
 
 // CloudRun implements cloudapp.Runs.
-func (c cloudRuns) CloudRun(ctx context.Context, id ids.ID) (cloudapp.RunFacts, bool, error) {
-	run, found, err := c.runs.PlaceFacts(ctx, id)
+func (c cloudRuns) CloudRun(ctx context.Context, id ids.ID, in cloud.RunInput) (cloudapp.RunFacts, bool, error) {
+	run, found, err := c.runs.PlaceFacts(ctx, id, in.MessageID, in.InteractionID)
 	if err != nil || !found {
-		return cloudapp.RunFacts{}, false, err
+		return cloudapp.RunFacts{ThreadID: run.ThreadID, AgentID: run.AgentID}, false, err
 	}
-	p, known, err := c.principals.Principal(ctx, run.TriggeredBy)
+	owners, err := c.activeOwner(ctx, run.TriggeredBy)
+	if err == nil && owners && !run.InputBy.IsZero() {
+		owners, err = c.activeOwner(ctx, run.InputBy)
+	}
 	if err != nil {
 		return cloudapp.RunFacts{}, false, err
 	}
@@ -110,6 +115,11 @@ func (c cloudRuns) CloudRun(ctx context.Context, id ids.ID) (cloudapp.RunFacts, 
 	if err != nil {
 		return cloudapp.RunFacts{}, false, err
 	}
-	return cloudapp.RunFacts{ThreadID: run.ThreadID, AgentID: run.AgentID, SessionRef: ref,
-		OwnerTriggered: known && p.IsOwner && p.Status == authz.PrincipalActive}, true, nil
+	return cloudapp.RunFacts{ThreadID: run.ThreadID, AgentID: run.AgentID, SessionRef: ref, OwnersOnly: owners, Active: run.Active}, true, nil
+}
+
+// activeOwner reports whether the principal is an active owner of the instance now.
+func (c cloudRuns) activeOwner(ctx context.Context, id ids.ID) (bool, error) {
+	p, known, err := c.principals.Principal(ctx, id)
+	return known && p.IsOwner && p.Status == authz.PrincipalActive, err
 }

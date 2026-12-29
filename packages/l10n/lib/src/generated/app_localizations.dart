@@ -20570,6 +20570,12 @@ abstract class AppLocalizations {
   /// **'Cloud'**
   String get cloudUseCloud;
 
+  /// Badge of an account that takes no cloud sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Local only'**
+  String get cloudLocalOnly;
+
   /// Note of an account whose login the computers of the owner can switch to.
   ///
   /// In en, this message translates to:
@@ -20737,6 +20743,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reason (optional)'**
   String get cloudPlaceReason;
+
+  /// The server answered that the reason is not valid: control characters or a text like an access key.
+  ///
+  /// In en, this message translates to:
+  /// **'The server refused the reason. Write one line without passwords or access keys.'**
+  String get cloudPlaceReasonRefused;
 
   /// Reason of a setting cloud or local.
   ///

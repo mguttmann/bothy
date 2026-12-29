@@ -91,7 +91,8 @@ def sync_detailed(
 ) -> Response[CloudAccount | Problem]:
     """Pause an account or end its pause
 
-     A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-
+     A wish that the services read with their next report: the account takes no new cloud session.
+    Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-
     agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
 
     Args:
@@ -126,7 +127,8 @@ def sync(
 ) -> CloudAccount | Problem | None:
     """Pause an account or end its pause
 
-     A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-
+     A wish that the services read with their next report: the account takes no new cloud session.
+    Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-
     agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
 
     Args:
@@ -156,7 +158,8 @@ async def asyncio_detailed(
 ) -> Response[CloudAccount | Problem]:
     """Pause an account or end its pause
 
-     A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-
+     A wish that the services read with their next report: the account takes no new cloud session.
+    Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-
     agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
 
     Args:
@@ -189,7 +192,8 @@ async def asyncio(
 ) -> CloudAccount | Problem | None:
     """Pause an account or end its pause
 
-     A wish that the services read with their next report; running sessions go on (docs/spec/28-cloud-
+     A wish that the services read with their next report: the account takes no new cloud session.
+    Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-
     agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
 
     Args:

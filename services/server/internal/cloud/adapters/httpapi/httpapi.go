@@ -113,7 +113,8 @@ func (h *Cloud) setPlace(ctx context.Context, level string, id ids.ID, b *rest.C
 
 // GetRunCloudPlace implements rest.StrictServerInterface (GET /runs/{run_id}/cloud-place).
 func (h *Cloud) GetRunCloudPlace(ctx context.Context, req rest.GetRunCloudPlaceRequestObject) (rest.GetRunCloudPlaceResponseObject, error) {
-	p, err := h.places.RunPlace(ctx, ids.ID(req.RunId))
+	p, err := h.places.RunPlace(ctx, ids.ID(req.RunId),
+		cloud.RunInput{MessageID: ids.ID(value(req.Params.MessageId)), InteractionID: ids.ID(value(req.Params.InteractionId))})
 	if err != nil {
 		return nil, err
 	}
@@ -247,6 +248,16 @@ func (h *Cloud) SubmitCloudReport(ctx context.Context, req rest.SubmitCloudRepor
 		PausedAccountIds: list(a.PausedAccounts, func(id ids.ID) rest.Uuid { return rest.Uuid(id) })}}, nil
 }
 
+// CheckCloudRun implements rest.StrictServerInterface (GET /cloud/runs/{run_id}).
+func (h *Cloud) CheckCloudRun(ctx context.Context, req rest.CheckCloudRunRequestObject) (rest.CheckCloudRunResponseObject, error) {
+	c, err := h.reports.CheckRun(ctx, ids.ID(req.RunId))
+	if err != nil {
+		return nil, err
+	}
+	return rest.CheckCloudRun200JSONResponse{Body: rest.CloudRunCheck{RunId: rest.Uuid(c.RunID), ThreadId: rest.Uuid(c.ThreadID),
+		ChannelId: rest.Uuid(c.ChannelID), Active: c.Active}}, nil
+}
+
 func placeREST(p cloud.Place) rest.CloudPlace {
 	ch, th := targetREST(p.Target)
 	return rest.CloudPlace{ChannelId: ch, ThreadId: th, Place: rest.CloudPlaceChoice(p.Choice), Reason: optional(p.Reason),
@@ -268,8 +279,8 @@ func settingsREST(s cloud.Settings) rest.CloudSettings {
 }
 
 func accountREST(a cloud.Account) rest.CloudAccount {
-	out := rest.CloudAccount{Id: rest.Uuid(a.ID), Label: a.Label, Use: rest.CloudAccountUse(a.Use), ActiveLocal: a.ActiveLocal, Paused: a.Paused,
-		LoginExpiresAt: optionalTime(a.LoginExpiresAt), ReportedAt: timestamp(a.ReportedAt)}
+	out := rest.CloudAccount{Id: rest.Uuid(a.ID), Label: a.Label, CloudEnabled: a.CloudEnabled,
+		LocalLogin: rest.CloudLocalLogin(a.LocalLogin), Paused: a.Paused, LoginExpiresAt: optionalTime(a.LoginExpiresAt), ReportedAt: timestamp(a.ReportedAt)}
 	if !a.Usage.ReadAt.IsZero() {
 		out.Usage = &rest.CloudUsage{ReadAt: timestamp(a.Usage.ReadAt), FiveHour: windowREST(a.Usage.FiveHour), SevenDay: windowREST(a.Usage.SevenDay)}
 	}
@@ -285,9 +296,10 @@ func windowREST(w cloud.Window) *rest.CloudUsageWindow {
 
 // accountOf converts the state of an account in a report.
 func accountOf(a rest.CloudAccountReport) cloud.Account {
-	out := cloud.Account{ID: ids.ID(a.Id), Label: a.Label, Use: string(a.Use), ActiveLocal: a.ActiveLocal, LoginExpiresAt: value(a.LoginExpiresAt)}
+	out := cloud.Account{ID: ids.ID(a.Id), Label: a.Label, CloudEnabled: a.CloudEnabled, LocalLogin: string(a.LocalLogin),
+		LoginExpiresAt: given(a.LoginExpiresAt)}
 	if a.Usage != nil {
-		out.Usage = cloud.Usage{ReadAt: a.Usage.ReadAt, FiveHour: windowOf(a.Usage.FiveHour), SevenDay: windowOf(a.Usage.SevenDay)}
+		out.Usage = cloud.Usage{ReadAt: given(&a.Usage.ReadAt), FiveHour: windowOf(a.Usage.FiveHour), SevenDay: windowOf(a.Usage.SevenDay)}
 	}
 	return out
 }
@@ -296,7 +308,7 @@ func windowOf(w *rest.CloudUsageWindow) cloud.Window {
 	if w == nil {
 		return cloud.Window{}
 	}
-	return cloud.Window{Percent: &w.UsedPercent, ResetsAt: value(w.ResetsAt)}
+	return cloud.Window{Percent: &w.UsedPercent, ResetsAt: given(w.ResetsAt)}
 }
 
 func sessionREST(s cloud.Session) rest.CloudSession {
@@ -330,6 +342,15 @@ func value[T any](p *T) T {
 		return zero
 	}
 	return *p
+}
+
+// given returns *t, or the zero time for an absent member. The time 0001-01-01T00:00:00Z is
+// itself the zero value, so a given one moves by a nanosecond and is refused like its neighbors.
+func given(t *time.Time) time.Time {
+	if t != nil && t.IsZero() {
+		return t.Add(1)
+	}
+	return value(t)
 }
 
 // optional returns a pointer to v, or nil for the zero value, which the contract leaves out.

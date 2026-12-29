@@ -15,17 +15,17 @@ part 'cloud_report.g.dart';
 /// Report of a local service. Every member is optional.
 ///
 /// Properties:
-/// * [accounts] - Accounts to create or replace.
-/// * [removedAccountIds] - Accounts to remove with their usage history.
+/// * [accounts] - Accounts to create or replace. At most one is `active`; it ends the active login of every other account.
+/// * [removedAccountIds] - Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.
 /// * [sessions] - Cloud sessions to create or replace.
 /// * [log] - New log entries.
 @BuiltValue()
 abstract class CloudReport implements Built<CloudReport, CloudReportBuilder> {
-  /// Accounts to create or replace.
+  /// Accounts to create or replace. At most one is `active`; it ends the active login of every other account.
   @BuiltValueField(wireName: r'accounts')
   BuiltList<CloudAccountReport>? get accounts;
 
-  /// Accounts to remove with their usage history.
+  /// Accounts to remove with their usage history; none of them may stand in `accounts`. A pause holds again when the account comes back.
   @BuiltValueField(wireName: r'removed_account_ids')
   BuiltList<String>? get removedAccountIds;
 

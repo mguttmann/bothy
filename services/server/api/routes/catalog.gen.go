@@ -70,6 +70,7 @@ var catalogEntries = []CatalogEntry{
 	{ID: "cloud.place.read", Right: "an active owner in a session", RateLimitClass: "rl.read"},
 	{ID: "cloud.place.set", Right: "an active owner in a session", RateLimitClass: "rl.write"},
 	{ID: "cloud.report.submit", Right: "app with scope `cloud:report`", RateLimitClass: "rl.write"},
+	{ID: "cloud.run.read", Right: "app with scope `cloud:report`", RateLimitClass: "rl.read"},
 	{ID: "cloud.run_place.read", Right: "agent-self of the run's agent", RateLimitClass: "rl.agent_runtime"},
 	{ID: "cloud.session.read", Right: "an active owner in a session", RateLimitClass: "rl.read"},
 	{ID: "cloud.settings.read", Right: "an active owner in a session", RateLimitClass: "rl.read"},

@@ -3,24 +3,25 @@
 -- (docs/spec/28-cloud-agents.md 17).
 
 -- name: ListAccounts :many
-SELECT * FROM cloud_accounts ORDER BY label, id;
+SELECT * FROM cloud_accounts WHERE removed_at IS NULL ORDER BY label, id;
 
 -- name: GetAccount :one
-SELECT * FROM cloud_accounts WHERE id = @id;
+SELECT * FROM cloud_accounts WHERE id = @id AND removed_at IS NULL;
 
 -- name: PausedAccountIDs :many
-SELECT id FROM cloud_accounts WHERE paused ORDER BY id;
+SELECT id FROM cloud_accounts WHERE paused AND removed_at IS NULL ORDER BY id;
 
 -- name: SetAccountPaused :one
-UPDATE cloud_accounts SET paused = @paused WHERE id = @id RETURNING *;
+UPDATE cloud_accounts SET paused = @paused WHERE id = @id AND removed_at IS NULL RETURNING *;
 
 -- An older reading than the stored one changes nothing of the usage; the wish paused is never touched.
 -- name: UpsertAccount :exec
-INSERT INTO cloud_accounts AS a (id, label, use, active_local, usage_read_at, five_hour_percent, five_hour_resets_at,
+INSERT INTO cloud_accounts AS a (id, label, cloud_enabled, local_login, usage_read_at, five_hour_percent, five_hour_resets_at,
     seven_day_percent, seven_day_resets_at, login_expires_at, updated_at)
-VALUES (@id, @label, @use, @active_local, sqlc.narg(usage_read_at), sqlc.narg(five_hour_percent), sqlc.narg(five_hour_resets_at),
+VALUES (@id, @label, @cloud_enabled, @local_login, sqlc.narg(usage_read_at), sqlc.narg(five_hour_percent), sqlc.narg(five_hour_resets_at),
     sqlc.narg(seven_day_percent), sqlc.narg(seven_day_resets_at), sqlc.narg(login_expires_at), @updated_at)
-ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, use = EXCLUDED.use, active_local = EXCLUDED.active_local,
+ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, cloud_enabled = EXCLUDED.cloud_enabled, local_login = EXCLUDED.local_login,
+    removed_at = NULL,
     login_expires_at = EXCLUDED.login_expires_at, updated_at = EXCLUDED.updated_at,
     usage_read_at = CASE WHEN EXCLUDED.usage_read_at >= COALESCE(a.usage_read_at, '-infinity') THEN EXCLUDED.usage_read_at ELSE a.usage_read_at END,
     five_hour_percent = CASE WHEN EXCLUDED.usage_read_at >= COALESCE(a.usage_read_at, '-infinity') THEN EXCLUDED.five_hour_percent ELSE a.five_hour_percent END,
@@ -28,8 +29,22 @@ ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, use = EXCLUDED.use, activ
     seven_day_percent = CASE WHEN EXCLUDED.usage_read_at >= COALESCE(a.usage_read_at, '-infinity') THEN EXCLUDED.seven_day_percent ELSE a.seven_day_percent END,
     seven_day_resets_at = CASE WHEN EXCLUDED.usage_read_at >= COALESCE(a.usage_read_at, '-infinity') THEN EXCLUDED.seven_day_resets_at ELSE a.seven_day_resets_at END;
 
+-- One login of the local machines is active: a report that names it ends the one before.
+-- name: EndActiveLogin :exec
+UPDATE cloud_accounts SET local_login = 'available' WHERE local_login = 'active' AND id <> @id;
+
 -- name: DeleteAccount :exec
-DELETE FROM cloud_accounts WHERE id = @id;
+DELETE FROM cloud_accounts WHERE id = @id AND NOT paused;
+
+-- A paused account keeps its ID and the pause, nothing else.
+-- name: KeepPauseOfAccount :exec
+UPDATE cloud_accounts SET removed_at = @removed_at, label = 'removed', cloud_enabled = false, local_login = 'none',
+    usage_read_at = NULL, five_hour_percent = NULL, five_hour_resets_at = NULL, seven_day_percent = NULL,
+    seven_day_resets_at = NULL, login_expires_at = NULL
+WHERE id = @id AND paused;
+
+-- name: DeleteUsageOfAccount :exec
+DELETE FROM cloud_account_usage WHERE account_id = @id;
 
 -- name: AddUsage :exec
 INSERT INTO cloud_account_usage AS u (id, account_id, hour, five_hour_percent, seven_day_percent)

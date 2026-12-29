@@ -41,18 +41,6 @@ typedef CloudServiceInfo = ({
   DateTime? keyExpiresAt,
 });
 
-/// How the computers of the owner use the login of an account.
-enum CloudLocalLogin {
-  /// Not at all.
-  none,
-
-  /// They can switch to it.
-  available,
-
-  /// They use it now; at most one account.
-  active,
-}
-
 /// An account as the pages show it: one account may serve cloud sessions and the computers of
 /// the owner at the same time, so these are two facts.
 typedef CloudAccountInfo = ({
@@ -74,12 +62,8 @@ typedef CloudAccountInfo = ({
 CloudAccountInfo cloudAccountOf(CloudAccount a) => (
   id: a.id,
   label: a.label,
-  cloudEnabled: a.use == CloudAccountUse.cloud,
-  localLogin: a.activeLocal
-      ? CloudLocalLogin.active
-      : a.use == CloudAccountUse.local
-      ? CloudLocalLogin.available
-      : CloudLocalLogin.none,
+  cloudEnabled: a.cloudEnabled,
+  localLogin: a.localLogin,
   paused: a.paused,
   usage: a.usage,
   loginExpiresAt: a.loginExpiresAt,

@@ -23,8 +23,8 @@ erDiagram
   cloud_accounts {
     uuid id PK
     text label
-    text use "cloud, local"
-    boolean active_local
+    boolean cloud_enabled
+    text local_login "UK when active"
     boolean paused
     timestamptz usage_read_at
     integer five_hour_percent
@@ -32,6 +32,7 @@ erDiagram
     integer seven_day_percent
     timestamptz seven_day_resets_at
     timestamptz login_expires_at
+    timestamptz removed_at
   }
   cloud_account_usage {
     uuid id PK

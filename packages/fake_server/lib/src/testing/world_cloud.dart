@@ -51,8 +51,8 @@ final class FakeCloud {
   /// Adds an account; without [fiveHour] and [sevenDay] it has no reading. Returns its ID.
   String addAccount({
     required String label,
-    String use = 'cloud',
-    bool activeLocal = false,
+    bool cloudEnabled = true,
+    String localLogin = 'none',
     bool paused = false,
     int? fiveHour,
     int? sevenDay,
@@ -71,8 +71,8 @@ final class FakeCloud {
     accounts[id] = {
       'id': id,
       'label': label,
-      'use': use,
-      'active_local': activeLocal,
+      'cloud_enabled': cloudEnabled,
+      'local_login': localLogin,
       'paused': paused,
       if (fiveHour != null || sevenDay != null || readAt != null)
         'usage': {

@@ -277,6 +277,7 @@ class MemoryCloud implements CloudPort {
     String id,
     CloudPlacePut next,
   ) async {
+    if (failure case final error?) throw error;
     if (next.place == CloudPlaceChoice.inherit) {
       placeMap.remove(id);
     } else {

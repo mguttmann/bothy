@@ -159,6 +159,35 @@ void main() {
     await host.dispose(tester);
   });
 
+  testWidgets('a refused reason says what to change and keeps the text', (
+    tester,
+  ) async {
+    final host = await pump(
+      tester,
+      ChannelMenu(channel: forum, child: const Text(rowText)),
+    );
+    await openMenu(tester, 'macos');
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cloudPlace.local')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('cloudPlace.reason')),
+      'bothy_app_EXAMPLE',
+    );
+    cloud.failure = refusal(400, 'validation_failed');
+    await tester.tap(find.byKey(const ValueKey('cloudPlace.save')));
+    await tester.pumpAndSettle();
+    expect(find.text(en.cloudPlaceReasonRefused), findsOneWidget);
+    expect(find.text('bothy_app_EXAMPLE'), findsOneWidget);
+    // The channel was deleted meanwhile.
+    cloud.failure = refusal(404, 'not_found');
+    await tester.tap(find.byKey(const ValueKey('cloudPlace.save')));
+    await tester.pumpAndSettle();
+    expect(find.text(en.problemNotFound), findsOneWidget);
+    await host.dispose(tester);
+  });
+
   testWidgets('projects: place, origin and reason; a tap changes it', (
     tester,
   ) async {

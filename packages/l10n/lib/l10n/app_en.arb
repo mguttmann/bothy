@@ -19341,6 +19341,10 @@
   "@cloudUseCloud": {
     "description": "Badge of an account that may take cloud sessions."
   },
+  "cloudLocalOnly": "Local only",
+  "@cloudLocalOnly": {
+    "description": "Badge of an account that takes no cloud sessions."
+  },
   "cloudLocalAvailable": "Ready on your computers",
   "@cloudLocalAvailable": {
     "description": "Note of an account whose login the computers of the owner can switch to."
@@ -19504,6 +19508,10 @@
   "cloudPlaceReason": "Reason (optional)",
   "@cloudPlaceReason": {
     "description": "Field of the dialog cloud or local."
+  },
+  "cloudPlaceReasonRefused": "The server refused the reason. Write one line without passwords or access keys.",
+  "@cloudPlaceReasonRefused": {
+    "description": "The server answered that the reason is not valid: control characters or a text like an access key."
   },
   "cloudPlaceReasonOf": "Reason: {reason}",
   "@cloudPlaceReasonOf": {

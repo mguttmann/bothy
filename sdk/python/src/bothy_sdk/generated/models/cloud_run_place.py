@@ -18,8 +18,8 @@ class CloudRunPlace:
 
     Attributes:
         place (CloudPlaceValue): Where a session works.
-        source (CloudRunPlaceSource): What decided the place of a run: its existing session, the run itself (no active
-            owner triggered it), or a switch.
+        source (CloudRunPlaceSource): What decided the place of a run: the run itself (no active owner triggered it or
+            gave the named input), its existing session, or a switch.
     """
 
     place: CloudPlaceValue

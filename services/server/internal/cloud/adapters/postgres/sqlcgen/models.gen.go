@@ -11,8 +11,8 @@ import (
 type CloudAccount struct {
 	ID               pgtype.UUID
 	Label            string
-	Use              string
-	ActiveLocal      bool
+	CloudEnabled     bool
+	LocalLogin       string
 	Paused           bool
 	UsageReadAt      pgtype.Timestamptz
 	FiveHourPercent  pgtype.Int4
@@ -21,6 +21,7 @@ type CloudAccount struct {
 	SevenDayResetsAt pgtype.Timestamptz
 	LoginExpiresAt   pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	RemovedAt        pgtype.Timestamptz
 }
 
 type CloudLogEntry struct {

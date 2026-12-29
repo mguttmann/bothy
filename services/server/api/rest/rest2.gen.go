@@ -356,6 +356,9 @@ type StrictServerInterface interface {
 	// SubmitCloudReport Report accounts, cloud sessions and log entries
 	// (POST /cloud/reports)
 	SubmitCloudReport(ctx context.Context, request SubmitCloudReportRequestObject) (SubmitCloudReportResponseObject, error)
+	// CheckCloudRun Check the run an order names
+	// (GET /cloud/runs/{run_id})
+	CheckCloudRun(ctx context.Context, request CheckCloudRunRequestObject) (CheckCloudRunResponseObject, error)
 	// ListCloudSessions List the cloud sessions
 	// (GET /cloud/sessions)
 	ListCloudSessions(ctx context.Context, request ListCloudSessionsRequestObject) (ListCloudSessionsResponseObject, error)
@@ -4572,6 +4575,32 @@ func (sh *strictHandler) SubmitCloudReport(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SubmitCloudReportResponseObject); ok {
 		if err := validResponse.VisitSubmitCloudReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckCloudRun operation middleware
+func (sh *strictHandler) CheckCloudRun(w http.ResponseWriter, r *http.Request, runId RunIdPath) {
+	var request CheckCloudRunRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckCloudRun(ctx, request.(CheckCloudRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckCloudRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckCloudRunResponseObject); ok {
+		if err := validResponse.VisitCheckCloudRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9240,10 +9269,11 @@ func (sh *strictHandler) CancelRun(w http.ResponseWriter, r *http.Request, runId
 }
 
 // GetRunCloudPlace operation middleware
-func (sh *strictHandler) GetRunCloudPlace(w http.ResponseWriter, r *http.Request, runId RunIdPath) {
+func (sh *strictHandler) GetRunCloudPlace(w http.ResponseWriter, r *http.Request, runId RunIdPath, params GetRunCloudPlaceParams) {
 	var request GetRunCloudPlaceRequestObject
 
 	request.RunId = runId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetRunCloudPlace(ctx, request.(GetRunCloudPlaceRequestObject))

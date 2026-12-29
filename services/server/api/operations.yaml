@@ -38,6 +38,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - cancelImport
   - cancelRun
   - cancelRunWake
+  - checkCloudRun
   - checkRunLaunch
   - checkRunWake
   - closePrice

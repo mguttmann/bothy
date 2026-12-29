@@ -13091,6 +13091,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get cloudUseCloud => 'Cloud';
 
   @override
+  String get cloudLocalOnly => 'Nur lokal';
+
+  @override
   String get cloudLocalAvailable => 'Auf deinen Rechnern bereit';
 
   @override
@@ -13189,6 +13192,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudPlaceReason => 'Grund (freiwillig)';
+
+  @override
+  String get cloudPlaceReasonRefused =>
+      'Der Server hat den Grund abgelehnt. Schreib eine Zeile ohne Passwörter oder Zugangsschlüssel.';
 
   @override
   String cloudPlaceReasonOf(String reason) {

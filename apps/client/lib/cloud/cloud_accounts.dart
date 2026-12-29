@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The accounts of the area Cloud (docs/spec/28-cloud-agents.md 17.1, 18.4): both usage windows,
-/// the last 7 days as a chart, the login expiry, the use and the pause.
+/// the last 7 days as a chart, the login expiry, what it serves and the pause.
 library;
 
 import 'dart:async';

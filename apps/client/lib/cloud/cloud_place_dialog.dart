@@ -140,12 +140,14 @@ class _CloudPlaceDialogState extends State<CloudPlaceDialog> {
 
   void _failed(Object error) {
     if (!mounted) return;
+    final l = AppLocalizations.of(context);
+    final failure = apiFailureOrInternal(error);
     setState(() {
       _busy = false;
-      _failure = apiFailureText(
-        AppLocalizations.of(context),
-        apiFailureOrInternal(error),
-      );
+      // The reason is the only free text, so an invalid input is about it (28 18.5).
+      _failure = failure.code == 'validation_failed'
+          ? l.cloudPlaceReasonRefused
+          : apiFailureText(l, failure);
     });
   }
 

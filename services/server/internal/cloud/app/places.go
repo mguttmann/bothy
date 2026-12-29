@@ -49,6 +49,9 @@ func (s *Service) SetPlace(ctx context.Context, t cloud.Target, place, reason st
 		case cloud.PlaceInherit:
 			err = s.d.Repo.DeletePlace(ctx, t)
 		case cloud.PlaceCloud, cloud.PlaceLocal:
+			if err := checkText("/reason", reason); err != nil {
+				return err
+			}
 			err = s.d.Repo.PutPlace(ctx, cloud.PlaceSetting{ID: ids.New(), Target: t, Place: place, Reason: reason, UpdatedAt: s.d.Clock.Now()})
 		default:
 			err = invalid("/place", "unknown place")
@@ -79,7 +82,7 @@ func (s *Service) ListPlaces(ctx context.Context, p cloud.Page) (cloud.PlacePage
 		return cloud.PlacePage{}, err
 	}
 	limit := s.pageSize(p.Limit)
-	items, err := s.d.Repo.Places(ctx, pos.ID, limit+1)
+	items, err := s.livePlaces(ctx, pos.ID, limit+1)
 	if err != nil {
 		return cloud.PlacePage{}, err
 	}
@@ -91,15 +94,44 @@ func (s *Service) ListPlaces(ctx context.Context, p cloud.Page) (cloud.PlacePage
 	return out, err
 }
 
-// RunPlace implements cloud.Places (28 section 16.3): an existing session keeps its place, a run
-// that no active owner triggered stays local (I1), otherwise the switches decide.
-func (s *Service) RunPlace(ctx context.Context, runID ids.ID) (cloud.RunPlace, error) {
-	run, found, err := s.d.Runs.CloudRun(ctx, runID)
+// livePlaces returns up to n switches after the ID whose channel or thread is not deleted. The
+// switch of a deleted one stays stored, because a deletion can be undone.
+func (s *Service) livePlaces(ctx context.Context, after ids.ID, n int) ([]cloud.PlaceSetting, error) {
+	out := make([]cloud.PlaceSetting, 0, n)
+	for {
+		rows, err := s.d.Repo.Places(ctx, after, n)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range rows {
+			_, live, err := s.switchOf(ctx, p.Target)
+			if err != nil {
+				return nil, err
+			}
+			if live {
+				out = append(out, p)
+			}
+			after = p.ID
+		}
+		if len(rows) < n || len(out) >= n {
+			return out[:min(len(out), n)], nil
+		}
+	}
+}
+
+// RunPlace implements cloud.Places (28 sections 16.3 and 16.4). Who triggered the run, or gave the
+// input, decides first: nobody but an active owner reaches a cloud session (I1), also not one
+// that exists. Then an existing session keeps its place, otherwise the switches decide.
+func (s *Service) RunPlace(ctx context.Context, runID ids.ID, in cloud.RunInput) (cloud.RunPlace, error) {
+	if !in.MessageID.IsZero() && !in.InteractionID.IsZero() {
+		return cloud.RunPlace{}, invalid("/interaction_id", "only one input can be named")
+	}
+	run, found, err := s.d.Runs.CloudRun(ctx, runID, in)
 	if err != nil {
 		return cloud.RunPlace{}, err
 	}
 	r := authorize.Resource{Kind: authorize.ResourceRun, ID: runID, ThreadID: run.ThreadID, OwnerID: run.AgentID}
-	if !found {
+	if run.ThreadID.IsZero() {
 		r.ThreadID = runID
 	}
 	if err := s.check(ctx, authorize.ActionCloudRunPlaceRead, r); err != nil {
@@ -108,10 +140,10 @@ func (s *Service) RunPlace(ctx context.Context, runID ids.ID) (cloud.RunPlace, e
 	switch {
 	case !found:
 		return cloud.RunPlace{}, notFound()
+	case !run.OwnersOnly:
+		return cloud.RunPlace{Place: cloud.PlaceLocal, Source: cloud.SourceRun}, nil
 	case run.SessionRef != "":
 		return cloud.RunPlace{Place: domain.PlaceOfSession(run.SessionRef), Source: cloud.SourceSession}, nil
-	case !run.OwnerTriggered:
-		return cloud.RunPlace{Place: cloud.PlaceLocal, Source: cloud.SourceRun}, nil
 	}
 	th, found, err := s.d.Structure.Thread(ctx, run.ThreadID)
 	if err != nil {
@@ -164,18 +196,21 @@ func (s *Service) resolve(ctx context.Context, t cloud.Target, channel ids.ID) (
 
 // channelOf returns the channel of a target that has a switch; not_found otherwise.
 func (s *Service) channelOf(ctx context.Context, t cloud.Target) (ids.ID, error) {
-	if t.Level == cloud.LevelChannel {
-		ok, err := s.d.Structure.ChannelHasSwitch(ctx, t.ID)
-		if err == nil && !ok {
-			err = notFound()
-		}
-		return t.ID, err
-	}
-	th, found, err := s.d.Structure.Thread(ctx, t.ID)
-	if err == nil && (!found || !th.HasSwitch) {
+	channel, ok, err := s.switchOf(ctx, t)
+	if err == nil && !ok {
 		err = notFound()
 	}
-	return th.ChannelID, err
+	return channel, err
+}
+
+// switchOf returns the channel of a target and whether the target has a switch.
+func (s *Service) switchOf(ctx context.Context, t cloud.Target) (channel ids.ID, ok bool, err error) {
+	if t.Level == cloud.LevelChannel {
+		ok, err = s.d.Structure.ChannelHasSwitch(ctx, t.ID)
+		return t.ID, ok, err
+	}
+	th, found, err := s.d.Structure.Thread(ctx, t.ID)
+	return th.ChannelID, found && th.HasSwitch, err
 }
 
 func resourceOf(t cloud.Target) authorize.Resource {

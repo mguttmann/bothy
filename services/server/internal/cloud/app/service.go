@@ -47,7 +47,10 @@ type Repository interface {
 	PausedAccounts(ctx context.Context) ([]ids.ID, error)
 	PauseAccount(ctx context.Context, id ids.ID, paused bool) (cloud.Account, bool, error)
 	PutAccount(ctx context.Context, a cloud.Account) error
-	DeleteAccount(ctx context.Context, id ids.ID) error
+	// EndActiveLogin makes the active login of every account but except available.
+	EndActiveLogin(ctx context.Context, except ids.ID) error
+	// RemoveAccount removes an account with its history; a paused one keeps its ID and the pause.
+	RemoveAccount(ctx context.Context, id ids.ID, at time.Time) error
 	AddUsage(ctx context.Context, account ids.ID, h cloud.UsageHour) error
 	Usage(ctx context.Context, account ids.ID, from, to time.Time) ([]cloud.UsageHour, error)
 	Session(ctx context.Context, id ids.ID) (cloud.Session, bool, error)
@@ -60,29 +63,36 @@ type Repository interface {
 // ThreadFacts are the facts of a thread for its place.
 type ThreadFacts struct {
 	ChannelID ids.ID
-	// HasSwitch is false for a deleted thread and a thread in a DM channel.
+	// HasSwitch is false for a deleted thread and a thread in a deleted or DM channel.
 	HasSwitch bool
+	// Deleted reports that the thread or its channel is deleted.
+	Deleted bool
 }
 
 // Structure reads channels and threads (chat, bound by internal/wire).
 type Structure interface {
 	Thread(ctx context.Context, id ids.ID) (ThreadFacts, bool, error)
-	// ChannelHasSwitch is false for an unknown channel and a DM channel.
+	// ChannelHasSwitch is false for an unknown, a deleted and a DM channel.
 	ChannelHasSwitch(ctx context.Context, id ids.ID) (bool, error)
 }
 
 // RunFacts are the facts of a run for its place.
 type RunFacts struct {
 	ThreadID, AgentID ids.ID
-	// OwnerTriggered reports that an active owner of the instance triggered the run (I1).
-	OwnerTriggered bool
+	// OwnersOnly reports that an active owner of the instance triggered the run and, when an input
+	// was named, that one gave it (I1).
+	OwnersOnly bool
+	// Active reports that the run has not ended.
+	Active bool
 	// SessionRef is the reference of the session the run continues; "" when it starts a new one.
 	SessionRef string
 }
 
 // Runs reads the facts of a run (runs, agents and identity, bound by internal/wire).
 type Runs interface {
-	CloudRun(ctx context.Context, id ids.ID) (RunFacts, bool, error)
+	// CloudRun returns the facts of a run; found is false for an unknown run and for an input that
+	// does not belong to it, in which case the facts of the run are still returned.
+	CloudRun(ctx context.Context, id ids.ID, in cloud.RunInput) (RunFacts, bool, error)
 }
 
 // Cursors encodes the opaque cursors of the lists.

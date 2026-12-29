@@ -288,17 +288,19 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T11 | Read | control requests only, in an empty folder |
 | CA-T12 | Default, channel and thread switch in every combination | the order of 16.2 |
 | CA-T13 | A switch changes while a session exists; the next run of its thread | the session and that run keep their place |
-| CA-T14 | A run of a person who is not an owner, default `cloud` | `local`, source `run` |
+| CA-T14 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
 | CA-T15 | A runner that never asks for the place | its runs work as before |
-| CA-T16 | Every owner route as another person, as an agent and as the reporting app | `403`, nothing changed |
-| CA-T17 | Report: empty, repeated, late, with an unknown state, thread or member | wishes; no double; no step back; refused as a whole |
+| CA-T16 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; a suspended app | `403`, nothing changed; `401` |
+| CA-T17 | Report: empty, repeated, late, at the same time, with something 17.5 refuses; the active login moves; a paused account goes and comes back | wishes; no double; no step back; refused as a whole; one active login; still paused |
 | CA-T18 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T19 | Retention of history, sessions and log | only rows before the cutoff go |
-| CA-T20 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
-| CA-T21 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
-| CA-T22 | App: no reading, a reading from before the reset | "no reading", never 0 |
-| CA-T23 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
-| CA-T24 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
+| CA-T20 | Check of a run: of the owner, ended, of another person, of a removed owner, unknown, in a deleted thread or channel; as anyone but the app | `200` for the first two; one and the same `404`; `403` |
+| CA-T21 | A follow-up and an interaction of another person and of the owner in a cloud run | `local` and `cloud`; the follow-up not passed on becomes a local run |
+| CA-T22 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
+| CA-T23 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
+| CA-T24 | App: no reading, a reading from before the reset | "no reading", never 0 |
+| CA-T25 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
+| CA-T26 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
 
 ## 14. Tickets
 
@@ -332,9 +334,10 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-09 | Of an account only label, percent, reset and expiry are shown, to the owner. | That is enough to choose and renew it. |
 | R-CA-10 | Every state has an actor and a sentence. | The owner must see at once whether anything is expected of them. |
 | R-CA-11 | The switch is read when a session starts, and an existing session keeps its place. | A session cannot move, and work that runs must not change under the owner's hands. |
-| R-CA-12 | A run that no active owner triggered is always local. | I1: the accounts are personal. |
+| R-CA-12 | A run that no active owner triggered is always local, also when its thread has a cloud session, and an input of somebody else is not passed into a cloud run. | I1: the accounts are personal. |
 | R-CA-13 | The server holds what the owner sees; the truth about sessions and accounts stays with the services. | They must work on while the server restarts, and nobody can order them from outside. |
 | R-CA-14 | The services report as an app with the one scope `cloud:report` and read the wishes in the answer. | One narrow credential that shows neither accounts nor usage, and no second request. |
+| R-CA-15 | One account is one entry with one pause; cloud use and local login are two facts of it. | The cloud and the local machines use the same accounts, so two entries would show one usage twice. |
 
 ## 16. The switch cloud or local
 
@@ -363,17 +366,46 @@ answer names the own switch, the place that applies (`effective`) and the level 
 
 ### 16.3 The place of a run
 
-The runner asks with `getRunCloudPlace` before it starts a session. The first that applies:
+The runner asks with `getRunCloudPlace` before it starts or resumes a session. The first that
+applies:
 
-1. The run continues a session: the place of that session, `source` `session`. A reference
+1. No active owner of the instance triggered the run: `local`, `source` `run`. The server judges
+   this at the time of the question, so the run of an owner who was removed since is local too.
+2. The run continues a session: the place of that session, `source` `session`. A reference
    `session_...` is a cloud session, any other one a session on the host. So a changed switch never
    touches a session that exists; it applies from the next new session of the thread.
-2. No active owner of the instance triggered the run: `local`, `source` `run`.
 3. The inheritance of 16.2.
+
+With `local` and `source` `run` the runner does not resume a `session_...` reference: it starts a
+new local session, also when the thread has a cloud session, and reports the new reference with
+`agent_session.report` ([09](09-agents.md) 9.1), because the reference in `run.start` does not change
+a row that exists. The new one is then the session of the thread, and later runs of it, also the
+owner's, continue there.
+
+A deleted channel or thread has no switch (`404`) and is not in the list. Its row stays, because a
+deletion can be undone.
 
 The place is asked for and not pushed: the invocation, the heartbeat and every other message of the
 runner protocol stay as they are. A runner that does not know the operation never asks and works on
 the host. A runner that asks an older server gets `404` and works on the host too.
+
+### 16.4 An input into a cloud session that runs
+
+A follow-up or an answer to a card can come from somebody else than the person who triggered the
+run (09 section 7), and for it the runner asks for no place by itself. Who refuses it: the runner,
+with the answer of the server.
+
+1. Before it passes a follow-up or an interaction into a session `session_...`, the runner asks
+   `getRunCloudPlace` with `message_id` or `interaction_id`. Then the author of that input must be
+   an active owner as well; otherwise the answer is `local`, `source` `run`. An input that does not
+   belong to the run is `404`.
+2. It passes the input on only for `place` `cloud`. For `local`, an error or no answer it does not.
+3. A follow-up it did not pass on stays unacknowledged. At the end of the run it becomes a run of
+   its author (09 section 7), whose place is `local` after 16.3. An interaction it did not pass on
+   changes nothing in the session.
+
+The server delivers follow-ups and interactions as before: whether a run works in the cloud is known
+to the runner first, and local runs keep their behavior.
 
 ## 17. What the owner sees and wishes
 
@@ -383,16 +415,28 @@ for the owner's screen. Only an active owner in a session reads or changes any o
 
 ### 17.1 Accounts
 
-`listCloudAccounts` shows per account what section 9 allows: label, what the login is for (`cloud`
-or `local`), whether it is the active login of the host, used percent and reset of both windows with
-the time of the reading, and the login expiry. The ID is one that the service chose, never one of
-the provider, and a label with an `@` is refused. An old reading stays visible with its time.
+The accounts of the cloud sessions are the same ones the login of the local machines moves between.
+So one account is one entry with one usage and one pause, and two facts say what it serves:
+
+| Member | Meaning |
+|---|---|
+| `cloud_enabled` | the account may take cloud sessions |
+| `local_login` | `none`: the local machines cannot use it; `available`: they can; `active`: it is their login now |
+
+At most one account is `active`. A report that names another one makes the former `available`.
+
+`listCloudAccounts` shows per account what section 9 allows: label, these two facts, used percent and
+reset of both windows with the time of the reading, and the login expiry. The ID is one that the
+service chose, never one of the provider, and a label with an `@` is refused. An old reading stays
+visible with its time.
 
 `listCloudAccountUsage` is the history for a chart: per hour with a reading the highest used share
 of each window, at most 31 days per request.
 
-`setCloudAccountPause` is the owner's wish that an account takes no new work. A report never
-changes it. Work that runs on the account goes on.
+`setCloudAccountPause` is the owner's wish that an account takes no new cloud session. A report
+never changes it, and it outlives the removal of the account: one that comes back with the same ID
+is still paused. Work that runs on the account goes on. The pause does not move the local login: an
+account that is `active` stays the login of the local machines.
 
 ### 17.2 Sessions
 
@@ -420,17 +464,37 @@ absent limit means the own value of the service.
 wishes and the IDs of the paused accounts.
 
 1. **Credential.** The caller is an app whose one scope is `cloud:report`. It can read no account,
-   no session and no log entry back.
+   no session and no log entry back; besides the wishes it learns only 17.6.
 2. **Every member is optional.** An empty report only reads the wishes. What is not named stays as
    it is; an account goes only through `removed_account_ids`, with its history, and its sessions
    and log entries stay.
-3. **All or nothing.** An unknown state, an unknown thread or an unknown member refuses the report
-   with `400`.
+3. **All or nothing.** The whole report is refused with `400` for an unknown state, thread or
+   member; two accounts that are `active`; an account that is reported and removed at once; a
+   branch with other characters than letters, digits, `.`, `_`, `/` and `-`; a label with control
+   characters; a text with the known form of a key or token; and a time before 2020 or, for resets
+   and expiry, more than ten years ahead.
 4. **Repeating is safe.** A session entry older than the stored one (`changed_at`) and an older
    reading (`read_at`) are skipped, and so is a log entry with a known ID. A time ahead of the
-   server's clock counts as the time of arrival.
+   server's clock counts as the time of arrival. Reports at the same time are stored one after the
+   other.
 5. **Order of updates.** The server is updated before the services: it refuses members it does not
    know (06 section 2). An older service that knows less than the server keeps working.
+
+### 17.6 Check of a run
+
+Before the cloud service accepts an order it asks `checkCloudRun` (`GET /cloud/runs/{run_id}`) with
+the same credential: the token of the run's agent, which `checkRunLaunch` needs, stays with the
+runner. The answer is one of two:
+
+| Answer | Meaning |
+|---|---|
+| `200` with `run_id`, `active`, `thread_id`, `channel_id` | an active owner of the instance, judged now, triggered this run; `active` is true while it is `queued`, `running` or `waiting_input` |
+| `404 not_found` | everything else, without a difference: no such run, triggered by nobody or by somebody else, by a person who is no owner any more, or in a deleted thread or channel |
+
+The order is accepted only for `200` with `active` true. The answer holds no text, no name and no
+person. It says nothing about who wrote a follow-up; that is 16.4.
+
+### 17.7 Retention
 
 History, sessions without a report and log entries are deleted after `retention.cloud`
 ([20](20-privacy.md) 4.1).
@@ -478,8 +542,9 @@ entries may exist. The log shows time, action, subject and the code of the servi
 
 ### 18.4 Accounts
 
-One tile per account with two independent facts as badges: "Cloud" where it may take cloud
-sessions, and "Active on your computers" for the login in use there. Each window shows its used
+One tile per account with the two facts of 17.1 as badges: "Cloud" for `cloud_enabled`, otherwise
+"Local only", and "Active on your computers" for the `local_login` `active`; for `available` a line
+says "Ready on your computers". Each window shows its used
 percent and its reset. It shows "no reading" and never 0 when the server has none, when the window
 was reset since the reading or when the reading is older than the window. The history of seven days
 shows the highest used share per hour, with gaps where no reading exists. The pause applies to new
@@ -490,7 +555,8 @@ missing where an account takes no cloud sessions.
 
 The menu of a channel and of a chat has the entry "Cloud or local..." for an owner. The dialog
 offers inherit, cloud and local with an optional reason, and says what applies now and where it
-comes from (16.2). A direct message has no entry. The page Projects lists the channels with a
+comes from (16.2). When the server refuses the reason (`400`), the dialog says to write one line
+without passwords or access keys and keeps the text. A direct message has no entry. The page Projects lists the channels with a
 project, the chats with a switch of their own and the other channels, each with place, origin and
 reason; a tap opens the dialog.
 

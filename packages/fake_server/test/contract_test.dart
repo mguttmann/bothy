@@ -1422,6 +1422,14 @@ void main() {
       await cloud.setThreadCloudPlace(threadId: thread, cloudPlacePut: local);
       await cloud.getChannelCloudPlace(channelId: channel);
       expect((await cloud.listCloudPlaces()).data!.items, hasLength(2));
+      await refused(
+        cloud.setThreadCloudPlace(
+          threadId: thread,
+          cloudPlacePut: local.rebuild((b) => b..reason = 'bothy_app_EXAMPLE'),
+        ),
+        400,
+        'validation_failed',
+      );
       final app = (await api.getAppsApi().listApps()).data!.items.single;
       expect(
         (await api.getTokensApi().listTokens(principalId: app.id))

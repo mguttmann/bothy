@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestStates_MatchTheChapter holds the table of states against docs/spec/28-cloud-agents.md
@@ -60,5 +61,27 @@ func TestResolve(t *testing.T) {
 	}
 	if PlaceOfSession("session_EXAMPLE0001") != "cloud" || PlaceOfSession("0f0e0d0c-0000") != "local" {
 		t.Error("the place of an existing session is not its own")
+	}
+}
+
+func TestLooksLikeSecret(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"sk-ant-oat01-EXAMPLE": true, "work/ghp_EXAMPLE0001": true, "my bothy_pat_EXAMPLE1": true, "-----" + "BEGIN": true,
+		"work/task-cleanup": false, "risk-assessment-of-everything": false, "needs the host": false, "": false,
+	} {
+		if got := LooksLikeSecret(text); got != want {
+			t.Errorf("LooksLikeSecret(%q) = %v", text, got)
+		}
+	}
+}
+
+func TestPlausibleTime(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	for at, want := range map[time.Time]bool{now: true, now.AddDate(9, 0, 0): true, now.AddDate(11, 0, 0): false, now.AddDate(-7, 0, 0): false, {}: false} {
+		if got := PlausibleTime(at, now); got != want {
+			t.Errorf("PlausibleTime(%v) = %v", at, got)
+		}
 	}
 }

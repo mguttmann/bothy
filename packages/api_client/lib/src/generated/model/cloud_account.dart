@@ -3,7 +3,7 @@
 //
 
 // ignore_for_file: unused_element
-import 'package:api_client/src/generated/model/cloud_account_use.dart';
+import 'package:api_client/src/generated/model/cloud_local_login.dart';
 import 'package:api_client/src/generated/model/cloud_usage.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
@@ -15,9 +15,9 @@ part 'cloud_account.g.dart';
 /// Properties:
 /// * [id] - ID that the local service chose, never an ID of the provider.
 /// * [label] - Name the owner chose; never an email address, so `@` is refused.
-/// * [use] - What the login is for.
-/// * [activeLocal] - This account is the active login of the local machines.
-/// * [paused] - The owner paused the account.
+/// * [cloudEnabled] - The account may take cloud sessions.
+/// * [localLogin] - Whether the local machines can use the login of this account, and whether they use it now.
+/// * [paused] - The owner paused the account for new cloud sessions. It does not move the local login.
 /// * [usage] - Last reading; absent before the first one.
 /// * [loginExpiresAt] - When the login expires; absent when unknown.
 /// * [reportedAt] - Last report.
@@ -32,16 +32,16 @@ abstract class CloudAccount
   @BuiltValueField(wireName: r'label')
   String get label;
 
-  /// What the login is for.
-  @BuiltValueField(wireName: r'use')
-  CloudAccountUse get use;
-  // enum useEnum {  cloud,  local,  };
+  /// The account may take cloud sessions.
+  @BuiltValueField(wireName: r'cloud_enabled')
+  bool get cloudEnabled;
 
-  /// This account is the active login of the local machines.
-  @BuiltValueField(wireName: r'active_local')
-  bool get activeLocal;
+  /// Whether the local machines can use the login of this account, and whether they use it now.
+  @BuiltValueField(wireName: r'local_login')
+  CloudLocalLogin get localLogin;
+  // enum localLoginEnum {  none,  available,  active,  };
 
-  /// The owner paused the account.
+  /// The owner paused the account for new cloud sessions. It does not move the local login.
   @BuiltValueField(wireName: r'paused')
   bool get paused;
 
@@ -90,15 +90,15 @@ class _$CloudAccountSerializer implements PrimitiveSerializer<CloudAccount> {
       object.label,
       specifiedType: const FullType(String),
     );
-    yield r'use';
+    yield r'cloud_enabled';
     yield serializers.serialize(
-      object.use,
-      specifiedType: const FullType(CloudAccountUse),
-    );
-    yield r'active_local';
-    yield serializers.serialize(
-      object.activeLocal,
+      object.cloudEnabled,
       specifiedType: const FullType(bool),
+    );
+    yield r'local_login';
+    yield serializers.serialize(
+      object.localLogin,
+      specifiedType: const FullType(CloudLocalLogin),
     );
     yield r'paused';
     yield serializers.serialize(
@@ -165,19 +165,19 @@ class _$CloudAccountSerializer implements PrimitiveSerializer<CloudAccount> {
           ) as String;
           result.label = valueDes;
           break;
-        case r'use':
-          final valueDes = serializers.deserialize(
-            value,
-            specifiedType: const FullType(CloudAccountUse),
-          ) as CloudAccountUse;
-          result.use = valueDes;
-          break;
-        case r'active_local':
+        case r'cloud_enabled':
           final valueDes = serializers.deserialize(
             value,
             specifiedType: const FullType(bool),
           ) as bool;
-          result.activeLocal = valueDes;
+          result.cloudEnabled = valueDes;
+          break;
+        case r'local_login':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(CloudLocalLogin),
+          ) as CloudLocalLogin;
+          result.localLogin = valueDes;
           break;
         case r'paused':
           final valueDes = serializers.deserialize(

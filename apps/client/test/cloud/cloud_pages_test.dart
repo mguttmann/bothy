@@ -6,7 +6,6 @@
 
 import 'package:api_client/api_client.dart';
 import 'package:client/app/router.dart';
-import 'package:client/cloud/cloud_api.dart';
 import 'package:client/cloud/cloud_page.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -227,6 +226,45 @@ void main() {
         expect(find.text('not found'), findsOneWidget);
       });
 
+      testWidgets('the overview: a login that ends within 7 days needs you', (
+        tester,
+      ) async {
+        final cloud = MemoryCloud()
+          ..accountList = [
+            account(
+              accountA,
+              'Account A',
+              cloudEnabled: false,
+              localLogin: CloudLocalLogin.active,
+              loginExpiresAt: cloudNow.add(const Duration(days: 6)),
+            ),
+            account(
+              accountB,
+              'Account B',
+              loginExpiresAt: cloudNow.add(const Duration(days: 8)),
+            ),
+          ];
+        await pump(tester, cloud, '/cloud', phone: phone);
+        expect(
+          inKey('cloud.verdict', find.text(en.cloudNeedsYouCount(1))),
+          findsOneWidget,
+        );
+        final login = 'cloud.overview.login.$accountA';
+        expect(
+          inKey(
+            login,
+            find.text(en.cloudAccountLoginExpires(dsIsolate('Account A'))),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('cloud.overview.login.$accountB')),
+          findsNothing,
+        );
+        await tap(tester, login);
+        expect(at(), '/cloud/accounts');
+      });
+
       testWidgets('accounts: a missing reading is never 0', (tester) async {
         final cloud = busyCloud()
           ..accountList = [
@@ -285,6 +323,8 @@ void main() {
         expect(inKey(b, find.text(en.cloudActiveLocal)), findsNothing);
         expect(inKey(b, find.text(en.cloudLocalAvailable)), findsOneWidget);
         expect(inKey(b, find.text(en.cloudUseCloud)), findsNothing);
+        expect(inKey(b, find.text(en.cloudLocalOnly)), findsOneWidget);
+        expect(inKey(a, find.text(en.cloudLocalOnly)), findsNothing);
         // The pause is about cloud sessions alone.
         expect(inKey(b, find.byType(Switch)), findsNothing);
       });

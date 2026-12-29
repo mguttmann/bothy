@@ -99,7 +99,9 @@ def sync_detailed(
     Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
     in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
     a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. A thread the server does not know is refused with 400 `validation_failed`.
+    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
+    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -137,7 +139,9 @@ def sync(
     Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
     in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
     a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. A thread the server does not know is refused with 400 `validation_failed`.
+    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
+    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -170,7 +174,9 @@ async def asyncio_detailed(
     Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
     in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
     a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. A thread the server does not know is refused with 400 `validation_failed`.
+    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
+    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -206,7 +212,9 @@ async def asyncio(
     Every member is optional; an empty report only reads the wishes in the answer. All of it is stored
     in one transaction or nothing. An entry replaces the stored one unless it is older; a log entry with
     a known ID is skipped, so a report may be repeated. An account or session that is not named stays as
-    it is. A thread the server does not know is refused with 400 `validation_failed`.
+    it is. Refused with 400 `validation_failed`: a thread the server does not know, a text with a
+    control character or the form of a token, and a time before 2020 or more than ten years ahead. A
+    read, change or log time ahead of the clock counts as now.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.

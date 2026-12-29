@@ -237,7 +237,8 @@ class _OverviewBody extends ConsumerWidget {
   }
 }
 
-/// The name of an account with its marks: active on the computers of the owner, cloud, paused.
+/// The name of an account with its marks: active on the computers of the owner, then cloud,
+/// paused for the cloud, or local only.
 class CloudAccountHead extends StatelessWidget {
   /// Creates the head.
   const CloudAccountHead({super.key, required this.account});
@@ -265,15 +266,17 @@ class CloudAccountHead extends StatelessWidget {
             background: colors.infoSubtle,
             foreground: colors.infoFg,
           ),
-        if (account.cloudEnabled)
+        if (account.cloudEnabled && account.paused)
           DsBadge(
-            text: account.paused ? l.cloudPaused : l.cloudUseCloud,
-            background: account.paused
-                ? colors.warningSubtle
-                : colors.surfaceSunken,
-            foreground: account.paused
-                ? colors.warningFg
-                : colors.textSecondary,
+            text: l.cloudPaused,
+            background: colors.warningSubtle,
+            foreground: colors.warningFg,
+          )
+        else
+          DsBadge(
+            text: account.cloudEnabled ? l.cloudUseCloud : l.cloudLocalOnly,
+            background: colors.surfaceSunken,
+            foreground: colors.textSecondary,
           ),
       ],
     );
