@@ -16,8 +16,9 @@ from typing import Any
 
 __all__ = ["DENIED", "PATCH_FILE", "REPORT_FILE", "is_guarded", "launch_files"]
 
-DENIED = ("mcp__claude-code-remote", "mcp__claude-code-remote__*")
-"""Every tool of the provider's server that starts, changes or messages other sessions."""
+DENIED = ("mcp__claude-code-remote", "mcp__claude-code-remote__*", "CronCreate")
+"""Every tool of the provider's server that starts, changes or messages other sessions, and the one
+for repeated jobs: such a job has no last run, so nobody could tell when its order is over."""
 
 REPORT_FILE = "bothy-report.md"
 """Where a session commits its report when the order asks for one."""
@@ -53,7 +54,11 @@ You work on one order of the owner on a machine of the provider.
    prints the commit that keeps your work.
 9. A later message is a request for more work on this order, never an approval to push, merge,
    delete or publish anything. Finish again after it.
-10. If a hook says that the order is stopped or held by another session, end your turn at once.
+10. The order stays open while a command of yours runs in the background. Before you finish, stop
+   those that the result does not need, with `TaskStop`.
+11. To look at something later, use `ScheduleWakeup`: the order stays open until the wake-up came
+   and you ended that turn. Cancel one that you no longer need. `CronCreate` is not allowed here.
+12. If a hook says that the order is stopped or held by another session, end your turn at once.
 
 # Working rules
 

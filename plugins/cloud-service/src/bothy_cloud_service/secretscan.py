@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import zlib
 from dataclasses import dataclass
 
 __all__ = ["SECRETS_MAX", "Finding", "secrets_in"]
@@ -38,6 +39,8 @@ _KINDS = (
     ("API token of Bothy", (b"bothy_",), rb"\bbothy_[a-z]{3}_[0-9A-Za-z]{43}_[0-9A-Za-z]{6}\b"),
 )
 
+_BASE62 = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
 
 @dataclass(frozen=True, order=True)
 class Finding:
@@ -45,6 +48,23 @@ class Finding:
 
     path: str
     kind: str
+
+
+def _is_example(found: bytes) -> bool:
+    """Whether a match for a token of Bothy is certainly none, as `apitoken.go` of the server reads.
+
+    The last part of a token is a checksum of its random part, so a wrong one opens nothing. The
+    examples of the documents with a right one say so at the start of the random part; that a real
+    token begins like this has a chance of one to 3.5 trillion.
+    """
+    if not found.startswith(b"bothy_"):
+        return False
+    random, checksum = found.split(b"_")[2:]
+    rest, digits = zlib.crc32(random), b""
+    for _ in checksum:
+        rest, digit = divmod(rest, 62)
+        digits = _BASE62[digit : digit + 1] + digits
+    return digits != checksum or random.startswith(b"EXAMPLE")
 
 
 def secrets_in(data: bytes) -> dict[bytes, str]:
@@ -56,6 +76,8 @@ def secrets_in(data: bytes) -> dict[bytes, str]:
     for kind, parts, rule in _KINDS:
         if any(part in data for part in parts):
             for found in re.finditer(rule, data):
+                if _is_example(found.group()):
+                    continue
                 kinds[hashlib.sha256(found.group()).digest()] = kind
                 if len(kinds) > SECRETS_MAX:
                     return kinds

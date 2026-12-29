@@ -30,7 +30,9 @@ import json
 import re
 import shutil
 import tempfile
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -67,6 +69,7 @@ _ORDER = re.compile(r"[0-9a-z][0-9a-z-]{6,62}[0-9a-z]")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
 _IMPORT = ".import-"
+_SCANS_KEPT = 100
 # One fixed author and time: the same order then always gives the same commits.
 _AUTHOR = {
     f"GIT_{role}_{name}": value
@@ -249,6 +252,8 @@ class WorkRepository:
                 settings.result_max_path_bytes,
             ),
         )
+        self._scans: OrderedDict[str, tuple[Finding, ...]] = OrderedDict()
+        self._scanning = threading.Lock()
         self._folder = private_folder(settings.folder)
         for left in self._folder.glob(f"{_IMPORT}*"):  # a crash cut off an import
             shutil.rmtree(left)
@@ -297,7 +302,7 @@ class WorkRepository:
         own = f"refs/bothy/orders/{order.id}"
         self._call(self._bare, "fetch", "--quiet", "--no-tags", order.source, f"+{base}:{own}/base")
         try:
-            found = scan_tip(self._timed(), self._bare, base, self._limits)
+            found = self._scan(base)
         except TooManyError as error:
             raise UnusableBaseError(f"the size of the base is not usable: {error}") from error
         except MalformedError as error:
@@ -485,6 +490,21 @@ class WorkRepository:
         secrets = tuple(Finding(**finding) for finding in data["secrets"])
         launch = data["launch_commit"]
         return Prepared(order, data["base"], folder / "launch", launch, branches, secrets)
+
+    def _scan(self, base: str) -> tuple[Finding, ...]:
+        """The secrets in the base, read once per commit and one base at a time.
+
+        The ID of a commit names its whole content, and rules and limits stay the same while this
+        process runs. So the answer is kept in memory only: a new version of the scan asks anew.
+        """
+        with self._scanning:
+            found = self._scans.get(base)
+            if found is None:
+                found = scan_tip(self._timed(), self._bare, base, self._limits)
+                self._scans[base] = found
+                if len(self._scans) > _SCANS_KEPT:
+                    self._scans.popitem(last=False)
+            return found
 
     def _timed(self) -> Git:
         """Git with one deadline for a whole check that starts now."""

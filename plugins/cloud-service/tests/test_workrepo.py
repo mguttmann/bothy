@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -100,7 +101,10 @@ def test_settings_deny_the_whole_server_and_wire_the_hooks(world: WorkWorld) -> 
     settings = json.loads(
         (world.prepared.folder / ".claude" / "settings.json").read_text(encoding="utf-8")
     )
-    assert "mcp__claude-code-remote__*" in settings["permissions"]["deny"]
+    denied = settings["permissions"]["deny"]
+    assert {"mcp__claude-code-remote__*", "CronCreate"} <= set(denied)
+    guide = (world.prepared.folder / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "`CronCreate` is not allowed" in guide
     commands = {
         event: entries[0]["hooks"][0]["command"].rsplit(" ", 1)[1]
         for event, entries in settings["hooks"].items()
@@ -341,6 +345,43 @@ def test_a_secret_of_the_base_is_reported_and_new_anywhere_else(world: WorkWorld
     refusal = world.host.import_result("order-0004", machine.finish().commit)
     assert isinstance(refusal, Refused)
     assert (refusal.reason, refusal.detail) == (Refusal.SECRET, "GitHub token in copy.txt")
+
+
+# CA-T112
+def test_a_base_is_scanned_once_per_commit(
+    world: WorkWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scans, failing, at_once = [], [True], []
+
+    def scan(git_: Any, folder: Path, commit: str, limits: Any) -> tuple[Finding, ...]:
+        at_once.append(commit)
+        time.sleep(0.05)
+        assert len(at_once) == 1
+        at_once.pop()
+        scans.append(commit)
+        if failing and failing.pop():
+            raise gitrun.GitError("cat-file", "invented")
+        return resultcheck.scan_tip(git_, folder, commit, limits)
+
+    def prepare(number: int, base: str) -> tuple[Finding, ...]:
+        order = WorkOrder(f"order-1{number:03d}", "Change it.", str(world.target))
+        return world.host.prepare(order, base, {}).secrets
+
+    git(world.target, "commit", "--quiet", "--allow-empty", "-m", "new")
+    first = git(world.target, "rev-parse", "HEAD")
+    monkeypatch.setattr(workrepo, "scan_tip", scan)
+    with pytest.raises(workrepo.WorkRepoError):
+        prepare(0, first)  # what failed says nothing about the base
+    with ThreadPoolExecutor(4) as threads:
+        assert list(threads.map(lambda n: prepare(n, first), range(1, 5))) == [()] * 4
+    assert scans == [first, first]
+    (world.target / "fixture.txt").write_text(f"{FAKE}\n", encoding="utf-8")
+    git(world.target, "add", "--all")
+    git(world.target, "commit", "--quiet", "-m", "fixture")
+    second = git(world.target, "rev-parse", "HEAD")
+    found = (Finding("fixture.txt", "GitHub token"),)
+    assert [prepare(5, second), prepare(6, second), prepare(7, first)] == [found, found, ()]
+    assert scans == [first, first, second]
 
 
 def test_another_private_key_in_the_same_file_is_new(world: WorkWorld) -> None:

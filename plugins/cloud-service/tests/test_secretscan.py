@@ -22,7 +22,7 @@ SECRETS = [
     ("Slack token", "xoxb-" + LONG),
     ("Stripe key", "sk_live_" + LONG),
     ("npm token", "npm_" + LONG[:36]),
-    ("API token of Bothy", "bothy_" + "pat_" + LONG[:43] + "_" + LONG[:6]),
+    ("API token of Bothy", "bothy_" + "pat_" + LONG[:43] + "_3mVYlo"),
     *(
         ("private key", f"-----BEGIN {kind}" + "PRIVATE KEY-----\nAAAA\n")
         for kind in ("", "RSA ", "ENCRYPTED ", "OPENSSH ")
@@ -33,6 +33,17 @@ SECRETS = [
 @pytest.mark.parametrize(("kind", "secret"), SECRETS)
 def test_every_kind_is_found(kind: str, secret: str) -> None:
     assert secrets_in(f"x = '{secret}".encode()) == {hashlib.sha256(secret.encode()).digest(): kind}
+
+
+# CA-T110
+def test_examples_of_a_token_of_bothy_are_none() -> None:
+    """The checksum decides; with a right one only the word at the start of the random part."""
+    real = "bothy_" + "pat_" + LONG[:43]
+    assert secrets_in(f"{real}_3mVYlp".encode()) == {}
+    example = "bothy_" + "whi_EXAMPLE" + "0" * 36 + "_2WwD3e"
+    assert secrets_in(example.encode()) == {}
+    beside = f"{example} {real}_3mVYlo {example}"
+    assert list(secrets_in(beside.encode()).values()) == ["API token of Bothy"]
 
 
 def test_plain_text_holds_none() -> None:

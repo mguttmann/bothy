@@ -23,7 +23,9 @@ __all__ = ["Git", "GitError", "OutputError", "TimeUpError"]
 
 _T = TypeVar("_T")
 
-_GROUP_BYTES = 67108864
+_GROUP_BYTES = 2097152
+"""Bytes of objects that are read at once. The memory allocator of macOS keeps larger blocks after
+they are freed: with 64 MiB a scan of 268 MB held 370 MB, with this 60 MB."""
 
 _FIXED = (
     *("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"),
