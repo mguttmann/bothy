@@ -651,9 +651,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-07 | live proof with recorded screens and transcripts | open |
 | CA-08 | tool of the runner's sessions, check of a run through the server (20.3), result back into the run (19.1 to 19.3), place of a run and of its follow-ups (19.5) | built against fakes; a turn of the runner in the cloud is not part of it |
 | CA-10 | hook on local agents (19.4) | built, not tried with a real client |
+| CA-11 | account tasks, alerts, version and pull request in the report of the service (20.5, 20.8) | built against fakes and the real server; no real sign-in |
 | CA-17 | the switch cloud or local (16) | built |
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
-| CA-25 | account tasks, alerts, version and pull request in the report of the service (20.5, 20.8) | built against fakes and the real server; no real sign-in |
 
 Before CA-07 no real work goes to the cloud.
 
