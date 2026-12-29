@@ -1583,7 +1583,7 @@ This is the whole list. The service sends no other one: a refusal with another c
 |---|---|---|
 | `login_expires_soon` | the login of the account ends within 7 days | sign in again |
 | `login_unusable` | the login is gone, has ended, belongs to another account, or failed for hours while others worked; the account gets no work | sign in again |
-| `logins_locked` | the client finds no login of any account, mostly because the key store of the host is locked after a restart | log in to the host once; work goes on by itself |
+| `logins_locked` | the client finds no login of any account, mostly because the key store of the host is locked after a restart | log in to the host once; work goes on by itself. If that does not help, sign the accounts in again |
 | `usage_unreadable` | the usage of the account could not be read several times, so it gets no work | nothing, it is tried again |
 | `limit_unclear` | the provider refused the account although its usage shows room; it rests for some hours at most | nothing; if it comes back, look at the account at the provider |
 | `paid_usage_on` | paid extra usage is on for the account, so it gets no work | switch it off at the provider |
