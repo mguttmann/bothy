@@ -151,7 +151,7 @@ final class DesktopShellProvider
   }
 }
 
-String _$desktopShellHash() => r'dfc3a95a05d3023c72a177f3621d40e1e23f27ae';
+String _$desktopShellHash() => r'b8ab029693b26ff952d6fa3871d25749a15e9dcd';
 
 /// The computer entry of the tray (27 11 item 4; brief CU-07): follows the owner's live
 /// computer sessions; null where the app has no tray.
@@ -234,7 +234,7 @@ final class StartAtLoginSettingProvider
 }
 
 String _$startAtLoginSettingHash() =>
-    r'f6b50a4694b5be8f3e34cd14cf92d73b7b8598f4';
+    r'f05ea7f1d6913e5efd5e683e6e7ebd5b749f0286';
 
 /// "Start at login", read from and written to the system (D-M4-30-4); off until the person
 /// turns it on.
