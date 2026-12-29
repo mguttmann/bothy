@@ -443,6 +443,7 @@ Column "Place": Cloud service = configuration of the cloud service on the host.
 | CA-T51 | Client that cannot be started | growing pauses, then the owner is told; the message goes out afterwards |
 | CA-T52 | Session that finished while the service was down, in the last interval before a limit, or before the transcript became unreadable; one that finished after the stop | the normal end with its result and no further message; the commit is named |
 | CA-T53 | Preparing, launching and importing after an outage longer than the limit | a try each; the stored session is used; the end only when the try fails |
+| CA-T54 | Transcript readable again just before the stop without a look; limit during an outage of the service; result of an earlier piece of work; death between storing and sending the wrap-up message | the normal end; the wait counts once; the earlier commit is not taken; the message is not sent as new work |
 
 ## 14. Tickets
 
@@ -561,7 +562,8 @@ environment.
   taken from the list. A message to a sleeping session waits for a place and for the usage of that
   account and then wakes the session; it never moves.
 - **End.** Only a commit counts that a tool of the session itself printed in the line
-  `[bothy-result order=<order> commit=<commit> tree=<tree>]`, in this piece of work. Without that
+  `[bothy-result order=<order> commit=<commit> tree=<tree>]`, after the message that began this
+  piece of work. Without that
   line the session is asked for it once, then the order ends `finished_without_marker`. A follow-up
   that came in during the end goes on in the same place.
 - **Time.** `cloud.order_wrap_up_after` and `cloud.order_stop_after` count from the launch or from
@@ -572,8 +574,9 @@ environment.
   or of the transcript the work may be long done. When a time of the work is reached, the session is
   read: a turn that is over takes its normal end, one that stopped at a usage limit waits, and only
   one that still works gets the wrap-up message or the stop. Preparing, launching and importing end
-  for time only after a try of the running service failed. When the session cannot be read for
-  `cloud.stop_longest` after its time, the stop is set without a look.
+  for time only after a try of the running service failed. The stop is set without a look only when
+  a read fails that begins `cloud.stop_longest` or more after its time; a session that looked ended
+  gets twice that. A message of the service that was not sent yet when the turn ended is dropped.
 - **Limit of the account.** While a message waits for the reset, or the turn stopped at a limit (7.2),
   the order is `limit_reached` with the time of the reset as far as the account names it, and
   **this time does not count** for the limits above; for a stopped turn it begins with the entry of

@@ -460,12 +460,24 @@ class Conversation:
         taken = [m for m in self._outbox.messages if m.state is MessageState.TAKEN]
         if not taken:
             return None
-        seen = transcript.last_seen(self.entries, taken[-1].id)
-        if seen is not None:
+        return self._place_of(taken[-1])
+
+    def _place_of(self, message: Message) -> int | None:
+        """Index after which the entries come after a message that the service took."""
+        seen = transcript.last_seen(self.entries, message.id)
+        if seen is not None or message.state is not MessageState.TAKEN:
             return seen
         # The service confirmed the message, so only a compaction can have dropped it, and
         # everything after that compaction comes after the message.
-        return transcript.compacted_since(self.entries, taken[-1].sent_at + CLOCK_SKEW)
+        return transcript.compacted_since(self.entries, message.sent_at + CLOCK_SKEW)
+
+    def entries_since(self, number: int) -> list[dict[str, Any]]:
+        """The entries after the message `number`; all for 0, none when it was not seen."""
+        if number == 0:
+            return self.entries
+        messages = self._outbox.messages
+        place = self._place_of(messages[number]) if number < len(messages) else None
+        return [] if place is None else self.entries[place:]
 
     def _ended(self) -> str | None:
         """ID of the entry that seems to end the turn; None while anything is open."""

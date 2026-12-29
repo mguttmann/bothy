@@ -103,7 +103,7 @@ class Order:
         limited_at: Unix time since which it waits for the reset of its account, else 0.
         limited: seconds of the earlier waits of this piece of work.
         limits: number of these waits.
-        seen_before: entries of the transcript from before this piece of work.
+        first: number of the message in the conversation with which this piece of work begins.
         wrapped_up: whether the session was told to commit and finish.
         asked: whether the session was asked for the result line.
         stop: `owner` or `time` once the order shall stop.
@@ -156,7 +156,7 @@ class Order:
     limited_at: float = 0.0
     limited: float = 0.0
     limits: int = 0
-    seen_before: int = 0
+    first: int = 0
     wrapped_up: bool = False
     asked: bool = False
     stop: str = ""

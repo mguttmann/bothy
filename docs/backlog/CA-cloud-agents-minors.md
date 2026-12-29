@@ -42,3 +42,7 @@ reads and takes them along.
 - The number of connections to the socket at the same time has no limit.
 - An account that is kept back between the choice and the launch still gets the launch, because
   `may_send` does not know that a new session is asked for.
+- An import that failed once before the host slept longer than `cloud.order_stop_after` ends without a
+  new try after the sleep; the commit stays with the order as unchecked.
+- A mistake in the configuration ends the program with a message to the standard error output only.
+  Under launchd nothing keeps it, so neither the log nor the health file says why it does not start.

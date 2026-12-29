@@ -215,7 +215,9 @@ class Desk:
             more = {"messages": (*now.messages, FollowUp(text, key))}
             if now.phase is not Phase.DONE:
                 return more
-            return {**NEW_WORK, **more, "phase": Phase.WAITING, "state": "waiting_place"}
+            first = len(now.messages) + 1  # behind the first message, which the launch gave
+            begun = {"phase": Phase.WAITING, "state": "waiting_place", "first": first}
+            return {**NEW_WORK, **more, **begun}
 
         changed = self._orders.change(order, add)
         self._wake(order)

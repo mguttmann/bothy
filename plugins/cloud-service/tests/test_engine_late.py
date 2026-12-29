@@ -185,6 +185,94 @@ def test_a_limit_that_came_during_an_outage_is_no_time_of_the_work(service: Serv
     assert own_texts(service, order) == [GO_ON]
 
 
+# CA-T54
+@pytest.mark.parametrize("since_limit", [0.0, 0.3, 4.1])
+def test_a_transcript_readable_again_just_before_the_blind_stop(
+    service: Service, since_limit: float
+) -> None:
+    order = working(service)
+    service.now += 1.9 * HOUR
+    finish_in_the_cloud(service, order)
+    service.now += since_limit * HOUR + 2 * HOUR
+    service.restart()
+    session = str(service.order(order).session)
+    service.cloud.unreadable.add(session)
+    run_for(service, 0.8)
+    service.cloud.unreadable.clear()
+    assert outcome(service, order) == ("finished", COMMIT, 0)
+
+
+def test_a_session_whose_end_never_settles_is_stopped(service: Service) -> None:
+    order = working(service)
+    service.now += 4 * HOUR
+    began = service.now
+    for _ in range(5000):
+        if service.order(order).cleaned:
+            break
+        service.once()
+        add(service, order, e.says("again"), e.stop())
+    assert service.state(order) == "out_of_time"
+    assert service.now - began < 4 * HOUR
+
+
+@pytest.mark.parametrize("down", [1.0, 6.0])
+def test_the_wait_for_a_reset_is_taken_off_once(service: Service, down: float) -> None:
+    order = working(service)
+    service.now += 2.5 * HOUR
+    add(service, order, *limit_reached("", ""))
+    service.now += down * HOUR
+    service.restart()
+    service.cloud.reply = works
+    began = service.now - down * HOUR
+    service.until(lambda: own_texts(service, order)[:1] == [GO_ON])
+    waited = service.now - began
+    service.until(lambda: service.order(order).stop == "time")
+    assert service.order(order).limited == pytest.approx(waited, abs=60)
+
+
+def test_a_result_of_the_earlier_piece_is_none_of_a_follow_up(service: Service) -> None:
+    order = working(service)
+    service.cloud.reply = works
+    service.finish(order)
+    assert service.state(order) == "out_of_time"
+    finish_in_the_cloud(service, order)  # nobody reads it any more
+    service.now += HOUR
+    service.cloud.reply = ends
+    service.send(order, "Now the docs.")
+    service.finish(order)
+    result = service.desk.handle({"op": "result", "order": order})
+    assert (result["state"], result["commit"]) == ("finished_without_marker", None)
+    assert result["unchecked_commit"] is None
+
+
+def test_a_message_of_the_service_is_no_new_work(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = working(service)
+    service.cloud.reply = works
+    end = service.order(order).started_at + 2 * HOUR
+    service.until(lambda: service.now > end - 60)
+    change = service.orders.change
+
+    def die(name: str, what: Any) -> Any:
+        if change(name, what).wrapped_up:
+            raise KilledError("the message is stored and not sent")
+        return service.order(name)
+
+    monkeypatch.setattr(service.orders, "change", die)
+    with pytest.raises(KilledError):
+        run_for(service, 1)
+    finish_in_the_cloud(service, order)
+    service.now += 3 * HOUR
+    service.restart()
+    sent = len(service.cloud.sends)
+    assert outcome(service, order) == ("finished", COMMIT, sent)
+    service.cloud.reply = finishes
+    service.send(order, "And the tests?")
+    service.finish(order)
+    assert own_texts(service, order) == ["And the tests?"]
+
+
 # ---- small ones ---------------------------------------------------------------------------------
 
 
