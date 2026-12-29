@@ -1434,11 +1434,12 @@ server asks for, and no change shortens them.
 entries it has not, so a report that failed goes again, also after a restart. IDs and times stay the
 same, so a repetition changes nothing at the server. Only `service_started` is kept in memory.
 
-**A part that is refused** is left out. A member that is not required (branch, thread, reading) is not
-sent again with that value, and the rest of the part goes at once. Another part goes again when it
-changes. When the server refuses the whole report without naming a part, the next ones are cut in half
-until the bad part is alone; that one is given up. The log of the service names every such part, never
-its value.
+**A part that is refused** is left out. A member that is not required (branch, thread, reading) is
+not sent again with that value, and the rest of the part goes at once. Another part goes again when
+it changes, and the ID of an account goes again with the sessions once the server took the account.
+When the server refuses the whole report without naming a part, the next ones are cut in half until
+the bad part is alone; that one is given up. Until a report is taken, `health.json` counts each
+refused one as a failure. The log of the service names every such part, never its value.
 
 **Wishes** hold until the next answer. They are stored, so they also hold after a restart without a
 server; when that file is broken, nothing new starts until the server answers.
@@ -1453,10 +1454,13 @@ server; when that file is broken, nothing new starts until the server answers.
 | stop a session | as `cancel` (20.2) |
 | send again, or not | as `send` with `answer` (20.2) |
 
-A stop and an answer stay at the server until it hears that they are done. New work or a new doubt can
-come before that. So a stop is carried out only when its time (`stop_requests`) is after the start of
-the present work, and the end of the former work and the answer that was taken are reported first;
-until then no answer about this order is carried out. The two times come from two clocks: a stop
-within their difference after the start may count as old, and pressing it again renews its time. The time of a
-change is never before the one of the change before it, also when the clock of the host was set back;
-the server would else take the end for a late report and skip it.
+A stop and an answer stay at the server until it hears that they are done. New work or a new doubt
+can come before that. So a stop is carried out only when its time (`stop_requests`) is after the
+start of the present work, and the end of the former work and the answer that was taken are reported
+first; until then no answer about this order is carried out. The two times come from two clocks: a
+stop within their difference after the start may count as old, and pressing it again renews its
+time. A message that goes on in the same place begins new work at the time at which it was given.
+Once the service saw a stop, no state it reports lies before that stop, because the server ends the
+wish only with an end that is not older; the times in `order.json` stay those of the host. The time
+of a change is never before the one of the change before it, also when the clock of the host was set
+back; the server would else take the end for a late report and skip it.

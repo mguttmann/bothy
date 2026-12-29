@@ -291,12 +291,13 @@ class Desk:
                 raise RequestRefusedError("stopping", "This order is being stopped.")
             if now.stop == "tools":
                 raise RequestRefusedError("platform_tools", STATES["platform_tools"].sentence)
-            more = {"messages": (*now.messages, FollowUp(text, key))}
+            at = self._clock.now()
+            more = {"messages": (*now.messages, FollowUp(text, key, at=at))}
             if now.phase is not Phase.DONE:
                 return more
             first = len(now.messages) + 1  # behind the first message, which the launch gave
             begun = {"phase": Phase.WAITING, "state": "waiting_place", "first": first}
-            return {**NEW_WORK, **more, **begun, "resumed_at": self._clock.now()}
+            return {**NEW_WORK, **more, **begun, "resumed_at": at}
 
         changed = self._orders.change(order, add)
         self._wake(order)

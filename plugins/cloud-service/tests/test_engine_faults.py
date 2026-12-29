@@ -339,6 +339,24 @@ def test_an_open_order_with_broken_records_ends(service: Service) -> None:
     assert service.state(order) == "records_broken"
 
 
+@pytest.mark.parametrize("message", [False, True])
+def test_records_that_break_while_the_service_runs_end_the_order(
+    service: Service, message: bool
+) -> None:
+    service.cloud.reply = works
+    order = service.start()
+    service.until(lambda: service.state(order) == "working")
+    conversation = service.engine._conversations[order]
+    file = service.orders.folder(order) / "conversation" / "transcript.jsonl"
+    file.write_text("{bro\n" + file.read_text())
+    if message:
+        service.send(order, "and this")
+    conversation.forget()
+    run_for(service, 1)
+    assert (service.state(order), service.order(order).commit) == ("records_broken", "")
+    assert not service.orders.running()
+
+
 def test_a_conversation_that_cannot_be_opened_now(
     service: Service, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -540,6 +558,23 @@ def test_a_clock_that_jumps_forward_opens_no_limit(service: Service) -> None:
     service.skew = 0
     with pytest.raises(Exception, match="24 hours"):
         service.start()
+
+
+@pytest.mark.parametrize("waits", [False, True])
+def test_a_start_in_the_future_is_pulled_back(service: Service, waits: bool) -> None:
+    """Else no stop of the owner would count until that time."""
+    service.cloud.reply = works
+    if waits:
+        service.accounts.choose = lambda *_: Wait(Hold.NO_ACCOUNT)  # type: ignore[method-assign]
+    order = service.start()
+    if not waits:
+        service.until(lambda: service.state(order) == "working")
+    ahead = service.now + 5 * HOUR
+    service.orders.change(order, lambda _: {"accepted_at": ahead, "resumed_at": ahead})
+    run_for(service, 0.1)
+    assert service.order(order).phase is (Phase.WAITING if waits else Phase.OPEN)
+    service.desk.stop_wished(order, service.now + 1.0)
+    assert service.order(order).stop == "owner"
 
 
 def test_one_usage_reading_per_account_and_pass(service: Service) -> None:

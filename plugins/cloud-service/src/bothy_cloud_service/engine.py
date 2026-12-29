@@ -274,6 +274,7 @@ class Engine:
             if self._later(order.id) > 0 and not order.stop:
                 continue
             try:
+                self._keep_time(order)
                 if order.session is None and not order.stop and held is not None:
                     self._hold(order.id, held, _WAITING, "account_blocked")
                 else:
@@ -788,6 +789,8 @@ class Engine:
     def _keep_time(self, order: Order) -> tuple[Order, tuple[str, str] | None]:
         """Hold the time limits of an order that has a place, before anything else can fail.
 
+        A time that a wrong clock wrote is pulled back first, also while the order still waits.
+
         Nothing ends for its time alone: after an outage the work may be long done. So a step
         gets a try in this process first, and an open session is read first (`_look`).
 
@@ -795,12 +798,14 @@ class Engine:
             The order as it is now, and state and reason when it has to end at once.
         """
         now = self._clock.now()
-        if not order.holds_place or not self._clock.trusted():
+        if order.phase is Phase.DONE or not self._clock.trusted():
             return order, None
-        names = ("started_at", "phase_at", "stopped_at", "limited_at")
+        names = ("accepted_at", "resumed_at", "started_at", "phase_at", "stopped_at", "limited_at")
         wrong = {name: now for name in names if getattr(order, name) > now + CLOCK_SKEW}
         if wrong:  # the clock was wrong when this was written
             order = self._orders.change(order.id, lambda _: wrong)
+        if not order.holds_place:
+            return order, None
         if order.stop or order.limited_at or order.phase is not Phase.OPEN:
             return order, self._over(order, now)
         if self._time_up(order) == "stop":
@@ -1054,10 +1059,12 @@ class Engine:
         outbox = self._closed_outbox(name)
         known = self._orders.get(name)
         named = ""
-        if conversation is not None and known is not None and known.stop != "owner":
-            entries = conversation.entries_since(known.first)
-            last = find_result(entries, name) or find_saved(entries, name)
-            named = last.commit if last is not None else ""
+        if conversation is not None and known is not None and not known.commit:
+            try:
+                named = "" if known.stop == "owner" else _handed_over(conversation, known)
+            except (OSError, StoreError) as error:  # it must not keep the order from its end
+                failure("records_broken", error, order=name)
+                state, had, more = "records_broken", None, {}
 
         def end(now: Order) -> dict[str, Any]:
             new = None if had is None else _new_work(now, had)
@@ -1069,6 +1076,8 @@ class Engine:
                     "started_at": self._clock.now(),
                     "messages": _without_own(now, had),
                     "first": new + 1,
+                    # A stop from before this message meant the work before it.
+                    "resumed_at": max(now.resumed_at, now.messages[new].at),
                 }
             ends = {"": state, "owner": "stopped", "time": "out_of_time"}
             ends |= {"tools": "platform_tools"}
@@ -1253,6 +1262,13 @@ def _new_work(order: Order, had: int) -> int | None:
     """Number of the first message of a caller behind the first `had`; the service's are no work."""
     numbers = range(had, len(order.messages))
     return next((number for number in numbers if order.messages[number].key), None)
+
+
+def _handed_over(conversation: Conversation, order: Order) -> str:
+    """The commit that the session named last in this piece of work, or nothing."""
+    entries = conversation.entries_since(order.first)
+    last = find_result(entries, order.id) or find_saved(entries, order.id)
+    return last.commit if last is not None else ""
 
 
 def _without_own(order: Order, had: int) -> tuple[FollowUp, ...]:

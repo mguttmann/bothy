@@ -18,6 +18,7 @@ from test_engine_faults import boom, run_for
 
 from bothy_cloud_service.desk import RequestRefusedError
 from bothy_cloud_service.launch import LaunchProblem
+from bothy_cloud_service.orders import Phase
 from bothy_cloud_service.report import Pace, Reporter, session_id
 from bothy_cloud_service.serverlink import NoAnswerError, Reply
 from bothy_cloud_service.states import STATES
@@ -335,6 +336,36 @@ def test_a_report_refused_as_a_whole_is_cut_down_to_the_bad_part(world: World) -
     assert world.reporter.health()["server"]["failures"] == 0
 
 
+def test_a_server_that_refuses_every_report_shows_in_the_health_file(world: World) -> None:
+    world.start()
+    world.server.plan = [Reply(400, {"code": "validation_failed"})] * 3
+    for number in range(1, 4):
+        world.reporter.once()
+        assert world.reporter.health()["server"] == {"reported_at": None, "failures": number}
+    world.report()
+    assert world.reporter.health()["server"] == {"reported_at": world.now, "failures": 0}
+
+
+def test_an_account_refused_once_is_named_when_it_is_known_again(world: World) -> None:
+    order = world.start()
+    world.finish(order)
+    known: set[str] = set()
+
+    def refuse(part: str, item: Any) -> str | None:
+        account = item.get("account_id") if part == "sessions" else None
+        return "/account_id" if account is not None and account not in known else None
+
+    world.server.refuse = refuse
+    world.report()
+    assert "account_id" not in world.told(order)
+    known.add(MAIN)
+    world.report()
+    assert "account_id" not in world.told(order)  # nothing changed here, so nobody asks again
+    world.accounts.add("main", 20, 10, id=MAIN, read_at=world.now)
+    world.report()
+    assert world.told(order)["account_id"] == MAIN
+
+
 def test_many_orders_go_in_parts(world: World) -> None:
     order = world.start()
     world.finish(order)
@@ -514,6 +545,54 @@ def test_every_end_reaches_the_server_before_new_work(world: World) -> None:
         world.finish(order)
         world.report()
         assert world.told(order)["state"] == "finished"
+
+
+def test_an_old_stop_does_not_meet_a_message_that_goes_on_in_the_same_place(world: World) -> None:
+    order = world.start()
+    world.until(lambda: world.order(order).phase is Phase.IMPORTING)
+    before = world.now + 1.0
+    world.now += 2.0
+    world.cloud.reply = works
+    world.send(order, "more")
+    sent = world.now
+    world.until(lambda: world.state(order) == "working")
+    assert world.order(order).resumed_at == sent
+    world.server.stops = {session_id(order): before}
+    world.report()
+    assert world.order(order).stop == ""
+    world.server.stops = {session_id(order): sent + 0.5}  # pressed when the message was there
+    world.report()
+    assert world.order(order).stop == "owner"
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_an_end_never_lies_before_a_stop_that_was_seen(world: World, ended: bool) -> None:
+    """The clock of the server is ahead; it keeps a stop until an end that is not before it."""
+    take = world.server.take
+
+    def strict(item: dict[str, Any]) -> None:
+        wish = world.server.stops.get(item["id"])
+        take(item)
+        if wish is not None and item["changed_at"] < e.moment(wish):
+            world.server.stops[item["id"]] = wish
+
+    world.server.take = strict  # type: ignore[method-assign]
+    world.cloud.reply = finishes if ended else works
+    order = world.start()
+    if ended:
+        world.finish(order)
+    else:
+        world.until(lambda: world.state(order) == "working")
+    world.report()
+    world.server.stops = {session_id(order): world.now + 4 * 3600.0}
+    world.report()
+    world.cloud.reply = lambda session, text: [e.says("I stop."), e.stop()]
+    world.finish(order)
+    world.restart()
+    world.report()
+    assert world.told(order)["state"] == ("finished" if ended else "stopped")
+    assert world.server.stops == {}
+    assert world.order(order).changed_at <= world.now  # the own times stay those of the own clock
 
 
 def test_a_stop_that_stays_after_the_end_is_answered_once_more(world: World) -> None:

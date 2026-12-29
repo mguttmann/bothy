@@ -107,6 +107,7 @@ class Reporter:
         self._again: set[tuple[str, int]] = set()  # orders told anew for a wish that stays
         self._most = sum(_MOST.values())
         self._failures = 0
+        self._refusals = 0  # reports in a row that the server refused as a whole
         self._reported_at: float | None = None
         self._log = [_entry(str(uuid.uuid4()), orders.now(), "started", "service_started")]
         self.wishes, self._known = self._load()
@@ -145,6 +146,8 @@ class Reporter:
             return self._failed("error", 0.0)
         if wait is not None:
             return self._failed(f"http_{wait.status}", wait.retry_after)
+        if self._refusals:  # it answers, but it has taken nothing yet
+            return self._pace.gap, True
         if self._failures:
             note("server_back", attempt=self._failures)
         self._failures = 0
@@ -152,7 +155,8 @@ class Reporter:
 
     def health(self) -> dict[str, Any]:
         """What the health file says of the server."""
-        return {"server": {"reported_at": self._reported_at, "failures": self._failures}}
+        failures = self._failures + self._refusals
+        return {"server": {"reported_at": self._reported_at, "failures": failures}}
 
     def _failed(self, code: str, least: float) -> tuple[float, bool]:
         self._failures += 1
@@ -172,16 +176,18 @@ class Reporter:
             return self._refusal(items, reply), None
         if reply.status != 200:
             return False, reply
+        self._refusals = 0
         try:
             answer = answer_of(reply.data)
         except ValueError:
             raise NoAnswerError("answer_not_understood") from None
         again = self._leave_out(items, answer.skipped)
         self._told([item for item in items if item not in again])
+        named = self._known_again(items)
         self._most = min(sum(_MOST.values()), self._most * 2)
         self._reported_at = self._orders.now()
         self._follow(answer)
-        return more or bool(again), None
+        return more or named or bool(again), None
 
     # ---- what is told -------------------------------------------------------------------------
 
@@ -264,6 +270,7 @@ class Reporter:
 
     def _refusal(self, items: Sequence[_Item], reply: Reply) -> bool:
         """The server took nothing: leave out what it names, else send less at a time."""
+        self._refusals += 1
         errors = reply.data.get("errors")
         named = [x.get("pointer") for x in errors if isinstance(x, dict)] if errors else []
         note("report_refused", code=f"http_{reply.status}", count=len(items))
@@ -291,6 +298,21 @@ class Reporter:
         for name in gone:
             self._sent.pop(name, None)
 
+    def _known_again(self, items: Sequence[_Item]) -> bool:
+        """Name an account that the server just took also in the sessions that had to omit it.
+
+        Returns:
+            Whether there are such sessions.
+        """
+        taken = {item.key for item in items if item.part == "accounts" and item.key in self._sent}
+        found = [
+            key for key, value in self._refused.items() if key[1] == "account_id" and value in taken
+        ]
+        for key in found:
+            del self._refused[key]
+            self._orders.tell_again(key[0])
+        return bool(found)
+
     # ---- the wishes ---------------------------------------------------------------------------
 
     def _follow(self, answer: Answer) -> None:
@@ -305,7 +327,12 @@ class Reporter:
         orders = {session_id(order.id): order for order in self._orders.all()}
         for name, moment in answer.stop:
             order = orders.get(name)
-            if order is not None and not self._desk.stop_wished(order.id, moment):
+            if order is None:
+                continue
+            goes_on = self._desk.stop_wished(order.id, moment)
+            # Only now: a report with this time takes the wish away, so it has to be stored.
+            self._orders.stop_seen(order.id, moment)
+            if not goes_on:
                 self._tell_again(order)
         for word in answer.words:
             order = orders.get(word.session)
@@ -352,6 +379,10 @@ def _session(order: Order, owed: tuple[str, float] | None) -> dict[str, Any]:
     # The owner's word is there and is being carried out, so he is not asked again.
     answered = order.state == "message_unclear" and order.detail in order.answers
     state, moment = owed or ("sending" if answered else order.state, order.changed_at)
+    if order.wished_at:
+        # The clock here may be behind the one of the server, which keeps a stop until it hears of
+        # an end that does not lie before it. A stamp has milliseconds, hence one more.
+        moment = max(moment, order.wished_at + 0.001)
     body = {"id": session_id(order.id), "state": state, "changed_at": _stamp(moment)}
     if _is_uuid(order.thread):
         body["thread_id"] = order.thread

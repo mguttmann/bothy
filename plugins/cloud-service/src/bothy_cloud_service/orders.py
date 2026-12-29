@@ -59,11 +59,13 @@ class FollowUp:
         text: its text.
         key: the key of the caller, empty for a message of the service.
         dropped: whether a stop came before it was sent; it is never sent then.
+        at: Unix time at which the caller gave it, 0 for a message of the service.
     """
 
     text: str
     key: str = ""
     dropped: bool = False
+    at: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,7 @@ class Order:
         files: names of its files, in the folder `files`.
         depth: 1 for an order of a run, one more for an order of an order.
         accepted_at: Unix time.
-        resumed_at: Unix time at which a message began new work after an end, else 0.
+        resumed_at: Unix time of the message with which the present work began, 0 for the order.
         changed_at: Unix time of the last change, never before the one before it.
         phase: the step.
         phase_at: Unix time at which this step began.
@@ -139,6 +141,7 @@ class Order:
         told: the revision that the server knows, -1 for none.
         owed: states with their time that the server must hear before the present one, because
             they end a wish of the owner: else an old answer would meet a new doubt.
+        wished_at: Unix time of the owner's last stop that the server named, 0 for none.
         log: what the server's log does not have yet: ID, Unix time, action, code.
     """
 
@@ -205,6 +208,7 @@ class Order:
     revision: int = 0
     told: int = -1
     owed: tuple[tuple[str, float], ...] = ()
+    wished_at: float = 0.0
     log: tuple[tuple[str, float, str, str], ...] = ()
 
     @property
@@ -371,6 +375,13 @@ class Orders:
             now = self._orders.get(order)
             if now is not None:
                 self._keep(now, {"told": -1})
+
+    def stop_seen(self, order: str, moment: float) -> None:
+        """Note the time of a stop at the server; no later report may lie before it."""
+        with self._lock:
+            now = self._orders.get(order)
+            if now is not None and moment > now.wished_at:
+                self._keep(now, {"wished_at": moment})
 
     def _keep(self, old: Order, told: Mapping[str, Any]) -> None:
         """Store what only concerns the server; it is no change of the order."""
