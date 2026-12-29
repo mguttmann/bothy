@@ -111,13 +111,10 @@ func (s *Service) livePlaces(ctx context.Context, after ids.ID, n int) ([]cloud.
 			if live {
 				out = append(out, p)
 			}
-			if len(out) == n {
-				return out, nil
-			}
 			after = p.ID
 		}
-		if len(rows) < n {
-			return out, nil
+		if len(rows) < n || len(out) >= n {
+			return out[:min(len(out), n)], nil
 		}
 	}
 }

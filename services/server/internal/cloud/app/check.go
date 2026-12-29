@@ -17,6 +17,28 @@ const subjectService = "service"
 
 // checkReport checks what the contract cannot say about a report, before anything is written.
 func checkReport(r cloud.Report, now time.Time) error {
+	if err := checkAccounts(r, now); err != nil {
+		return err
+	}
+	for i, c := range r.Sessions {
+		if err := checkSession(fmt.Sprintf("/sessions/%d", i), c); err != nil {
+			return err
+		}
+	}
+	for i, e := range r.Log {
+		at := fmt.Sprintf("/log/%d", i)
+		if (e.Subject == subjectService) != e.SubjectID.IsZero() {
+			return invalid(at+"/subject_id", "present exactly when the subject is no service")
+		}
+		if err := checkPast(at+"/occurred_at", e.OccurredAt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkAccounts checks the accounts of a report, each for itself and against the others.
+func checkAccounts(r cloud.Report, now time.Time) error {
 	removed := map[ids.ID]bool{}
 	for _, id := range r.RemovedAccounts {
 		removed[id] = true
@@ -34,20 +56,6 @@ func checkReport(r cloud.Report, now time.Time) error {
 			active = true
 		}
 		if err := checkAccount(at, a, now); err != nil {
-			return err
-		}
-	}
-	for i, c := range r.Sessions {
-		if err := checkSession(fmt.Sprintf("/sessions/%d", i), c); err != nil {
-			return err
-		}
-	}
-	for i, e := range r.Log {
-		at := fmt.Sprintf("/log/%d", i)
-		if (e.Subject == subjectService) != e.SubjectID.IsZero() {
-			return invalid(at+"/subject_id", "present exactly when the subject is no service")
-		}
-		if err := checkPast(at+"/occurred_at", e.OccurredAt); err != nil {
 			return err
 		}
 	}
