@@ -646,6 +646,11 @@ func TestReport_AccountsAndTheActiveLogin(t *testing.T) {
 	}
 	send(http.StatusOK, map[string]any{"removed_account_ids": []any{first, second}})
 	logins()
+	// It comes back with a bad label: the account is refused, its pause is not forgotten.
+	got = e.object(e.report(service, map[string]any{"accounts": []any{account(second, "alex@example.com", "available")}}))
+	if !slices.Equal(pointers(got), []string{"/accounts/0/label"}) || !reflect.DeepEqual(got["paused_account_ids"], []any{second}) {
+		t.Errorf("the return with a bad label: %v", got)
+	}
 	if got := e.status(e.owner, http.MethodPut, "/cloud/accounts/"+second+"/pause", map[string]any{"paused": false}); got != http.StatusNotFound {
 		t.Errorf("the pause of a removed account: %d, want 404", got)
 	}
@@ -826,6 +831,8 @@ func TestSession_StopAndAnswer(t *testing.T) {
 	e := newEnv(t)
 	service := e.installApp("cloud:report")
 	session, clock := ids.New().String(), time.Now().Add(-time.Minute)
+	// later moves the service past every wish so far.
+	later := func() { clock = time.Now().Add(time.Millisecond) }
 	send := func(state, message string) map[string]any {
 		t.Helper()
 		clock = clock.Add(time.Second)
@@ -893,8 +900,11 @@ func TestSession_StopAndAnswer(t *testing.T) {
 	if again := stop(); again["stop_requested_at"] == nil || again["stop_requested_at"] == "2026-12-29T09:00:00Z" {
 		t.Errorf("a second stop kept the old time: %v", again)
 	}
+	// The service reports the end of the former work first, and then the work the owner means.
+	wishes("an end before the stop", send("finished", ""), []any{session}, none)
+	wishes("the work the stop means", send("working", ""), []any{session}, none)
 	// An end counts although the branch beside it cannot be stored (renovate names branches so).
-	clock = clock.Add(time.Second)
+	later()
 	got = e.object(e.report(service, map[string]any{"sessions": []any{map[string]any{"id": session, "state": "stopped", "changed_at": stamp(clock),
 		"branch": "renovate/@types-node"}}}))
 	if !slices.Equal(pointers(got), []string{"/sessions/0/branch"}) {

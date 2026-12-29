@@ -788,7 +788,7 @@ of each window, at most 31 days per request.
 
 `setCloudAccountPause` is the owner's wish that an account takes no new cloud session. A report
 never changes it, and it outlives the removal of the account: one that comes back with the same ID
-is still paused. Work that runs on the account goes on. The pause does not move the local login: an
+is still paused, and the service gets the pause of a removed one too. Work that runs on the account goes on. The pause does not move the local login: an
 account that is `active` stays the login of the local machines.
 
 ### 17.2 Sessions
@@ -804,14 +804,17 @@ service with the answer of its next report; nothing reaches the service at once.
 
 | Operation | Wish | It stays in the answer until |
 |---|---|---|
-| `stopCloudSession` | the session ends; section 8 says what that means | the service reports a state whose run state is `completed`, `failed` or `cancelled` |
+| `stopCloudSession` | the session ends; section 8 says what that means | the service reports a state whose run state is `completed`, `failed` or `cancelled`, and that lies not before the wish |
 | `answerCloudSession` | the message in doubt is sent again, or not | the service reports another state or another message |
 
 The wish goes to the service with its time (`stop_requests`), and it means the work of before that
 time: a service that never reported an end does not stop later work by an old wish. A repeated stop
 renews the time; it changes nothing for a session that ended. Until the end is reported the
 session shows its old state and `stop_requested_at`. Work that a later message starts in the same
-session is not stopped by an old wish, because the end took the wish away.
+session is not stopped by an old wish, because the end took the wish away. An end that lies before the
+stop leaves it: a service can report the old end first and then the new work the owner means. Such a
+wish that nothing needs any more is harmless, because the service compares its time with the start of
+the work.
 
 For `message_unclear` the service reports the random ID of the message (6.1) as `unclear_message_id`,
 and the owner answers for exactly this message. The last answer counts. `409 conflict` with `reason`
@@ -867,6 +870,7 @@ the parts it skipped.
    Only a body of a wrong form is refused as a whole with `400`: no JSON, an unknown or missing member,
    a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list
    above its length (5).
+
 4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
    UUID of any version but the zero one, the same one for the same thing every time. How it derives
    one from its own IDs is its matter. The server looks them up only among the entries of this

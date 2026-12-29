@@ -23,7 +23,7 @@ part 'cloud_session.g.dart';
 /// * [accountId] - Account the session runs on.
 /// * [branch] - Branch with the result.
 /// * [sessionRef] - ID of the session at the provider; absent until it is known.
-/// * [stopRequestedAt] - When the owner last asked to stop the session; absent without the wish and once the session ended.
+/// * [stopRequestedAt] - When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported.
 /// * [unclearMessageId] - The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`.
 /// * [sendAgain] - The answer of the owner about `unclear_message_id`; absent before it.
 /// * [url] - Address of the session on claude.ai, made from `session_ref`.
@@ -71,7 +71,7 @@ abstract class CloudSession
   @BuiltValueField(wireName: r'session_ref')
   String? get sessionRef;
 
-  /// When the owner last asked to stop the session; absent without the wish and once the session ended.
+  /// When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported.
   @BuiltValueField(wireName: r'stop_requested_at')
   DateTime? get stopRequestedAt;
 
