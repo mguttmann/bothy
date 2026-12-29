@@ -213,7 +213,8 @@ moment**, and the owner reads exactly that. Its place stays occupied until its t
 Of an account the owner, and only the owner, may see: a label the owner chose, the used share of
 each usage window in percent, the time of its reset, and the day the login expires. Never shown,
 stored on the server or logged: the email address, the organization, the account ID and anything of
-the login. The rule of [09](09-agents.md) 18.4 stays: entries that name the account are not
+the login. A sign-in that the owner starts passes one link and one code through the server (17.8);
+the code stays in memory only. The rule of [09](09-agents.md) 18.4 stays: entries that name the account are not
 evaluated. They stand in the transcript copy like every other entry, and the copy never leaves the
 host as a whole.
 
@@ -273,8 +274,8 @@ that this version of Bothy does not know. It is not in the table, because no ser
 
 ## 12. Configuration values of this chapter
 
-Column "Place": Cloud service = configuration of the cloud service on the host. The server has one
-value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
+Column "Place": Cloud service = configuration of the cloud service on the host, Server = schema of
+the server. The server has one more value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 
 | Name | Place | Default | Meaning |
 |---|---|---|---|
@@ -286,6 +287,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.message_max_bytes` | Cloud service | `48000` | longest message with its marker |
 | `cloud.transcript_max_bytes` | Cloud service | `67108864` | longest answer of one read |
 | `cloud.transcript_page_entries` | Cloud service | `1000` | entries asked for per page (5.5) |
+| `cloud.account_task_max_age` | Server | `15m` | how long an account task stays open (17.8) |
+| `cloud.account_task_answer_max_age` | Server | `5m` | how long the code of a sign-in stays in memory (17.8) |
+| `cloud.account_task_answers` | Server | `5` | most codes for one sign-in (17.8) |
 
 ## 13. Tests
 
@@ -315,16 +319,21 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T22 | Stop with its time, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
 | CA-T23 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
 | CA-T24 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
-| CA-T25 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
-| CA-T26 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
-| CA-T27 | App: no reading, a reading from before the reset | "no reading", never 0 |
-| CA-T28 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
-| CA-T29 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
-| CA-T30 | App, menu bar: near a limit, used up, old, no reading, something needs the owner | the first of D-CA-25-4 decides icon and color; "?" and never 0 |
-| CA-T31 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
-| CA-T32 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
-| CA-T33 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence, no question any more, "Stop" until the end; "went on already" |
-| CA-T34 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
+| CA-T25 | A sign-in with two services, a wrong code, a second code, a code taken twice | only the service that sent the link gets the code, once; the code is in no table, no log, no audit entry and no other answer |
+| CA-T26 | Account tasks replaced, past their time, refused, reported late or by the wrong service; the last code used up; a restart with a code in memory | one open task; the states and codes of 17.8; skipped and named; the owner can enter it again |
+| CA-T27 | Every account task without a step-up, and as anyone but an owner; the code as an owner | `401 step_up_required`; `403`; `403`; nothing changed |
+| CA-T28 | Next account, alerts, version, pull request and log of one session, also of a wrong form or absent | at most one next account; absent keeps, an empty list ends; the bad part is skipped and named |
+| CA-T29 | An end dismissed, repeated, with an old `state_since`, of an open session; several at once with an open, a changed and an unknown one; then the same state and another one reported | `nobody` and the list of the owner without it; `409` with `session_open` and `state_changed`; only those that fit; the mark stays with the same state and goes with another |
+| CA-T30 | App: every state of the API, and one it does not know | the actor and sentence of section 10 in both languages; the neutral sentence |
+| CA-T31 | App: an owner, a person who is no owner, a server without the routes | the area; no request and no entry; no entry and no error |
+| CA-T32 | App: no reading, a reading from before the reset | "no reading", never 0 |
+| CA-T33 | App: settings saved while somebody else changed them | the entries stay, the second save applies them |
+| CA-T34 | App: hidden page, failing reads, page visible again | no read; growing pauses; a read at once |
+| CA-T35 | App, menu bar: near a limit, used up, old, no reading, something needs the owner | the first of D-CA-25-4 decides icon and color; "?" and never 0 |
+| CA-T36 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
+| CA-T37 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
+| CA-T38 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence, no question any more, "Stop" until the end; "went on already" |
+| CA-T39 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
 
 ## 14. Tickets
 
@@ -364,6 +373,7 @@ Before CA-07 no real work goes to the cloud.
 | R-CA-14 | The services report as an app with the one scope `cloud:report` and read the wishes in the answer. | One narrow credential that shows neither accounts nor usage, and no second request. |
 | R-CA-15 | One account is one entry with one pause; cloud use and local login are two facts of it. | The cloud and the local machines use the same accounts, so two entries would show one usage twice. |
 | R-CA-16 | A stop and the answer about a message are wishes like the pause; the answer names its message. | The services are not reachable from outside, and an answer must never meet a later message. |
+| R-CA-17 | A sign-in is an account task: the service opens it and keeps the login, the server passes a link to the owner and a code to that service, once and from memory. | The owner signs in from the app, and neither a login nor its code can be read from the server's database, backup or logs. |
 
 ## 16. The switch cloud or local
 
@@ -458,7 +468,7 @@ report says since when the login is so (`local_login_since`), so a late one cann
 `listCloudAccounts` shows per account what section 9 allows: label, these two facts, used percent and
 reset of both windows with the time of the reading, and the login expiry. The ID is one that the
 service chose, never one of the provider, and a label with an `@` is refused. An old reading stays
-visible with its time.
+visible with its time. `next` marks the account the seat service would switch to; at most one has it.
 
 `listCloudAccountUsage` is the history for a chart: per hour with a reading the highest used share
 of each window, at most 31 days per request.
@@ -471,7 +481,8 @@ account that is `active` stays the login of the local machines.
 ### 17.2 Sessions
 
 `listCloudSessions` and `getCloudSession` show the state of section 10 with its run state and
-actor, since when, the thread, the account, the branch and the session ID. `url` is made by the
+actor, since when, the thread, the account, the branch, the session ID and the address of the pull or
+merge request with the result, which the service reports as a plain https address without a query. `url` is made by the
 server from the session ID, `https://claude.ai/code/<session ID>`, so a report cannot place another
 address there. `open`, `actor` and `thread_id` filter the list. The server stores no title and no
 text of a session.
@@ -484,25 +495,34 @@ service with the answer of its next report; nothing reaches the service at once.
 | `stopCloudSession` | the session ends; section 8 says what that means | the service reports a state whose run state is `completed`, `failed` or `cancelled`, and that lies not before the wish |
 | `answerCloudSession` | the message in doubt is sent again, or not | the service reports another state or another message |
 
-The wish goes to the service with its time (`stop_requests`), and it means the work of before that
-time: a service that never reported an end does not stop later work by an old wish. A repeated stop
-renews the time; it changes nothing for a session that ended. Until the end is reported the
-session shows its old state and `stop_requested_at`. Work that a later message starts in the same
-session is not stopped by an old wish, because a reported end takes the wish
-away. Only an end that lies before the stop leaves it: a service can report the old end first and then the new work the owner means. Such a
-wish that nothing needs any more is harmless, because the service compares its time with the start of
-the work.
+The wish goes to the service with its time (`stop_requests`). **The service carries a stop out only when
+`requested_at` is newer than the start of the present work of the session.** So neither an end that it
+never reported nor work that a later message starts in the same session makes an old wish stop the
+wrong work. A repeated stop renews the time; it changes nothing for a session that ended.
+
+Until the end is reported the session shows its old state and `stop_requested_at`. An end takes the wish
+away unless it lies before the wish: a service can report the old end first and then the new work the
+owner means. So a session that ended can still have a wish, and an app shows no pending stop for it.
 
 For `message_unclear` the service reports the random ID of the message (6.1) as `unclear_message_id`,
 and the owner answers for exactly this message. The last answer counts. `409 conflict` with `reason`
 `message_not_unclear` when the session does not wait for an answer about it: it went on already, or
 the service reported no ID. The service does what 6.2 says for a repetition, or drops the message.
 
+Some ends need the owner (10), for example a refused result. When nothing is left to do about one,
+`dismissCloudSession` marks it: the session gets `dismissed_at`, its actor is `nobody`, and the filter
+`actor` follows, so the list for the owner holds only what is left. The request names the
+`state_since` that the owner saw. `409 conflict` has the `reason` `session_open` for a session that has
+not ended and `state_changed` for one that is in another state by now. A repetition changes nothing.
+A report with another state takes the mark away, one that repeats the state keeps it. The service gets
+no wish. `dismissCloudSessions` does the same for all the sessions the owner saw, because one run can
+leave many: it leaves out what it cannot dismiss and answers with the others.
+
 ### 17.3 Log
 
 `listCloudLog` lists what Bothy started, changed or stopped: time, action, subject (`session`,
 `account` or `service`) with its ID, and a code of the service such as `session_launched`, never
-free text. What an owner changed is in the audit log.
+free text. `subject_id` shows only one session or account. What an owner changed is in the audit log.
 
 ### 17.4 Wishes
 
@@ -522,7 +542,7 @@ wishes, the IDs of the paused accounts, the sessions to stop, the answers about 
 the parts it skipped.
 
 1. **Credential.** The caller is an app whose one scope is `cloud:report`. It can read no account,
-   no session and no log entry back; besides the wishes it learns only 17.6.
+   no session and no log entry back; besides the wishes it learns only 17.6 and the code of 17.8.
 2. **Every member is optional.** An empty report only reads the wishes. What is not named stays as
    it is; an account goes only through `removed_account_ids`, with its history, and its sessions
    and log entries stay.
@@ -533,10 +553,10 @@ the parts it skipped.
 
    | Part | Skipped as a whole | Otherwise |
    |---|---|---|
-   | Session | `id` or `changed_at` invalid | a wrong branch, session or message ID, an unknown thread and the zero UUID count as absent; an unknown state is stored as `unknown` (10) without a message ID |
-   | Account | `id` invalid; `label` invalid and the account is new | a known account keeps its label; a wrong `local_login` or its time and a second `active` keep the stored login, `none` for a new account; a wrong reading, window, reset or expiry counts as absent |
+   | Session | `id` or `changed_at` invalid | a wrong branch, session or message ID, a wrong address of a pull request, an unknown thread and the zero UUID count as absent; an unknown state is stored as `unknown` (10) without a message ID |
+   | Account | `id` invalid; `label` invalid and the account is new | a known account keeps its label; a wrong `local_login` or its time and a second `active` keep the stored login, `none` for a new account; a second `next` keeps the stored one; a wrong reading, window, reset or expiry counts as absent |
    | Removal of an account | the same report names the account | |
-   | Log entry | any value invalid | |
+   | Log entry, alert, account task | any value invalid; a task that is over or of another service | |
 
    Invalid are the zero UUID as an ID; a label with an `@`, a control character or not of 1 to 64
    characters; a branch with a space, a control character, an `@` or one of `~^:?*[\`, with `/`, `.` or
@@ -545,7 +565,7 @@ the parts it skipped.
    branch is not checked against the rest of the rules of git.
 
    Only a body of a wrong form is refused as a whole with `400`: no JSON, an unknown or missing member,
-   a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list
+   a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list
    above its length (5).
 
 4. **Repeating is safe.** The service chooses the IDs of accounts, sessions and log entries: any
@@ -579,8 +599,66 @@ person. It says nothing about who wrote a follow-up; that is 16.4.
 
 ### 17.7 Retention
 
-History, sessions without a report and log entries are deleted after `retention.cloud`
-([20](20-privacy.md) 4.1).
+History, sessions without a report, log entries, account tasks and services without a report are
+deleted after `retention.cloud` ([20](20-privacy.md) 4.1).
+
+### 17.8 Account tasks
+
+The owner can ask for four things that only a service on the host can do. Each is an account task:
+
+| Kind | Started with | What the service does |
+|---|---|---|
+| `activate` | `activateCloudAccount` | makes the account the login of the local machines |
+| `remove` | `removeCloudAccount` | forgets the account with its login and names it in `removed_account_ids` |
+| `sign_in` | `signInCloudAccount` | signs the account in again |
+| `add` | `addCloudAccount` with a label | signs a new account in and reports it like every other one |
+
+`listCloudAccountTasks` shows the newest ones with their state:
+
+| State | Meaning | Next |
+|---|---|---|
+| `waiting` | no service has done anything yet | `link`, `done`, `refused` |
+| `link` | the owner signs in at the link and enters the code | `checking`, `link` with another link, `done`, `refused` |
+| `checking` | the service took the code | `link` with another link after a wrong code, `done`, `refused` |
+| `done`, `refused` | over; `refused` has a code | none |
+
+1. **Start.** The task stands in the answer of every report until it is over. The service that
+   reports about it first has it from then on, and no other one sees it or can report about it.
+   Which service does which kind is a matter of their configuration; a service leaves alone what it
+   does not know. A new task ends an open one with the code `replaced`: there is one switch and one
+   addition at a time, and one removal and one sign-in per account.
+2. **End.** A task that is still open after `cloud.account_task_max_age` is `refused` with `expired`.
+   The service gives up a task that is missing in the answer. When it reports `done` or `refused` a
+   moment too late, that still counts, because it is what happened; a late link does not.
+3. **Link.** The service reports the state `link` with an https address and the end of its validity,
+   each link once. The server does not know the provider and cannot judge the address, so the app
+   shows its host before the owner opens it. Only owners see it, and it is deleted when the code is
+   taken or the task is over.
+4. **Code.** The owner enters the code with `answerCloudAccountTask`. The server keeps it in memory
+   and nowhere else, for `cloud.account_task_answer_max_age` and no longer than the link is valid. The
+   answer of a report says only that one waits (`answer_ready`), and `takeCloudAccountTaskAnswer` hands
+   it out once, to the service that sent the link. It is in no table, no log, no audit entry and no
+   answer to a person; both operations take no `Idempotency-Key`, so no copy arises there. A code
+   belongs to its link: with another link it is void.
+5. **Lost code.** After a restart the server has forgotten it, `answer_ready` is false, and the owner
+   enters it again. With several nodes only the one that took it has it; there the service asks again
+   with each contact until it meets that node.
+6. **Bounds.** While a code waits a second one is `409` with `reason` `answer_given`, and without a
+   valid link the reason is `no_link`. After `cloud.account_task_answers` codes a further link ends the
+   task with `too_many_answers`. A service that asks with no code there gets `409` with `no_answer`.
+7. **Rights.** The start of every kind and the code need a step-up ([07](07-permissions.md) 2.16). The
+   audit entry names the task, its kind and its account, never label, link or code.
+
+The login itself stays with the service: no token, no cookie and no password passes through the
+server, and a service must never report one.
+
+### 17.9 Services
+
+`listCloudServices` shows per app that reports: its version, how often it reports, its last report and
+its alerts, so the app can tell a silent service. An alert is a stable code with a time and, if it is
+about one, an account; the text belongs to the app. A report replaces all alerts of its service; one
+without the member `alerts` keeps them. There is no free text here: an error message can hold a path,
+an address or a secret.
 
 ## 18. The area Cloud in the apps
 

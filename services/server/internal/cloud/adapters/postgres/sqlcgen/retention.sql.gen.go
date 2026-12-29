@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteExpiredAccountTask = `-- name: DeleteExpiredAccountTask :execrows
+DELETE FROM cloud_account_tasks WHERE id = $1 AND created_at < $2
+`
+
+type DeleteExpiredAccountTaskParams struct {
+	ID     pgtype.UUID
+	Cutoff pgtype.Timestamptz
+}
+
+func (q *Queries) DeleteExpiredAccountTask(ctx context.Context, arg DeleteExpiredAccountTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredAccountTask, arg.ID, arg.Cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteExpiredLogEntry = `-- name: DeleteExpiredLogEntry :execrows
 DELETE FROM cloud_log_entries WHERE id = $1 AND occurred_at < $2
 `
@@ -22,6 +39,23 @@ type DeleteExpiredLogEntryParams struct {
 
 func (q *Queries) DeleteExpiredLogEntry(ctx context.Context, arg DeleteExpiredLogEntryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredLogEntry, arg.ID, arg.Cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteExpiredService = `-- name: DeleteExpiredService :execrows
+DELETE FROM cloud_services WHERE id = $1 AND updated_at < $2
+`
+
+type DeleteExpiredServiceParams struct {
+	ID     pgtype.UUID
+	Cutoff pgtype.Timestamptz
+}
+
+func (q *Queries) DeleteExpiredService(ctx context.Context, arg DeleteExpiredServiceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredService, arg.ID, arg.Cutoff)
 	if err != nil {
 		return 0, err
 	}
@@ -62,6 +96,35 @@ func (q *Queries) DeleteExpiredUsage(ctx context.Context, arg DeleteExpiredUsage
 	return result.RowsAffected(), nil
 }
 
+const expiredAccountTasks = `-- name: ExpiredAccountTasks :many
+SELECT id FROM cloud_account_tasks WHERE created_at < $1 ORDER BY created_at, id LIMIT $2
+`
+
+type ExpiredAccountTasksParams struct {
+	Cutoff   pgtype.Timestamptz
+	RowLimit int32
+}
+
+func (q *Queries) ExpiredAccountTasks(ctx context.Context, arg ExpiredAccountTasksParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, expiredAccountTasks, arg.Cutoff, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expiredLogEntries = `-- name: ExpiredLogEntries :many
 SELECT id FROM cloud_log_entries WHERE occurred_at < $1 ORDER BY occurred_at, id LIMIT $2
 `
@@ -73,6 +136,35 @@ type ExpiredLogEntriesParams struct {
 
 func (q *Queries) ExpiredLogEntries(ctx context.Context, arg ExpiredLogEntriesParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, expiredLogEntries, arg.Cutoff, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expiredServices = `-- name: ExpiredServices :many
+SELECT id FROM cloud_services WHERE updated_at < $1 ORDER BY updated_at, id LIMIT $2
+`
+
+type ExpiredServicesParams struct {
+	Cutoff   pgtype.Timestamptz
+	RowLimit int32
+}
+
+func (q *Queries) ExpiredServices(ctx context.Context, arg ExpiredServicesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, expiredServices, arg.Cutoff, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

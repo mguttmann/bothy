@@ -144,6 +144,8 @@ var appPrivileges = map[string][]string{
 	"cloud_account_usage": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	"cloud_sessions":      {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	"cloud_log_entries":   {"SELECT", "INSERT", "DELETE"},
+	"cloud_account_tasks": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+	"cloud_services":      {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	// 03 messages and mentions (M1-56): a deleted message stays as a tombstone (03 principle 7);
 	// editing replaces the mentions of a message and deleting removes them.
 	"messages": {"SELECT", "INSERT", "UPDATE"},

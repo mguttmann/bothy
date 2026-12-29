@@ -131,8 +131,13 @@ rules:
         - channel.restore
         - channel.update
         - client_metrics.submit
+        - cloud.account.activate
         - cloud.account.pause
         - cloud.account.read
+        - cloud.account.remove
+        - cloud.account.sign_in
+        - cloud.account_task.answer
+        - cloud.account_task.take
         - cloud.log.read
         - cloud.place.read
         - cloud.place.set
@@ -140,6 +145,7 @@ rules:
         - cloud.run.read
         - cloud.run_place.read
         - cloud.session.answer
+        - cloud.session.dismiss
         - cloud.session.read
         - cloud.session.stop
         - cloud.settings.read
@@ -439,8 +445,13 @@ rules:
         - channel.restore
         - channel.update
         - client_metrics.submit
+        - cloud.account.activate
         - cloud.account.pause
         - cloud.account.read
+        - cloud.account.remove
+        - cloud.account.sign_in
+        - cloud.account_task.answer
+        - cloud.account_task.take
         - cloud.log.read
         - cloud.place.read
         - cloud.place.set
@@ -448,6 +459,7 @@ rules:
         - cloud.run.read
         - cloud.run_place.read
         - cloud.session.answer
+        - cloud.session.dismiss
         - cloud.session.read
         - cloud.session.stop
         - cloud.settings.read

@@ -6064,7 +6064,71 @@ export interface paths {
          */
         get: operations["listCloudAccounts"];
         put?: never;
-        post?: never;
+        /**
+         * Ask to add an account
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8) that runs like a new sign-in. The new account appears in the list with the next report of the service. It takes the place of an open addition. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["addCloudAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to switch the local machines to an account
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8): the seat service makes this account the login of the local machines and reports `done` or `refused`. It takes the place of an open switch. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["activateCloudAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to remove an account
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8): the services forget the account with its login and report `done` or `refused`; the account leaves the list with `removed_account_ids`. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["removeCloudAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to sign an account in again
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8): a service opens the sign-in and reports a link, the owner signs in there and enters the code with `answerCloudAccountTask`. It takes the place of an open sign-in of this account. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["signInCloudAccount"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6171,6 +6235,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cloud/sessions/{cloud_session_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an ended cloud session as settled
+         * @description The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports another state. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when it is no longer in the state the owner saw. Audited. Only an active owner in a session (07 2.16).
+         */
+        post: operations["dismissCloudSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark several ended cloud sessions as settled
+         * @description What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one that is in another state by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+         */
+        post: operations["dismissCloudSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cloud/sessions/{cloud_session_id}/answer": {
         parameters: {
             query?: never;
@@ -6191,6 +6295,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cloud/account-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the account tasks
+         * @description The newest tasks with their state, and with the link while the owner can sign in there (docs/spec/28-cloud-agents.md 17.8). Never the code the owner entered. Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudAccountTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/account-tasks/{account_task_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter the code of a sign-in
+         * @description The code the provider showed behind the link (docs/spec/28-cloud-agents.md 17.8). The server keeps it only in memory, for a short time, and hands it out once, to the service that sent the link; it is never stored, logged or returned to a person. 409 `conflict` with `reason` `no_link` without a valid link and `answer_given` while a code waits. No `Idempotency-Key`, so nothing of the request is kept. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["answerCloudAccountTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/account-tasks/{account_task_id}/take-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the code of a sign-in once
+         * @description For the service that reported the link, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.8). The code comes once and is gone from the server afterwards; the task becomes `checking`. 404 for a task of another service, 409 `conflict` with `reason` `no_answer` when no code waits. Audited without the code.
+         */
+        post: operations["takeCloudAccountTaskAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the reporting services
+         * @description Per service its version, its report interval, its last report and what it warns about (docs/spec/28-cloud-agents.md 17.9). Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cloud/log": {
         parameters: {
             query?: never;
@@ -6200,7 +6384,7 @@ export interface paths {
         };
         /**
          * List what Bothy started, changed or stopped
-         * @description Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. Only an active owner in a session (07 2.16).
+         * @description Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. `subject_id` narrows it to one session or account. Only an active owner in a session (07 2.16).
          */
         get: operations["listCloudLog"];
         put?: never;
@@ -6242,7 +6426,7 @@ export interface paths {
         put?: never;
         /**
          * Report accounts, cloud sessions and log entries
-         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters, or a list above its length.
+         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry, an alert or news of an account task with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list above its length.
          */
         post: operations["submitCloudReport"];
         delete?: never;
@@ -14004,6 +14188,8 @@ export interface components {
             local_login: components["schemas"]["CloudLocalLogin"];
             /** @description The owner paused the account for new cloud sessions. It does not move the local login. */
             paused: boolean;
+            /** @description The account the seat service would switch to next; true for at most one. */
+            next: boolean;
             /** @description Last reading; absent before the first one. */
             usage?: components["schemas"]["CloudUsage"];
             /** @description When the login expires; absent when unknown. */
@@ -14055,8 +14241,15 @@ export interface components {
             branch?: string;
             /** @description ID of the session at the provider; absent until it is known. */
             session_ref?: string;
-            /** @description When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. */
+            /**
+             * Format: uri
+             * @description Address of the pull or merge request with the result.
+             */
+            pull_request_url?: string;
+            /** @description When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended. */
             stop_requested_at?: components["schemas"]["Timestamp"];
+            /** @description When the owner marked the present state as settled; `actor` is `nobody` then. Absent without it and after another state. */
+            dismissed_at?: components["schemas"]["Timestamp"];
             /** @description The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`. */
             unclear_message_id?: string;
             /** @description The answer of the owner about `unclear_message_id`; absent before it. */
@@ -14112,6 +14305,8 @@ export interface components {
             local_login: string;
             /** @description Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`. */
             local_login_since: components["schemas"]["Timestamp"];
+            /** @description The account the seat service would switch to next. True ends it for every other account, absent keeps what is stored; a second one in a report is not stored. */
+            next?: boolean;
             /** @description A new reading; absent keeps the stored one. */
             usage?: components["schemas"]["CloudUsageReport"];
             /** @description When the login expires; absent when unknown. */
@@ -14133,6 +14328,8 @@ export interface components {
             branch?: string;
             /** @description ID of the session at the provider; absent until it is known. */
             session_ref?: string;
+            /** @description Address of the pull or merge request with the result: `https`, ends in `/pull/` or `/merge_requests/` and the number, without a query. Another form is skipped. */
+            pull_request_url?: string;
             /** @description With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message. */
             unclear_message_id?: string;
         };
@@ -14177,6 +14374,149 @@ export interface components {
             sessions?: components["schemas"]["CloudSessionReport"][];
             /** @description New log entries. */
             log?: components["schemas"]["CloudLogReport"][];
+            /** @description News of account tasks. The first one binds the task to this service. */
+            account_tasks?: components["schemas"]["CloudAccountTaskReport"][];
+            /** @description The service itself; absent keeps what is stored. */
+            service?: components["schemas"]["CloudServiceReport"];
+            /** @description Everything this service warns about now; it replaces its former list. Absent keeps it, an empty list ends all. */
+            alerts?: components["schemas"]["CloudAlertReport"][];
+        };
+        /** @description What a service says about itself. */
+        CloudServiceReport: {
+            /** @description Version of the program: letters, digits, `.`, `+`, `_` and `-`. Another form is skipped. */
+            version?: string;
+            /** @description How often it reports, 1 to 86400, so a missing report can be seen. Another number is skipped. */
+            report_interval_seconds?: number;
+        };
+        /** @description Something a service warns about now. One with a wrong code is skipped. */
+        CloudAlertReport: {
+            /** @description Stable code, for example `login_expires_soon`: lower case, digits and `_`, at most 64 characters; never free text. */
+            code: string;
+            /** @description The account it is about; absent when it is about none. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Since when. */
+            since: components["schemas"]["Timestamp"];
+        };
+        /** @description Something a service warns about. The app has the text. */
+        CloudAlert: {
+            /** @description Stable code, for example `login_expires_soon`; never free text. */
+            code: string;
+            /** @description The account it is about; absent when it is about none. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Since when. */
+            since: components["schemas"]["Timestamp"];
+        };
+        /** @description A reporting service. */
+        CloudServiceState: {
+            /** @description The app the service reports as. */
+            id: components["schemas"]["Uuid"];
+            /** @description Version of the program; absent when it does not tell. */
+            version?: string;
+            /** @description How often it reports; absent when it does not tell. */
+            report_interval_seconds?: number;
+            /** @description Last report. */
+            reported_at: components["schemas"]["Timestamp"];
+            /** @description What it warns about. */
+            alerts: components["schemas"]["CloudAlert"][];
+        };
+        /** @description The reporting services. */
+        CloudServiceList: {
+            /** @description The services. */
+            items: components["schemas"]["CloudServiceState"][];
+        };
+        /**
+         * @description What the owner wants done: switch the local machines to an account, remove it, sign it in again, or add a new one.
+         * @enum {string}
+         */
+        CloudAccountTaskKind: "activate" | "remove" | "sign_in" | "add";
+        /**
+         * @description `waiting` for the service, `link`: the owner signs in at the link and enters the code, `checking`: the service took the code, `done`, or `refused` with a code.
+         * @enum {string}
+         */
+        CloudAccountTaskState: "waiting" | "link" | "checking" | "done" | "refused";
+        /** @description An account task (docs/spec/28-cloud-agents.md 17.8). */
+        CloudAccountTask: {
+            /** @description ID of the task. */
+            id: components["schemas"]["Uuid"];
+            /** @description What is to be done. */
+            kind: components["schemas"]["CloudAccountTaskKind"];
+            /** @description The account; for `add` the new one, once the service named it. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Name for the new account; only for `add`. */
+            label?: string;
+            /** @description State. */
+            state: components["schemas"]["CloudAccountTaskState"];
+            /** @description Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of the server. Only with `refused`. */
+            code?: string;
+            /**
+             * Format: uri
+             * @description Where the owner signs in, https. Only with the state `link` and only for the owner.
+             */
+            link?: string;
+            /** @description End of the validity of the link. */
+            link_expires_at?: components["schemas"]["Timestamp"];
+            /** @description A code waits for the service. False again when the service took it, when it became too old and after a restart of the server; the owner can then enter it again. */
+            answer_ready: boolean;
+            /** @description When the owner started it. */
+            created_at: components["schemas"]["Timestamp"];
+            /** @description When it ends as `refused` with `expired`. */
+            expires_at: components["schemas"]["Timestamp"];
+            /** @description Last change. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description The newest account tasks, newest first. */
+        CloudAccountTaskList: {
+            /** @description The tasks. */
+            items: components["schemas"]["CloudAccountTask"][];
+        };
+        /** @description Request to add an account (`cloud.account.sign_in`). */
+        CloudAccountAdd: {
+            /** @description Name for the new account; never an email address, so `@` is refused. */
+            label: string;
+        };
+        /** @description Request of `cloud.account_task.answer`. */
+        CloudAccountTaskAnswer: {
+            /** @description The code: printable ASCII without spaces, at most 2048 characters. */
+            answer: string;
+        };
+        /** @description The code of a sign-in, handed out once. */
+        CloudAccountTaskCode: {
+            /** @description The code as the owner entered it. */
+            answer: string;
+        };
+        /** @description News of an account task in a report. */
+        CloudAccountTaskReport: {
+            /** @description The task. */
+            id: components["schemas"]["Uuid"];
+            /** @description `link` with a new link, `done`, or `refused` with a code. Another one is skipped. */
+            state: string;
+            /** @description Why it was refused: lower case, digits and `_`, at most 64 characters; never free text. */
+            code?: string;
+            /** @description Where the owner signs in: https, without a user name, at most 2048 characters. */
+            link?: string;
+            /** @description End of the validity of the link; required with it. */
+            link_expires_at?: components["schemas"]["Timestamp"];
+            /** @description With `done` of `add`: the new account. */
+            account_id?: components["schemas"]["Uuid"];
+        };
+        /** @description An account task that a service has to do. */
+        CloudOpenAccountTask: {
+            /** @description ID of the task. */
+            id: components["schemas"]["Uuid"];
+            /** @description What is to be done. A service ignores a kind it does not know or does not do. */
+            kind: components["schemas"]["CloudAccountTaskKind"];
+            /** @description The account; absent for `add`. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Name for the new account; only for `add`. */
+            label?: string;
+            /** @description `waiting`, `link` or `checking`. */
+            state: components["schemas"]["CloudAccountTaskState"];
+            /** @description A code waits; `takeCloudAccountTaskAnswer` hands it out once. */
+            answer_ready: boolean;
+            /** @description When the owner started it. */
+            created_at: components["schemas"]["Timestamp"];
+            /** @description When the service has to give up. */
+            expires_at: components["schemas"]["Timestamp"];
         };
         /** @description A run that an active owner of the instance triggered. */
         CloudRunCheck: {
@@ -14205,6 +14545,23 @@ export interface components {
             /** @description True: send it again. False: leave it. */
             send_again: boolean;
         };
+        /** @description Request of `cloud.session.dismiss` for one session. */
+        CloudSessionDismissal: {
+            /** @description `state_since` of the session as the owner saw it, so a newer end is never dismissed unseen. */
+            state_since: components["schemas"]["Timestamp"];
+        };
+        /** @description Request of `cloud.session.dismiss` for several sessions. */
+        CloudSessionsDismissal: {
+            /** @description The sessions the owner saw. */
+            sessions: components["schemas"]["CloudSeenSession"][];
+        };
+        /** @description A session as the owner saw it. */
+        CloudSeenSession: {
+            /** @description The session. */
+            id: components["schemas"]["Uuid"];
+            /** @description Its `state_since`. */
+            state_since: components["schemas"]["Timestamp"];
+        };
         /** @description The wish of the owner that a session ends. */
         CloudStopRequest: {
             /** @description The session. */
@@ -14218,12 +14575,14 @@ export interface components {
             settings: components["schemas"]["CloudSettings"];
             /** @description Accounts the owner paused. */
             paused_account_ids: components["schemas"]["Uuid"][];
-            /** @description Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended. */
+            /** @description Sessions the owner wants to end, without the time of the wish. One stays in the list until an end is reported that does not lie before the wish, so it can already have ended. Use `stop_requests` and compare `requested_at` with the start of the present work. */
             stop_session_ids: components["schemas"]["Uuid"][];
-            /** @description The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work. */
+            /** @description The sessions of `stop_session_ids`, each with the time of the wish. The service carries a wish out only when `requested_at` is newer than the start of the present work of the session. */
             stop_requests: components["schemas"]["CloudStopRequest"][];
             /** @description Answers of the owner about messages in doubt; each stays until the service reports another state or message. */
             message_answers: components["schemas"]["CloudMessageAnswer"][];
+            /** @description Open account tasks that nobody does yet and those of this service, oldest first, without their link. One that is missing here is over. */
+            account_tasks: components["schemas"]["CloudOpenAccountTask"][];
             /** @description Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored. */
             skipped: components["schemas"]["FieldError"][];
         };
@@ -14749,6 +15108,9 @@ export interface components {
         ComputerSessionStateQuery: components["schemas"]["ComputerSessionState"];
         CloudAccountIdPath: components["schemas"]["Uuid"];
         CloudSessionIdPath: components["schemas"]["Uuid"];
+        CloudAccountTaskIdPath: components["schemas"]["Uuid"];
+        /** @description Only entries about this session or account; without it, all. */
+        CloudLogSubjectQuery: components["schemas"]["Uuid"];
         ConsumerPath: string;
         RunIdPath: components["schemas"]["Uuid"];
         WakeIdPath: components["schemas"]["Uuid"];
@@ -27730,6 +28092,151 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    addCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudAccountAdd"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    activateCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    signInCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     setCloudAccountPause: {
         parameters: {
             query?: never;
@@ -27809,7 +28316,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description `true` for sessions whose run is queued or running, `false` for ended ones; without it, all. */
                 open?: boolean;
-                /** @description Only sessions in a state in which this actor has to act. */
+                /** @description Only sessions about which this actor has to act; a dismissed one counts for `nobody`. */
                 actor?: components["schemas"]["CloudActor"];
                 /** @description Only sessions of this thread. */
                 thread_id?: components["schemas"]["Uuid"];
@@ -27904,6 +28411,82 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    dismissCloudSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionDismissal"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    dismissCloudSessions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionsDismissal"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSessionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     answerCloudSession: {
         parameters: {
             query?: never;
@@ -27944,12 +28527,138 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listCloudAccountTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTaskList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    answerCloudAccountTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_task_id: components["parameters"]["CloudAccountTaskIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudAccountTaskAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    takeCloudAccountTaskAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_task_id: components["parameters"]["CloudAccountTaskIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTaskCode"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudServiceList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     listCloudLog: {
         parameters: {
             query?: {
                 /** @description Cursor from `next_cursor` of the previous page. */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Only entries about this session or account; without it, all. */
+                subject_id?: components["parameters"]["CloudLogSubjectQuery"];
             };
             header?: never;
             path?: never;

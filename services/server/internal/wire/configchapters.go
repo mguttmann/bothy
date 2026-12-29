@@ -30,6 +30,7 @@ const (
 	chapter25 = "25-visualization.md"
 	chapter26 = "26-builtin-agents.md"
 	chapter27 = "27-computer-use.md"
+	chapter28 = "28-cloud-agents.md"
 )
 
 // Defaults that several keys share; goconst asks for one constant each.

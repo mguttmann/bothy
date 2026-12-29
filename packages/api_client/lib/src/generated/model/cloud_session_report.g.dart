@@ -22,6 +22,8 @@ class _$CloudSessionReport extends CloudSessionReport {
   @override
   final String? sessionRef;
   @override
+  final String? pullRequestUrl;
+  @override
   final String? unclearMessageId;
 
   factory _$CloudSessionReport([
@@ -36,6 +38,7 @@ class _$CloudSessionReport extends CloudSessionReport {
     this.accountId,
     this.branch,
     this.sessionRef,
+    this.pullRequestUrl,
     this.unclearMessageId,
   }) : super._();
   @override
@@ -58,6 +61,7 @@ class _$CloudSessionReport extends CloudSessionReport {
         accountId == other.accountId &&
         branch == other.branch &&
         sessionRef == other.sessionRef &&
+        pullRequestUrl == other.pullRequestUrl &&
         unclearMessageId == other.unclearMessageId;
   }
 
@@ -71,6 +75,7 @@ class _$CloudSessionReport extends CloudSessionReport {
     _$hash = $jc(_$hash, accountId.hashCode);
     _$hash = $jc(_$hash, branch.hashCode);
     _$hash = $jc(_$hash, sessionRef.hashCode);
+    _$hash = $jc(_$hash, pullRequestUrl.hashCode);
     _$hash = $jc(_$hash, unclearMessageId.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
@@ -86,6 +91,7 @@ class _$CloudSessionReport extends CloudSessionReport {
           ..add('accountId', accountId)
           ..add('branch', branch)
           ..add('sessionRef', sessionRef)
+          ..add('pullRequestUrl', pullRequestUrl)
           ..add('unclearMessageId', unclearMessageId))
         .toString();
   }
@@ -123,6 +129,11 @@ class CloudSessionReportBuilder
   String? get sessionRef => _$this._sessionRef;
   set sessionRef(String? sessionRef) => _$this._sessionRef = sessionRef;
 
+  String? _pullRequestUrl;
+  String? get pullRequestUrl => _$this._pullRequestUrl;
+  set pullRequestUrl(String? pullRequestUrl) =>
+      _$this._pullRequestUrl = pullRequestUrl;
+
   String? _unclearMessageId;
   String? get unclearMessageId => _$this._unclearMessageId;
   set unclearMessageId(String? unclearMessageId) =>
@@ -142,6 +153,7 @@ class CloudSessionReportBuilder
       _accountId = $v.accountId;
       _branch = $v.branch;
       _sessionRef = $v.sessionRef;
+      _pullRequestUrl = $v.pullRequestUrl;
       _unclearMessageId = $v.unclearMessageId;
       _$v = null;
     }
@@ -184,6 +196,7 @@ class CloudSessionReportBuilder
           accountId: accountId,
           branch: branch,
           sessionRef: sessionRef,
+          pullRequestUrl: pullRequestUrl,
           unclearMessageId: unclearMessageId,
         );
     replace(_$result);

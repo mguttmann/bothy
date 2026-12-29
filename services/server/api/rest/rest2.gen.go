@@ -338,12 +338,33 @@ type StrictServerInterface interface {
 	// SubmitClientMetrics Submit anonymous client measurements
 	// (POST /client-metrics)
 	SubmitClientMetrics(ctx context.Context, request SubmitClientMetricsRequestObject) (SubmitClientMetricsResponseObject, error)
+	// ListCloudAccountTasks List the account tasks
+	// (GET /cloud/account-tasks)
+	ListCloudAccountTasks(ctx context.Context, request ListCloudAccountTasksRequestObject) (ListCloudAccountTasksResponseObject, error)
+	// AnswerCloudAccountTask Enter the code of a sign-in
+	// (POST /cloud/account-tasks/{account_task_id}/answer)
+	AnswerCloudAccountTask(ctx context.Context, request AnswerCloudAccountTaskRequestObject) (AnswerCloudAccountTaskResponseObject, error)
+	// TakeCloudAccountTaskAnswer Take the code of a sign-in once
+	// (POST /cloud/account-tasks/{account_task_id}/take-answer)
+	TakeCloudAccountTaskAnswer(ctx context.Context, request TakeCloudAccountTaskAnswerRequestObject) (TakeCloudAccountTaskAnswerResponseObject, error)
 	// ListCloudAccounts List the accounts
 	// (GET /cloud/accounts)
 	ListCloudAccounts(ctx context.Context, request ListCloudAccountsRequestObject) (ListCloudAccountsResponseObject, error)
+	// AddCloudAccount Ask to add an account
+	// (POST /cloud/accounts)
+	AddCloudAccount(ctx context.Context, request AddCloudAccountRequestObject) (AddCloudAccountResponseObject, error)
+	// ActivateCloudAccount Ask to switch the local machines to an account
+	// (POST /cloud/accounts/{account_id}/activate)
+	ActivateCloudAccount(ctx context.Context, request ActivateCloudAccountRequestObject) (ActivateCloudAccountResponseObject, error)
 	// SetCloudAccountPause Pause an account or end its pause
 	// (PUT /cloud/accounts/{account_id}/pause)
 	SetCloudAccountPause(ctx context.Context, request SetCloudAccountPauseRequestObject) (SetCloudAccountPauseResponseObject, error)
+	// RemoveCloudAccount Ask to remove an account
+	// (POST /cloud/accounts/{account_id}/remove)
+	RemoveCloudAccount(ctx context.Context, request RemoveCloudAccountRequestObject) (RemoveCloudAccountResponseObject, error)
+	// SignInCloudAccount Ask to sign an account in again
+	// (POST /cloud/accounts/{account_id}/sign-in)
+	SignInCloudAccount(ctx context.Context, request SignInCloudAccountRequestObject) (SignInCloudAccountResponseObject, error)
 	// ListCloudAccountUsage Usage history of an account
 	// (GET /cloud/accounts/{account_id}/usage)
 	ListCloudAccountUsage(ctx context.Context, request ListCloudAccountUsageRequestObject) (ListCloudAccountUsageResponseObject, error)
@@ -359,15 +380,24 @@ type StrictServerInterface interface {
 	// CheckCloudRun Check the run an order names
 	// (GET /cloud/runs/{run_id})
 	CheckCloudRun(ctx context.Context, request CheckCloudRunRequestObject) (CheckCloudRunResponseObject, error)
+	// ListCloudServices List the reporting services
+	// (GET /cloud/services)
+	ListCloudServices(ctx context.Context, request ListCloudServicesRequestObject) (ListCloudServicesResponseObject, error)
 	// ListCloudSessions List the cloud sessions
 	// (GET /cloud/sessions)
 	ListCloudSessions(ctx context.Context, request ListCloudSessionsRequestObject) (ListCloudSessionsResponseObject, error)
+	// DismissCloudSessions Mark several ended cloud sessions as settled
+	// (POST /cloud/sessions/dismiss)
+	DismissCloudSessions(ctx context.Context, request DismissCloudSessionsRequestObject) (DismissCloudSessionsResponseObject, error)
 	// GetCloudSession Read a cloud session
 	// (GET /cloud/sessions/{cloud_session_id})
 	GetCloudSession(ctx context.Context, request GetCloudSessionRequestObject) (GetCloudSessionResponseObject, error)
 	// AnswerCloudSession Say whether a message in doubt is sent again
 	// (POST /cloud/sessions/{cloud_session_id}/answer)
 	AnswerCloudSession(ctx context.Context, request AnswerCloudSessionRequestObject) (AnswerCloudSessionResponseObject, error)
+	// DismissCloudSession Mark an ended cloud session as settled
+	// (POST /cloud/sessions/{cloud_session_id}/dismiss)
+	DismissCloudSession(ctx context.Context, request DismissCloudSessionRequestObject) (DismissCloudSessionResponseObject, error)
 	// StopCloudSession Ask to stop a cloud session
 	// (POST /cloud/sessions/{cloud_session_id}/stop)
 	StopCloudSession(ctx context.Context, request StopCloudSessionRequestObject) (StopCloudSessionResponseObject, error)
@@ -4419,6 +4449,89 @@ func (sh *strictHandler) SubmitClientMetrics(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// ListCloudAccountTasks operation middleware
+func (sh *strictHandler) ListCloudAccountTasks(w http.ResponseWriter, r *http.Request) {
+	var request ListCloudAccountTasksRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListCloudAccountTasks(ctx, request.(ListCloudAccountTasksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCloudAccountTasks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCloudAccountTasksResponseObject); ok {
+		if err := validResponse.VisitListCloudAccountTasksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnswerCloudAccountTask operation middleware
+func (sh *strictHandler) AnswerCloudAccountTask(w http.ResponseWriter, r *http.Request, accountTaskId CloudAccountTaskIdPath) {
+	var request AnswerCloudAccountTaskRequestObject
+
+	request.AccountTaskId = accountTaskId
+
+	var body AnswerCloudAccountTaskJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AnswerCloudAccountTask(ctx, request.(AnswerCloudAccountTaskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnswerCloudAccountTask")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnswerCloudAccountTaskResponseObject); ok {
+		if err := validResponse.VisitAnswerCloudAccountTaskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TakeCloudAccountTaskAnswer operation middleware
+func (sh *strictHandler) TakeCloudAccountTaskAnswer(w http.ResponseWriter, r *http.Request, accountTaskId CloudAccountTaskIdPath) {
+	var request TakeCloudAccountTaskAnswerRequestObject
+
+	request.AccountTaskId = accountTaskId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TakeCloudAccountTaskAnswer(ctx, request.(TakeCloudAccountTaskAnswerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TakeCloudAccountTaskAnswer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TakeCloudAccountTaskAnswerResponseObject); ok {
+		if err := validResponse.VisitTakeCloudAccountTaskAnswerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCloudAccounts operation middleware
 func (sh *strictHandler) ListCloudAccounts(w http.ResponseWriter, r *http.Request) {
 	var request ListCloudAccountsRequestObject
@@ -4436,6 +4549,66 @@ func (sh *strictHandler) ListCloudAccounts(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCloudAccountsResponseObject); ok {
 		if err := validResponse.VisitListCloudAccountsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddCloudAccount operation middleware
+func (sh *strictHandler) AddCloudAccount(w http.ResponseWriter, r *http.Request, params AddCloudAccountParams) {
+	var request AddCloudAccountRequestObject
+
+	request.Params = params
+
+	var body AddCloudAccountJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddCloudAccount(ctx, request.(AddCloudAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddCloudAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddCloudAccountResponseObject); ok {
+		if err := validResponse.VisitAddCloudAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ActivateCloudAccount operation middleware
+func (sh *strictHandler) ActivateCloudAccount(w http.ResponseWriter, r *http.Request, accountId CloudAccountIdPath, params ActivateCloudAccountParams) {
+	var request ActivateCloudAccountRequestObject
+
+	request.AccountId = accountId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ActivateCloudAccount(ctx, request.(ActivateCloudAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ActivateCloudAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ActivateCloudAccountResponseObject); ok {
+		if err := validResponse.VisitActivateCloudAccountResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -4469,6 +4642,60 @@ func (sh *strictHandler) SetCloudAccountPause(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetCloudAccountPauseResponseObject); ok {
 		if err := validResponse.VisitSetCloudAccountPauseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveCloudAccount operation middleware
+func (sh *strictHandler) RemoveCloudAccount(w http.ResponseWriter, r *http.Request, accountId CloudAccountIdPath, params RemoveCloudAccountParams) {
+	var request RemoveCloudAccountRequestObject
+
+	request.AccountId = accountId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveCloudAccount(ctx, request.(RemoveCloudAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveCloudAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveCloudAccountResponseObject); ok {
+		if err := validResponse.VisitRemoveCloudAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SignInCloudAccount operation middleware
+func (sh *strictHandler) SignInCloudAccount(w http.ResponseWriter, r *http.Request, accountId CloudAccountIdPath, params SignInCloudAccountParams) {
+	var request SignInCloudAccountRequestObject
+
+	request.AccountId = accountId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SignInCloudAccount(ctx, request.(SignInCloudAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignInCloudAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignInCloudAccountResponseObject); ok {
+		if err := validResponse.VisitSignInCloudAccountResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -4614,6 +4841,30 @@ func (sh *strictHandler) CheckCloudRun(w http.ResponseWriter, r *http.Request, r
 	}
 }
 
+// ListCloudServices operation middleware
+func (sh *strictHandler) ListCloudServices(w http.ResponseWriter, r *http.Request) {
+	var request ListCloudServicesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListCloudServices(ctx, request.(ListCloudServicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCloudServices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCloudServicesResponseObject); ok {
+		if err := validResponse.VisitListCloudServicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCloudSessions operation middleware
 func (sh *strictHandler) ListCloudSessions(w http.ResponseWriter, r *http.Request, params ListCloudSessionsParams) {
 	var request ListCloudSessionsRequestObject
@@ -4633,6 +4884,39 @@ func (sh *strictHandler) ListCloudSessions(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCloudSessionsResponseObject); ok {
 		if err := validResponse.VisitListCloudSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissCloudSessions operation middleware
+func (sh *strictHandler) DismissCloudSessions(w http.ResponseWriter, r *http.Request, params DismissCloudSessionsParams) {
+	var request DismissCloudSessionsRequestObject
+
+	request.Params = params
+
+	var body DismissCloudSessionsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DismissCloudSessions(ctx, request.(DismissCloudSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissCloudSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissCloudSessionsResponseObject); ok {
+		if err := validResponse.VisitDismissCloudSessionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -4693,6 +4977,40 @@ func (sh *strictHandler) AnswerCloudSession(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AnswerCloudSessionResponseObject); ok {
 		if err := validResponse.VisitAnswerCloudSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissCloudSession operation middleware
+func (sh *strictHandler) DismissCloudSession(w http.ResponseWriter, r *http.Request, cloudSessionId CloudSessionIdPath, params DismissCloudSessionParams) {
+	var request DismissCloudSessionRequestObject
+
+	request.CloudSessionId = cloudSessionId
+	request.Params = params
+
+	var body DismissCloudSessionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DismissCloudSession(ctx, request.(DismissCloudSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissCloudSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissCloudSessionResponseObject); ok {
+		if err := validResponse.VisitDismissCloudSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

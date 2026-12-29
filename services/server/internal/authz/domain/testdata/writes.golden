@@ -44,11 +44,17 @@ channel.reorder
 channel.restore
 channel.update
 client_metrics.submit
+cloud.account.activate
 cloud.account.pause
+cloud.account.remove
+cloud.account.sign_in
+cloud.account_task.answer
+cloud.account_task.take
 cloud.place.set
 cloud.report.submit
 cloud.run_place.read
 cloud.session.answer
+cloud.session.dismiss
 cloud.session.stop
 cloud.settings.set
 command.autocomplete

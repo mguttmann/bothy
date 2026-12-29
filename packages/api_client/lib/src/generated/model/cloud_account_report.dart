@@ -17,6 +17,7 @@ part 'cloud_account_report.g.dart';
 /// * [cloudEnabled] - The account may take cloud sessions.
 /// * [localLogin] - A value of `CloudLocalLogin`: whether the local machines can use the login of this account, and whether they use it now. Another value keeps the stored one.
 /// * [localLoginSince] - Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
+/// * [next] - The account the seat service would switch to next. True ends it for every other account, absent keeps what is stored; a second one in a report is not stored.
 /// * [usage] - A new reading; absent keeps the stored one.
 /// * [loginExpiresAt] - When the login expires; absent when unknown.
 @BuiltValue()
@@ -41,6 +42,10 @@ abstract class CloudAccountReport
   /// Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`.
   @BuiltValueField(wireName: r'local_login_since')
   DateTime get localLoginSince;
+
+  /// The account the seat service would switch to next. True ends it for every other account, absent keeps what is stored; a second one in a report is not stored.
+  @BuiltValueField(wireName: r'next')
+  bool? get next;
 
   /// A new reading; absent keeps the stored one.
   @BuiltValueField(wireName: r'usage')
@@ -101,6 +106,13 @@ class _$CloudAccountReportSerializer
       object.localLoginSince,
       specifiedType: const FullType(DateTime),
     );
+    if (object.next != null) {
+      yield r'next';
+      yield serializers.serialize(
+        object.next,
+        specifiedType: const FullType(bool),
+      );
+    }
     if (object.usage != null) {
       yield r'usage';
       yield serializers.serialize(
@@ -176,6 +188,14 @@ class _$CloudAccountReportSerializer
             specifiedType: const FullType(DateTime),
           ) as DateTime;
           result.localLoginSince = valueDes;
+          break;
+        case r'next':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(bool),
+          ) as bool?;
+          if (valueDes == null) continue;
+          result.next = valueDes;
           break;
         case r'usage':
           final valueDes = serializers.deserialize(

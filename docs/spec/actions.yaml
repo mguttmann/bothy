@@ -2980,7 +2980,7 @@ actions:
   effect: write
 - id: cloud.account.read
   section: cloud
-  description: 'read the accounts with their used shares, resets and login expiry, and the usage history ([28-cloud-agents.md](28-cloud-agents.md) 17.1, CA-18)'
+  description: 'read the accounts with their used shares, resets and login expiry, the usage history, the account tasks and the services with their alerts ([28-cloud-agents.md](28-cloud-agents.md) 17.1, 17.8 and 17.9, CA-18)'
   resource: instance
   right: an active owner in a session
   owner: true
@@ -3000,6 +3000,62 @@ actions:
   rights_change: false
   rl_class: rl.write
   effect: write
+- id: cloud.account.activate
+  section: cloud
+  description: 'ask the seat service to switch the local machines to an account ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account.remove
+  section: cloud
+  description: 'ask the services to remove an account ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account.sign_in
+  section: cloud
+  description: 'ask a service to sign an account in again or to add one ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account_task.answer
+  section: cloud
+  description: 'enter the code of a sign-in, which stays in memory only ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account_task.take
+  section: cloud
+  description: 'the service that sent the link takes the code of a sign-in once ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: app with scope `cloud:report`
+  owner: false
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+  app_scope: cloud:report
 - id: cloud.session.read
   section: cloud
   description: 'read the cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
@@ -3014,6 +3070,17 @@ actions:
 - id: cloud.session.stop
   section: cloud
   description: 'ask the cloud service to stop a cloud session ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.session.dismiss
+  section: cloud
+  description: 'mark cloud sessions that ended as settled ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
   resource: instance
   right: an active owner in a session
   owner: true

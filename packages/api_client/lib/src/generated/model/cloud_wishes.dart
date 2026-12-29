@@ -7,6 +7,7 @@ import 'package:api_client/src/generated/model/field_error.dart';
 import 'package:api_client/src/generated/model/cloud_message_answer.dart';
 import 'package:api_client/src/generated/model/cloud_stop_request.dart';
 import 'package:built_collection/built_collection.dart';
+import 'package:api_client/src/generated/model/cloud_open_account_task.dart';
 import 'package:api_client/src/generated/model/cloud_settings.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
@@ -18,9 +19,10 @@ part 'cloud_wishes.g.dart';
 /// Properties:
 /// * [settings] - Pause, default place and limits.
 /// * [pausedAccountIds] - Accounts the owner paused.
-/// * [stopSessionIds] - Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
-/// * [stopRequests] - The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.
+/// * [stopSessionIds] - Sessions the owner wants to end, without the time of the wish. One stays in the list until an end is reported that does not lie before the wish, so it can already have ended. Use `stop_requests` and compare `requested_at` with the start of the present work.
+/// * [stopRequests] - The sessions of `stop_session_ids`, each with the time of the wish. The service carries a wish out only when `requested_at` is newer than the start of the present work of the session.
 /// * [messageAnswers] - Answers of the owner about messages in doubt; each stays until the service reports another state or message.
+/// * [accountTasks] - Open account tasks that nobody does yet and those of this service, oldest first, without their link. One that is missing here is over.
 /// * [skipped] - Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
 @BuiltValue()
 abstract class CloudWishes implements Built<CloudWishes, CloudWishesBuilder> {
@@ -32,17 +34,21 @@ abstract class CloudWishes implements Built<CloudWishes, CloudWishesBuilder> {
   @BuiltValueField(wireName: r'paused_account_ids')
   BuiltList<String> get pausedAccountIds;
 
-  /// Sessions the owner wants to end; each stays in the list until the service reports a state in which the session ended.
+  /// Sessions the owner wants to end, without the time of the wish. One stays in the list until an end is reported that does not lie before the wish, so it can already have ended. Use `stop_requests` and compare `requested_at` with the start of the present work.
   @BuiltValueField(wireName: r'stop_session_ids')
   BuiltList<String> get stopSessionIds;
 
-  /// The sessions of `stop_session_ids`, each with the time of the wish. A wish means the work of before its time, so a service that never reported an end does not stop later work.
+  /// The sessions of `stop_session_ids`, each with the time of the wish. The service carries a wish out only when `requested_at` is newer than the start of the present work of the session.
   @BuiltValueField(wireName: r'stop_requests')
   BuiltList<CloudStopRequest> get stopRequests;
 
   /// Answers of the owner about messages in doubt; each stays until the service reports another state or message.
   @BuiltValueField(wireName: r'message_answers')
   BuiltList<CloudMessageAnswer> get messageAnswers;
+
+  /// Open account tasks that nobody does yet and those of this service, oldest first, without their link. One that is missing here is over.
+  @BuiltValueField(wireName: r'account_tasks')
+  BuiltList<CloudOpenAccountTask> get accountTasks;
 
   /// Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored.
   @BuiltValueField(wireName: r'skipped')
@@ -95,6 +101,13 @@ class _$CloudWishesSerializer implements PrimitiveSerializer<CloudWishes> {
     yield serializers.serialize(
       object.messageAnswers,
       specifiedType: const FullType(BuiltList, [FullType(CloudMessageAnswer)]),
+    );
+    yield r'account_tasks';
+    yield serializers.serialize(
+      object.accountTasks,
+      specifiedType: const FullType(BuiltList, [
+        FullType(CloudOpenAccountTask),
+      ]),
     );
     yield r'skipped';
     yield serializers.serialize(
@@ -166,6 +179,15 @@ class _$CloudWishesSerializer implements PrimitiveSerializer<CloudWishes> {
             ]),
           ) as BuiltList<CloudMessageAnswer>;
           result.messageAnswers.replace(valueDes);
+          break;
+        case r'account_tasks':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [
+              FullType(CloudOpenAccountTask),
+            ]),
+          ) as BuiltList<CloudOpenAccountTask>;
+          result.accountTasks.replace(valueDes);
           break;
         case r'skipped':
           final valueDes = serializers.deserialize(

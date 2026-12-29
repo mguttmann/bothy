@@ -187,10 +187,20 @@ Serializers _$serializers =
           ..add(ClientMetricsBatchThemeEnum.serializer)
           ..add(ClientVersionRequirement.serializer)
           ..add(CloudAccount.serializer)
+          ..add(CloudAccountAdd.serializer)
           ..add(CloudAccountList.serializer)
           ..add(CloudAccountPausePut.serializer)
           ..add(CloudAccountReport.serializer)
+          ..add(CloudAccountTask.serializer)
+          ..add(CloudAccountTaskAnswer.serializer)
+          ..add(CloudAccountTaskCode.serializer)
+          ..add(CloudAccountTaskKind.serializer)
+          ..add(CloudAccountTaskList.serializer)
+          ..add(CloudAccountTaskReport.serializer)
+          ..add(CloudAccountTaskState.serializer)
           ..add(CloudActor.serializer)
+          ..add(CloudAlert.serializer)
+          ..add(CloudAlertReport.serializer)
           ..add(CloudLocalLogin.serializer)
           ..add(CloudLogAction.serializer)
           ..add(CloudLogEntry.serializer)
@@ -198,6 +208,7 @@ Serializers _$serializers =
           ..add(CloudLogReport.serializer)
           ..add(CloudLogSubject.serializer)
           ..add(CloudMessageAnswer.serializer)
+          ..add(CloudOpenAccountTask.serializer)
           ..add(CloudPlace.serializer)
           ..add(CloudPlaceChoice.serializer)
           ..add(CloudPlacePage.serializer)
@@ -210,11 +221,17 @@ Serializers _$serializers =
           ..add(CloudRunPlace.serializer)
           ..add(CloudRunPlaceSource.serializer)
           ..add(CloudRunState.serializer)
+          ..add(CloudSeenSession.serializer)
+          ..add(CloudServiceList.serializer)
+          ..add(CloudServiceReport.serializer)
+          ..add(CloudServiceState.serializer)
           ..add(CloudSession.serializer)
           ..add(CloudSessionAnswer.serializer)
+          ..add(CloudSessionDismissal.serializer)
           ..add(CloudSessionPage.serializer)
           ..add(CloudSessionReport.serializer)
           ..add(CloudSessionState.serializer)
+          ..add(CloudSessionsDismissal.serializer)
           ..add(CloudSettings.serializer)
           ..add(CloudSettingsPut.serializer)
           ..add(CloudStopRequest.serializer)
@@ -1296,6 +1313,24 @@ Serializers _$serializers =
             () => ListBuilder<CloudLogReport>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(CloudAccountTaskReport),
+            ]),
+            () => ListBuilder<CloudAccountTaskReport>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudAlertReport)]),
+            () => ListBuilder<CloudAlertReport>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudAccountTask)]),
+            () => ListBuilder<CloudAccountTask>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudAlert)]),
+            () => ListBuilder<CloudAlert>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(CloudLogEntry)]),
             () => ListBuilder<CloudLogEntry>(),
           )
@@ -1304,6 +1339,16 @@ Serializers _$serializers =
               const FullType(CloudPlaceSetting),
             ]),
             () => ListBuilder<CloudPlaceSetting>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(CloudSeenSession)]),
+            () => ListBuilder<CloudSeenSession>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(CloudServiceState),
+            ]),
+            () => ListBuilder<CloudServiceState>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(CloudSession)]),
@@ -2171,6 +2216,12 @@ Serializers _$serializers =
               const FullType(CloudMessageAnswer),
             ]),
             () => ListBuilder<CloudMessageAnswer>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(CloudOpenAccountTask),
+            ]),
+            () => ListBuilder<CloudOpenAccountTask>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(FieldError)]),

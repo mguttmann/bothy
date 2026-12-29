@@ -28,6 +28,7 @@ func TestChecks_SameCharactersInGoAndSQL(t *testing.T) {
 		{"cloud_sessions_session_ref_check", "session_ref", "session_a", domain.ValidSessionRef},
 		{"cloud_sessions_unclear_message_id_check", "unclear_message_id", strings.Repeat("0", 31), domain.ValidMessageID},
 		{"cloud_log_entries_code_check", "code", "a", domain.ValidCode},
+		{"cloud_services_version_check", "version", "1", domain.ValidVersion},
 	} {
 		var condition string
 		if err := app.QueryRow(t.Context(), `SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint WHERE conname = $1`, c.constraint).Scan(&condition); err != nil {

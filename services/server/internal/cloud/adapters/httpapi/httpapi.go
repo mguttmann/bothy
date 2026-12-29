@@ -226,6 +226,32 @@ func (h *Cloud) StopCloudSession(ctx context.Context, req rest.StopCloudSessionR
 	return rest.StopCloudSession200JSONResponse{Body: sessionREST(s)}, nil
 }
 
+// DismissCloudSession implements rest.StrictServerInterface (POST /cloud/sessions/{cloud_session_id}/dismiss).
+func (h *Cloud) DismissCloudSession(ctx context.Context, req rest.DismissCloudSessionRequestObject) (rest.DismissCloudSessionResponseObject, error) {
+	if req.Body == nil {
+		return nil, missingBody()
+	}
+	s, err := h.overview.DismissSession(ctx, cloud.SeenSession{ID: ids.ID(req.CloudSessionId), StateSince: req.Body.StateSince})
+	if err != nil {
+		return nil, err
+	}
+	return rest.DismissCloudSession200JSONResponse{Body: sessionREST(s)}, nil
+}
+
+// DismissCloudSessions implements rest.StrictServerInterface (POST /cloud/sessions/dismiss).
+func (h *Cloud) DismissCloudSessions(ctx context.Context, req rest.DismissCloudSessionsRequestObject) (rest.DismissCloudSessionsResponseObject, error) {
+	if req.Body == nil {
+		return nil, missingBody()
+	}
+	out, err := h.overview.DismissSessions(ctx, list(req.Body.Sessions, func(s rest.CloudSeenSession) cloud.SeenSession {
+		return cloud.SeenSession{ID: ids.ID(s.Id), StateSince: s.StateSince}
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return rest.DismissCloudSessions200JSONResponse{Body: rest.CloudSessionPage{Items: list(out, sessionREST)}}, nil
+}
+
 // AnswerCloudSession implements rest.StrictServerInterface (POST /cloud/sessions/{cloud_session_id}/answer).
 func (h *Cloud) AnswerCloudSession(ctx context.Context, req rest.AnswerCloudSessionRequestObject) (rest.AnswerCloudSessionResponseObject, error) {
 	if req.Body == nil {
@@ -241,7 +267,7 @@ func (h *Cloud) AnswerCloudSession(ctx context.Context, req rest.AnswerCloudSess
 
 // ListCloudLog implements rest.StrictServerInterface (GET /cloud/log).
 func (h *Cloud) ListCloudLog(ctx context.Context, req rest.ListCloudLogRequestObject) (rest.ListCloudLogResponseObject, error) {
-	p, err := h.overview.Log(ctx, page(req.Params.Cursor, req.Params.Limit))
+	p, err := h.overview.Log(ctx, ids.ID(value(req.Params.SubjectId)), page(req.Params.Cursor, req.Params.Limit))
 	if err != nil {
 		return nil, err
 	}
@@ -258,18 +284,28 @@ func (h *Cloud) SubmitCloudReport(ctx context.Context, req rest.SubmitCloudRepor
 	if b == nil {
 		return nil, missingBody()
 	}
-	a, err := h.reports.Report(ctx, cloud.Report{
+	service := value(b.Service)
+	r := cloud.Report{
+		Version: value(service.Version), ReportInterval: value(service.ReportIntervalSeconds),
+		AccountTasks:    list(value(b.AccountTasks), taskReportOf),
 		Accounts:        list(value(b.Accounts), accountOf),
 		RemovedAccounts: list(value(b.RemovedAccountIds), func(id rest.Uuid) ids.ID { return ids.ID(id) }),
 		Sessions: list(value(b.Sessions), func(s rest.CloudSessionReport) cloud.SessionReport {
 			return cloud.SessionReport{ID: ids.ID(s.Id), State: s.State, ChangedAt: s.ChangedAt, ThreadID: (*ids.ID)(s.ThreadId),
-				AccountID: (*ids.ID)(s.AccountId), Branch: value(s.Branch), SessionRef: value(s.SessionRef), UnclearMessageID: value(s.UnclearMessageId)}
+				AccountID: (*ids.ID)(s.AccountId), Branch: value(s.Branch), SessionRef: value(s.SessionRef),
+				PullRequestURL: value(s.PullRequestUrl), UnclearMessageID: value(s.UnclearMessageId)}
 		}),
 		Log: list(value(b.Log), func(e rest.CloudLogReport) cloud.LogEntry {
 			return cloud.LogEntry{ID: ids.ID(e.Id), OccurredAt: e.OccurredAt, Action: e.Action, Subject: e.Subject,
 				SubjectID: ids.ID(value(e.SubjectId)), Code: e.Code}
 		}),
-	})
+	}
+	if b.Alerts != nil {
+		r.Alerts = list(*b.Alerts, func(a rest.CloudAlertReport) cloud.Alert {
+			return cloud.Alert{Code: a.Code, AccountID: ids.ID(value(a.AccountId)), Since: a.Since}
+		})
+	}
+	a, err := h.reports.Report(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -281,6 +317,11 @@ func (h *Cloud) SubmitCloudReport(ctx context.Context, req rest.SubmitCloudRepor
 		}),
 		MessageAnswers: list(a.MessageAnswers, func(m cloud.MessageAnswer) rest.CloudMessageAnswer {
 			return rest.CloudMessageAnswer{SessionId: rest.Uuid(m.SessionID), MessageId: m.MessageID, SendAgain: m.SendAgain}
+		}),
+		AccountTasks: list(a.AccountTasks, func(t cloud.AccountTask) rest.CloudOpenAccountTask {
+			return rest.CloudOpenAccountTask{Id: rest.Uuid(t.ID), Kind: rest.CloudAccountTaskKind(t.Kind), AccountId: optional(rest.Uuid(t.AccountID)),
+				Label: optional(t.Label), State: rest.CloudAccountTaskState(t.State), AnswerReady: t.AnswerReady,
+				CreatedAt: timestamp(t.CreatedAt), ExpiresAt: timestamp(t.ExpiresAt)}
 		}),
 		Skipped: list(a.Skipped, func(f errs.FieldError) rest.FieldError {
 			return rest.FieldError{Pointer: f.Pointer, Code: f.Code, Detail: optional(f.Detail)}
@@ -319,7 +360,7 @@ func settingsREST(s cloud.Settings) rest.CloudSettings {
 
 func accountREST(a cloud.Account) rest.CloudAccount {
 	out := rest.CloudAccount{Id: rest.Uuid(a.ID), Label: a.Label, CloudEnabled: a.CloudEnabled,
-		LocalLogin: rest.CloudLocalLogin(a.LocalLogin), Paused: a.Paused, LoginExpiresAt: optionalTime(a.LoginExpiresAt), ReportedAt: timestamp(a.ReportedAt)}
+		LocalLogin: rest.CloudLocalLogin(a.LocalLogin), Paused: a.Paused, Next: value(a.Next), LoginExpiresAt: optionalTime(a.LoginExpiresAt), ReportedAt: timestamp(a.ReportedAt)}
 	if !a.Usage.ReadAt.IsZero() {
 		out.Usage = &rest.CloudUsage{ReadAt: timestamp(a.Usage.ReadAt), FiveHour: windowREST(a.Usage.FiveHour), SevenDay: windowREST(a.Usage.SevenDay)}
 	}
@@ -337,7 +378,7 @@ func windowREST(w cloud.Window) *rest.CloudUsageWindow {
 func accountOf(a rest.CloudAccountReport) cloud.Account {
 	out := cloud.Account{ID: ids.ID(a.Id), Label: a.Label, CloudEnabled: a.CloudEnabled, LocalLogin: a.LocalLogin,
 		LocalLoginSince: given(&a.LocalLoginSince),
-		LoginExpiresAt:  given(a.LoginExpiresAt)}
+		LoginExpiresAt:  given(a.LoginExpiresAt), Next: a.Next}
 	if a.Usage != nil {
 		out.Usage = cloud.Usage{ReadAt: given(&a.Usage.ReadAt), FiveHour: windowOf(a.Usage.FiveHour), SevenDay: windowOf(a.Usage.SevenDay)}
 	}
@@ -355,7 +396,8 @@ func sessionREST(s cloud.Session) rest.CloudSession {
 	out := rest.CloudSession{Id: rest.Uuid(s.ID), State: rest.CloudSessionState(s.State), RunState: rest.CloudRunState(s.RunState),
 		Actor: rest.CloudActor(s.Actor), StateSince: timestamp(s.StateSince), ThreadId: optional(rest.Uuid(s.ThreadID)),
 		AccountId: optional(rest.Uuid(s.AccountID)), Branch: optional(s.Branch), SessionRef: optional(s.SessionRef),
-		StopRequestedAt: optionalTime(s.StopRequestedAt), UnclearMessageId: optional(s.UnclearMessageID), SendAgain: s.SendAgain,
+		PullRequestUrl:  optional(s.PullRequestURL),
+		StopRequestedAt: optionalTime(s.StopRequestedAt), DismissedAt: optionalTime(s.DismissedAt), UnclearMessageId: optional(s.UnclearMessageID), SendAgain: s.SendAgain,
 		CreatedAt: timestamp(s.CreatedAt), ReportedAt: timestamp(s.ReportedAt)}
 	if s.SessionRef != "" {
 		out.Url = optional(sessionURL + s.SessionRef)

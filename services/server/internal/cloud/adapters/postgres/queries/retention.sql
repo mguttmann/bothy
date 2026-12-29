@@ -18,3 +18,15 @@ SELECT id FROM cloud_log_entries WHERE occurred_at < @cutoff ORDER BY occurred_a
 
 -- name: DeleteExpiredLogEntry :execrows
 DELETE FROM cloud_log_entries WHERE id = @id AND occurred_at < @cutoff;
+
+-- name: ExpiredAccountTasks :many
+SELECT id FROM cloud_account_tasks WHERE created_at < @cutoff ORDER BY created_at, id LIMIT @row_limit;
+
+-- name: DeleteExpiredAccountTask :execrows
+DELETE FROM cloud_account_tasks WHERE id = @id AND created_at < @cutoff;
+
+-- name: ExpiredServices :many
+SELECT id FROM cloud_services WHERE updated_at < @cutoff ORDER BY updated_at, id LIMIT @row_limit;
+
+-- name: DeleteExpiredService :execrows
+DELETE FROM cloud_services WHERE id = @id AND updated_at < @cutoff;

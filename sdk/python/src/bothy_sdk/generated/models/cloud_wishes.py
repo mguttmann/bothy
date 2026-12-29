@@ -9,6 +9,7 @@ from attrs import field as _attrs_field
 
 if TYPE_CHECKING:
     from ..models.cloud_message_answer import CloudMessageAnswer
+    from ..models.cloud_open_account_task import CloudOpenAccountTask
     from ..models.cloud_settings import CloudSettings
     from ..models.cloud_stop_request import CloudStopRequest
     from ..models.field_error import FieldError
@@ -25,12 +26,15 @@ class CloudWishes:
         settings (CloudSettings): The wishes of the owner for cloud sessions. An absent limit of orders means the own
             value of the cloud service.
         paused_account_ids (list[UUID]): Accounts the owner paused.
-        stop_session_ids (list[UUID]): Sessions the owner wants to end; each stays in the list until the service reports
-            a state in which the session ended.
-        stop_requests (list[CloudStopRequest]): The sessions of `stop_session_ids`, each with the time of the wish. A
-            wish means the work of before its time, so a service that never reported an end does not stop later work.
+        stop_session_ids (list[UUID]): Sessions the owner wants to end, without the time of the wish. One stays in the
+            list until an end is reported that does not lie before the wish, so it can already have ended. Use
+            `stop_requests` and compare `requested_at` with the start of the present work.
+        stop_requests (list[CloudStopRequest]): The sessions of `stop_session_ids`, each with the time of the wish. The
+            service carries a wish out only when `requested_at` is newer than the start of the present work of the session.
         message_answers (list[CloudMessageAnswer]): Answers of the owner about messages in doubt; each stays until the
             service reports another state or message.
+        account_tasks (list[CloudOpenAccountTask]): Open account tasks that nobody does yet and those of this service,
+            oldest first, without their link. One that is missing here is over.
         skipped (list[FieldError]): Parts of this report that were not stored because they are invalid, and states that
             were stored as `unknown`. The pointer names the member of the request; everything else was stored.
     """
@@ -40,6 +44,7 @@ class CloudWishes:
     stop_session_ids: list[UUID]
     stop_requests: list[CloudStopRequest]
     message_answers: list[CloudMessageAnswer]
+    account_tasks: list[CloudOpenAccountTask]
     skipped: list[FieldError]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -66,6 +71,11 @@ class CloudWishes:
             message_answers_item = message_answers_item_data.to_dict()
             message_answers.append(message_answers_item)
 
+        account_tasks = []
+        for account_tasks_item_data in self.account_tasks:
+            account_tasks_item = account_tasks_item_data.to_dict()
+            account_tasks.append(account_tasks_item)
+
         skipped = []
         for skipped_item_data in self.skipped:
             skipped_item = skipped_item_data.to_dict()
@@ -80,6 +90,7 @@ class CloudWishes:
                 "stop_session_ids": stop_session_ids,
                 "stop_requests": stop_requests,
                 "message_answers": message_answers,
+                "account_tasks": account_tasks,
                 "skipped": skipped,
             }
         )
@@ -89,6 +100,7 @@ class CloudWishes:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.cloud_message_answer import CloudMessageAnswer
+        from ..models.cloud_open_account_task import CloudOpenAccountTask
         from ..models.cloud_settings import CloudSettings
         from ..models.cloud_stop_request import CloudStopRequest
         from ..models.field_error import FieldError
@@ -126,6 +138,13 @@ class CloudWishes:
 
             message_answers.append(message_answers_item)
 
+        account_tasks = []
+        _account_tasks = d.pop("account_tasks")
+        for account_tasks_item_data in _account_tasks:
+            account_tasks_item = CloudOpenAccountTask.from_dict(account_tasks_item_data)
+
+            account_tasks.append(account_tasks_item)
+
         skipped = []
         _skipped = d.pop("skipped")
         for skipped_item_data in _skipped:
@@ -139,6 +158,7 @@ class CloudWishes:
             stop_session_ids=stop_session_ids,
             stop_requests=stop_requests,
             message_answers=message_answers,
+            account_tasks=account_tasks,
             skipped=skipped,
         )
 

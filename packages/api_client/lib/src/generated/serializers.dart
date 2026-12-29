@@ -144,10 +144,20 @@ import 'package:api_client/src/generated/model/client_metric_buckets_inner.dart'
 import 'package:api_client/src/generated/model/client_metrics_batch.dart';
 import 'package:api_client/src/generated/model/client_version_requirement.dart';
 import 'package:api_client/src/generated/model/cloud_account.dart';
+import 'package:api_client/src/generated/model/cloud_account_add.dart';
 import 'package:api_client/src/generated/model/cloud_account_list.dart';
 import 'package:api_client/src/generated/model/cloud_account_pause_put.dart';
 import 'package:api_client/src/generated/model/cloud_account_report.dart';
+import 'package:api_client/src/generated/model/cloud_account_task.dart';
+import 'package:api_client/src/generated/model/cloud_account_task_answer.dart';
+import 'package:api_client/src/generated/model/cloud_account_task_code.dart';
+import 'package:api_client/src/generated/model/cloud_account_task_kind.dart';
+import 'package:api_client/src/generated/model/cloud_account_task_list.dart';
+import 'package:api_client/src/generated/model/cloud_account_task_report.dart';
+import 'package:api_client/src/generated/model/cloud_account_task_state.dart';
 import 'package:api_client/src/generated/model/cloud_actor.dart';
+import 'package:api_client/src/generated/model/cloud_alert.dart';
+import 'package:api_client/src/generated/model/cloud_alert_report.dart';
 import 'package:api_client/src/generated/model/cloud_local_login.dart';
 import 'package:api_client/src/generated/model/cloud_log_action.dart';
 import 'package:api_client/src/generated/model/cloud_log_entry.dart';
@@ -155,6 +165,7 @@ import 'package:api_client/src/generated/model/cloud_log_page.dart';
 import 'package:api_client/src/generated/model/cloud_log_report.dart';
 import 'package:api_client/src/generated/model/cloud_log_subject.dart';
 import 'package:api_client/src/generated/model/cloud_message_answer.dart';
+import 'package:api_client/src/generated/model/cloud_open_account_task.dart';
 import 'package:api_client/src/generated/model/cloud_place.dart';
 import 'package:api_client/src/generated/model/cloud_place_choice.dart';
 import 'package:api_client/src/generated/model/cloud_place_page.dart';
@@ -167,11 +178,17 @@ import 'package:api_client/src/generated/model/cloud_run_check.dart';
 import 'package:api_client/src/generated/model/cloud_run_place.dart';
 import 'package:api_client/src/generated/model/cloud_run_place_source.dart';
 import 'package:api_client/src/generated/model/cloud_run_state.dart';
+import 'package:api_client/src/generated/model/cloud_seen_session.dart';
+import 'package:api_client/src/generated/model/cloud_service_list.dart';
+import 'package:api_client/src/generated/model/cloud_service_report.dart';
+import 'package:api_client/src/generated/model/cloud_service_state.dart';
 import 'package:api_client/src/generated/model/cloud_session.dart';
 import 'package:api_client/src/generated/model/cloud_session_answer.dart';
+import 'package:api_client/src/generated/model/cloud_session_dismissal.dart';
 import 'package:api_client/src/generated/model/cloud_session_page.dart';
 import 'package:api_client/src/generated/model/cloud_session_report.dart';
 import 'package:api_client/src/generated/model/cloud_session_state.dart';
+import 'package:api_client/src/generated/model/cloud_sessions_dismissal.dart';
 import 'package:api_client/src/generated/model/cloud_settings.dart';
 import 'package:api_client/src/generated/model/cloud_settings_put.dart';
 import 'package:api_client/src/generated/model/cloud_stop_request.dart';
@@ -897,10 +914,20 @@ part 'serializers.g.dart';
   ClientMetricsBatch,
   ClientVersionRequirement,
   CloudAccount,
+  CloudAccountAdd,
   CloudAccountList,
   CloudAccountPausePut,
   CloudAccountReport,
+  CloudAccountTask,
+  CloudAccountTaskAnswer,
+  CloudAccountTaskCode,
+  CloudAccountTaskKind,
+  CloudAccountTaskList,
+  CloudAccountTaskReport,
+  CloudAccountTaskState,
   CloudActor,
+  CloudAlert,
+  CloudAlertReport,
   CloudLocalLogin,
   CloudLogAction,
   CloudLogEntry,
@@ -908,6 +935,7 @@ part 'serializers.g.dart';
   CloudLogReport,
   CloudLogSubject,
   CloudMessageAnswer,
+  CloudOpenAccountTask,
   CloudPlace,
   CloudPlaceChoice,
   CloudPlacePage,
@@ -920,11 +948,17 @@ part 'serializers.g.dart';
   CloudRunPlace,
   CloudRunPlaceSource,
   CloudRunState,
+  CloudSeenSession,
+  CloudServiceList,
+  CloudServiceReport,
+  CloudServiceState,
   CloudSession,
   CloudSessionAnswer,
+  CloudSessionDismissal,
   CloudSessionPage,
   CloudSessionReport,
   CloudSessionState,
+  CloudSessionsDismissal,
   CloudSettings,
   CloudSettingsPut,
   CloudStopRequest,
@@ -1628,6 +1662,10 @@ Serializers serializers =
             () => ListBuilder<FieldError>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudAccountTaskReport)]),
+            () => ListBuilder<CloudAccountTaskReport>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, [FullType(PermissionHint)]),
             () => ListBuilder<PermissionHint>(),
           )
@@ -1923,6 +1961,10 @@ Serializers serializers =
             () => ListBuilder<IdentityProvider>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudOpenAccountTask)]),
+            () => ListBuilder<CloudOpenAccountTask>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, [FullType(AccessEntry)]),
             () => ListBuilder<AccessEntry>(),
           )
@@ -1979,6 +2021,10 @@ Serializers serializers =
           ..addBuilderFactory(
             const FullType(BuiltMap, [FullType(String), FullType(double)]),
             () => MapBuilder<String, double>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudAccountTask)]),
+            () => ListBuilder<CloudAccountTask>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltSet, [FullType(String)]),
@@ -2055,6 +2101,10 @@ Serializers serializers =
             () => ListBuilder<AgentChannelConfig>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudAlert)]),
+            () => ListBuilder<CloudAlert>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, [FullType(StatsTimelineRun)]),
             () => ListBuilder<StatsTimelineRun>(),
           )
@@ -2085,6 +2135,10 @@ Serializers serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(CostBucket)]),
             () => ListBuilder<CostBucket>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudSeenSession)]),
+            () => ListBuilder<CloudSeenSession>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(CostTotal)]),
@@ -2167,6 +2221,10 @@ Serializers serializers =
             () => ListBuilder<App>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudServiceState)]),
+            () => ListBuilder<CloudServiceState>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, [FullType(HeaderPair)]),
             () => ListBuilder<HeaderPair>(),
           )
@@ -2189,6 +2247,10 @@ Serializers serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(int)]),
             () => ListBuilder<int>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, [FullType(CloudAlertReport)]),
+            () => ListBuilder<CloudAlertReport>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, [FullType(HostSessionUser)]),

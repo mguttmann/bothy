@@ -15,6 +15,7 @@ type CloudAccount struct {
 	LocalLogin       string
 	LocalLoginSince  pgtype.Timestamptz
 	Paused           bool
+	NextAccount      bool
 	UsageReadAt      pgtype.Timestamptz
 	FiveHourPercent  pgtype.Int4
 	FiveHourResetsAt pgtype.Timestamptz
@@ -23,6 +24,22 @@ type CloudAccount struct {
 	LoginExpiresAt   pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	RemovedAt        pgtype.Timestamptz
+}
+
+type CloudAccountTask struct {
+	ID            pgtype.UUID
+	Kind          string
+	AccountID     pgtype.UUID
+	Label         pgtype.Text
+	State         string
+	Code          pgtype.Text
+	ServiceID     pgtype.UUID
+	Link          pgtype.Text
+	LinkExpiresAt pgtype.Timestamptz
+	Answers       int32
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 }
 
 type CloudLogEntry struct {
@@ -43,6 +60,14 @@ type CloudPlace struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type CloudService struct {
+	ID                    pgtype.UUID
+	Version               pgtype.Text
+	ReportIntervalSeconds pgtype.Int4
+	Alerts                []byte
+	UpdatedAt             pgtype.Timestamptz
+}
+
 type CloudSession struct {
 	ID               pgtype.UUID
 	State            string
@@ -51,9 +76,11 @@ type CloudSession struct {
 	AccountID        pgtype.UUID
 	Branch           pgtype.Text
 	SessionRef       pgtype.Text
+	PullRequestUrl   pgtype.Text
 	StopRequestedAt  pgtype.Timestamptz
 	UnclearMessageID pgtype.Text
 	SendAgain        pgtype.Bool
+	DismissedAt      pgtype.Timestamptz
 	ChangedAt        pgtype.Timestamptz
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz

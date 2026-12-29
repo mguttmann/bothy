@@ -18,6 +18,8 @@ class _$CloudAccountReport extends CloudAccountReport {
   @override
   final DateTime localLoginSince;
   @override
+  final bool? next;
+  @override
   final CloudUsageReport? usage;
   @override
   final DateTime? loginExpiresAt;
@@ -32,6 +34,7 @@ class _$CloudAccountReport extends CloudAccountReport {
     required this.cloudEnabled,
     required this.localLogin,
     required this.localLoginSince,
+    this.next,
     this.usage,
     this.loginExpiresAt,
   }) : super._();
@@ -53,6 +56,7 @@ class _$CloudAccountReport extends CloudAccountReport {
         cloudEnabled == other.cloudEnabled &&
         localLogin == other.localLogin &&
         localLoginSince == other.localLoginSince &&
+        next == other.next &&
         usage == other.usage &&
         loginExpiresAt == other.loginExpiresAt;
   }
@@ -65,6 +69,7 @@ class _$CloudAccountReport extends CloudAccountReport {
     _$hash = $jc(_$hash, cloudEnabled.hashCode);
     _$hash = $jc(_$hash, localLogin.hashCode);
     _$hash = $jc(_$hash, localLoginSince.hashCode);
+    _$hash = $jc(_$hash, next.hashCode);
     _$hash = $jc(_$hash, usage.hashCode);
     _$hash = $jc(_$hash, loginExpiresAt.hashCode);
     _$hash = $jf(_$hash);
@@ -79,6 +84,7 @@ class _$CloudAccountReport extends CloudAccountReport {
           ..add('cloudEnabled', cloudEnabled)
           ..add('localLogin', localLogin)
           ..add('localLoginSince', localLoginSince)
+          ..add('next', next)
           ..add('usage', usage)
           ..add('loginExpiresAt', loginExpiresAt))
         .toString();
@@ -110,6 +116,10 @@ class CloudAccountReportBuilder
   set localLoginSince(DateTime? localLoginSince) =>
       _$this._localLoginSince = localLoginSince;
 
+  bool? _next;
+  bool? get next => _$this._next;
+  set next(bool? next) => _$this._next = next;
+
   CloudUsageReportBuilder? _usage;
   CloudUsageReportBuilder get usage =>
       _$this._usage ??= CloudUsageReportBuilder();
@@ -132,6 +142,7 @@ class CloudAccountReportBuilder
       _cloudEnabled = $v.cloudEnabled;
       _localLogin = $v.localLogin;
       _localLoginSince = $v.localLoginSince;
+      _next = $v.next;
       _usage = $v.usage?.toBuilder();
       _loginExpiresAt = $v.loginExpiresAt;
       _$v = null;
@@ -183,6 +194,7 @@ class CloudAccountReportBuilder
               r'CloudAccountReport',
               'localLoginSince',
             ),
+            next: next,
             usage: _usage?.build(),
             loginExpiresAt: loginExpiresAt,
           );

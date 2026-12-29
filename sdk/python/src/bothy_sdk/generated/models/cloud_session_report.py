@@ -25,6 +25,8 @@ class CloudSessionReport:
         branch (str | Unset): Branch with the result: 1 to 255 characters, none of them a space, a control character,
             `@` or one of `~^:?*[\\`, and not `/`, `.` or `-` as the first.
         session_ref (str | Unset): ID of the session at the provider; absent until it is known.
+        pull_request_url (str | Unset): Address of the pull or merge request with the result: `https`, ends in `/pull/`
+            or `/merge_requests/` and the number, without a query. Another form is skipped.
         unclear_message_id (str | Unset): With the state `message_unclear`: the random ID of the message in doubt (28
             6.1), 32 hex digits in lower case. The owner answers for exactly this message.
     """
@@ -36,6 +38,7 @@ class CloudSessionReport:
     account_id: UUID | Unset = UNSET
     branch: str | Unset = UNSET
     session_ref: str | Unset = UNSET
+    pull_request_url: str | Unset = UNSET
     unclear_message_id: str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
@@ -57,6 +60,8 @@ class CloudSessionReport:
 
         session_ref = self.session_ref
 
+        pull_request_url = self.pull_request_url
+
         unclear_message_id = self.unclear_message_id
 
         field_dict: dict[str, Any] = {}
@@ -76,6 +81,8 @@ class CloudSessionReport:
             field_dict["branch"] = branch
         if session_ref is not UNSET:
             field_dict["session_ref"] = session_ref
+        if pull_request_url is not UNSET:
+            field_dict["pull_request_url"] = pull_request_url
         if unclear_message_id is not UNSET:
             field_dict["unclear_message_id"] = unclear_message_id
 
@@ -108,6 +115,8 @@ class CloudSessionReport:
 
         session_ref = d.pop("session_ref", UNSET)
 
+        pull_request_url = d.pop("pull_request_url", UNSET)
+
         unclear_message_id = d.pop("unclear_message_id", UNSET)
 
         cloud_session_report = cls(
@@ -118,6 +127,7 @@ class CloudSessionReport:
             account_id=account_id,
             branch=branch,
             session_ref=session_ref,
+            pull_request_url=pull_request_url,
             unclear_message_id=unclear_message_id,
         )
 

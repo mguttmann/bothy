@@ -41,7 +41,13 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	s := harness.Start(t, harness.Options{Config: harness.RaisedRateLimits(), EgressDenyAll: true})
+	return newEnvLog(t, nil)
+}
+
+// newEnvLog is newEnv with a reader of the server's log.
+func newEnvLog(t *testing.T, log io.Writer) *env {
+	t.Helper()
+	s := harness.Start(t, harness.Options{Config: harness.RaisedRateLimits(), EgressDenyAll: true, LogWriter: log})
 	w := harness.BuildMatrixWorld(t, s)
 	e := &env{T: t, s: s, w: w, owner: w.Owner, alex: w.People["Alex"], runner: w.Agents["Runner"], lotse: w.Agents["Lotse"], other: w.Agents["Texter"]}
 	e.events(e.runner)
@@ -349,7 +355,20 @@ func (e *env) ownerRoutes(thread, account, session string) []route {
 		{http.MethodGet, "/cloud/sessions/" + session, nil},
 		{http.MethodPost, "/cloud/sessions/" + session + "/answer", map[string]any{"message_id": unclear, "send_again": true}},
 		{http.MethodPost, "/cloud/sessions/" + session + "/stop", nil},
-		{http.MethodGet, "/cloud/log", nil},
+		{http.MethodGet, "/cloud/log?subject_id=" + session, nil},
+		{http.MethodGet, "/cloud/account-tasks", nil},
+		{http.MethodGet, "/cloud/services", nil},
+	}
+}
+
+// stepUpRoutes are the owner routes that need a step-up.
+func stepUpRoutes(account string) []route {
+	return []route{
+		{http.MethodPost, "/cloud/accounts", map[string]any{"label": "New account"}},
+		{http.MethodPost, "/cloud/accounts/" + account + "/sign-in", nil},
+		{http.MethodPost, "/cloud/accounts/" + account + "/activate", nil},
+		{http.MethodPost, "/cloud/accounts/" + account + "/remove", nil},
+		{http.MethodPost, "/cloud/account-tasks/" + ids.New().String() + "/answer", map[string]any{"answer": "EXAMPLE"}},
 	}
 }
 
@@ -373,15 +392,19 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 	strangers := e.strangers()
 	e.exec(`INSERT INTO feature_flags (key, enabled) VALUES ('tokens.personal_enabled', true) ON CONFLICT (key) DO UPDATE SET enabled = true`)
 	personal := e.s.NewTokenClient(t, e.owner)
-	account, session := ids.New().String(), ids.New().String()
+	account, session, ended, since := ids.New().String(), ids.New().String(), ids.New().String(), stamp(time.Now())
 	if got := e.report(service, map[string]any{
 		"accounts": []any{map[string]any{"id": account, "label": "Example account", "cloud_enabled": true, "local_login": "available", "local_login_since": stamp(time.Now())}},
-		"sessions": []any{map[string]any{"id": session, "state": "message_unclear", "unclear_message_id": unclear, "changed_at": stamp(time.Now())}},
+		"sessions": []any{map[string]any{"id": session, "state": "message_unclear", "unclear_message_id": unclear, "changed_at": stamp(time.Now())},
+			map[string]any{"id": ended, "state": "result_refused", "changed_at": since}},
 	}); got.Status != http.StatusOK {
 		t.Fatalf("report: %d %s", got.Status, got.Body)
 	}
-	routes := e.ownerRoutes(thread, account, session)
-	for _, r := range routes {
+	routes := append(e.ownerRoutes(thread, account, session),
+		route{http.MethodPost, "/cloud/sessions/" + ended + "/dismiss", map[string]any{"state_since": since}},
+		route{http.MethodPost, "/cloud/sessions/dismiss", map[string]any{"sessions": []any{map[string]any{"id": ended, "state_since": since}}}})
+	guarded := stepUpRoutes(account)
+	for _, r := range append(slices.Clone(routes), guarded...) {
 		if got := e.status(personal, r.method, r.path, r.body); got != http.StatusForbidden {
 			t.Errorf("a personal token of the owner: %s %s: %d, want 403", r.method, r.path, got)
 		}
@@ -395,8 +418,8 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 		}
 	}
 	if n := e.count(`SELECT (SELECT count(*) FROM cloud_places) + (SELECT count(*) FROM cloud_accounts WHERE paused)
-		+ (SELECT count(*) FROM cloud_sessions WHERE stop_requested_at IS NOT NULL OR send_again IS NOT NULL)
-		+ (SELECT version FROM cloud_settings) - 1`); n != 0 {
+		+ (SELECT count(*) FROM cloud_sessions WHERE stop_requested_at IS NOT NULL OR send_again IS NOT NULL OR dismissed_at IS NOT NULL)
+		+ (SELECT count(*) FROM cloud_account_tasks) + (SELECT version FROM cloud_settings) - 1`); n != 0 {
 		t.Errorf("%d changes by refused requests", n)
 	}
 	for _, r := range routes {
@@ -404,9 +427,19 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 			t.Errorf("the owner: %s %s: %d, want 200", r.method, r.path, got)
 		}
 	}
+	e.exec(`UPDATE auth_sessions SET step_up_at = NULL, step_up_method = NULL`)
+	for _, r := range guarded { // CA-T27
+		if got := e.owner.Do(e.Context(), harness.Request{Method: r.method, Path: r.path, Body: r.body}); got.Status != http.StatusUnauthorized || !strings.Contains(string(got.Body), "step_up_required") {
+			t.Errorf("the owner without a step-up: %s %s: %d %s", r.method, r.path, got.Status, got.Body)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM cloud_account_tasks`); n != 0 {
+		t.Errorf("%d tasks without a step-up", n)
+	}
 	strangers["the owner"], strangers["a personal token"] = e.owner, personal
 	foreign := e.installApp("costs:reconcile")
-	for _, r := range []route{{http.MethodPost, "/cloud/reports", map[string]any{}}, {http.MethodGet, "/cloud/runs/" + run, nil}} {
+	for _, r := range []route{{http.MethodPost, "/cloud/reports", map[string]any{}}, {http.MethodGet, "/cloud/runs/" + run, nil},
+		{http.MethodPost, "/cloud/account-tasks/" + ids.New().String() + "/take-answer", nil}} {
 		for name, c := range strangers {
 			if got := e.status(c, r.method, r.path, r.body); got != http.StatusForbidden {
 				t.Errorf("%s: %s %s: %d, want 403", name, r.method, r.path, got)
@@ -925,6 +958,91 @@ func TestSession_StopAndAnswer(t *testing.T) {
 	}
 }
 
+// TestSession_Dismiss (CA-T29): the owner marks ends as settled, one or several at once; only the end
+// that the owner saw, and only until the service reports another state.
+func TestSession_Dismiss(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	service := e.installApp("cloud:report")
+	clock := time.Now().Add(-time.Hour)
+	send := func(state string, sessions ...string) (since string) {
+		t.Helper()
+		clock = clock.Add(time.Second)
+		var in []any
+		for _, id := range sessions {
+			in = append(in, map[string]any{"id": id, "state": state, "changed_at": stamp(clock)})
+		}
+		if got := e.report(service, map[string]any{"sessions": in}); got.Status != http.StatusOK || len(pointers(e.object(got))) != 0 {
+			t.Fatalf("report: %d %s", got.Status, got.Body)
+		}
+		return stamp(clock)
+	}
+	found := func(filter string) []string {
+		t.Helper()
+		out := []string{}
+		for _, s := range e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions?"+filter, nil, http.StatusOK))["items"].([]any) {
+			out = append(out, s.(map[string]any)["id"].(string))
+		}
+		slices.Sort(out)
+		return out
+	}
+	wantFound := func(when, filter string, want ...string) {
+		t.Helper()
+		slices.Sort(want)
+		if got := found(filter); !slices.Equal(got, want) {
+			t.Errorf("%s: %s lists %v, want %v", when, filter, got, want)
+		}
+	}
+	dismiss := func(id, since string) harness.Response {
+		return e.owner.Do(t.Context(), harness.Request{Method: http.MethodPost, Path: "/cloud/sessions/" + id + "/dismiss", Body: map[string]any{"state_since": since}})
+	}
+
+	one, two, open, changed := ids.New().String(), ids.New().String(), ids.New().String(), ids.New().String()
+	since := send("result_refused", one, two, changed)
+	working := send("message_unclear", open)
+	later := send("import_failed", changed)
+
+	e.wantConflict(dismiss(open, working), "session_open")
+	e.wantConflict(dismiss(changed, since), "state_changed")
+	if got := dismiss(ids.New().String(), since); got.Status != http.StatusNotFound {
+		t.Errorf("an unknown session: %d, want 404", got.Status)
+	}
+	wantFound("nothing dismissed", "actor=owner", one, two, open, changed)
+
+	first, second := e.object(dismiss(one, since)), e.object(dismiss(one, since))
+	if first["actor"] != "nobody" || first["state"] != "result_refused" || first["dismissed_at"] == nil || first["dismissed_at"] != second["dismissed_at"] {
+		t.Errorf("dismissed %v, again %v", first, second)
+	}
+	wantFound("one dismissed", "actor=owner", two, open, changed)
+	wantFound("one dismissed", "actor=nobody", one)
+	wantFound("one dismissed", "open=false", one, two, changed)
+	wantFound("one dismissed", "open=true&actor=nobody")
+
+	seen := func(id, since string) map[string]any { return map[string]any{"id": id, "state_since": since} }
+	got := e.object(e.must(e.owner, http.MethodPost, "/cloud/sessions/dismiss", map[string]any{"sessions": []any{
+		seen(two, since), seen(two, since), seen(open, working), seen(changed, since), seen(ids.New().String(), since)}}, http.StatusOK))
+	if items := got["items"].([]any); len(items) != 1 || items[0].(map[string]any)["id"] != two || items[0].(map[string]any)["actor"] != "nobody" {
+		t.Errorf("several at once: %v", got)
+	}
+	wantFound("several dismissed", "actor=owner", open, changed)
+
+	send("result_refused", one)
+	wantFound("the same state again", "actor=owner", open, changed)
+	send("working", one)
+	if s := e.object(e.must(e.owner, http.MethodGet, "/cloud/sessions/"+one, nil, http.StatusOK)); s["dismissed_at"] != nil {
+		t.Errorf("the mark outlived its state: %v", s)
+	}
+	send("result_refused", one)
+	wantFound("a new end", "actor=owner", one, open, changed)
+	e.wantConflict(dismiss(one, since), "state_changed")
+	if got := dismiss(changed, later); got.Status != http.StatusOK {
+		t.Errorf("the end the owner saw: %d %s", got.Status, got.Body)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = 'cloud.session.dismiss' AND decision = 'allow'`); n != 4 {
+		t.Errorf("%d audit entries, want 4", n)
+	}
+}
+
 // TestReport_IdempotencyReplay (CA-T17): the same key answers with the first answer, and another
 // body under it is refused.
 func TestReport_IdempotencyReplay(t *testing.T) {
@@ -1244,7 +1362,12 @@ func (e *env) items(path string) []map[string]any {
 // installApp installs an app with one scope as the owner and returns its token.
 func (e *env) installApp(scope string) string {
 	e.Helper()
-	slug := strings.ReplaceAll(scope, ":", "-")
+	return e.installNamed(strings.ReplaceAll(scope, ":", "-"), scope)
+}
+
+// installNamed is installApp with a chosen name.
+func (e *env) installNamed(slug, scope string) string {
+	e.Helper()
 	var app struct {
 		App struct {
 			ID string `json:"id"`

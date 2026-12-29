@@ -90,6 +90,10 @@ func cleanSession(at string, c *cloud.SessionReport, bad *skipped) {
 		bad.name(invalid(at+"/session_ref", "no session ID"))
 		c.SessionRef = ""
 	}
+	if c.PullRequestURL != "" && !domain.ValidPullRequestURL(c.PullRequestURL) {
+		bad.name(invalid(at+"/pull_request_url", "no address of a pull request"))
+		c.PullRequestURL = ""
+	}
 	if c.UnclearMessageID != "" && (c.State != domain.StateMessageUnclear || !domain.ValidMessageID(c.UnclearMessageID)) {
 		bad.name(invalid(at+"/unclear_message_id", "32 hex digits, and only with the state message_unclear"))
 		c.UnclearMessageID = ""
@@ -148,4 +152,35 @@ func checkText(pointer, s string) error {
 		return invalid(pointer, "the text has the form of a token")
 	}
 	return nil
+}
+
+// checkTask checks what a service says about a task, without the task.
+func checkTask(at string, r cloud.AccountTaskReport, now time.Time) error {
+	switch r.State {
+	case cloud.TaskLink:
+		if !domain.ValidLink(r.Link) {
+			return invalid(at+"/link", "no https address")
+		}
+		if !r.LinkExpiresAt.After(now) || !domain.PlausibleTime(r.LinkExpiresAt, now) {
+			return invalid(at+"/link_expires_at", "the time is out of range")
+		}
+	case cloud.TaskRefused:
+		if !domain.ValidCode(r.Code) {
+			return invalid(at+"/code", "a refusal needs a code")
+		}
+	case cloud.TaskDone:
+	default:
+		return invalid(at+"/state", "link, done or refused")
+	}
+	return nil
+}
+
+// maxInterval is the longest time between two reports in seconds.
+const maxInterval = 86400
+
+func checkAlert(at string, a cloud.Alert) error {
+	if !domain.ValidCode(a.Code) {
+		return invalid(at+"/code", "no code")
+	}
+	return checkPast(at+"/since", a.Since)
 }
