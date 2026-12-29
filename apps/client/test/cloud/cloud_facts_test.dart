@@ -5,6 +5,7 @@
 
 import 'package:api_client/api_client.dart';
 import 'package:client/cloud/cloud_api.dart';
+import 'package:client/cloud/cloud_data.dart';
 import 'package:client/cloud/cloud_facts.dart';
 import 'package:client/cloud/cloud_polled.dart';
 import 'package:client/cloud/cloud_sessions.dart' show cloudBrowserUrl;
@@ -48,31 +49,54 @@ void main() {
       expect(n.count, 3);
     });
 
-    test('a failed session no longer counts once its chat has a newer one', () {
+    test('a failed session counts whatever else happens in its chat', () {
       final failed = session(
         1,
-        CloudSessionState.outOfTime,
+        CloudSessionState.resultRefused,
         thread: chatA,
-        since: 50,
+        created: 120,
+        since: 5,
       );
-      final again = session(
-        2,
-        CloudSessionState.working,
-        thread: chatA,
-        since: 10,
-      );
-      expect(needs(sessions: [failed]).count, 1);
-      expect(needs(sessions: [failed, again]).count, 0);
-      // A newer session of another chat changes nothing.
+      final others = [
+        // Ordered together with it, a minute later.
+        session(
+          2,
+          CloudSessionState.working,
+          thread: chatA,
+          created: 119,
+          since: 100,
+        ),
+        // Ordered after the failure: nobody can tell whether for the same work.
+        session(3, CloudSessionState.finished, thread: chatA, since: 1),
+      ];
+      expect(needs(sessions: [failed, ...others]).sessions, [failed]);
+    });
+
+    test('the filter of the list follows the same rule', () {
+      bool needed(CloudSession s, {bool paused = false}) =>
+          cloudNeedsOwner(s, startsPaused: paused);
+      final waiting = session(1, CloudSessionState.startsPaused);
+      expect(needed(waiting, paused: true), isTrue);
+      expect(needed(waiting), isFalse);
+      expect(needed(session(2, CloudSessionState.launchFailed)), isTrue);
+      expect(needed(session(3, CloudSessionState.finished)), isFalse);
       expect(
-        needs(
-          sessions: [
-            failed,
-            session(3, CloudSessionState.working, thread: chatB),
-          ],
-        ).count,
-        1,
+        needed(session(4, CloudSessionState.messageUnclear, sendAgain: true)),
+        isFalse,
       );
+    });
+
+    test('nothing is missed behind the first page', () async {
+      final cloud = MemoryCloud()
+        ..pageSize = 3
+        ..sessionList = [
+          for (var i = 0; i < 9; i++)
+            session(100 + i, CloudSessionState.finished, thread: chatA),
+          for (var i = 0; i < 7; i++)
+            session(i, CloudSessionState.outOfTime, thread: chatA, since: 500),
+        ];
+      final data = await loadCloudData(cloud);
+      expect(needs(sessions: data.all).count, 7);
     });
 
     test('paused starts are one thing, and only while they are paused', () {

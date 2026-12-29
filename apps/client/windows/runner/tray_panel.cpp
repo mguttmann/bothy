@@ -3,11 +3,13 @@
 
 #include <flutter/standard_method_codec.h>
 #include <flutter_windows.h>
+#include <shellapi.h>
 
 #include <optional>
 #include <string>
 #include <variant>
 
+#include "desktop_shell.h"
 #include "tray_panel_place.h"
 
 namespace {
@@ -26,7 +28,8 @@ constexpr ULONGLONG kReopenMs = 300;
 
 }  // namespace
 
-TrayPanel::TrayPanel(flutter::BinaryMessenger* main_messenger) {
+TrayPanel::TrayPanel(flutter::BinaryMessenger* main_messenger, HWND main_window)
+    : main_window_(main_window) {
   main_channel_ = std::make_unique<Channel>(main_messenger, kChannel,
                                             &flutter::StandardMethodCodec::GetInstance());
   main_channel_->SetMethodCallHandler(
@@ -57,7 +60,7 @@ TrayPanel::~TrayPanel() {
 
 void TrayPanel::Open() {
   if (closed_at_ != 0 && GetTickCount64() - closed_at_ < kReopenMs) return;
-  GetCursorPos(&anchor_);
+  anchor_ = IconPlace();
   if (window_ == nullptr && !Create()) {
     Destroy();
     return;
@@ -68,6 +71,21 @@ void TrayPanel::Open() {
   // In the foreground, so a click elsewhere deactivates and closes it.
   SetForegroundWindow(window_);
   SetFocus(controller_->view()->GetNativeWindow());
+}
+
+POINT TrayPanel::IconPlace() const {
+  NOTIFYICONIDENTIFIER icon{};
+  icon.cbSize = sizeof(icon);
+  icon.hWnd = main_window_;
+  icon.uID = DesktopShell::kIconId;
+  RECT area{};
+  // With the keyboard the cursor is somewhere else.
+  if (SUCCEEDED(Shell_NotifyIconGetRect(&icon, &area))) {
+    return {area.left + (area.right - area.left) / 2, area.top + (area.bottom - area.top) / 2};
+  }
+  POINT cursor{};
+  GetCursorPos(&cursor);
+  return cursor;
 }
 
 bool TrayPanel::Create() {

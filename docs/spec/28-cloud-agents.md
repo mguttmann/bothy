@@ -229,7 +229,7 @@ may be added without both.
 | `account_blocked` | `queued` | `owner` | The account cannot be used. Sign in again, or switch paid usage off. |
 | `clock_unknown` | `queued` | `owner` | The clock of the host is wrong. Set it right to continue. |
 | `starts_paused` | `queued` | `owner` | Starts are paused. Switch them on to continue. |
-| `not_prepared` | `failed` | `owner` | The order could not be prepared. Look at the reason, then order again. |
+| `not_prepared` | `failed` | `owner` | The order could not be prepared. Check the order, then order again. |
 | `launching` | `running` | `nobody` | The cloud session is being started. |
 | `launch_failed` | `failed` | `owner` | The cloud session did not start. Look on claude.ai whether one exists, then order again. |
 | `unknown_dialog` | `failed` | `owner` | The Claude client asks something that Bothy does not answer. Look at the question in the folder of the order. |
@@ -241,7 +241,7 @@ may be added without both.
 | `settling` | `running` | `nobody` | The cloud session seems to be finished. Bothy checks once more. |
 | `importing` | `running` | `nobody` | The result is being fetched and checked. |
 | `waiting_agent` | `running` | `nobody` | Something that the session started in the background has not reported for a long time. |
-| `client_missing` | `running` | `owner` | The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards. |
+| `client_missing` | `running` | `owner` | The Claude client cannot be started on the host. Set it right there; your message is kept and goes out afterwards. |
 | `limit_reached` | `running` | `nobody` | The account is at its limit. Work goes on after the reset. |
 | `login_expired` | `running` | `owner` | The login of the account has expired. Sign in again. |
 | `paid_usage_on` | `running` | `owner` | Paid usage is on for the account. Switch it off to continue. |
@@ -251,10 +251,10 @@ may be added without both.
 | `import_failed` | `failed` | `owner` | The result could not be fetched in time. The commit is named and not checked. |
 | `limit_too_long` | `failed` | `owner` | The account stayed at its limit for too long. Send a new message to go on. |
 | `records_broken` | `failed` | `owner` | What the host stored of this session cannot be read. Look at the session on claude.ai. |
-| `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the reason. |
+| `result_refused` | `failed` | `owner` | The result did not pass the checks. Look at the session on claude.ai. |
 | `stopping` | `cancelled` | `nobody` | Stopped. The cloud session may still work for a moment. |
 | `stopped` | `cancelled` | `nobody` | Stopped. |
-| `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again. |
+| `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at your sessions on claude.ai, then order again. |
 | `out_of_time` | `failed` | `owner` | The order took too long and was stopped. Decide whether to go on. |
 
 The server has one more state, `unknown`, `running` and `nobody`: it stands for a state that a newer
@@ -324,6 +324,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T31 | App, menu bar: turned off, no owner, no area Cloud, a phone | no item, no request, closing works as before |
 | CA-T32 | App, menu bar: window closed, then the display turned off | the item goes on reading; the window comes back |
 | CA-T33 | App: stop, answer about a message in the overview and on the page, too late, after a stop | the wish reaches the server; the new sentence, no question any more, "Stop" until the end; "went on already" |
+| CA-T34 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
 
 ## 14. Tickets
 
@@ -600,7 +601,8 @@ actor of the server.
 Once the owner decided (17.2), the app says what happens next instead: "You asked to stop it. The
 cloud session ends in a moment.", "Your message is sent again in a moment." or "Your message is not
 sent again." Until the service reports the next state nobody has to act, so the session no longer
-counts as something that needs the owner.
+counts as something that needs the owner. A stop that still stands on an ended session is not shown:
+the sentence of its state applies.
 
 ### 18.2 Overview
 
@@ -611,15 +613,16 @@ when and a link, for an uncertain message also with "Send again" and "Do not sen
 
 These need the owner:
 
-1. a session whose state has the actor `owner`. An ended one drops out once its thread has a newer
-   session, because the owner has ordered again;
+1. a session whose state has the actor `owner` and about which the owner has not decided yet (18.1).
+   Other sessions of the same thread do not matter: one run orders many agents in one thread, so a
+   newer one is no second try. The app reads every page of them;
 2. an account whose login has expired or expires within `client.cloud_login_warning`, unless a
    session already says it;
 3. paused starts, as one thing, only while an order waits for them.
 
 ### 18.3 Sessions and log
 
-The list has the filters all, open, needs you and ended. The page of a session shows its chat, the
+The list has the filters all, open, needs you (the sessions of 18.2) and ended. The page of a session shows its chat, the
 sentence of its state, since when, "Stop" while the session is open, "Send again" and "Do not send"
 for an uncertain message (17.2), account, branch, first and last report, its history and two
 links: the chat, and the session on claude.ai (only `https`, in the browser of the system). The
@@ -688,8 +691,8 @@ overview, and lists every account, the active one first, then by 5-hour share: b
 remaining time and time of the reset; the 7-day share as a line over seven days with its change
 against a day before; what holds it back (paused, local only, login); the time of the reading. It
 pauses and resumes an account and the starts, reads again, and opens the area Cloud in the window.
-It holds no session and no data of its own. Many accounts scroll while the buttons stay in sight; with
-more than four, all but the active one are shorter, without the line over seven days.
+It holds no session and no data of its own. Many accounts scroll while the buttons stay in sight, and all
+but the active one are then shorter, without the line over seven days.
 
 **The app meanwhile.** On macOS closing the window hides it while the display is on, as on Windows;
 Quit ends the app. The Dock icon and "Open" bring the window back, and so does the end of the

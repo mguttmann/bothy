@@ -12858,7 +12858,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateNotPrepared =>
-      'Der Auftrag ließ sich nicht vorbereiten. Sieh dir den Grund an und beauftrage ihn dann neu.';
+      'Der Auftrag ließ sich nicht vorbereiten. Prüfe ihn und beauftrage ihn dann neu.';
 
   @override
   String get cloudStateLaunching => 'Die Cloud-Sitzung wird gestartet.';
@@ -12902,7 +12902,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateClientMissing =>
-      'Der Claude-Client lässt sich auf dem Rechner nicht starten. Sieh dir den Grund an. Deine Nachricht bleibt erhalten und geht danach raus.';
+      'Der Claude-Client lässt sich auf dem Rechner nicht starten. Bring ihn dort in Ordnung. Deine Nachricht bleibt erhalten und geht danach raus.';
 
   @override
   String get cloudStateLimitReached =>
@@ -12941,7 +12941,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStateResultRefused =>
-      'Das Ergebnis hat die Prüfungen nicht bestanden. Sieh dir den Grund an.';
+      'Das Ergebnis hat die Prüfungen nicht bestanden. Sieh dir die Sitzung auf claude.ai an.';
 
   @override
   String get cloudStateStopping =>
@@ -12952,7 +12952,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudStatePlatformTools =>
-      'Die Sitzung hatte Werkzeuge, die andere Sitzungen starten können, und wurde deshalb gestoppt. Sieh dir den Grund und deine Sitzungen auf claude.ai an und beauftrage sie dann neu.';
+      'Die Sitzung hatte Werkzeuge, die andere Sitzungen starten können, und wurde deshalb gestoppt. Sieh dir deine Sitzungen auf claude.ai an und beauftrage sie dann neu.';
 
   @override
   String get cloudStateOutOfTime =>
@@ -13075,9 +13075,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String cloudStale(String reason) {
     return 'Nicht aktuell. $reason';
   }
-
-  @override
-  String get cloudShowAll => 'Alle anzeigen';
 
   @override
   String get cloudFilterAll => 'Alle';
@@ -13347,12 +13344,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cloudServiceNoKey => 'Kein gültiger Zugangsschlüssel';
-
-  @override
-  String get cloudReadingsTitle => 'Nutzungsmessungen';
-
-  @override
-  String get cloudExpiryTitle => 'Anmeldungen';
 
   @override
   String get cloudErrorsTitle => 'Fehlgeschlagene Sitzungen';

@@ -4,6 +4,7 @@
 // turned on, for an owner with the area Cloud on a desktop; it reads with the window closed,
 // does what the panel asks for, and leaves the app as before when it ends.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:api_client/api_client.dart' show CloudSessionState;
@@ -55,9 +56,10 @@ void main() {
     String platform = 'macos',
     bool on = true,
     bool available = true,
+    Object? trayFailure,
   }) async {
     window = FakeWindow();
-    tray = FakeTray();
+    tray = FakeTray()..failure = trayFailure;
     panel = FakeTrayPanel();
     cloud = busyCloud()
       ..sessionList = [session(1, CloudSessionState.working, thread: chatA)];
@@ -207,6 +209,40 @@ void main() {
     panel.press(const CloudBarRefresh().encode());
     await settle();
     expect(shown().failure, isNull);
+  });
+
+  test(
+    'an item that cannot be shown at first comes with a later read',
+    () async {
+      await start(trayFailure: StateError('no icon'));
+      expect(cloud.reads['accounts'], 1);
+      expect(
+        window.calls,
+        isNot(contains('start preventClose=true')),
+        reason: 'without the item nothing could bring a hidden window back',
+      );
+      tray.failure = null;
+      await c.read(cloudBarProvider)!.read();
+      expect(tray.statuses.last!.title, 'Account A 42% 81%');
+      expect(window.calls.last, 'start preventClose=true');
+    },
+  );
+
+  test('turned off during a read and a pause that then fail', () async {
+    await start();
+    final gate = cloud.gate = Completer<void>();
+    final reading = c.read(cloudBarProvider)!.read();
+    panel.press(CloudBarPauseAccount(accountA, paused: true).encode());
+    await settle();
+    await c.read(cloudBarSettingProvider.notifier).set(false);
+    c.dispose();
+    await settle();
+    cloud.failure = offline();
+    gate.complete();
+    // An error after the end would fail the test as an unhandled one.
+    await reading;
+    await settle();
+    expect(tray.statuses.last, isNull);
   });
 
   test('Open Cloud from the panel and from the menu', () async {

@@ -30,6 +30,8 @@ class DesktopShell {
   // The callback message of the icon and the message that ends the window after `destroy`.
   static constexpr UINT kTrayMessage = WM_APP + 0x31;
   static constexpr UINT kDestroyMessage = WM_APP + 0x32;
+  // The ID of the icon, with the window its key at the system.
+  static constexpr UINT kIconId = 1;
 
   // |started_hidden|: the runner does not show the window by itself (start_hidden.h).
   DesktopShell(flutter::BinaryMessenger* messenger, HWND window, bool started_hidden);

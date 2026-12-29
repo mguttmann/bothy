@@ -22,8 +22,11 @@ typedef CloudData = ({
 Future<CloudData> loadCloudData(CloudPort port) async {
   final settings = port.settings();
   final accounts = port.accounts();
-  final open = _open(port);
-  final needy = port.sessions(actor: CloudActor.owner);
+  final open = cloudAllPages((c) => port.sessions(cursor: c, open: true));
+  // All of them too: a need behind the first page would stay unseen.
+  final needy = cloudAllPages(
+    (c) => port.sessions(cursor: c, actor: CloudActor.owner),
+  );
   final newest = port.sessions();
   // Together, so the first failure is the one the page names and none stays unhandled.
   await Future.wait<void>([settings, accounts, open, needy, newest]);
@@ -31,18 +34,6 @@ Future<CloudData> loadCloudData(CloudPort port) async {
     settings: await settings,
     accounts: await accounts,
     open: await open,
-    all: [...await open, ...(await needy).items, ...(await newest).items],
+    all: [...await open, ...await needy, ...(await newest).items],
   );
-}
-
-/// All pages: the open sessions are bounded by the limits of the service.
-Future<List<CloudSession>> _open(CloudPort port) async {
-  final out = <CloudSession>[];
-  String? cursor;
-  do {
-    final page = await port.sessions(cursor: cursor, open: true);
-    out.addAll(page.items);
-    cursor = page.next;
-  } while (cursor != null);
-  return out;
 }

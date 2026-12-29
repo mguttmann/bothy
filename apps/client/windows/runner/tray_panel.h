@@ -20,7 +20,8 @@
 // one as `view`, and calls `action`, `height` and `close`. A click elsewhere closes it.
 class TrayPanel {
  public:
-  explicit TrayPanel(flutter::BinaryMessenger* main_messenger);
+  // |main_window| owns the icon in the notification area.
+  TrayPanel(flutter::BinaryMessenger* main_messenger, HWND main_window);
   ~TrayPanel();
 
   TrayPanel(const TrayPanel&) = delete;
@@ -36,6 +37,8 @@ class TrayPanel {
   bool Create();
   void Hide();
   void Destroy();
+  // The middle of the icon, or the cursor when the system does not name its place.
+  POINT IconPlace() const;
   // Moves the window to its place next to |anchor_| with the height of the content.
   void Place();
   void SendView();
@@ -44,6 +47,7 @@ class TrayPanel {
   std::unique_ptr<Channel> panel_channel_;
   std::unique_ptr<flutter::FlutterViewController> controller_;
   flutter::EncodableValue view_;
+  HWND main_window_;
   HWND window_ = nullptr;
   POINT anchor_{};
   double height_ = 320;

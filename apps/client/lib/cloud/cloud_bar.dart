@@ -143,9 +143,6 @@ final class CloudBar {
   Future<void> start() async {
     _actions = _panel.actions.listen((a) => unawaited(_act(a)));
     await _show();
-    if (_disposed) return;
-    // Only now: without the item nothing could bring a hidden window back.
-    await _window.setHideOnClose(true);
     if (!_disposed) await read();
   }
 
@@ -153,14 +150,18 @@ final class CloudBar {
   Future<void> read() async {
     _timer?.cancel();
     final run = ++_run;
-    String? failure;
+    Object? error;
     CloudData? data;
     try {
       data = await loadCloudData(_port);
     } on Object catch (e) {
-      failure = apiFailureText(_l, apiFailureOrInternal(e));
+      error = e;
     }
+    // First: after the end the texts are gone too.
     if (_disposed || run != _run) return;
+    final failure = error == null
+        ? null
+        : apiFailureText(_l, apiFailureOrInternal(error));
     _data = data ?? _data;
     _readFailure = failure;
     _failures = failure == null ? 0 : _failures + 1;
@@ -235,16 +236,24 @@ final class CloudBar {
     final icon = await _iconFor(view);
     if (_disposed || !identical(view, _shown)) return;
     final l = _l;
-    await _tray.setStatus(
-      TrayStatus(
-        title: _windows ? null : view.title,
-        tooltip: view.tooltip,
-        icon: icon,
-        cloudLabel: l.cloudBarOpenCloud,
-      ),
-      onPanel: () => unawaited(_openPanel()),
-      onCloud: _openCloud,
-    );
+    try {
+      await _tray.setStatus(
+        TrayStatus(
+          title: _windows ? null : view.title,
+          tooltip: view.tooltip,
+          icon: icon,
+          cloudLabel: l.cloudBarOpenCloud,
+        ),
+        onPanel: () => unawaited(_openPanel()),
+        onCloud: _openCloud,
+      );
+    } on Object {
+      // The system refused the item; the next read shows it again.
+      return;
+    }
+    if (_disposed) return;
+    // Only now: without the item nothing could bring a hidden window back.
+    await _window.setHideOnClose(true);
     final text = view.encode();
     if (_disposed || !_opened || text == _sent) return;
     _sent = text;
@@ -273,6 +282,7 @@ final class CloudBar {
     _opened = true;
     final text = _sent = (_shown = _view()).encode();
     await _panel.open(text);
+    if (_disposed) return;
     unawaited(_readUsage());
     await read();
   }
@@ -293,6 +303,7 @@ final class CloudBar {
         try {
           await _port.pauseAccount(id, paused: paused);
         } on Object catch (e) {
+          if (_disposed) return;
           _actionFailure = apiFailureText(_l, apiFailureOrInternal(e));
         }
       case CloudBarRefresh():

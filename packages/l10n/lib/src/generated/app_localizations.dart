@@ -20201,7 +20201,7 @@ abstract class AppLocalizations {
   /// Sentence of the state not_prepared of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The order could not be prepared. Look at the reason, then order again.'**
+  /// **'The order could not be prepared. Check the order, then order again.'**
   String get cloudStateNotPrepared;
 
   /// Sentence of the state launching of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20273,7 +20273,7 @@ abstract class AppLocalizations {
   /// Sentence of the state client_missing of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards.'**
+  /// **'The Claude client cannot be started on the host. Set it right there; your message is kept and goes out afterwards.'**
   String get cloudStateClientMissing;
 
   /// Sentence of the state limit_reached of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20333,7 +20333,7 @@ abstract class AppLocalizations {
   /// Sentence of the state result_refused of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The result did not pass the checks. Look at the reason.'**
+  /// **'The result did not pass the checks. Look at the session on claude.ai.'**
   String get cloudStateResultRefused;
 
   /// Sentence of the state stopping of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20351,7 +20351,7 @@ abstract class AppLocalizations {
   /// Sentence of the state platform_tools of a cloud session (docs/spec/28-cloud-agents.md 10).
   ///
   /// In en, this message translates to:
-  /// **'The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again.'**
+  /// **'The session had tools that can start other sessions, so it was stopped. Look at your sessions on claude.ai, then order again.'**
   String get cloudStatePlatformTools;
 
   /// Sentence of the state out_of_time of a cloud session (docs/spec/28-cloud-agents.md 10).
@@ -20521,12 +20521,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not up to date. {reason}'**
   String cloudStale(String reason);
-
-  /// Opens the full list of sessions or accounts from the overview.
-  ///
-  /// In en, this message translates to:
-  /// **'Show all'**
-  String get cloudShowAll;
 
   /// Filter of the cloud sessions.
   ///
@@ -20995,18 +20989,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No valid access key'**
   String get cloudServiceNoKey;
-
-  /// Heading of the last readings per account.
-  ///
-  /// In en, this message translates to:
-  /// **'Usage readings'**
-  String get cloudReadingsTitle;
-
-  /// Heading of the login expiry dates.
-  ///
-  /// In en, this message translates to:
-  /// **'Logins'**
-  String get cloudExpiryTitle;
 
   /// Heading of the failed cloud sessions.
   ///

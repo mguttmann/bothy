@@ -74,8 +74,14 @@ class FakeTray implements TrayPort {
   /// The status with the accounts after each change, null when removed.
   final List<TrayStatus?> statuses = [];
 
+  /// Makes [setStatus] fail, as when the system refuses the icon.
+  Object? failure;
+
   @override
-  Future<void> setStatus(TrayStatus? status) async => statuses.add(status);
+  Future<void> setStatus(TrayStatus? status) async {
+    if (failure case final failure? when status != null) throw failure;
+    statuses.add(status);
+  }
 
   @override
   Future<void> hide() async => shown.add('hide');

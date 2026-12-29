@@ -188,6 +188,13 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
   ),
 };
 
+/// Whether the run of [session] is queued or running.
+bool cloudSessionOpen(CloudSession session) =>
+    switch (cloudStates[session.state]?.runState ?? session.runState) {
+      CloudRunState.queued || CloudRunState.running => true,
+      _ => false,
+    };
+
 /// What the apps say about [session]: the entry of its state, or, once the owner decided, what
 /// happens next; until the service reports it, nobody has to act any more. For a state of a
 /// newer service or server it is a neutral sentence with the run state and the actor the server
@@ -197,7 +204,10 @@ final Map<CloudSessionState, CloudStateInfo> cloudStates = {
 CloudStateInfo cloudStateOf(CloudSession session) {
   CloudStateInfo decided(String Function(AppLocalizations l) sentence) =>
       CloudStateInfo(session.runState, CloudActor.nobody, sentence);
-  if (session.stopRequestedAt != null) return decided((l) => l.cloudStopAsked);
+  // The wish may stand on an ended session, for work that begins again (28 17.2).
+  if (session.stopRequestedAt != null && cloudSessionOpen(session)) {
+    return decided((l) => l.cloudStopAsked);
+  }
   if (session.state == CloudSessionState.messageUnclear) {
     switch (session.sendAgain) {
       case true:

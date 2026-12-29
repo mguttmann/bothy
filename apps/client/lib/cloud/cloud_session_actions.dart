@@ -13,7 +13,7 @@ import 'package:l10n/l10n.dart';
 
 import '../app/api_failure.dart';
 import 'cloud_api.dart';
-import 'cloud_facts.dart' show cloudSessionOpen;
+import 'cloud_states.dart' show cloudSessionOpen;
 import 'cloud_widgets.dart' show CloudNote;
 
 /// Whether [session] waits for the answer about a message. Without the ID of the message the
@@ -33,6 +33,7 @@ class CloudSessionActions extends StatefulWidget {
     required this.session,
     required this.refresh,
     this.withStop = false,
+    this.onLate,
   });
 
   /// The server.
@@ -47,6 +48,10 @@ class CloudSessionActions extends StatefulWidget {
   /// Whether to offer "Stop".
   final bool withStop;
 
+  /// Takes the sentence for an answer that came too late, and null when a new wish starts, where
+  /// these buttons may be gone after the refresh. Without it the sentence stands here.
+  final ValueChanged<String?>? onLate;
+
   @override
   State<CloudSessionActions> createState() => _CloudSessionActionsState();
 }
@@ -57,18 +62,24 @@ class _CloudSessionActionsState extends State<CloudSessionActions> {
 
   Future<void> _run(Future<void> Function() wish) async {
     final l = AppLocalizations.of(context);
+    final onLate = widget.onLate;
     setState(() {
       _busy = true;
       _message = null;
     });
+    onLate?.call(null);
     String? message;
     try {
       await wish();
     } on Object catch (e) {
       final failure = apiFailureOrInternal(e);
-      message = failure.reason == 'message_not_unclear'
-          ? l.cloudAnswerLate
-          : apiFailureText(l, failure);
+      if (failure.reason != 'message_not_unclear') {
+        message = apiFailureText(l, failure);
+      } else if (onLate != null) {
+        onLate(l.cloudAnswerLate);
+      } else {
+        message = l.cloudAnswerLate;
+      }
     }
     await widget.refresh();
     if (!mounted) return;

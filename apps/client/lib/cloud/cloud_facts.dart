@@ -10,13 +10,6 @@ import 'package:api_client/api_client.dart';
 import 'cloud_api.dart';
 import 'cloud_states.dart';
 
-/// Whether the run of [session] is queued or running.
-bool cloudSessionOpen(CloudSession session) =>
-    switch (cloudStateOf(session).runState) {
-      CloudRunState.queued || CloudRunState.running => true,
-      _ => false,
-    };
-
 /// The used percent of [window] of a reading at [readAt], or null when there is no current
 /// reading. The window counts as read until it was reset, and never longer than [length]: after
 /// that the number says nothing about now, and it is never shown as 0.
@@ -65,13 +58,21 @@ final class CloudNeeds {
       sessions.length + logins.length + (waitingForStarts > 0 ? 1 : 0);
 }
 
+/// Whether [session] needs the owner: its state has the actor `owner` and the owner has not
+/// decided yet. One in `starts_paused` does so only while the starts are paused; after that the
+/// service moves it on.
+///
+/// Other sessions of the same chat say nothing about it: one run orders many agents in one chat,
+/// so a newer one is no second try (docs/decisions.d/CA-19.md D-CA-19-4).
+bool cloudNeedsOwner(CloudSession session, {required bool startsPaused}) =>
+    cloudStateOf(session).actor == CloudActor.owner &&
+    (startsPaused || session.state != CloudSessionState.startsPaused);
+
 /// What needs the owner at [now].
 ///
-/// [sessions] are the open sessions, the ones with the actor `owner` and the newest ones, in any
-/// order and with repetitions. An ended session no longer counts once its thread has a newer
-/// session: the owner ordered again. Sessions in `starts_paused` count together, and only while
-/// the starts are paused; after that the service moves them on. An account is left out while a
-/// session already says that its login has expired.
+/// [sessions] has at least every session with the actor `owner`, in any order and with
+/// repetitions; [cloudNeedsOwner] decides. The ones in `starts_paused` count together. An account
+/// is left out while a session already says that its login has expired.
 CloudNeeds cloudNeeds({
   required CloudSettings settings,
   required List<CloudAccountInfo> accounts,
@@ -80,27 +81,15 @@ CloudNeeds cloudNeeds({
   required Duration loginWarning,
 }) {
   final byId = {for (final s in sessions) s.id: s};
-  final newest = <String, DateTime>{};
-  for (final s in byId.values) {
-    final thread = s.threadId;
-    if (thread == null) continue;
-    final at = newest[thread];
-    if (at == null || s.createdAt.isAfter(at)) newest[thread] = s.createdAt;
-  }
   var paused = 0;
   final own = <CloudSession>[];
   for (final s in byId.values) {
-    if (cloudStateOf(s).actor != CloudActor.owner) continue;
+    if (!cloudNeedsOwner(s, startsPaused: settings.startsPaused)) continue;
     if (s.state == CloudSessionState.startsPaused) {
-      if (settings.startsPaused) paused++;
-      continue;
+      paused++;
+    } else {
+      own.add(s);
     }
-    if (!cloudSessionOpen(s) &&
-        s.threadId != null &&
-        newest[s.threadId]!.isAfter(s.createdAt)) {
-      continue;
-    }
-    own.add(s);
   }
   own.sort((a, b) {
     final open = cloudSessionOpen(a);

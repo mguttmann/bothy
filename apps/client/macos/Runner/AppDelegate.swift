@@ -229,8 +229,8 @@ final class DesktopShell: NSObject, NSWindowDelegate {
   private var statusItem: NSStatusItem?
   private var menu = NSMenu()
 
-  /// Whether a close hides the window and the app stays (docs/decisions.d/CA-25.md D-CA-25-2).
-  /// or it started without one and still waits for the first time it is shown.
+  /// Whether the app runs on without a visible window: a close hides it
+  /// (docs/decisions.d/CA-25.md D-CA-25-2), or it started hidden and was not shown yet.
   var staysWithoutWindow: Bool { preventClose || startedHidden }
 
   /// The button of the menu bar item, the place of the panel (`TrayPanel`).
@@ -442,6 +442,10 @@ final class TrayPanel: NSObject, NSPopoverDelegate {
   }
 
   private func open() {
+    if let shown = popover, shown.isShown {
+      shown.performClose(nil)
+      return
+    }
     // The click on the item that closed the panel does not open it again.
     guard Date().timeIntervalSince(closedAt) > 0.3,
       let button = DesktopShell.shared.statusButton
@@ -453,7 +457,12 @@ final class TrayPanel: NSObject, NSPopoverDelegate {
   }
 
   private func create() -> NSPopover {
+    // A new engine makes itself the one that is asked before the app ends. That stays the main
+    // one, which sends its metrics and closes the database first.
+    let delegate = NSApp.delegate as? FlutterAppDelegate
+    let handler = delegate?.value(forKey: "terminationHandler")
     let engine = FlutterEngine(name: "tray_panel", project: nil, allowHeadlessExecution: true)
+    delegate?.setValue(handler, forKey: "terminationHandler")
     let channel = FlutterMethodChannel(
       name: "bothy/tray_panel", binaryMessenger: engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -497,8 +506,12 @@ final class TrayPanel: NSObject, NSPopoverDelegate {
     view = nil
   }
 
-  func popoverDidClose(_ notification: Notification) {
+  func popoverWillClose(_ notification: Notification) {
+    // Not in `popoverDidClose`, which comes only after the animation.
     closedAt = Date()
+  }
+
+  func popoverDidClose(_ notification: Notification) {
     mainChannel?.invokeMethod("closed", arguments: nil)
   }
 }

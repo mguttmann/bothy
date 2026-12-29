@@ -6,7 +6,7 @@ library;
 
 import 'dart:async';
 
-import 'package:api_client/api_client.dart';
+import 'package:api_client/api_client.dart' hide ConsumerState;
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart' show AppConfigValues;
 import 'package:flutter/material.dart';
@@ -41,7 +41,7 @@ class CloudOverview extends ConsumerWidget {
   );
 }
 
-class _OverviewBody extends ConsumerWidget {
+class _OverviewBody extends ConsumerStatefulWidget {
   const _OverviewBody({
     required this.port,
     required this.data,
@@ -53,7 +53,17 @@ class _OverviewBody extends ConsumerWidget {
   final Future<void> Function() refresh;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_OverviewBody> createState() => _OverviewBodyState();
+}
+
+class _OverviewBodyState extends ConsumerState<_OverviewBody> {
+  /// The answer came too late; here, because the card that asked is gone then.
+  String? _late;
+
+  @override
+  Widget build(BuildContext context) {
+    final _OverviewBody(:port, :data, :refresh) = widget;
+    final late = _late;
     final l = AppLocalizations.of(context);
     final colors = context.dsColors;
     final times = CloudTimes.of(context, ref);
@@ -75,7 +85,14 @@ class _OverviewBody extends ConsumerWidget {
       times: times,
       onOpen: () => open(s),
       actions: cloudAsksToSendAgain(s)
-          ? CloudSessionActions(port: port, session: s, refresh: refresh)
+          ? CloudSessionActions(
+              port: port,
+              session: s,
+              refresh: refresh,
+              onLate: (text) {
+                if (mounted) setState(() => _late = text);
+              },
+            )
           : null,
     );
     final shown = {for (final s in needs.sessions) s.id};
@@ -135,6 +152,14 @@ class _OverviewBody extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: DsSpace.s8),
+        if (late != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: DsSpace.s8),
+            child: Semantics(
+              liveRegion: true,
+              child: CloudNote(late, color: colors.textPrimary),
+            ),
+          ),
         if (data.settings.startsPaused)
           Padding(
             key: const ValueKey('cloud.paused'),

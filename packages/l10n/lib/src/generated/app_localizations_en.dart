@@ -12784,7 +12784,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateNotPrepared =>
-      'The order could not be prepared. Look at the reason, then order again.';
+      'The order could not be prepared. Check the order, then order again.';
 
   @override
   String get cloudStateLaunching => 'The cloud session is being started.';
@@ -12828,7 +12828,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateClientMissing =>
-      'The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards.';
+      'The Claude client cannot be started on the host. Set it right there; your message is kept and goes out afterwards.';
 
   @override
   String get cloudStateLimitReached =>
@@ -12867,7 +12867,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStateResultRefused =>
-      'The result did not pass the checks. Look at the reason.';
+      'The result did not pass the checks. Look at the session on claude.ai.';
 
   @override
   String get cloudStateStopping =>
@@ -12878,7 +12878,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudStatePlatformTools =>
-      'The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again.';
+      'The session had tools that can start other sessions, so it was stopped. Look at your sessions on claude.ai, then order again.';
 
   @override
   String get cloudStateOutOfTime =>
@@ -12999,9 +12999,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String cloudStale(String reason) {
     return 'Not up to date. $reason';
   }
-
-  @override
-  String get cloudShowAll => 'Show all';
 
   @override
   String get cloudFilterAll => 'All';
@@ -13271,12 +13268,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudServiceNoKey => 'No valid access key';
-
-  @override
-  String get cloudReadingsTitle => 'Usage readings';
-
-  @override
-  String get cloudExpiryTitle => 'Logins';
 
   @override
   String get cloudErrorsTitle => 'Failed sessions';

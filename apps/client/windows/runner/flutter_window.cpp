@@ -100,7 +100,7 @@ bool FlutterWindow::OnCreate() {
       });
   desktop_ = std::make_unique<DesktopShell>(flutter_controller_->engine()->messenger(),
                                             GetHandle(), hidden_);
-  tray_panel_ = std::make_unique<TrayPanel>(flutter_controller_->engine()->messenger());
+  tray_panel_ = std::make_unique<TrayPanel>(flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {

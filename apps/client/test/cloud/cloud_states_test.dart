@@ -112,4 +112,12 @@ void main() {
       expect(info.runState, CloudRunState.running);
     }
   });
+
+  test('a stop that still stands after the end says nothing any more', () {
+    final failed = session(1, CloudSessionState.resultRefused, stopAsked: true);
+    expect(cloudStateOf(failed).sentence(en), en.cloudStateResultRefused);
+    expect(cloudStateOf(failed).actor, CloudActor.owner);
+    final done = session(2, CloudSessionState.finished, stopAsked: true);
+    expect(cloudStateOf(done).sentence(en), en.cloudStateFinished);
+  });
 }

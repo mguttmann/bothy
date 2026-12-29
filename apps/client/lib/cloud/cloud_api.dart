@@ -26,6 +26,20 @@ Future<CloudPageOf<T>> cloudPages<T>(
   return (items: items, next: cursor);
 }
 
+/// Every page of [read], for a list whose end matters more than its length.
+Future<List<T>> cloudAllPages<T>(
+  Future<CloudPageOf<T>> Function(String? cursor) read,
+) async {
+  final items = <T>[];
+  String? cursor;
+  do {
+    final page = await read(cursor);
+    items.addAll(page.items);
+    cursor = page.next;
+  } while (cursor != null);
+  return items;
+}
+
 /// One app that reports cloud agents: when it last used an access key and when that key expires.
 typedef CloudServiceInfo = ({
   String name,

@@ -162,6 +162,33 @@ void main() {
       });
 
       testWidgets(
+        'too late in the overview: the sentence stays, the card goes',
+        (tester) async {
+          final cloud = MemoryCloud()
+            ..sessionList = [
+              session(1, CloudSessionState.messageUnclear),
+              session(2, CloudSessionState.messageUnclear),
+            ];
+          await pump(tester, cloud, '/cloud', phone: phone);
+          cloud.sessionList = [
+            session(1, CloudSessionState.working),
+            session(2, CloudSessionState.messageUnclear),
+          ];
+          await tester.tap(
+            find.descendant(
+              of: find.byKey(ValueKey('cloud.overview.session.${uuid(0xc01)}')),
+              matching: find.byKey(const ValueKey('cloud.session.sendAgain')),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(en.cloudAnswerLate), findsOneWidget);
+          // The next answer takes the sentence away.
+          await tap(tester, 'cloud.session.sendAgain');
+          expect(find.text(en.cloudAnswerLate), findsNothing);
+        },
+      );
+
+      testWidgets(
         'an open session can be stopped, also again, an ended one not',
         (tester) async {
           final cloud = busyCloud();
@@ -569,6 +596,19 @@ void main() {
     await tap(tester, 'cloud.filter.needsYou');
     expect(row(2), findsOneWidget);
     expect(row(1), findsNothing);
+    // An answered question needs nobody, here as in the overview.
+    cloud.sessionList = [
+      session(1, CloudSessionState.messageUnclear, sendAgain: true),
+      session(2, CloudSessionState.startsPaused),
+      for (var i = 3; i < 9; i++) session(i, CloudSessionState.launchFailed),
+    ];
+    await tap(tester, 'cloud.filter.all');
+    await tap(tester, 'cloud.filter.needsYou');
+    expect(row(1), findsNothing);
+    expect(row(2), findsNothing);
+    for (var i = 3; i < 9; i++) {
+      expect(row(i), findsOneWidget);
+    }
   });
 
   testWidgets('German: the overview and a session in plain words', (

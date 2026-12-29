@@ -2,6 +2,8 @@
 
 // The area Cloud in tests: a server in memory and the page over it. Every name is invented.
 
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:api_client/api_client.dart';
@@ -150,6 +152,9 @@ class MemoryCloud implements CloudPort {
   /// Thrown by every read while set.
   Object? failure;
 
+  /// Holds back the accounts and their pause while set; [failure] counts from when it opens.
+  Completer<void>? gate;
+
   /// Runs before the next `putSettings` checks the version.
   void Function()? beforePut;
 
@@ -197,12 +202,15 @@ class MemoryCloud implements CloudPort {
 
   @override
   Future<List<CloudAccountInfo>> accounts() async {
+    await gate?.future;
     _read('accounts');
     return accountList;
   }
 
   @override
   Future<void> pauseAccount(String id, {required bool paused}) async {
+    await gate?.future;
+    if (failure case final failure?) throw failure;
     accountList = [
       for (final a in accountList)
         a.id != id

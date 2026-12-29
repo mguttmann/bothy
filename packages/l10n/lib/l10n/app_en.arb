@@ -19017,7 +19017,7 @@
   "@cloudStateStartsPaused": {
     "description": "Sentence of the state starts_paused of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateNotPrepared": "The order could not be prepared. Look at the reason, then order again.",
+  "cloudStateNotPrepared": "The order could not be prepared. Check the order, then order again.",
   "@cloudStateNotPrepared": {
     "description": "Sentence of the state not_prepared of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19065,7 +19065,7 @@
   "@cloudStateWaitingAgent": {
     "description": "Sentence of the state waiting_agent of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateClientMissing": "The Claude client cannot be started on the host. Look at the reason; your message is kept and goes out afterwards.",
+  "cloudStateClientMissing": "The Claude client cannot be started on the host. Set it right there; your message is kept and goes out afterwards.",
   "@cloudStateClientMissing": {
     "description": "Sentence of the state client_missing of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19105,7 +19105,7 @@
   "@cloudStateRecordsBroken": {
     "description": "Sentence of the state records_broken of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStateResultRefused": "The result did not pass the checks. Look at the reason.",
+  "cloudStateResultRefused": "The result did not pass the checks. Look at the session on claude.ai.",
   "@cloudStateResultRefused": {
     "description": "Sentence of the state result_refused of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19117,7 +19117,7 @@
   "@cloudStateStopped": {
     "description": "Sentence of the state stopped of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
-  "cloudStatePlatformTools": "The session had tools that can start other sessions, so it was stopped. Look at the reason and at your sessions on claude.ai, then order again.",
+  "cloudStatePlatformTools": "The session had tools that can start other sessions, so it was stopped. Look at your sessions on claude.ai, then order again.",
   "@cloudStatePlatformTools": {
     "description": "Sentence of the state platform_tools of a cloud session (docs/spec/28-cloud-agents.md 10)."
   },
@@ -19286,10 +19286,6 @@
         "example": "The server cannot be reached."
       }
     }
-  },
-  "cloudShowAll": "Show all",
-  "@cloudShowAll": {
-    "description": "Opens the full list of sessions or accounts from the overview."
   },
   "cloudFilterAll": "All",
   "@cloudFilterAll": {
@@ -19706,14 +19702,6 @@
   "cloudServiceNoKey": "No valid access key",
   "@cloudServiceNoKey": {
     "description": "A service without a usable access key."
-  },
-  "cloudReadingsTitle": "Usage readings",
-  "@cloudReadingsTitle": {
-    "description": "Heading of the last readings per account."
-  },
-  "cloudExpiryTitle": "Logins",
-  "@cloudExpiryTitle": {
-    "description": "Heading of the login expiry dates."
   },
   "cloudErrorsTitle": "Failed sessions",
   "@cloudErrorsTitle": {

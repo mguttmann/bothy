@@ -18,6 +18,7 @@ import '../app/providers/ports.dart';
 import '../app/router.dart';
 import '../forum/post_list_header.dart' show FilterChipButton;
 import 'cloud_api.dart';
+import 'cloud_facts.dart' show cloudNeedsOwner;
 import 'cloud_log.dart' show CloudLogRow;
 import 'cloud_polled.dart';
 import 'cloud_session_actions.dart';
@@ -50,6 +51,23 @@ class _CloudSessionsViewState extends ConsumerState<CloudSessionsView> {
 
   Future<_Data> _load() async {
     final accounts = widget.port.accounts();
+    if (_filter == _Filter.needsYou) {
+      // The rule of the overview, which also knows what the owner already decided.
+      final settings = widget.port.settings();
+      final needy = cloudAllPages(
+        (c) => widget.port.sessions(cursor: c, actor: CloudActor.owner),
+      );
+      await Future.wait<void>([accounts, settings, needy]);
+      final startsPaused = (await settings).startsPaused;
+      return (
+        sessions: [
+          for (final s in await needy)
+            if (cloudNeedsOwner(s, startsPaused: startsPaused)) s,
+        ],
+        accounts: await accounts,
+        more: false,
+      );
+    }
     final sessions = cloudPages(
       _pages,
       (cursor) => widget.port.sessions(
@@ -59,7 +77,6 @@ class _CloudSessionsViewState extends ConsumerState<CloudSessionsView> {
           _Filter.ended => false,
           _ => null,
         },
-        actor: _filter == _Filter.needsYou ? CloudActor.owner : null,
       ),
     );
     await Future.wait<void>([accounts, sessions]);

@@ -18,9 +18,6 @@ using flutter::EncodableList;
 using flutter::EncodableMap;
 using flutter::EncodableValue;
 
-// The ID of the one icon of the window in the notification area.
-constexpr UINT kIconId = 1;
-
 std::wstring Utf16(const std::string& text) {
   if (text.empty()) return std::wstring();
   const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(),
