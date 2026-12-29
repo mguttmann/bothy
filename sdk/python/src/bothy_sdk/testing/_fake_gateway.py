@@ -120,7 +120,9 @@ class Gateway:
 
     async def handle(self, request: web.Request) -> web.StreamResponse:
         """One WebSocket connection from ``hello`` to its close."""
-        ws = web.WebSocketResponse(max_msg_size=0, autoping=True)
+        # Closed below with the code of the peer, as the server does; aiohttp would answer 1000,
+        # after which a client stops for good instead of coming back.
+        ws = web.WebSocketResponse(max_msg_size=0, autoping=True, autoclose=False)
         await ws.prepare(request)
         state: dict[str, Any] = {"conn": None, "sent_code": None, "last_beat": None}
         lock = asyncio.Lock()
@@ -164,6 +166,9 @@ class Gateway:
                 if len(msg.data.encode()) > self.frame_limit:
                     raise _Close(4002, "frame_too_large")
                 await self._frame(msg.data, state, send, close, request)
+            if not ws.closed:
+                echo = ws.close_code or 1000
+                await ws.close(code=1000 if echo in (1005, 1006) else echo, drain=False)
         except _Close as closing:
             state["sent_code"] = closing.code
             await self._end(state, closing.code)
