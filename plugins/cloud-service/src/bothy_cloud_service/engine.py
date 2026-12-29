@@ -178,7 +178,7 @@ class Engine:
             if order.phase is not Phase.WAITING:  # `place` looks after them
                 due = known.get(order.id)
                 steps.append((_step_of(order.phase, due), due or 0.0, order.id))
-        for step, due, name in sorted(steps):
+        for step, due, name in sorted(steps, key=lambda one: one[:2]):  # then the oldest order
             with self._lock:
                 if name in self._busy or not self._room(step):
                     continue  # its end sets the event

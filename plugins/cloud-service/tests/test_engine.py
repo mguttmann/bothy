@@ -155,7 +155,7 @@ def test_the_cloud_has_no_room_so_the_order_waits(service: Service) -> None:
     service.cloud.room[str(service.accounts.grant("main").login)] = 1
     service.cloud.reply = works
     first, second = service.start(), service.start()
-    service.until(lambda: service.now > 1798550000 + 4 * 3600 - 600, most=2000)
+    service.until(lambda: service.now > 1798550000 + 4 * 3600 - 60, most=2000)
     assert service.state(second) == "waiting_place"
     assert service.order(second).attempts == 0
     assert len(service.cloud.launches) < 25  # with growing pauses
