@@ -147,8 +147,9 @@ class TurnReading:
     Attributes:
         state: the turn state.
         text: the last text the session wrote in this turn.
-        waits_for: the oldest open background work, None without any. With `ENDED` it is work
-            that was silent for longer than its limit: its outcome is not known.
+        waits_for: the oldest open background work, None without any. Work that was silent for
+            longer than its limit comes last; with `ENDED` it is always such work, and its
+            outcome is not known.
         limited: whether the session stopped at a usage limit; it goes on only with a message.
         limited_since: Unix time of that stop by the clock of the provider, None when unknown.
         wait: while it is settling, seconds until a further read can prove the end.

@@ -144,32 +144,29 @@ def test_a_lost_key_is_pressed_again(world: World, tmp_path: Path) -> None:
 
 
 # CA-T92
-def test_a_lost_enter_is_pressed_again_once(world: World, tmp_path: Path) -> None:
-    """A client that took the key erases the dialog at once; this one drew nothing at all."""
+def test_a_lost_enter_is_not_pressed_again(world: World, tmp_path: Path) -> None:
     begin = [draw("trust.txt", key="\x1b[B"), draw("chosen.txt", key="\r")]
-    world.plan(launch={"steps": [*begin, {"key": "\r"}, draw("created.txt")]})
-    assert launch(world.settings, ORDER, tmp_path).session == SESSION
-    assert world.keys() == b"\x1b[B\r\r"
-
-
-# CA-T92
-def test_a_second_lost_enter_is_not_repeated(world: World, tmp_path: Path) -> None:
-    steps = [draw("trust.txt", key="\x1b[B"), draw("chosen.txt", key="\r"), {"key": "\r"}]
-    world.plan(launch={"steps": [*steps, {"listen": True}]})
-    result = launch(dataclasses.replace(world.settings, launch_timeout=10.0), ORDER, tmp_path)
+    world.plan(launch={"steps": [*begin, {"listen": True}]})
+    result = launch(dataclasses.replace(world.settings, launch_timeout=7.0), ORDER, tmp_path)
     assert result.problem is LaunchProblem.TIMEOUT
-    assert world.keys() == b"\x1b[B\r\r"
+    assert result.may_exist
+    assert world.keys() == b"\x1b[B\r"
 
 
 # CA-T92
-@pytest.mark.parametrize("drawn", ["\x1b[2J", "Something else\r\n"])
-def test_enter_is_not_repeated_after_anything_was_drawn(
-    world: World, tmp_path: Path, drawn: str
+@pytest.mark.parametrize("stall", [0.5, 2.5, 3.4, 5.0])
+def test_a_client_that_stalls_gets_no_key_into_its_next_dialog(
+    world: World, tmp_path: Path, stall: float
 ) -> None:
-    begin = [draw("trust.txt", key="\x1b[B"), draw("chosen.txt", key="\r")]
-    world.plan(launch={"steps": [*begin, {"draw": drawn, "listen": True}]})
-    result = launch(dataclasses.replace(world.settings, launch_timeout=6.0), ORDER, tmp_path)
-    assert result.problem is LaunchProblem.TIMEOUT
+    """Enter waits in the terminal meanwhile; a second one would answer the upload question."""
+    steps = [
+        draw("trust.txt", key="\x1b[B"),
+        draw("chosen.txt", pause=stall, key="\r"),
+        draw("upload.txt", listen=True),
+    ]
+    world.plan(launch={"steps": steps})
+    result = launch(dataclasses.replace(world.settings, launch_timeout=15.0), ORDER, tmp_path)
+    assert result.problem is LaunchProblem.UNKNOWN_DIALOG
     assert world.keys() == b"\x1b[B\r"
 
 

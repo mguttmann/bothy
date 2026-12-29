@@ -462,6 +462,14 @@ def at_once(clock: Clock, *rows: dict[str, Any]) -> list[dict[str, Any]]:
     return [row | {"timestamp": e.moment(clock.now)} for row in rows]
 
 
+def sent(world: World, conversation: Conversation, clock: Clock, text: str) -> None:
+    """Deliver a message that enters the transcript with the time of the test."""
+    conversation.queue(text)
+    conversation.deliver()
+    *before, message = world.entries()
+    world.write([*before, *at_once(clock, message)])
+
+
 def finish(world: World, conversation: Conversation, clock: Clock) -> Turn:
     """Read twice with the settle time between."""
     conversation.refresh()
@@ -621,6 +629,12 @@ def test_work_without_a_sign_of_life_holds_no_turn_for_ever(
     assert lost.kind == kind
     assert lost.age is not None
     assert lost.age > limit
+    sent(world, conversation, clock, "and now?")
+    world.add(*at_once(clock, e.says("Done."), e.stop()))
+    assert finish(world, conversation, clock) is Turn.ENDED
+    named = conversation.turn().waits_for
+    assert named is not None
+    assert (named.kind, named.since) == (kind, lost.since)
     world.add(*at_once(clock, e.notice("b", "t1"), e.says("It came.")))
     conversation.refresh()
     assert conversation.turn().state is Turn.WORKING
@@ -638,6 +652,26 @@ def test_silence_ends_no_turn_that_did_not_stop(
     world.add(e.calls("Monitor", "b"), e.returns("b", "x", taskId="t1"), e.says("I go on."))
     clock.now += 10 * conversation.settings.silence.agent
     assert finish(world, conversation, clock) is Turn.WORKING
+
+
+# CA-T94
+def test_work_that_holds_the_turn_is_named_before_given_up_work(
+    world: World, conversation: Conversation, clock: Clock
+) -> None:
+    conversation.queue("go")
+    conversation.deliver()
+    begin = [e.calls("Bash", "b"), e.returns("b", "x", backgroundTaskId="t1")]
+    world.add(*at_once(clock, *begin, e.says("I wait."), e.stop()))
+    clock.now += conversation.settings.silence.command + 1
+    assert finish(world, conversation, clock) is Turn.ENDED
+    sent(world, conversation, clock, "next")
+    agent = e.returns("a", "x", status="async_launched", agentId="g1")
+    rows = [e.calls("Agent", "a", prompt="x"), agent, e.says("I wait."), e.stop()]
+    world.add(*at_once(clock, *rows))
+    assert finish(world, conversation, clock) is Turn.WORKING
+    waits_for = conversation.turn().waits_for
+    assert waits_for is not None
+    assert waits_for.kind == "agent"
 
 
 def test_the_turn_names_its_oldest_open_work(

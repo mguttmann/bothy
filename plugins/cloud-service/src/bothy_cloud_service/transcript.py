@@ -31,6 +31,9 @@ __all__ = [
 # Greedy: a report may quote the closing tag, and nothing it says is a message.
 _NOTICES = re.compile(r"<task-notification>(?:.*</task-notification>|.*)", re.DOTALL)
 
+# How the entries of a command that the client itself carries out begin.
+_LOCAL_COMMAND = ("<command-name>", "<local-command-")
+
 
 @dataclass(frozen=True)
 class TurnEnd:
@@ -38,8 +41,8 @@ class TurnEnd:
 
     Attributes:
         entry: ID of the last entry; another one means that something happened since.
-        answered: False when the session has not answered a report of ended work. It mostly does
-            so within seconds, but not always.
+        answered: False when the session has not answered a report of background work, or another
+            entry of the client that it may answer. Mostly it does so within seconds.
     """
 
     entry: str
@@ -107,7 +110,7 @@ def turn_end(
     if answer is None:
         return None
     work = background_of(entries, turn_begin(entries, start), limits)
-    if work.open and not silent_too_long(work.open, silence, limits):
+    if not silent_too_long(work.open, silence, limits):
         return None
     stopped, answered = False, True
     for index in range(answer + 1, len(entries)):
@@ -117,6 +120,8 @@ def turn_end(
             answered = answered and index in work.settled
         elif _wants_answer(entries[index]):
             return None
+        elif _may_want_answer(entries[index]):
+            answered = False
     if not stopped:
         return None
     return TurnEnd(str(entries[-1].get("uuid") or len(entries)), answered)
@@ -202,9 +207,22 @@ def _wants_answer(entry: Entry) -> bool:
         return queued.get("type") == "queued_command"
     if entry.get("type") != "user" or next(blocks(entry, "tool_result"), None) is not None:
         return False
-    # The client puts such a reminder before the next entry; alone it starts nothing.
-    text = text_of(content_of(entry))
-    return not (entry.get("isMeta") and text.startswith("<system-reminder>"))
+    if entry.get("isMeta"):
+        return bool(entry.get("origin")) or _is_hook_feedback(entry)
+    return not text_of(content_of(entry)).startswith(_LOCAL_COMMAND)
+
+
+def _may_want_answer(entry: Entry) -> bool:
+    """Whether the session may go on because of `entry`, which `_wants_answer` does not name.
+
+    The client puts a reminder before the next entry, and what a local command printed stands
+    there for later; alone they start nothing. For any other text of the client that is not known.
+    """
+    if entry.get("type") != "user" or entry.get("isSidechain") or entry.get("isCompactSummary"):
+        return False
+    if next(blocks(entry, "tool_result"), None) is not None:
+        return False
+    return not text_of(content_of(entry)).startswith(("<system-reminder>", "<local-command-"))
 
 
 def _is_hook_feedback(entry: Entry) -> bool:

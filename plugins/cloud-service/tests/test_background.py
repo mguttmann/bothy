@@ -273,6 +273,22 @@ def test_a_moved_call_ends_with_its_late_result() -> None:
     assert len(open_tasks([*copied, copied[-1]], 0)) == 1
 
 
+@pytest.mark.parametrize("limit", [10**400, 2**70, -1, 0, True, 1e300, "x", None])
+def test_an_absurd_time_limit_is_none(limit: object) -> None:
+    begun = e.returns("c1", "x", taskId="t1", timeoutMs=limit)
+    [task] = open_tasks([*WATCH, begun], 0)
+    assert task.expires is None
+
+
+def test_a_sign_of_life_makes_given_up_work_count_again() -> None:
+    begun = [*WATCH, e.returns("c1", "x", taskId="t1"), e.says("x"), e.stop()]
+    late = e.user("next") | {"timestamp": "2026-12-29T12:00:00.000Z"}
+    [task] = open_tasks([*begun, late], 0)
+    assert task.given_up
+    [task] = open_tasks([*begun, late, event("build 3 of 5")], 0)
+    assert not task.given_up
+
+
 def test_a_new_client_has_nothing_of_the_old_one() -> None:
     rows = [row for start in ("command", "agent") for row in STARTS[start][0]]
     other = told(
