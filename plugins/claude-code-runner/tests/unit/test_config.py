@@ -772,22 +772,22 @@ def test_owner_trust_is_off_by_default_and_read(tmp_path: Path) -> None:
 
 
 def test_cloud_keys(tmp_path: Path) -> None:
-    """The six keys of the cloud agents (docs/spec/28-cloud-agents.md 12): off by default."""
+    """The keys of the cloud agents (docs/spec/28-cloud-agents.md 12): off by default."""
     cfg = load_config(write(tmp_path))
     assert (cfg.cloud_state_dir, cfg.cloud_results_repository) == (None, None)
-    assert (cfg.cloud_guard, cfg.cloud_guard_places) == ("log", 15)
+    assert cfg.cloud_guard == "log"
     assert (cfg.cloud_poll_interval, cfg.cloud_service_wait) == (15.0, 900.0)
     cfg = load_config(
         write(
             tmp_path,
             'cloud_state_dir = "/srv/cloud"\ncloud_results_repository = "/srv/results.git"\n'
-            'cloud_guard = "prefer"\ncloud_guard_places = 8\n'
+            'cloud_guard = "prefer"\n'
             'cloud_poll_interval = "5s"\ncloud_service_wait = "1m"\n',
         )
     )
     assert cfg.cloud_state_dir == Path("/srv/cloud")
     assert cfg.cloud_results_repository == Path("/srv/results.git")
-    assert (cfg.cloud_guard, cfg.cloud_guard_places) == ("prefer", 8)
+    assert cfg.cloud_guard == "prefer"
     assert (cfg.cloud_poll_interval, cfg.cloud_service_wait) == (5.0, 60.0)
 
 
@@ -797,7 +797,6 @@ def test_cloud_keys(tmp_path: Path) -> None:
         'cloud_state_dir = "cloud"',
         'cloud_results_repository = "results.git"',
         'cloud_guard = "never"',
-        "cloud_guard_places = 0",
         'cloud_poll_interval = "0s"',
     ],
 )

@@ -2009,12 +2009,12 @@ class RunTurn:
                     await self._finish("failed", reason="billing_mode_mismatch")
                     return _Outcome(TurnEvidence(), self._worked, handled=True)
                 await self._report_session(message, attempt)
+            if self.cloud is not None and kind in ("assistant", "user"):
+                self.cloud.saw(message)
             if kind == "assistant":
                 # An API error the CLI writes as an assistant message is no work (note 8 b).
                 no_error = api_error_text(message) is None
                 self._worked = self._worked or (self.ledger.init_seen and no_error)
-                if self.cloud is not None:
-                    self.cloud.called(message)
                 if self.live_cost.assistant(message):
                     self._report_cost()
             elif kind == "user" and message.get("isReplay") is True:

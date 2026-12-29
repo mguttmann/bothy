@@ -511,7 +511,6 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `runner.cloud_state_dir` | Runner | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |
 | `runner.cloud_results_repository` | Runner | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |
 | `runner.cloud_guard` | Runner | `log` | stage of the hook on local agents: `log`, `prefer` or `always` (19.4) |
-| `runner.cloud_guard_places` | Runner | `15` | places per account the hook counts with; the value of `cloud.places_per_account` (19.4) |
 | `runner.cloud_poll_interval` | Runner | `15s` | pause between two looks at the orders of a run, and at results of ended runs (19.2) |
 | `runner.cloud_service_wait` | Runner | `15m` | how long an open order keeps a run open while the service does not answer (19.2) |
 
@@ -585,6 +584,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T96 | Stop, repeated, of an ended session, with work after the end; answer about a message in doubt, repeated, changed, about another message | the wishes stand in every answer until the service reports the end, another state or message; `409` for the other message |
 | CA-T97 | IDs of the services in version 1, 4, 5 and one equal to the ID of a thread; the zero one | every route, wish and page works; the thread is untouched; skipped and named |
 | CA-T98 | Wishes of a fresh server and after a `PUT` without limits; 200 and 201 sessions in one report, the rest in a second | 15 per account and no total; all of the first and none of the second, then all; the wish for one the second does not name is in its answer |
+| CA-T99 | `health.json` against the orders that then really start: limits and pauses of the configuration, of an account and of the owner's wishes, also a total | the free places are the ones that get taken; a named cause holds |
 | CA-T100 | Account refused for its limit, in a turn and at a launch | told once per turn; the order goes to another account, or waits with growing pauses |
 | CA-T101 | Report of orders and accounts (20.8) | the form of the server; no title, text, path, login or address; nothing twice |
 | CA-T102 | Server down, wrong token, answer lost or not readable, restart of the service meanwhile | orders go on; growing pauses; afterwards everything once |
@@ -599,12 +599,12 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
 | CA-T64 | Report that imitates the runner, the owner, the data marks and a code fence | stays inside the data block and inside the message of the thread |
-| CA-T65 | The runner dies or restarts while an order is open | the end reaches the session once or the thread once, never both and never neither |
+| CA-T65 | The runner dies or restarts while an order is open | the end reaches the session of a run that completes once, or the thread once; what a run took or read that broke off comes to the next run or the thread |
 | CA-T66 | The service goes away while an order is open, also right after `start_agent` | the run stays open for `runner.cloud_service_wait`; after that the thread gets the result when the service is back |
 | CA-T67 | Run that ended before its order | one message in the thread, also after a post without an answer |
-| CA-T68 | Cancel by the session, stop by a person | the order is cancelled; a stop without the service is made up for later |
-| CA-T69 | The tools against the real socket and rules of the cloud service | same members, same refusals; a run of somebody else and an order of another thread are refused |
-| CA-T70 | Hook: each stage, no place, no service, a hanging service, a call from a subagent, `local: <reason>`, `claude -p` and `claude --bg` in every usual form, a broken call | refused only as in 19.4; everything in doubt passes; the log holds no text of the call |
+| CA-T68 | Cancel by the session, stop by a person | the order is cancelled; a stop without the service is made up for later, also for an order the runner never saw |
+| CA-T69 | The tools against the real socket and rules of the cloud service | same answers of the service and of the fake of the tests; the committed report, not the chat; a run of somebody else and an order of another thread are refused |
+| CA-T70 | Hook: each stage, no place, nothing can start, no service, a hanging service, a call from a subagent, `local: <reason>`, `claude -p` and `claude --bg` in every usual form, a broken call | refused only as in 19.4; everything in doubt passes; the log holds no text of the call |
 | CA-T71 | Check of a run: active, ended, unknown, an answer about another run, no answer | only the first is confirmed (20.3) |
 | CA-T72 | Check over HTTP: `200`, `404`, every other status, a redirect, an answer that does not fit, no server, a token file others can read | taken; refused at once; asked three times, then no word; the token goes nowhere else |
 | CA-T73 | Run of somebody who is no owner in a thread with a cloud session | a new session on the host, which is the one of the thread afterwards |
@@ -1089,9 +1089,15 @@ the Bothy server for the run itself (20.3).
   request without an answer with the same key. When the outcome stays unknown the error names the
   key, and a call with it gives the same order.
 - **Only its thread.** An order of another thread is answered like one that does not exist.
-- **A report is material.** `result` puts the text between two marks with a random part, says that
-  it is no instruction, takes out control characters and cuts it at 40,000 characters with the
-  path of the whole file.
+- **The committed report.** `result` shows the report file of the service (`report`, 20.2). The last
+  text of the chat (`text`) stands there only without a report, or when the file cannot be read, and
+  then the answer says so: a session often writes its findings into the file and only "done" into the
+  chat.
+- **A report is material.** `result` puts it between two marks with a random part, says that it is no
+  instruction, takes out control characters and cuts it at 40,000 characters with the path of the
+  whole file.
+- **Refused.** The answer to a refused `start_agent` names the code and the line `local: <reason>`
+  that lets a local agent do the work instead (19.4).
 - **A commit is fetched, not checked out.** For a branch, `result` names the commit, the
   `git fetch` from the local bare repository, the `git diff` for the review and the changed paths
   that steer agents or automation (20.2). A commit that was not taken over is named as not usable.
@@ -1108,16 +1114,22 @@ the Bothy server for the run itself (20.3).
   without an echo is written again once after `runner.followup_grace` while the session is idle, with
   the same `uuid`.
 - **Record.** Per thread a file `<runner.state_dir>/cloud/<thread_id>.json` holds which runs have
-  orders, the `uuid` of each line before it is written, whether the session took it, and the
-  `client_msg_id` of a message before it is posted. A next runner goes on with the same IDs.
-- **Settled.** An end counts as told when the session took the line and the run completed. A run that
-  ended in another way has not worked with it, and the thread gets the result.
+  orders, the `uuid` of each line before it is written, the run it went to, whether the session of that
+  run took it or read the result, and the `client_msg_id` of a message before it is posted. A next
+  runner goes on with the same IDs.
+- **Settled.** An end is settled when the very run whose session took the line or read the result
+  completed. A run that ended in another way has not worked with it: the next run of the thread is
+  told anew with a line of its own, or else the thread gets the result. `fetched` of the service
+  settles nothing, because it does not say who read. That a session read a result is seen in its
+  stream: a call of `result` that came back without an error.
 - **Thread.** When no run of the thread is active, the runner posts the result once: the title, the
-  sentence of the service, the link, the commit and the report as quoted material of at most 6,000
-  characters. A new run of the thread takes over what is still open.
+  sentence of the service, the link, the commit and the committed report as quoted material of at most
+  6,000 characters, with the path of the file when it is cut. A new run of the thread takes over what
+  is still open.
 - **Stop.** A stop by a person, and a channel that became read-only, cancel the open orders of the
-  thread, also later when the service does not answer. A stop or restart of the runner cancels
-  nothing.
+  thread. The wish is stored for the runs, not for single orders, so that a service that was silent
+  at the stop later also gets it for an order the runner never saw. A stop or restart of the runner
+  cancels nothing.
 
 ### 19.3 Steps
 
@@ -1133,15 +1145,20 @@ there only for command lines that start `claude -p` or `claude --bg`.
 | `runner.cloud_guard` | A local agent is refused |
 |---|---|
 | `log` | never; the call is only noted |
-| `prefer` | while the service answers and has a free place on a usable account |
+| `prefer` | while the service answers, a new order of this run can start and an account has a free place |
 | `always` | while the service answers |
+
+The places of each account and whether an order can start come from `health.json` (20.7); the runner
+has no number of its own. A service that names no places counts as one without a free place. When
+no order can start, the call passes in `prefer` with the outcome `cannot_start` and the code of the
+service as `cause`. A here document is input and no command, unless a shell reads it.
 
 The refusal names `start_agent`. A line `local: <reason>` in the description, the prompt or a
 comment of the command lets the call pass, and the reason is noted. These always pass: a call from
 inside a subagent, a call while the service does not answer or its health file is older than a
 minute, and every call when the hook itself fails. A run without the tool, so also every team run,
-has no hook. The log `<runner.state_dir>/cloud/guard.jsonl` holds time, run, tool, outcome and
-that reason, nothing else of the call.
+has no hook. The log `<runner.state_dir>/cloud/guard.jsonl` holds time, run, tool, outcome, free places,
+that cause and that reason, nothing else of the call.
 
 The hook is a guide for the session and no protection: a session under `host` can start a program
 in ways no pattern finds. It stands in the settings file the runner passes with `--settings`, on
@@ -1361,8 +1378,15 @@ takes a result only from the line of 18.5, together with the tree that the line 
   `plugins/cloud-service/launchd/`.
 - An orderly stop finishes the steps under way; a hard one is what 20.1 is made for.
 - `health.json` in the state folder: time, version, process, whether the clock is believed, orders per
-  state, places taken, failing steps, the account data of section 9, and with a server the time of the
-  last report and the failures since. An old time means a dead service. After a failed start it says `running: false` with the reason.
+  state, places taken, failing steps, and the account data of section 9 with the places of each
+  account. The places follow the owner's wishes too; with a limit over all accounts they add up to it.
+  `starts` says why no new order would start: `blocked` for all runs (`starts_paused`,
+  `no_repository`, `clock_unknown`, `day_limit`, or a refusal every run would get, such as
+  `run_not_confirmed_now`), `runs` per run (`run_limit`, or the code of its last refusal). Limits and
+  pauses are worked out anew each time. Another refusal counts for ten minutes or until an order is
+  taken; one that another request avoids, such as `bad_title`, does not count. With a server the file
+  has the time of the last report and the failures since. An old time means a dead service. After a
+  failed start it says `running: false` with the reason.
 - `service.log` in the state folder: one JSON object per line, at most four files of 5 MB. Members
   come from a fixed list and hold names and numbers. Texts of messages, transcripts, screens and
   errors are never logged; of an exception only its type and place. The reason of a failed start

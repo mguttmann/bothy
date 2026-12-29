@@ -305,6 +305,35 @@ async def test_a_run_that_ended_first_gets_its_result_posted_once(
 
 
 # CA-T65
+async def test_a_report_read_by_a_run_that_broke_off_still_comes_to_the_thread(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    """The session took the line and read the report; then the run ends without its answer."""
+    world = bg_world
+    runner = await world.start(_config(world, cloud))
+    run, session, gate = await _ordered(world, {})
+    hold = world.gate("followup_gate")
+    world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True, followup_gate=str(hold))
+    world.release(gate)
+    order = cloud.orders[0]["order"]
+    cloud.end(order, "All done.", report="# Blocker: the finding")
+    await world.until(lambda: _lines(world))
+    text, failed = await session.tool("result", order=order)
+    assert not failed, text
+    assert "# Blocker: the finding" in text
+    assert "All done." not in text
+    await _quiet()
+    await world.stop(runner)
+    session.close()
+    assert world.state_of(run.run_id) == "cancelled"
+    await world.start(_config(world, cloud))
+    await world.until(lambda: _posts(world, run.thread_id))
+    await _quiet()
+    [post] = _posts(world, run.thread_id)
+    assert "# Blocker: the finding" in post
+
+
+# CA-T65
 async def test_a_runner_that_dies_leaves_the_session_and_its_orders_to_the_next(
     bg_world: World, cloud: FakeCloud
 ) -> None:

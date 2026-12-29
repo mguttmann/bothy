@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The tools against the real desk and socket of ``plugins/cloud-service`` (28 20.2, 19.1).
 
-`fake_cloud.FakeCloud` plays the service everywhere else; this test shows that the real one takes
-the same requests and that its answers have the members the runner reads.
+`fake_cloud.FakeCloud` plays the service everywhere else; here both get the same requests and must
+give the same answers, so that no scenario passes on something only the fake does.
 """
 
 from __future__ import annotations
@@ -18,10 +18,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fake_cloud import FakeCloud
+from fake_cloud import STATES, FakeCloud
 from scenarios import conftest as scenarios
 
+from claude_code_runner.cloudguard import cannot_start, free_places
 from claude_code_runner.cloudmcp import CloudTools
+from claude_code_runner.cloudorders import thread_message
 from claude_code_runner.cloudsocket import RefusedError, ask
 
 SERVICE = Path(__file__).resolve().parents[3] / "cloud-service" / "src"
@@ -42,7 +44,7 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.syspath_prepend(str(SERVICE))
     parts = {
         name: importlib.import_module(f"bothy_cloud_service.{name}")
-        for name in ("config", "desk", "orders", "ports", "server")
+        for name in ("config", "desk", "engine", "orders", "ports", "server", "states")
     }
     source = short_dir / "source"
     git = ["/usr/bin/git", "-C", str(source), "-c", "user.name=Alex"]
@@ -55,7 +57,7 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     config = parts["config"].ServiceConfig(
         client=Path("/nonexistent"), state_dir=state, model="m", repositories={"website": source}
     )
-    clock = SimpleNamespace(now=lambda: 1_800_000_000.0, trusted=lambda: True)
+    clock = SimpleNamespace(now=lambda: 1_800_000_000.0, trusted=lambda: True, steady=lambda: 100.0)
     orders = parts["orders"].Orders(state / "orders", clock.now)
 
     class Runs:
@@ -67,56 +69,203 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     desk = parts["desk"].Desk(config, orders, Runs(), clock, lambda order: None)
     server = parts["server"].SocketServer(config.socket, desk.handle)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
-    yield SimpleNamespace(socket=config.socket, orders=orders, phase=parts["orders"].Phase)
+    accounts = SimpleNamespace(state=lambda: [parts["ports"].AccountState("one")])
+    engine = parts["engine"].Engine(
+        config, orders, accounts, parts["ports"].NoWorkRepository(), clock
+    )
+    yield SimpleNamespace(
+        socket=config.socket,
+        orders=orders,
+        phase=parts["orders"].Phase,
+        states=parts["states"].STATES,
+        health=lambda: engine.health() | desk.health(),
+        places=config.limits.places_per_account,
+    )
     server.shutdown()
     server.server_close()
     for name in [n for n in sys.modules if n.startswith("bothy_cloud_service")]:
         del sys.modules[name]
 
 
+def _finish(real: Any, order: str, text: str, report: str | None, **members: Any) -> None:
+    """What the loop of the service stores at the end of an order (28 20.1)."""
+    folder = real.orders.folder(order)
+    (folder / "text.json").write_text(json.dumps(text))
+    if report is not None:
+        (folder / "report.md").write_text(report, "utf-8")
+    ended = {"phase": real.phase.DONE, "state": "finished", "ended_at": 1_800_000_001.0}
+    real.orders.change(order, lambda now: ended | {"report": report is not None} | members)
+
+
 # CA-T69
-def test_the_tools_and_the_fake_agree_with_the_service(real: Any, short_dir: Path) -> None:
+def test_the_committed_report_is_what_the_session_reads(real: Any) -> None:
+    """A session writes its findings into the report file and often only "done" into the chat."""
+    tools = CloudTools(real.socket, "run-1", "thread-1")
+    tools.call("start_agent", ORDER)
+    [order] = ask(real.socket, {"op": "list"}, 5.0)["orders"]
+    name = order["order"]
+    _finish(real, name, "All done.", "# Blocker: the finding\n")
+    text, failed = tools.call("result", {"order": name})
+    assert not failed, text
+    assert "# Blocker: the finding" in text
+    assert "All done." not in text
+    told = thread_message(ask(real.socket, {"op": "result", "order": name}, 5.0))
+    assert "# Blocker: the finding" in told
+    assert "All done." not in told
+    report = str(real.orders.folder(name) / "report.md")
+    _finish(real, name, "All done.", "z" * 50000)
+    text, _ = tools.call("result", {"order": name})
+    assert report in text
+    assert len(text) < 42000
+    (real.orders.folder(name) / "report.md").unlink()
+    text, _ = tools.call("result", {"order": name})
+    assert "All done." in text
+    assert f"cannot be read: {report}" in text
+    _finish(real, name, "Only in the chat.", None)
+    assert "Only in the chat." in tools.call("result", {"order": name})[0]
+
+
+# CA-T69
+def test_the_fake_answers_like_the_service(real: Any, short_dir: Path) -> None:
+    fake = FakeCloud(short_dir / "f", lambda run: "thread-1" if run == "run-1" else None)
+    names: dict[str, str] = {}
+
+    def both(**request: Any) -> dict[str, Any]:
+        """Ask both; the answers may differ in IDs, times, folders and the words of a refusal."""
+        order = names.get("real", "none")
+        mine = fake.answer(json.loads(json.dumps(request).replace("ORDER", names.get("fake", "-"))))
+        asked = json.loads(json.dumps(request).replace("ORDER", order))
+        refusal, theirs = "", {}
+        try:
+            theirs = {"ok": True, **ask(real.socket, asked, 5.0)}
+        except RefusedError as refused:
+            refusal = refused.code
+        assert mine.get("error", {}).get("code", "") == refusal, request
+        if refusal:
+            return mine
+        plain = [_plain(answer) for answer in (json.loads(json.dumps(mine)), theirs)]
+        assert plain[0] == plain[1], request
+        return theirs
+
+    start = {"op": "start_agent", "run": "run-1", "key": "k", **ORDER}
+    both(**start | {"run": "run-2"})
+    both(**start | {"title": " "})
+    both(**start | {"want": "all"})
+    both(**start | {"text": ""})
+    both(**start, account="one")
+    assert _starts(fake) == real.health()["starts"]
+    names["real"] = both(**start)["order"]
+    names["fake"] = fake.orders[0]["order"]
+    session = f"session_{names['real']}"
+    # The step of the loop that the fake does right after its answer.
+    real.orders.change(
+        names["real"],
+        lambda now: {
+            "phase": real.phase.OPEN,
+            "state": "working",
+            "account": "one",
+            "session": session,
+        },
+    )
+    both(**start)
+    both(**start | {"text": "Something else."})
+    both(op="status", order="ORDER")
+    both(op="status", order="x")
+    both(op="list")
+    both(op="list", run="run-9")
+    both(op="nothing")
+    both(op="result", order="ORDER")
+    send = {"op": "send", "order": "ORDER", "run": "run-1", "key": "m", "text": "Also the docs."}
+    both(**send | {"run": "run-2"})
+    both(**send | {"key": ""})
+    both(**send | {"key": "a b"})
+    both(**start | {"key": "ä"})
+    both(**send | {"text": ""})
+    both(**send)
+    both(**send)
+    both(**send | {"text": "Something else."})
+    both(op="send", order="ORDER", run="run-1", message="m1", answer="drop")
+    both(op="send", order="ORDER", run="run-1", message="m1", answer="maybe")
+    for report, more in (
+        ("# Finding", {}),
+        (None, {"commit": "a" * 40, "ref": "refs/bothy/results/x", "review": ("AGENTS.md",)}),
+        (None, {"commit": "a" * 40}),
+    ):
+        _finish(real, names["real"], "Done.", report, **more)
+        fake.end(names["fake"], "Done.", report=report, **more)
+        both(op="status", order="ORDER")
+        both(op="result", order="ORDER")
+        both(op="list")
+        both(**send | {"key": f"after-{len(more)}"})  # new work takes the result back
+        real.orders.change(
+            names["real"], lambda now: {"phase": real.phase.OPEN, "state": "working"}
+        )
+        both(op="status", order="ORDER")
+    both(op="cancel", order="ORDER")
+    real.orders.change(
+        names["real"],
+        lambda now: {"phase": real.phase.DONE, "state": "stopped", "ended_at": 1_800_000_002.0},
+    )
+    both(op="cancel", order="ORDER")
+    both(op="result", order="ORDER")
+    for state, words in STATES.items():
+        assert words == tuple(getattr(real.states[state], k) for k in _STATE), state
+
+
+_STATE = ("run_state", "actor", "sentence")
+
+
+def _starts(fake: FakeCloud) -> Any:
+    return json.loads((fake.folder / "health.json").read_text())["starts"]
+
+
+def _plain(value: Any) -> Any:
+    """An answer without what differs between two services."""
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    varied = ("order", "session_url", "accepted_at", "ended_at", "report")
+    return {k: bool(v) if k in varied else _plain(v) for k, v in value.items()}
+
+
+# CA-T70
+def test_the_hook_reads_the_health_of_the_service(real: Any, short_dir: Path) -> None:
+    health = {"at": 1000.0, "running": True, **real.health()}
+    assert free_places(health, [], 1000.0) == real.places
+    assert cannot_start(health, "run-2") == ""
+    with pytest.raises(RefusedError):
+        ask(real.socket, {"op": "start_agent", "run": "run-2", "key": "k", **ORDER}, 5.0)
+    assert cannot_start(real.health(), "run-2") == "run_not_owner"
+    fake = FakeCloud(short_dir / "f", lambda run: "thread-1")
+    fake.health()
+    mine = json.loads((fake.folder / "health.json").read_text())
+    assert set(mine) <= set(health)
+    assert set(mine["accounts"][0]) <= set(health["accounts"][0])
+    assert set(mine["starts"]) == set(health["starts"])
+
+
+# CA-T69
+def test_the_tools_name_the_commit_of_the_service(real: Any) -> None:
     tools = CloudTools(real.socket, "run-1", "thread-1", "/srv/results.git")
     text, failed = tools.call("start_agent", ORDER)
     assert not failed, text
     [order] = ask(real.socket, {"op": "list"}, 5.0)["orders"]
-    fake = FakeCloud(short_dir / "f", lambda run: "thread-1")
-    fake.op_start_agent(run="run-1", key="k", **ORDER)
-    lacking = set(order) - set(fake.op_list()["orders"][0])
-    assert lacking == {"until", "since", "dropped", "in_doubt"}
-    assert not set(fake.op_list()["orders"][0]) - set(order)
     name = order["order"]
     assert tools.call("status", {"order": name})[1] is False
     assert name in tools.call("list", {})[0]
     assert "not_finished" in tools.call("result", {"order": name})[0]
     text, failed = tools.call("send", {"order": name, "text": "Also the docs."})
     assert not failed, text
-    assert (
-        "not_in_doubt" in tools.call("send", {"order": name, "message": "m1", "answer": "drop"})[0]
-    )
     assert tools.call("cancel", {"order": name})[1] is False
-    real.orders.change(
-        name,
-        lambda now: {
-            "phase": real.phase.DONE,
-            "state": "finished",
-            "ended_at": 1_800_000_001.0,
-            "commit": "a" * 40,
-            "ref": "refs/bothy/results/x",
-            "review": (".github/workflows/ci.yml",),
-            "unreported": "workflow",
-        },
-    )
+    commit = {"commit": "a" * 40, "ref": "refs/bothy/results/x", "unreported": "workflow"}
+    _finish(real, name, "Done.", None, **commit, review=(".github/workflows/ci.yml",))
     text, failed = tools.call("result", {"order": name})
     assert not failed, text
     assert "git fetch --no-tags /srv/results.git refs/bothy/results/x" in text
     assert ".github/workflows/ci.yml" in text
     for said in (text, tools.call("status", {"order": name})[0]):
         assert "(workflow) that never reported" in said
-    fake.end(fake.orders[0]["order"])
-    real_result = ask(real.socket, {"op": "result", "order": name}, 5.0)
-    assert set(fake.op_result(fake.orders[0]["order"])) <= set(real_result)
-    assert real_result["fetched"] is True
 
 
 # CA-T69

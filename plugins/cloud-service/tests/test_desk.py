@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -208,3 +209,39 @@ def test_a_broken_order_stops_the_start(service: Service) -> None:
     (service.orders.folder(order) / "order.json").write_text("{}")
     with pytest.raises(StoreError):
         Orders(service.config.state_dir / "orders", lambda: 0.0)
+
+
+def test_the_health_file_says_when_no_order_can_start(service: Service) -> None:
+    """The runner's hook refuses local agents only while the cloud can take their work (19.4)."""
+
+    def starts() -> Any:
+        return service.desk.health()["starts"]
+
+    assert starts() == {"blocked": None, "runs": {}}
+    service.runs.owner = {RUN, "run-2"}
+    assert refused(service, service.start, title="") == "bad_title"
+    assert starts() == {"blocked": None, "runs": {}}  # the next order may be a good one
+    assert refused(service, service.start, repository="other") == "unknown_repository"
+    assert starts() == {"blocked": None, "runs": {RUN: "unknown_repository"}}
+    service.start(run="run-2")
+    assert starts()["runs"] == {RUN: "unknown_repository"}
+    service.start()
+    assert starts() == {"blocked": None, "runs": {}}
+    service.runs.down = True
+    assert refused(service, service.start) == "run_not_confirmed_now"
+    assert starts() == {"blocked": "run_not_confirmed_now", "runs": {}}
+    service.now += 601.0
+    assert starts()["blocked"] is None  # tried again after a while
+    service.limits(orders_per_run=1)
+    assert starts() == {"blocked": None, "runs": {RUN: "run_limit", "run-2": "run_limit"}}
+    service.config = replace(service.config, repositories={})
+    service.restart()
+    assert starts()["blocked"] == "no_repository"
+    service.config = replace(service.config, starts_paused=True)
+    service.restart()
+    assert starts()["blocked"] == "starts_paused"
+
+
+def test_the_health_file_names_the_places_of_each_account(service: Service) -> None:
+    service.limits(places_per_account=7)
+    assert {a["places"] for a in service.engine.health()["accounts"]} == {7}

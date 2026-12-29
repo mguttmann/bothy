@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import stat
+from collections import Counter
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -46,6 +47,19 @@ _RUN_LIMIT = (
     "the server). The limit is there to stop a run that orders without end. Order nothing more in "
     "this run and tell the owner; the next message of the owner begins a new run."
 )
+_REFUSED_FOR = 600.0
+"""Seconds for which the health file names the refusal of a start."""
+_MENDABLE = frozenset(
+    {
+        *("bad_base", "bad_file", "bad_key", "bad_request", "bad_text", "bad_title", "bad_want"),
+        *("file_limit", "key_conflict", "unknown_base"),
+    }
+)
+"""Refusals that another request of the same run can avoid; they say nothing about the next one."""
+_COUNTED = frozenset({"clock_unknown", "day_limit", "run_limit"})
+"""Refusals that `Desk.health` works out anew, because the owner can change their limits."""
+_FOR_ALL = frozenset({"run_not_confirmed_now", "run_check_missing"})
+"""Refusals that every run would get now."""
 
 
 class RequestRefusedError(Exception):
@@ -73,6 +87,8 @@ class Desk:
         """Serve requests on `orders`; `wake` tells the loop that an order changed."""
         self._config, self._orders, self._runs = config, orders, runs
         self._clock, self._wake, self._wishes = clock, wake, wishes
+        self._refusals: dict[str, tuple[str, float]] = {}
+        """The last refused start per run, or of every run under "": code and steady time."""
 
     def handle(self, request: Mapping[str, Any]) -> dict[str, Any]:
         """Carry out one request `{"op": ..., ...}`.
@@ -99,7 +115,49 @@ class Desk:
             raise _bad_request() from None
         if "_parent" in members:  # the service itself names the order that orders (CA-16)
             raise _bad_request()
-        return operation(**members)
+        if operation != self.start_agent:
+            return operation(**members)
+        try:
+            view = operation(**members)
+        except RequestRefusedError as refusal:
+            self._refused_start(members["run"], refusal.code)
+            raise
+        self._refusals.pop("", None)
+        self._refusals.pop(members["run"], None)
+        return view
+
+    # ---- what the health file says of new orders ------------------------------------------------
+
+    def _refused_start(self, run: object, code: str) -> None:
+        if code in _MENDABLE | _COUNTED or not isinstance(run, str):
+            return
+        self._refusals["" if code in _FOR_ALL else run] = (code, self._clock.steady())
+
+    def health(self) -> dict[str, Any]:
+        """Why no new order would come to a start now, for all runs or for single ones.
+
+        A local agent is only worth refusing while the cloud can take its work (19.4). A refusal
+        counts for ten minutes, so that a cause that is over is tried again.
+        """
+        since = self._clock.steady() - _REFUSED_FOR
+        for run, (_, at) in list(self._refusals.items()):
+            if at < since:
+                self._refusals.pop(run, None)
+        codes = {run: code for run, (code, _) in list(self._refusals.items())}
+        blocked = codes.pop("", None)
+        per_run, per_day = self._most_orders()
+        orders = self._orders.all()
+        if self._config.starts_paused or self._wishes().starts_paused:
+            blocked = "starts_paused"
+        elif not self._config.repositories:
+            blocked = "no_repository"
+        elif not self._clock.trusted():
+            blocked = "clock_unknown"
+        elif per_day and self._ordered_today(orders) >= per_day:
+            blocked = "day_limit"
+        ordered = Counter(order.run for order in orders)
+        full = {run: "run_limit" for run, count in ordered.items() if count >= per_run}
+        return {"starts": {"blocked": blocked, "runs": codes | full}}
 
     # ---- operations ---------------------------------------------------------------------------
 
@@ -325,9 +383,7 @@ class Desk:
         return word.thread
 
     def _check_limits(self, orders: list[Order], run: str) -> None:
-        limits, wishes, since = self._config.limits, self._wishes(), self._clock.now() - DAY
-        per_run = wishes.orders_per_run or limits.orders_per_run
-        per_day = wishes.orders_per_day or limits.orders_per_day
+        per_run, per_day = self._most_orders()
         own = [order for order in orders if order.run == run]
         if len(own) >= per_run:
             first = min(own, key=lambda order: (order.accepted_at, order.id))
@@ -335,8 +391,18 @@ class Desk:
                 self._orders.change(first.id, lambda _: {"loop_guarded": True})
                 note("run_limit_reached", order=first.id)
             raise RequestRefusedError("run_limit", _RUN_LIMIT.format(per_run))
-        if per_day and sum(order.accepted_at > since for order in orders) >= per_day:
+        if per_day and self._ordered_today(orders) >= per_day:
             raise RequestRefusedError("day_limit", "There are no orders left in these 24 hours.")
+
+    def _most_orders(self) -> tuple[int, int]:
+        """The limits per run and per day that hold now; 0 per day is none."""
+        limits, wishes = self._config.limits, self._wishes()
+        per_day = wishes.orders_per_day or limits.orders_per_day
+        return wishes.orders_per_run or limits.orders_per_run, per_day
+
+    def _ordered_today(self, orders: list[Order]) -> int:
+        since = self._clock.now() - DAY
+        return sum(order.accepted_at > since for order in orders)
 
     def _depth(self, parent: str | None) -> int:
         depth = 1 if parent is None else self._get(parent).depth + 1

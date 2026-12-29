@@ -50,7 +50,6 @@ class Room:
             cloud_state_dir=cloud.folder,
             cloud_results_repository=None,
             cloud_guard="log",
-            cloud_guard_places=5,
             cloud_poll_interval=3600.0,
             cloud_service_wait=60.0,
             followup_grace=10.0,
@@ -105,7 +104,7 @@ async def test_an_order_keeps_the_run_when_the_service_dies_right_after_it(
     await room.watch.look()
     assert not room.watch.holds(50.0)
     call = {"type": "tool_use", "name": "mcp__bothy_cloud__start_agent", "input": {}}
-    room.watch.called({"message": {"content": [{"type": "text", "text": "x"}, call]}})
+    room.watch.saw({"message": {"content": [{"type": "text", "text": "x"}, call]}})
     cloud.stop()
     room.now = 101.0
     await room.watch.look()
@@ -138,6 +137,141 @@ async def test_a_cancel_that_finds_no_service_is_kept(cloud: FakeCloud, short_di
     assert cloud.orders[0]["run_state"] == "cancelled"
     await desk.deliver(set, post)
     assert posted == []
+
+
+# CA-T68
+async def test_a_stop_reaches_orders_the_runner_never_saw(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    """The service took an order and went silent before the next look; then a person stops."""
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    await room.watch.look()
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    cloud.stop()
+    await room.watch.finish(completed=False, stop_reason="user_cancelled", kept=False)
+    cloud.start()
+    room.desk = CloudDesk(room.config)  # a new process
+    assert await _posted(room) == []
+    assert cloud.orders[0]["run_state"] == "cancelled"
+    assert room.desk.book(THREAD).cancel == []
+    cloud.op_start_agent(run=str(RUN), key="k2", **ORDER)
+    assert await _posted(room) == []
+    assert len(cloud.asked("cancel")) == 1  # the wish is over
+
+
+async def _posted(room: Room) -> list[str]:
+    posted: list[str] = []
+
+    async def post(thread: UUID, text: str, message: UUID) -> str:
+        posted.append(text)
+        return "sent"
+
+    await room.desk.deliver(set, post)
+    return posted
+
+
+def _reads(room: Room, order: str, *, error: bool = False) -> None:
+    """The stream of a session that called ``result``."""
+    call = {"type": "tool_use", "id": "t1", "name": "mcp__bothy_cloud__result"}
+    room.watch.saw({"message": {"content": [{**call, "input": {"order": order}}]}})
+    back = {"type": "tool_result", "tool_use_id": "t1", "content": "x", "is_error": error}
+    room.watch.saw({"message": {"content": [back]}})
+
+
+# CA-T65
+@pytest.mark.parametrize("took", ["line", "result", "both"])
+@pytest.mark.parametrize("completed", [True, False])
+async def test_only_the_end_of_the_run_that_was_told_settles_a_result(
+    cloud: FakeCloud, short_dir: Path, took: str, completed: bool
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = cloud.orders[0]["order"]
+    cloud.end(order, "The finding.")
+    if took == "result":
+        cloud.op_result(order=order)
+        _reads(room, order)
+    if took != "result":
+        await room.watch.look()
+        room.watch.taken(room.lines[0][1])
+        if took == "both":
+            cloud.op_result(order=order)
+            _reads(room, order)
+    await room.watch.look()
+    assert len(room.lines) == (took != "result")  # what was read needs no line
+    assert not room.watch.holds(None)
+    await room.watch.finish(completed=completed, stop_reason=None, kept=False)
+    assert len(await _posted(room)) == (not completed)
+
+
+# CA-T65
+async def test_a_result_that_was_read_says_nothing_about_the_next_end(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    cloud.op_result(order=order)
+    _reads(room, order)
+    await room.watch.look()
+    cloud.op_send(order=order, run=str(RUN), key="m", text="Fix it.")
+    cloud.end(order, "Fixed.", ended_at=1.0)
+    await room.watch.look()
+    assert len(room.lines) == 1  # written, and never taken
+    await room.watch.finish(completed=True, stop_reason=None, kept=False)
+    assert "Fixed." in (await _posted(room))[0]
+
+
+# CA-T65
+async def test_a_call_of_result_that_failed_is_no_reading(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    cloud.op_result(order=order)  # the answer never reached the session
+    _reads(room, order, error=True)
+    await room.watch.look()
+    assert len(room.lines) == 1
+
+
+# CA-T65
+@pytest.mark.parametrize("told", [True, False])
+async def test_a_later_run_is_told_anew_and_settles_only_what_it_took(
+    cloud: FakeCloud, short_dir: Path, told: bool
+) -> None:
+    """Run A took the line and broke off; run B of the thread begins before the thread is told."""
+    room = Room(cloud, short_dir / "s")
+    first = room.watch
+    assert await first.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    cloud.end(cloud.orders[0]["order"], "The finding.")
+    await first.look()
+    first.taken(room.lines[0][1])
+    await first.finish(completed=False, stop_reason=None, kept=False)
+    second = CloudWatch(
+        room.desk,
+        UUID(int=9),
+        THREAD,
+        write=room._write,
+        idle=lambda: True,
+        show=lambda *_: None,
+        clock=lambda: room.now,
+    )
+    assert await second.start(adopt=False)
+    if told:
+        await second.look()
+        assert len(room.lines) == 2
+        assert room.lines[1][1] != room.lines[0][1]  # the session may know the first one
+        second.taken(room.lines[1][1])
+    await second.finish(completed=True, stop_reason=None, kept=False)
+    assert len(await _posted(room)) == (not told)
 
 
 async def test_the_book_goes_with_its_orders_and_a_broken_one_is_no_end(
@@ -176,6 +310,34 @@ def test_the_message_in_the_thread_cannot_be_left_by_its_text() -> None:
     assert text.count("``````") == 2
     assert text.endswith("(cut; the rest is in the cloud session)\n``````")
     assert "`x'@Sam' y`" in text
+
+
+def test_the_thread_gets_the_committed_report(tmp_path: Path) -> None:
+    """The last text of the chat often only says that the work is done."""
+    path = tmp_path / "report.md"
+    view = {"title": "t", "text": "All done.", "report": str(path)}
+    path.write_text("# Blocker\n````\nx\n````\n", "utf-8")
+    text = thread_message(view)
+    assert "# Blocker" in text
+    assert "All done." not in text
+    assert text.count("`````") == 2
+    path.write_text("ä" * 7000, "utf-8")
+    text = thread_message(view)
+    assert text.count("ä") == 6000
+    assert f"(cut; whole report: {path})" in text
+    path.unlink()
+    text = thread_message(view)
+    assert "All done." in text
+    assert "cannot be read" in text
+
+
+def test_a_refused_order_names_the_way_on_this_host(cloud: FakeCloud) -> None:
+    cloud.refuse = "run_limit"
+    tools = CloudTools(cloud.folder / "service.sock", str(RUN), str(THREAD))
+    text, failed = tools.call("start_agent", ORDER)
+    assert failed
+    assert "local: refused, run_limit" in text
+    assert "local:" not in tools.call("status", {"order": "x"})[0]
 
 
 def test_the_protocol_of_the_server(cloud: FakeCloud) -> None:
@@ -224,14 +386,14 @@ def test_a_commit_that_was_not_taken_over_is_named_as_such(cloud: FakeCloud) -> 
     tools.call("start_agent", ORDER)
     order = cloud.orders[0]["order"]
     long = "z" * 50000
-    cloud.end(order, long, unchecked_commit="b" * 40, report="/srv/s/report.md")
+    cloud.end(order, "Done.", unchecked_commit="b" * 40, report=long)
     text, failed = tools.call("result", {"order": order})
     assert not failed
     assert "not taken over" in text
     assert "git fetch" not in text
-    assert "/srv/s/report.md" in text
+    assert f"orders/{order}/report.md" in text
     assert len(text) < 42000
-    cloud.end(order, " ")
+    cloud.end(order, " ", report=" ")
     assert "left no text" in tools.call("result", {"order": order})[0]
 
 

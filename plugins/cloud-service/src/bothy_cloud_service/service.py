@@ -111,7 +111,7 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
     except (OSError, ValueError):
         text = "the socket cannot be made; is the path of the folder too long?"
         raise StartError("no_socket", text) from None
-    states: list[Callable[[], dict[str, Any]]] = [engine.health]
+    states: list[Callable[[], dict[str, Any]]] = [engine.health, desk.health]
     threads = [
         threading.Thread(target=server.serve_forever, name="socket", daemon=True),
         threading.Thread(target=_health, args=(config, states, stop), name="health", daemon=True),

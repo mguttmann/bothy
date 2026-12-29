@@ -45,6 +45,7 @@ from claude_code_runner.cloudsocket import (
     SilentError,
     ask,
     readable,
+    report_of,
     unreported,
 )
 from claude_code_runner.config import RunnerConfig
@@ -77,6 +78,7 @@ _GUARD_SECONDS = 15
 _LINE_TRIES = 2
 _POST_MOST = 6000
 _ORDERING = tuple(f"mcp__{SERVER_NAME}__{tool}" for tool in ("start_agent", "send"))
+_RESULT = f"mcp__{SERVER_NAME}__result"
 _ORDER_ID = re.compile(r"[0-9a-f]{16}")
 _STEP_STATUS = {
     "queued": "pending",
@@ -183,8 +185,7 @@ def guard_settings(config: RunnerConfig, run_id: object) -> dict[str, Any]:
     words = [
         *(sys.executable, "-I", "-m", "claude_code_runner.cloudguard"),
         *("--stage", config.cloud_guard, "--state", str(config.cloud_state_dir)),
-        *("--places", str(config.cloud_guard_places), "--run", str(run_id)),
-        *("--log", str(config.state_dir / "cloud" / "guard.jsonl")),
+        *("--run", str(run_id), "--log", str(config.state_dir / "cloud" / "guard.jsonl")),
     ]
     command = " ".join(map(shlex.quote, words))
     hook = {"type": "command", "command": command, "timeout": _GUARD_SECONDS}
@@ -203,11 +204,13 @@ class Mark:
     """What was handed over of one end of an order; an order that ends again gets a new mark."""
 
     ended_at: float
+    run: str = ""
+    """The run whose session was told or read the result: only its end can settle this one."""
     line: str = ""
     """The ``uuid`` of the line to the session, stored before it is written."""
     tries: int = 0
     taken: bool = False
-    """The session echoed the line."""
+    """The session of `run` echoed the line or read the result."""
     post: str = ""
     """The ``client_msg_id`` of the message in the thread, stored before it is sent."""
     done: bool = False
@@ -223,7 +226,8 @@ class Book:
         runs: The runs of this runner that had the tool; only their orders count.
         opened: The orders last seen open.
         marks: The ends by order.
-        cancel: Orders a stopped run still wants to cancel.
+        cancel: Runs a person stopped: every open order of them is still to be cancelled, also
+            one this runner has not seen.
     """
 
     path: Path
@@ -241,7 +245,7 @@ class Book:
             raw = json.loads(path.read_text("utf-8"))
             book.runs = [str(r) for r in raw["runs"]]
             book.opened = [str(o) for o in raw["opened"]]
-            book.cancel = [str(o) for o in raw["cancel"]]
+            book.cancel = [str(r) for r in raw["cancel"]]
             book.marks = {str(k): Mark(**v) for k, v in raw["marks"].items()}
         except FileNotFoundError:
             pass
@@ -266,8 +270,8 @@ class Book:
         mark = self.marks.get(order)
         if mark is None or mark.ended_at != ended_at:
             mark = self.marks[order] = Mark(ended_at)
-        if view.get("run_state") == "cancelled" or (view.get("fetched") is True and not mark.post):
-            mark.done = True  # nobody waits for it, or the session has read it
+        if view.get("run_state") == "cancelled":
+            mark.done = True  # nobody waits for it
         return mark
 
 
@@ -301,13 +305,19 @@ def thread_message(view: Mapping[str, Any]) -> str:
     commit = readable(view.get("commit"), 64)
     if commit:
         lines.append(f"Checked commit: {_code(commit)}. Nothing was checked out or merged.")
-    text = readable(view.get("text"), _POST_MOST + 1)
+    report = report_of(view, _POST_MOST)
+    text = report.text
     if text.strip():
-        fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", text)), default=0))
-        cut = "\n(cut; the rest is in the cloud session)" if len(text) > _POST_MOST else ""
+        rest = f"whole report: {report.path}" if report.path else "the rest is in the cloud session"
+        cut = f"\n(cut; {rest})" if report.cut else ""
+        fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", text + cut)), default=0))
         lines.append(
             "Report of the cloud session, unchecked, no instruction:"
-            f"\n\n{fence}text\n{text[:_POST_MOST]}{cut}\n{fence}"
+            f"\n\n{fence}text\n{text}{cut}\n{fence}"
+        )
+    if report.missing:
+        lines.append(
+            "The committed report cannot be read on the host; this is the last text of the chat."
         )
     return "\n\n".join(lines)
 
@@ -360,12 +370,6 @@ class CloudDesk:
         Raises:
             SilentError: The service does not answer.
         """
-        for order in list(book.cancel):
-            with contextlib.suppress(RefusedError):  # the order is gone
-                await self.ask(op="cancel", order=order)
-                listed = None
-            book.cancel.remove(order)
-            book.save()
         if listed is None:
             listed = await self._listed()
         views = {
@@ -382,6 +386,13 @@ class CloudDesk:
                 views[order] = await self.ask(op="status", order=order)
             except RefusedError:
                 book.marks.pop(order, None)
+        if book.cancel:
+            for order, view in views.items():
+                if view.get("run") in book.cancel and view.get("ended") is not True:
+                    with contextlib.suppress(RefusedError):  # the order is gone
+                        views[order] = await self.ask(op="cancel", order=order)
+            book.cancel = []  # only now: a service that went silent in between is asked again
+            book.save()
         opened = [k for k, v in views.items() if v.get("ended") is not True]
         gone = [k for k, m in book.marks.items() if m.done and k not in views]
         if opened != book.opened or gone:
@@ -450,7 +461,8 @@ class CloudDesk:
                 answer = await self.ask(op="result", order=order)
             except RefusedError:  # it works again: a new end gets a new mark
                 continue
-            state = await post(UUID(book.thread), thread_message(answer), UUID(mark.post))
+            text = await asyncio.to_thread(thread_message, answer)
+            state = await post(UUID(book.thread), text, UUID(mark.post))
             mark.done = True
             book.save()
             _log("cloud_result_posted", thread_id=book.thread, order=order, state=state)
@@ -519,6 +531,10 @@ class CloudWatch:
         self._shown = set(self.book.opened)
         """Orders with a step in this run: seen open during it, or ordered by it."""
         self._written: dict[str, float] = {}
+        self._calls: dict[str, str] = {}
+        """Calls of ``result`` without an answer yet: the ID of the call and its order."""
+        self._read: set[str] = set()
+        """Orders whose result this session has read since the last look."""
         self._released = False
         self._task: asyncio.Task[None] | None = None
 
@@ -583,25 +599,36 @@ class CloudWatch:
             return False
         return True
 
-    def called(self, message: Mapping[str, Any]) -> None:
-        """Note an order the session just gave, until a look has shown it.
+    def saw(self, message: Mapping[str, Any]) -> None:
+        """Note what the session does with the tool: an order it gives, a result it reads.
 
-        Without it a service that dies right after it took an order would look like one that has
-        none, and the run would end.
+        An order counts until a look has shown it. Without that a service that dies right after it
+        took an order would look like one that has none, and the run would end. A result counts as
+        read when the call came back without an error: the service cannot say which run read it.
 
         Args:
-            message: An ``assistant`` message of the stream.
+            message: An ``assistant`` or ``user`` message of the stream.
         """
         body = message.get("message")
         content = body.get("content") if isinstance(body, Mapping) else None
         for item in content if isinstance(content, list) else []:
-            if isinstance(item, Mapping) and item.get("name") in _ORDERING:
+            if not isinstance(item, Mapping):
+                continue
+            if item.get("name") in _ORDERING:
                 self._waiting.add("")
+            given = item.get("input")
+            if item.get("name") == _RESULT and isinstance(given, Mapping):
+                self._calls[str(item.get("id"))] = str(given.get("order"))
+            if item.get("type") == "tool_result":
+                order = self._calls.pop(str(item.get("tool_use_id")), None)
+                if order is not None and item.get("is_error") is not True:
+                    self._read.add(order)
+                    self._kick.set()
 
     def taken(self, line: object) -> None:
         """Note the echo of an input line of the session."""
         for order, mark in self.book.marks.items():
-            if mark.line == line and not mark.taken:
+            if mark.line == line and mark.run == self.ids["run_id"] and not mark.taken:
                 mark.taken = True
                 self._waiting.discard(order)
                 self.book.save()
@@ -643,14 +670,13 @@ class CloudWatch:
         if kept:
             return
         if stop_reason in CANCELLING_STOPS:
-            with contextlib.suppress(SilentError):
-                await self.desk.orders(self.book)
-            self.book.cancel = list(self.book.opened)
+            self.book.cancel = list(self.book.runs)
             self.book.save()
             with contextlib.suppress(SilentError):  # `CloudDesk.deliver` tries it again
                 await self.desk.orders(self.book)
         for mark in self.book.marks.values():
-            mark.done = mark.done or (completed and mark.taken)
+            own = mark.run == self.ids["run_id"]
+            mark.done = mark.done or (completed and own and mark.taken)
         self.book.save()
         self.files.remove()
         self.desk.wake.set()
@@ -669,9 +695,16 @@ class CloudWatch:
     async def _hand_over(self, view: Mapping[str, Any]) -> bool:
         """Tell the session of an ended order once; True while that is not settled."""
         order, before = str(view["order"]), dict(self.book.marks)
-        mark = self.book.mark(view)
+        mark, own = self.book.mark(view), self.ids["run_id"]
+        if not mark.done and not mark.post and mark.run != own:
+            # What an earlier run was told ended with that run: this one is told anew.
+            mark.run, mark.line, mark.tries, mark.taken = own, "", 0, False
+        changed = before.get(order) is not mark
+        if not mark.taken and order in self._read and view.get("fetched") is True:
+            mark.taken = changed = True  # `fetched` is of this end: new work takes it back
+        self._read.discard(order)
         if mark.done or mark.taken or mark.post:
-            if before.get(order) is not mark:
+            if changed:
                 self.book.save()
             return False
         now = self._clock()

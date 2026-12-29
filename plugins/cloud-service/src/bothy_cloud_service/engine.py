@@ -13,7 +13,7 @@ import dataclasses
 import re
 import threading
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from enum import IntEnum
 from pathlib import Path
@@ -236,22 +236,26 @@ class Engine:
         with self._lock:
             failing = {name or "places": times for name, times in self._failures.items()}
             steps = len(self._busy)
+        states, running = self._states(), self._orders.running()
+        paused = {state.label for state in states} - self._open_labels() | self._paused_labels()
+        places = self._places_left(states, running, paused)
         return {
             "clock_trusted": self._clock.trusted(),
             "steps_running": steps,
             "failing": failing,
             "orders": dict(Counter(order.state for order in orders)),
-            "places_taken": dict(self._orders.running()),
+            "places_taken": dict(running),
             "accounts": [
                 {
                     "label": state.label,
-                    "paused": state.paused,
+                    "paused": state.label in paused,
                     "hold": state.hold,
+                    "places": places[state.label],
                     "used_percent": dict(state.used_percent),
                     "resets_at": dict(state.resets_at),
                     "login_expires_at": state.login_expires_at,
                 }
-                for state in self._states()
+                for state in states
             ],
         }
 
@@ -381,18 +385,39 @@ class Engine:
         return next((state.id for state in self._states() if state.label == label), "")
 
     def _has_place(self, account: str, running: Counter[str]) -> bool:
-        own = {state.label: state.places for state in self._states()}.get(account)
-        wishes = self._wishes()
-        if wishes.sessions is not None and running.total() >= wishes.sessions:
+        most = self._wishes().sessions
+        if most is not None and running.total() >= most:
             return False
-        most = wishes.places_per_account
+        return running[account] < self._places(account, running)
+
+    def _places(self, account: str, running: Counter[str]) -> int:
+        """How many sessions the account may have now, without a limit over all accounts."""
+        own = {state.label: state.places for state in self._states()}.get(account)
+        most = self._wishes().places_per_account
         places = most or self._limits.places_per_account
         if own is not None:
             places = own if most is None else min(own, most)
         until, sessions, _ = self._refused.get(account, (0.0, 0, 0))
-        if self._clock.steady() < until and running[account] >= sessions:
-            return False  # the cloud had no room for one more, and none has ended since
-        return running[account] < places
+        if self._clock.steady() < until:
+            return min(places, sessions)  # the cloud had no room for one more
+        return places
+
+    def _places_left(
+        self, states: Sequence[AccountState], running: Counter[str], paused: Collection[str]
+    ) -> dict[str, int]:
+        """The places per account, so that all free ones together keep the limit over all."""
+        most = self._wishes().sessions
+        places = {state.label: self._places(state.label, running) for state in states}
+        if most is None:
+            return places
+        left = max(0, most - running.total())
+        for state in states:
+            if state.label in paused or state.hold not in (None, Hold.USAGE_UNKNOWN):
+                continue  # it takes nothing now, so what is left goes to the others
+            free = min(left, max(0, places[state.label] - running[state.label]))
+            places[state.label] = min(places[state.label], running[state.label] + free)
+            left -= free
+        return places
 
     # ---- steps --------------------------------------------------------------------------------
 
