@@ -198,6 +198,33 @@ void main() {
     expect(find.text(en.cloudTaskAdd(dsIsolate('Account C'))), findsOneWidget);
   });
 
+  testWidgets('a new account stands once, also when the service names it', (
+    tester,
+  ) async {
+    await pump(tester);
+    cloud.taskList = [
+      accountTask(
+        2,
+        CloudAccountTaskKind.add,
+        CloudAccountTaskState.refused,
+        accountId: accountB,
+        label: 'Account B',
+        code: 'expired',
+      ),
+      accountTask(
+        1,
+        CloudAccountTaskKind.add,
+        CloudAccountTaskState.refused,
+        label: 'Account B',
+        code: 'replaced',
+      ),
+    ];
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    expect(find.text(en.cloudTaskAdd(dsIsolate('Account B'))), findsOneWidget);
+    expect(find.textContaining(en.cloudTaskExpired), findsOneWidget);
+  });
+
   testWidgets('sign in again: host, link, code, wrong code, lost code, done', (
     tester,
   ) async {

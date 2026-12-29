@@ -228,7 +228,8 @@ class _AccountsBodyState extends ConsumerState<_AccountsBody> {
             refresh: refresh,
             tasks: [
               for (final t in tasks)
-                if (t.accountId == a.id) task(t),
+                if (t.accountId == a.id && t.kind != CloudAccountTaskKind.add)
+                  task(t),
             ],
             taskFailure: failure?.accountId == a.id ? failure?.text : null,
             onActivate:

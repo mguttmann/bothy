@@ -336,7 +336,7 @@ the server. The server has one more value for this chapter, `retention.cloud` ([
 | CA-T39 | App: a failed session with an older, a parallel and a newer one in its chat; more needs than one page; a stop that stands on an ended session | it counts, in the overview, the menu bar and the filter; all of them; the sentence of the end |
 | CA-T40 | App: an ended session marked as done, alone and with others, one of them changed meanwhile | it needs nobody and keeps its sentence; the changed one stays, and the page says so |
 | CA-T41 | App: the buttons of an account on macOS, Windows, iOS and Android | signing in and adding only on macOS, elsewhere the sentence; "Remove" not for the active account |
-| CA-T42 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | the host before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
+| CA-T42 | App: a sign-in with link, code, lost code, wrong code, end, refusals, leaving the page | a new account stands once; the host before the link opens; the field empty after each; the code nowhere on the page; a sentence per code |
 | CA-T43 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
 | CA-T44 | App: alerts of services, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
 | CA-T45 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |

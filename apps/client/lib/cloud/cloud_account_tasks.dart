@@ -46,7 +46,12 @@ List<CloudAccountTask> cloudTasksShown(
     for (final t in tasks)
       if (keys.add((
         t.kind,
-        t.kind == CloudAccountTaskKind.activate ? null : t.accountId,
+        switch (t.kind) {
+          CloudAccountTaskKind.remove ||
+          CloudAccountTaskKind.signIn => t.accountId,
+          // One at a time, whatever account it is about; an addition names it at the end.
+          _ => null,
+        },
       )))
         if (seen.contains(t.id) ||
             t.state != CloudAccountTaskState.done &&
