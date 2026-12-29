@@ -22,7 +22,7 @@ const int _pageSize = 50;
 /// What the server refuses in a reason: control characters and the form of an access key. The
 /// server knows more forms; the examples of the tests are enough here.
 final RegExp _refusedText = RegExp(
-  r'[\x00-\x1f\x7f]|\bbothy_[a-z]+_[A-Za-z0-9]{6}',
+  r'[\x00-\x1f\x7f]|\bbothy_(agt|app|pat)_[A-Za-z0-9]{16}',
 );
 
 /// Registers the cloud handlers on [rest].

@@ -1443,7 +1443,9 @@ void main() {
       await refused(
         cloud.setThreadCloudPlace(
           threadId: thread,
-          cloudPlacePut: local.rebuild((b) => b..reason = 'bothy_app_EXAMPLE'),
+          cloudPlacePut: local.rebuild(
+            (b) => b..reason = 'bothy_app_EXAMPLE0123456789',
+          ),
         ),
         400,
         'validation_failed',

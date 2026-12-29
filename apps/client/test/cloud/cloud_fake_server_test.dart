@@ -231,7 +231,10 @@ void main() {
     Matcher fails(String code) =>
         throwsA(predicate((Object e) => apiFailureOf(e)?.code == code));
     await expectLater(put('two\nlines'), fails('validation_failed'));
-    await expectLater(put('bothy_app_EXAMPLE'), fails('validation_failed'));
+    await expectLater(
+      put('bothy_app_EXAMPLE0123456789'),
+      fails('validation_failed'),
+    );
     expect((await port.places()).items, isEmpty);
     await put('Needs the local network');
     expect((await port.places()).items.single.threadId, chat);

@@ -173,13 +173,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('cloudPlace.reason')),
-      'bothy_app_EXAMPLE',
+      'bothy_app_EXAMPLE0123456789',
     );
     cloud.failure = refusal(400, 'validation_failed');
     await tester.tap(find.byKey(const ValueKey('cloudPlace.save')));
     await tester.pumpAndSettle();
     expect(find.text(en.cloudPlaceReasonRefused), findsOneWidget);
-    expect(find.text('bothy_app_EXAMPLE'), findsOneWidget);
+    expect(find.text('bothy_app_EXAMPLE0123456789'), findsOneWidget);
     // The channel was deleted meanwhile.
     cloud.failure = refusal(404, 'not_found');
     await tester.tap(find.byKey(const ValueKey('cloudPlace.save')));
