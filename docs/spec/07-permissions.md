@@ -356,7 +356,8 @@ in [05-actions.md](05-actions.md) 4.15.
 
 1. Switches, wishes, accounts, sessions and the log belong to the active owners of the instance, in
    a session. There is no grant and no capability for them, and no member of a channel sees that it
-   has a switch. A personal token, an agent and an app get `403 forbidden`.
+   has a switch. A personal token, an agent and an app get `403 forbidden`; for the switch of a
+   channel or thread they cannot read, they get `404`, as everybody does (R-AZ-01).
 2. A step-up is needed to switch, remove, sign in or add an account and to enter the code of a sign-in:
    they change which login the machines use. The other actions need none: they pause, stop, limit or
    place work, let a message be sent again, and open nothing.

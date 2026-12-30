@@ -16,6 +16,17 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// NewSetChannelReadOnlyRequest calls the generic SetChannelReadOnly builder with application/json body
+func NewSetChannelReadOnlyRequest(server string, channelId ChannelIdPath, params *SetChannelReadOnlyParams, body SetChannelReadOnlyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetChannelReadOnlyRequestWithBody(server, channelId, params, "application/json", bodyReader)
+}
+
 // NewSetChannelReadOnlyRequestWithBody constructs an http.Request for the SetChannelReadOnly method, with any body, and a specified content type
 func NewSetChannelReadOnlyRequestWithBody(server string, channelId ChannelIdPath, params *SetChannelReadOnlyParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
@@ -16685,7 +16696,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetChannelCloudPlaceWithResponse Read the place of a channel
 	//
-	// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+	// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16694,7 +16705,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetChannelCloudPlaceWithBodyWithResponse Set the place of a channel
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16703,7 +16714,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetChannelCloudPlaceWithResponse Set the place of a channel
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20292,7 +20303,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetThreadCloudPlaceWithResponse Read the place of a thread
 	//
-	// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+	// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20301,7 +20312,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetThreadCloudPlaceWithBodyWithResponse Set the place of a thread
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20310,7 +20321,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetThreadCloudPlaceWithResponse Set the place of a thread
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//

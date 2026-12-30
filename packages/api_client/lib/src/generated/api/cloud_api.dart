@@ -793,7 +793,7 @@ class CloudApi {
   }
 
   /// Read the place of a channel
-  /// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+  /// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets &#x60;404&#x60;, everybody else who is no owner &#x60;403&#x60;.
   ///
   /// Parameters:
   /// * [channelId]
@@ -1058,7 +1058,7 @@ class CloudApi {
   }
 
   /// Read the place of a thread
-  /// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+  /// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets &#x60;404&#x60;, everybody else who is no owner &#x60;403&#x60;.
   ///
   /// Parameters:
   /// * [threadId]
@@ -2031,7 +2031,7 @@ class CloudApi {
   }
 
   /// Set the place of a channel
-  /// Sets &#x60;cloud&#x60;, &#x60;local&#x60; or &#x60;inherit&#x60; with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+  /// Sets &#x60;cloud&#x60;, &#x60;local&#x60; or &#x60;inherit&#x60; with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets &#x60;404&#x60;, everybody else who is no owner &#x60;403&#x60;.
   ///
   /// Parameters:
   /// * [channelId]
@@ -2254,7 +2254,7 @@ class CloudApi {
   }
 
   /// Set the place of a thread
-  /// Sets &#x60;cloud&#x60;, &#x60;local&#x60; or &#x60;inherit&#x60; with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+  /// Sets &#x60;cloud&#x60;, &#x60;local&#x60; or &#x60;inherit&#x60; with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets &#x60;404&#x60;, everybody else who is no owner &#x60;403&#x60;.
   ///
   /// Parameters:
   /// * [threadId]

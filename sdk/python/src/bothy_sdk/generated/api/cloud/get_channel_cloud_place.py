@@ -77,7 +77,8 @@ def sync_detailed(
     """Read the place of a channel
 
      The own switch of the channel and the place that applies to a session that starts now
-    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read
+    the channel gets `404`, everybody else who is no owner `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -109,7 +110,8 @@ def sync(
     """Read the place of a channel
 
      The own switch of the channel and the place that applies to a session that starts now
-    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read
+    the channel gets `404`, everybody else who is no owner `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -136,7 +138,8 @@ async def asyncio_detailed(
     """Read the place of a channel
 
      The own switch of the channel and the place that applies to a session that starts now
-    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read
+    the channel gets `404`, everybody else who is no owner `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -166,7 +169,8 @@ async def asyncio(
     """Read the place of a channel
 
      The own switch of the channel and the place that applies to a session that starts now
-    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+    (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read
+    the channel gets `404`, everybody else who is no owner `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

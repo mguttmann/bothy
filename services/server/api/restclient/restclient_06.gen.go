@@ -2887,7 +2887,7 @@ func (c *ClientWithResponses) PutChannelBehaviorWithResponse(ctx context.Context
 
 // GetChannelCloudPlaceWithResponse Read the place of a channel
 //
-// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2902,7 +2902,7 @@ func (c *ClientWithResponses) GetChannelCloudPlaceWithResponse(ctx context.Conte
 
 // SetChannelCloudPlaceWithBodyWithResponse Set the place of a channel
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2917,7 +2917,7 @@ func (c *ClientWithResponses) SetChannelCloudPlaceWithBodyWithResponse(ctx conte
 
 // SetChannelCloudPlaceWithResponse Set the place of a channel
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8876,7 +8876,7 @@ func (c *ClientWithResponses) CloseThreadWithResponse(ctx context.Context, threa
 
 // GetThreadCloudPlaceWithResponse Read the place of a thread
 //
-// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -8891,7 +8891,7 @@ func (c *ClientWithResponses) GetThreadCloudPlaceWithResponse(ctx context.Contex
 
 // SetThreadCloudPlaceWithBodyWithResponse Set the place of a thread
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8906,7 +8906,7 @@ func (c *ClientWithResponses) SetThreadCloudPlaceWithBodyWithResponse(ctx contex
 
 // SetThreadCloudPlaceWithResponse Set the place of a thread
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

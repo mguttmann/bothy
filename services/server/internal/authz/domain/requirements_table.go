@@ -24,6 +24,8 @@ var requirementGroups = []struct {
 		"agent.credential_holder.set", "agent.disable", "agent.enable", "agent.host.set", "agent.interview", "agent.project_folders.read", "agent.templates.read", "agent.tool_class.set",
 		"agent.update", "app.install", "app.read", "app.resume", "app.scopes.update", "app.suspend",
 		"app.uninstall", "audit.read", "audit.verify", "channel.operator.set", "channel.project.bind",
+		// Not gated by HumanSession: a channel or thread that cannot be read is 404 first (28 16.1).
+		"cloud.place.read", "cloud.place.set",
 		"cost.reconcile", "dev_environment.manage", "feature_flag.read", "feature_flag.update",
 		"gdpr.request.decide", "group.create", "group.delete", "group.member.add", "group.member.extend", "group.member.remove",
 		"group.update", "identity_provider.manage", "identity_provider.read", "import.manage",
@@ -228,7 +230,7 @@ var requirementGroups = []struct {
 	{"the triggering owner of the session", All(HumanSession, Self, Owner), []string{"computer.session.read"}},
 	{"an active owner in a session", All(HumanSession, Owner), []string{
 		"cloud.account.activate", "cloud.account.pause", "cloud.account.read", "cloud.account.remove", "cloud.account.sign_in",
-		"cloud.account_task.answer", "cloud.log.read", "cloud.place.read", "cloud.place.set",
+		"cloud.account_task.answer", "cloud.log.read",
 		"cloud.session.answer", "cloud.session.dismiss", "cloud.session.read", "cloud.session.stop", "cloud.settings.read", "cloud.settings.set", "computer.device.disable", "computer.stop",
 	}},
 	{"manage on source and target", All(HasCap(CapManage), TargetHasCap(CapManage)), []string{"thread.move"}},

@@ -5964,12 +5964,12 @@ export interface paths {
         };
         /**
          * Read the place of a channel
-         * @description The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+         * @description The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
          */
         get: operations["getChannelCloudPlace"];
         /**
          * Set the place of a channel
-         * @description Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+         * @description Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
          */
         put: operations["setChannelCloudPlace"];
         post?: never;
@@ -5988,12 +5988,12 @@ export interface paths {
         };
         /**
          * Read the place of a thread
-         * @description The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+         * @description The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
          */
         get: operations["getThreadCloudPlace"];
         /**
          * Set the place of a thread
-         * @description Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+         * @description Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
          */
         put: operations["setThreadCloudPlace"];
         post?: never;

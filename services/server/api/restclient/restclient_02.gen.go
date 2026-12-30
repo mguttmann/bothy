@@ -936,14 +936,14 @@ type ClientInterface interface {
 
 	// GetChannelCloudPlace Read the place of a channel
 	//
-	// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+	// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 	//
 	// Corresponds with GET /channels/{channel_id}/cloud-place (the `GetChannelCloudPlace` operationId).
 	GetChannelCloudPlace(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetChannelCloudPlaceWithBody Set the place of a channel
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -952,7 +952,7 @@ type ClientInterface interface {
 
 	// SetChannelCloudPlace Set the place of a channel
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4239,14 +4239,14 @@ type ClientInterface interface {
 
 	// GetThreadCloudPlace Read the place of a thread
 	//
-	// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+	// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 	//
 	// Corresponds with GET /threads/{thread_id}/cloud-place (the `GetThreadCloudPlace` operationId).
 	GetThreadCloudPlace(ctx context.Context, threadId ThreadIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetThreadCloudPlaceWithBody Set the place of a thread
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4255,7 +4255,7 @@ type ClientInterface interface {
 
 	// SetThreadCloudPlace Set the place of a thread
 	//
-	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+	// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6750,7 +6750,7 @@ func (c *Client) PutChannelBehavior(ctx context.Context, channelId ChannelIdPath
 
 // GetChannelCloudPlace Read the place of a channel
 //
-// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+// The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 //
 // Corresponds with GET /channels/{channel_id}/cloud-place (the `GetChannelCloudPlace` operationId).
 func (c *Client) GetChannelCloudPlace(ctx context.Context, channelId ChannelIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6767,7 +6767,7 @@ func (c *Client) GetChannelCloudPlace(ctx context.Context, channelId ChannelIdPa
 
 // SetChannelCloudPlaceWithBody Set the place of a channel
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6786,7 +6786,7 @@ func (c *Client) SetChannelCloudPlaceWithBody(ctx context.Context, channelId Cha
 
 // SetChannelCloudPlace Set the place of a channel
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -14023,7 +14023,7 @@ func (c *Client) CloseThread(ctx context.Context, threadId ThreadIdPath, params 
 
 // GetThreadCloudPlace Read the place of a thread
 //
-// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+// The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 //
 // Corresponds with GET /threads/{thread_id}/cloud-place (the `GetThreadCloudPlace` operationId).
 func (c *Client) GetThreadCloudPlace(ctx context.Context, threadId ThreadIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14040,7 +14040,7 @@ func (c *Client) GetThreadCloudPlace(ctx context.Context, threadId ThreadIdPath,
 
 // SetThreadCloudPlaceWithBody Set the place of a thread
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -14059,7 +14059,7 @@ func (c *Client) SetThreadCloudPlaceWithBody(ctx context.Context, threadId Threa
 
 // SetThreadCloudPlace Set the place of a thread
 //
-// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+// Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19710,15 +19710,4 @@ func NewPutProjectBindingRequestWithBody(server string, channelId ChannelIdPath,
 	}
 
 	return req, nil
-}
-
-// NewSetChannelReadOnlyRequest calls the generic SetChannelReadOnly builder with application/json body
-func NewSetChannelReadOnlyRequest(server string, channelId ChannelIdPath, params *SetChannelReadOnlyParams, body SetChannelReadOnlyJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSetChannelReadOnlyRequestWithBody(server, channelId, params, "application/json", bodyReader)
 }

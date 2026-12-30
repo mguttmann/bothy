@@ -93,7 +93,8 @@ def sync_detailed(
 
      Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later;
     an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active
-    owner in a session (07 2.16).
+    owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner
+    `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -129,7 +130,8 @@ def sync(
 
      Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later;
     an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active
-    owner in a session (07 2.16).
+    owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner
+    `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -160,7 +162,8 @@ async def asyncio_detailed(
 
      Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later;
     an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active
-    owner in a session (07 2.16).
+    owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner
+    `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -194,7 +197,8 @@ async def asyncio(
 
      Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later;
     an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active
-    owner in a session (07 2.16).
+    owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner
+    `403`.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

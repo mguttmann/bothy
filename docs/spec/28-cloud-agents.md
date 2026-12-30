@@ -655,7 +655,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T82 | A switch changes while a session exists; the next run of its thread | the session and that run keep their place |
 | CA-T83 | A run of a person who is not an owner, default `cloud`; the same in a thread with a cloud session; the owner of a run is removed | `local`, source `run`; the local session it starts is the one of the thread afterwards |
 | CA-T84 | A runner that never asks for the place | its runs work as before |
-| CA-T85 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; a suspended app | `403`, nothing changed; `401` |
+| CA-T85 | Every owner route as another person, a manager of the space, an agent, a personal token of the owner and the reporting app; the switch of a channel or thread they cannot read; a suspended app | `403`, nothing changed; `404` like for an unknown one; `401` |
 | CA-T86 | Report: empty, repeated, late, at the same time, with every value 17.5 skips and with spaces of Unicode in a branch, with an unknown state, of a wrong form; the active login moves; a paused account goes and comes back | wishes; no double; no step back, also of the login; only the bad value is left out and named, so an end with a bad branch still ends the session and its stop; `unknown` and named; `400`; one active login; still paused |
 | CA-T87 | Migration of a filled database, also down and up again | every row unchanged, default `local` |
 | CA-T88 | Retention of history, sessions and log | only rows before the cutoff go |
@@ -782,7 +782,9 @@ work stays on the host. The instance has a default (17.4), `local` until the own
 DM channel and its threads have no switch (`404`); for their runs the default applies.
 
 The switches are not part of the channel and thread objects, because every member reads those. Only
-an active owner reads or sets them, and every change is audited (`cloud.place.set`).
+an active owner reads or sets them, and every change is audited (`cloud.place.set`). Who cannot read
+the channel or thread gets `404` like for an unknown one, everybody else who is no owner `403`
+(R-AZ-01).
 
 | Operation | Route |
 |---|---|

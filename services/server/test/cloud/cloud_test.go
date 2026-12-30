@@ -411,16 +411,32 @@ func TestRoutes_OnlyTheOwner(t *testing.T) {
 		route{http.MethodPost, "/cloud/sessions/dismiss", map[string]any{"sessions": []any{map[string]any{"id": ended, "state_since": since}}}})
 	guarded := stepUpRoutes(account)
 	for _, r := range append(slices.Clone(routes), guarded...) {
-		if got := e.status(personal, r.method, r.path, r.body); got != http.StatusForbidden {
-			t.Errorf("a personal token of the owner: %s %s: %d, want 403", r.method, r.path, got)
+		// The personal token and the service read no channel: 404 before 403 (R-AZ-01).
+		unread := http.StatusForbidden
+		if strings.HasSuffix(r.path, "/cloud-place") {
+			unread = http.StatusNotFound
+		}
+		if got := e.status(personal, r.method, r.path, r.body); got != unread {
+			t.Errorf("a personal token of the owner: %s %s: %d, want %d", r.method, r.path, got, unread)
 		}
 		for name, c := range strangers {
 			if got := e.status(c, r.method, r.path, r.body); got != http.StatusForbidden {
 				t.Errorf("%s: %s %s: %d, want 403", name, r.method, r.path, got)
 			}
 		}
-		if got := e.bearer(service, r.method, r.path, r.body); got.Status != http.StatusForbidden {
-			t.Errorf("the service: %s %s: %d, want 403", r.method, r.path, got.Status)
+		if got := e.bearer(service, r.method, r.path, r.body); got.Status != unread {
+			t.Errorf("the service: %s %s: %d, want %d", r.method, r.path, got.Status, unread)
+		}
+	}
+	// A channel or thread one cannot read answers like an unknown one, also to a change.
+	for _, unread := range []string{"/channels/" + e.channel("Marketing/Kampagnen"), "/channels/" + ids.New().String(),
+		"/threads/" + e.w.Threads["Marketing/Kampagnen"], "/threads/" + ids.New().String()} {
+		for name, c := range map[string]*harness.Client{"a person": e.alex, "an agent": e.lotse} {
+			for method, body := range map[string]any{http.MethodGet: nil, http.MethodPut: map[string]any{"place": "cloud"}} {
+				if got := e.status(c, method, unread+"/cloud-place", body); got != http.StatusNotFound {
+					t.Errorf("%s: %s %s: %d, want 404", name, method, unread, got)
+				}
+			}
 		}
 	}
 	if n := e.count(`SELECT (SELECT count(*) FROM cloud_places) + (SELECT count(*) FROM cloud_accounts WHERE paused)

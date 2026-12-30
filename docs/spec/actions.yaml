@@ -2927,7 +2927,7 @@ actions:
   section: cloud
   description: 'read the switch cloud or local of a channel or thread, or all switches of the instance ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17)'
   resource: instance, channel, thread
-  right: an active owner in a session
+  right: owner
   owner: true
   step_up: false
   audit: never
@@ -2938,7 +2938,7 @@ actions:
   section: cloud
   description: 'set the switch cloud, local or inherit of a channel or thread; it applies to sessions that start later ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17)'
   resource: channel, thread
-  right: an active owner in a session
+  right: owner
   owner: true
   step_up: false
   audit: always

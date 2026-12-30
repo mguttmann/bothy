@@ -655,8 +655,8 @@ Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 an
 <!-- BEGIN GENERATED: actions.cloud -->
 | ID | Description | Resource | Permission | Owner | Step-up | Audit | Permissions | RL class |
 |---|---|---|---|---|---|---|---|---|
-| `cloud.place.read` | read the switch cloud or local of a channel or thread, or all switches of the instance ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | instance, channel, thread | an active owner in a session | yes | no | no | no | `rl.read` |
-| `cloud.place.set` | set the switch cloud, local or inherit of a channel or thread; it applies to sessions that start later ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | channel, thread | an active owner in a session | yes | no | yes | no | `rl.write` |
+| `cloud.place.read` | read the switch cloud or local of a channel or thread, or all switches of the instance ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | instance, channel, thread | owner | yes | no | no | no | `rl.read` |
+| `cloud.place.set` | set the switch cloud, local or inherit of a channel or thread; it applies to sessions that start later ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17) | channel, thread | owner | yes | no | yes | no | `rl.write` |
 | `cloud.run_place.read` | read where the session of a run works: `local` for a run or a named input of anybody but an active owner, otherwise the place of its existing session, otherwise the switches ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17) | run | agent-self of the run's agent | no | no | no | no | `rl.agent_runtime` |
 | `cloud.settings.read` | read the wishes of the owner for cloud sessions: starts paused, default place, limits ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | no | no | `rl.read` |
 | `cloud.settings.set` | change the wishes of the owner for cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18) | instance | an active owner in a session | yes | no | yes | no | `rl.write` |

@@ -59,7 +59,9 @@ void registerCloudHandlers(RestFake rest, ActionCatalog catalog) {
       (threadId == null || world.threads[threadId]?['deleted_at'] == null);
 
   /// The channel of the switch [r] names, and its thread, or `404`.
+  /// It comes before the check of the owner, as on the server (R-AZ-01).
   ({String key, String id, FakeChannel channel}) target(FakeRequest r) {
+    if (!cloud.offered) throw const FakeUnknownRoute();
     final thread = r.pathParams['thread_id'];
     final channelId =
         r.pathParams['channel_id'] ??
@@ -76,8 +78,8 @@ void registerCloudHandlers(RestFake rest, ActionCatalog catalog) {
   }
 
   FakeResponse place(FakeRequest r) {
-    owner(r);
     final (:key, :id, :channel) = target(r);
+    owner(r);
     final own = cloud.places[id];
     final above = cloud.places[channel.id];
     return FakeResponse(200, {
@@ -95,8 +97,8 @@ void registerCloudHandlers(RestFake rest, ActionCatalog catalog) {
   }
 
   FakeResponse setPlace(FakeRequest r) {
-    owner(r);
     final (:key, :id, channel: _) = target(r);
+    owner(r);
     if (r.json['place'] == 'inherit') {
       cloud.places.remove(id);
     } else {

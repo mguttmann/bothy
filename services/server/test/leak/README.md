@@ -25,7 +25,8 @@ Unit tests: `TestNormalize*`, `TestSelectRoutes*`, `TestToleranceFromReference`,
 - `fixtures.go`: `ParamFixture` per path parameter name, `PrepareExtras` (a login driver, a
   host, an app and a webhook subscription of the app, created by the owner, and an upload of Sam
   in Marketing/Kampagnen for `file_id` of `getFile` and `getUpload`, M3-03; a later ticket that
-  enables a route with a new path parameter adds its fixture, M1-70/9, M1-70/10, M1-70/11).
+  enables a route with a new path parameter adds its fixture, M1-70/9, M1-70/10, M1-70/11), and
+  `PrepareCloud` (an account and a cloud session a service reported, CA-18).
 - `push_test.go`: the push routes of M3-22, which `SelectRoutes` does not select (a DELETE and a
   query parameter): the P4 server enables `apns` with a Fake-APNs and a generated key (role all
   builds the adapter; `EgressDenyAll` still refuses every outgoing request), Alex and Sam register

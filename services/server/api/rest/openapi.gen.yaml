@@ -21687,7 +21687,7 @@ paths:
       summary: Read the place of a channel
       tags: [Cloud]
       description: |-
-        The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+        The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
       x-authz-action: cloud.place.read
       x-rate-limit-class: rl.read
       parameters:
@@ -21731,7 +21731,7 @@ paths:
       summary: Set the place of a channel
       tags: [Cloud]
       description: |-
-        Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+        Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
       x-authz-action: cloud.place.set
       x-rate-limit-class: rl.write
       parameters:
@@ -21791,7 +21791,7 @@ paths:
       summary: Read the place of a thread
       tags: [Cloud]
       description: |-
-        The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16).
+        The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
       x-authz-action: cloud.place.read
       x-rate-limit-class: rl.read
       parameters:
@@ -21835,7 +21835,7 @@ paths:
       summary: Set the place of a thread
       tags: [Cloud]
       description: |-
-        Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16).
+        Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
       x-authz-action: cloud.place.set
       x-rate-limit-class: rl.write
       parameters:
