@@ -204,6 +204,7 @@ class FakeCloud:
         found = {
             "order": order,
             "run": run,
+            "fed_by": [run],
             "thread": thread,
             "title": title,
             "detail": "",
@@ -271,6 +272,7 @@ class FakeCloud:
             raise _RefusedError("stopping")
         self.keys[order, key] = (order, text)
         self.sent.append((order, text))
+        found["fed_by"] = sorted({*found["fed_by"], run})
         if found["ended"]:
             found.update({"ended": False, "ended_at": None, "fetched": False, **_RESULT})
             self._enter(found, "waiting_place")

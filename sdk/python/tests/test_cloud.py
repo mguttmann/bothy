@@ -24,6 +24,7 @@ import pytest
 
 from bothy_sdk.cloud import TOOLS, CloudTools, RefusedError, SilentError, Words, ask
 from bothy_sdk.cloud_desk import Book, Desk, thread_message
+from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fake_cloud import FakeCloud
 
 RUN = "0192d3a0-0000-7000-8000-0000000000a1"
@@ -172,10 +173,16 @@ class Posts:
 
     def __init__(self) -> None:
         self.sent: dict[UUID, str] = {}
+        self.runs: list[UUID | None] = []
         self.fail = 0
+        self.early = 0
 
-    async def __call__(self, thread: UUID, text: str, ident: UUID) -> str:
+    async def __call__(self, thread: UUID, text: str, ident: UUID, run: UUID | None) -> str | None:
         assert thread == THREAD
+        self.runs.append(run)
+        if self.early:
+            self.early -= 1
+            return None
         self.sent[ident] = text
         if self.fail:
             self.fail -= 1
@@ -215,6 +222,41 @@ async def test_a_result_is_posted_once_after_its_run(cloud: FakeCloud, tmp_path:
     [text] = posts.sent.values()
     assert "The finding." in text
     assert "no instruction" in text
+
+
+# CA-TEAM-RESULT
+@pytest.mark.anyio
+async def test_a_result_names_its_run_unless_another_wrote_to_the_order(
+    cloud: FakeCloud, tmp_path: Path
+) -> None:
+    desk, posts = _desk(cloud, tmp_path), Posts()
+    _known(desk)
+    cloud.threads = lambda run: str(THREAD)
+    own, shared, old = (
+        cloud.op_start_agent(run=RUN, key=key, **ORDER)["order"] for key in ("own", "shared", "old")
+    )
+    cloud.op_send(order=own, run=RUN, key="m", text="More.")
+    cloud.op_send(order=shared, run=str(uuid7()), key="m", text="More.")
+    del cloud.view(old)["fed_by"]  # a service that does not know who wrote
+    for order in (own, shared, old):
+        cloud.end(order)
+        await desk.deliver(set, posts)
+    assert posts.runs == [UUID(RUN), None, None]
+
+
+# CA-TEAM-RESULT
+@pytest.mark.anyio
+async def test_a_result_that_is_too_early_is_posted_at_a_later_look(
+    cloud: FakeCloud, tmp_path: Path
+) -> None:
+    desk, posts = _desk(cloud, tmp_path), Posts()
+    _known(desk)
+    cloud.end(cloud.op_start_agent(run=RUN, key="k", **ORDER)["order"])
+    posts.early = 2
+    for look in range(4):
+        await desk.deliver(set, posts)
+        assert len(posts.sent) == (look >= 2)
+    assert len(posts.runs) == 3
 
 
 @pytest.mark.anyio

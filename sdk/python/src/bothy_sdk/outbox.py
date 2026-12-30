@@ -93,6 +93,7 @@ DELIVER_RETRY_CAP = 300.0
 _FORBIDDEN = 403
 _MESSAGE = "message"
 _CALL = "call"
+_RESULT_OF = "result_of_run_id"
 
 
 class OutboxState(StrEnum):
@@ -394,6 +395,17 @@ def _permanent(entry: OutboxEntry, error: ProblemError) -> bool:
     return attached and error.status == _FORBIDDEN
 
 
+def _without_run(entry: OutboxEntry) -> OutboxEntry | None:
+    """A result of an ended run as a message of no run, ``None`` for every other entry.
+
+    The key stays, so the server answers with the original if it took the message before.
+    """
+    if entry.kind != _MESSAGE or _RESULT_OF not in entry.payload:
+        return None
+    payload = {k: v for k, v in entry.payload.items() if k != _RESULT_OF}
+    return replace(entry, payload=payload, run_id=None)
+
+
 class Outbox:
     """Sends replies and writes in order per thread and never twice.
 
@@ -499,6 +511,7 @@ class Outbox:
         components: Sequence[ComponentCreate] = (),
         client_msg_id: UUID | None = None,
         attachment_file_ids: Sequence[UUID] = (),
+        result_of_run_id: UUID | None = None,
     ) -> OutboxEntry:
         """Store a reply with a new ``client_msg_id`` and send it (``createMessage``).
 
@@ -520,6 +533,9 @@ class Outbox:
                 example ``feature_disabled`` or ``forbidden``) fails at once instead of staying
                 pending: sent again later, it would add a second answer next to the caller's
                 fallback without the attachments.
+            result_of_run_id: The ended run whose result this message brings (28 19.2). It goes
+                out with the token of that run; when the token is missing or the server refuses
+                the message with it, the same message goes out as one of no run, never twice.
 
         Returns:
             The entry after the send attempt: ``sent`` (with `OutboxEntry.created`),
@@ -546,6 +562,8 @@ class Outbox:
             body.components = list(components)
         if attachment_file_ids:
             body.attachment_file_ids = list(attachment_file_ids)
+        if result_of_run_id is not None:
+            body.result_of_run_id = result_of_run_id
         entry = OutboxEntry(
             entry_id=0,
             thread_id=thread_id,
@@ -554,7 +572,7 @@ class Outbox:
             payload=body.to_dict(),
             # Every write made inside a run goes out under that run's binding (09 4.7, 07 SR9),
             # also one into another thread that is not the run's reply.
-            run_id=run_id or self.client.bound_run,
+            run_id=run_id or result_of_run_id or self.client.bound_run,
             created_at=self._now(),
         )
         stored = await self.store.add(entry)
@@ -680,7 +698,10 @@ class Outbox:
         self, entry: OutboxEntry
     ) -> OutboxEntry:
         binding = await self._binding(entry)
+        plain = _without_run(entry)
         if binding is None:
+            if plain is not None:
+                return await self._send_plain(plain)
             return await self._fail(entry, "run_token_unavailable")
         replaced = False
         try:
@@ -694,11 +715,15 @@ class Outbox:
             if exc.reason == "invalid" and entry.run_id is not None and replaced:
                 # Refused with a token that was replaced meanwhile: out again with the current one.
                 return await self._send(entry)
+            if plain is not None:
+                return await self._send_plain(plain)
             # invalid or run_inactive: the token of the run is no longer usable (07 SR9).
             return await self._fail(entry, exc.code, exc)
         except ProblemError as exc:
             # 409 request_in_progress: the original request with this key may still complete,
             # so the entry waits and goes out again with the same key (06 7).
+            if plain is not None and (_permanent(entry, exc) or exc.status == _FORBIDDEN):
+                return await self._send_plain(plain)
             if _permanent(entry, exc):
                 return await self._fail(entry, exc.code, exc)
             _LOG.info("outbox entry %d stays pending code=%s", entry.entry_id, exc.code)
@@ -710,6 +735,10 @@ class Outbox:
         self._sent_since_round = True
         created = result if isinstance(result, Message) else None
         return replace(entry, state=OutboxState.SENT, created=created)
+
+    async def _send_plain(self, plain: OutboxEntry) -> OutboxEntry:
+        _LOG.info("outbox entry %d goes out without the run of its result", plain.entry_id)
+        return await self._send(plain)
 
     async def _call(self, entry: OutboxEntry) -> Any:
         if entry.kind == _MESSAGE:

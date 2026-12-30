@@ -20,10 +20,11 @@ import os
 import re
 import stat
 import tempfile
+import time
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from bothy_sdk.cloud import (
@@ -35,13 +36,30 @@ from bothy_sdk.cloud import (
     session_links,
     unreported,
 )
+from bothy_sdk.errors import ProblemError
+from bothy_sdk.generated.api.runs import get_run
+from bothy_sdk.generated.models import Run, RunState
 from bothy_sdk.ids import uuid7
 
-__all__ = ["Book", "Desk", "Mark", "thread_message"]
+if TYPE_CHECKING:
+    from bothy_sdk.adapter import Adapter
+
+__all__ = ["RESULT_OF_RUN", "Book", "Desk", "Mark", "Post", "post_result", "thread_message"]
+
+RESULT_OF_RUN = "message.result_of_run"
+"""The feature of the discovery of a server that takes ``result_of_run_id`` (06 13)."""
+
+Post = Callable[[UUID, str, UUID, UUID | None], Awaitable[str | None]]
+"""Sends a text to a thread with its ``client_msg_id``, as the result of a run or of none.
+
+It returns the outbox state, or ``None`` when it is too early to send.
+"""
 
 _LOG = logging.getLogger("bothy_sdk")
 _ASK_SECONDS = 5.0
 _POST_MOST = 6000
+_END_WAIT = 600.0
+"""Seconds a result waits for the end of its run to reach the server."""
 _ORDER_ID = re.compile(r"[0-9a-f]{16}")
 
 
@@ -219,6 +237,52 @@ def _code(text: str) -> str:
     return "`" + (text.replace("`", "'").strip() or "-") + "`"
 
 
+def _only_run(view: Mapping[str, Any]) -> UUID | None:
+    """The run an order speaks for: the one that gave it, if no other wrote to its session.
+
+    The words of another run can come from other persons, so their result speaks for no run. A
+    service that does not name the writers (``fed_by``) is older; its results speak for none.
+    """
+    run = view.get("run")
+    if not isinstance(run, str) or view.get("fed_by") != [run]:
+        return None
+    try:
+        return UUID(run)
+    except ValueError:
+        return None
+
+
+async def post_result(
+    adapter: Adapter, thread: UUID, text: str, client_msg_id: UUID, run: UUID | None
+) -> str | None:
+    """Post the result of an order in its thread, outside every run, once per ``client_msg_id``.
+
+    Args:
+        adapter: The connected adapter.
+        thread: The thread.
+        text: The message.
+        client_msg_id: Its UUIDv7, stored before.
+        run: The ended run whose result it is; it is named when the server takes that (28 19.2).
+
+    Returns:
+        The state of the outbox entry, or ``None`` when the server has not yet heard of the end of
+        the run; nothing was sent then, and the next look tries again.
+    """
+    client = adapter.client
+    with client.unbound():
+        if run is not None and RESULT_OF_RUN not in ((await client.discover()).features or ()):
+            run = None
+        if run is not None and time.time() - (client_msg_id.int >> 80) / 1000 < _END_WAIT:
+            with contextlib.suppress(ProblemError):  # the server decides about the message itself
+                shown = await client.call_as(Run, get_run.asyncio_detailed, run_id=run)
+                if shown.state in (RunState.QUEUED, RunState.RUNNING):
+                    return None
+        entry = await adapter.outbox.send_message(
+            thread, text, client_msg_id=client_msg_id, result_of_run_id=run
+        )
+    return entry.state.value
+
+
 class Desk:
     """The books of a runtime and the results of ended runs.
 
@@ -302,13 +366,13 @@ class Desk:
     async def deliver(
         self,
         active: Callable[[], Collection[str]],
-        post: Callable[[UUID, str, UUID], Awaitable[str]],
+        post: Post,
     ) -> None:
         """Post what ended after its run; a thread whose run is active belongs to that run.
 
         Args:
             active: The runs this process works on or keeps a record of.
-            post: Sends one message with its ``client_msg_id`` and returns its outbox state.
+            post: Sends one message, see `Post`.
         """
         if not self.folder.is_dir():
             return
@@ -332,7 +396,7 @@ class Desk:
         book: Book,
         listed: list[Any],
         active: Callable[[], Collection[str]],
-        post: Callable[[UUID, str, UUID], Awaitable[str]],
+        post: Post,
     ) -> None:
         orders = await self.orders(book, listed)
         for view in orders:
@@ -352,7 +416,9 @@ class Desk:
             except RefusedError:  # it works again: a new end gets a new mark
                 continue
             text = await asyncio.to_thread(thread_message, answer)
-            state = await post(UUID(book.thread), text, UUID(mark.post))
+            state = await post(UUID(book.thread), text, UUID(mark.post), _only_run(answer))
+            if state is None:
+                continue
             mark.done = True
             book.save()
             self.note("cloud_result_posted", thread_id=book.thread, order=order, state=state)
@@ -372,7 +438,7 @@ class Desk:
     async def run(
         self,
         active: Callable[[], Collection[str]],
-        post: Callable[[UUID, str, UUID], Awaitable[str]],
+        post: Post,
     ) -> None:
         """Deliver at every interval until cancelled."""
         while True:
