@@ -6,6 +6,7 @@ It runs only for the time of a test, in the folder of the test, against the fake
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -270,7 +271,9 @@ def test_another_user_gets_no_answer(monkeypatch: pytest.MonkeyPatch) -> None:
             theirs.sendall(b'{"op": "list"}\n')
             made.finish_request(ours, "")  # type: ignore[arg-type]
             ours.close()
-            assert theirs.recv(10) == b""
+            # The request stays unread. Linux then resets the connection, macOS ends it.
+            with contextlib.suppress(ConnectionResetError):
+                assert theirs.recv(10) == b""
 
 
 def test_an_error_inside_does_not_show_its_text() -> None:

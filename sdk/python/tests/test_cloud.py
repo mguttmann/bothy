@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import logging
 import shutil
+import socketserver
 import subprocess
 import tempfile
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -264,3 +267,21 @@ def test_no_text_of_the_session_leaves_its_block(cloud: FakeCloud) -> None:
     assert "````text\n```\n@alex" in text
     with pytest.raises(RefusedError):
         ask(cloud.folder / "service.sock", {"op": "status", "order": "x"}, 5.0)
+
+
+def test_a_connection_that_is_closed_unread_is_no_answer() -> None:
+    """The service closes so on another user: a reset on Linux, a plain end on macOS."""
+
+    class Closes(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            time.sleep(0.05)  # the request is there and stays unread
+
+    folder = Path(tempfile.mkdtemp(prefix="cl-", dir="/tmp"))
+    try:
+        with socketserver.UnixStreamServer(str(folder / "s"), Closes) as server:
+            threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+            with pytest.raises(SilentError):
+                ask(folder / "s", {"op": "list"}, 5.0)
+            server.shutdown()
+    finally:
+        shutil.rmtree(folder)
