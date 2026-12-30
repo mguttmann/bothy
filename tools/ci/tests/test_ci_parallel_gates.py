@@ -115,7 +115,7 @@ def test_the_tools_tests_run_with_no_component_and_every_area() -> None:
 
 @pytest.mark.parametrize("job", sorted(set(COMPONENT_TESTS) - SHARDED))
 def test_component_tests_leave_the_tools_suite_to_its_job(job: str) -> None:
-    [args] = _make_args(job)
+    [args] = [a for a in _make_args(job) if "test" in a]
     assert args[:2] == ["test", "coverage"]
     assert "AREAS=none" in args
 
@@ -325,6 +325,67 @@ def test_every_sdk_and_plugin_project_runs_in_exactly_one_job(tmp_path: Path) ->
     every = _tested_projects(_dry_run("test", components, "AREAS=none"))
     assert {"sdk/python", "sdk/typescript", "plugins/hermes-adapter"} < set(every)
     assert sorted(tested) == sorted(every)
+
+
+# --- the parts of the app tests ------------------------------------------------------------------
+
+
+def _app_tests(out: str) -> list[str]:
+    """What a dry run of `make test coverage` tests: the members, the Gradle modules, the tests of
+    the Windows runners, and (with the prefix `coverage `) the members the threshold reads."""
+    found: list[str] = []
+    for loop, body in re.findall(r"for [pmt] in ([^;]*); do(.*?)done", out, re.DOTALL):
+        if " test --coverage" in body or "testDebugUnitTest" in body or "sh $t" in body:
+            found += loop.split()
+        elif "lcov_filter.py" in body:
+            found += [f"coverage {p}" for p in loop.split()]
+    return found
+
+
+def test_every_app_test_runs_in_exactly_one_part(tmp_path: Path) -> None:
+    """The parts of test (apps) together test what `make test coverage` tests for the apps: the
+    step of each part runs here with a `make` that records its arguments."""
+    job = _jobs()["test-apps"]
+    assert job["name"] == "test (apps, ${{ matrix.part }})"
+    assert job["strategy"]["fail-fast"] is False
+    parts = job["strategy"]["matrix"]["part"]
+    [step] = [s for s in job["steps"] if "make test" in str(s.get("run"))]
+    assert step["env"]["PART"] == "${{ matrix.part }}"
+    fake = tmp_path / "make"
+    fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
+    fake.chmod(0o755)
+    tested: list[str] = []
+    for part in parts:
+        args = subprocess.run(  # nosec B603 B607 - the workflow's own step
+            ["bash", "-e", "-c", str(step["run"])],
+            env={"PATH": f"{tmp_path}:/usr/bin:/bin", "COMPONENTS": "apps", "PART": part},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        assert args[:2] == ["test", "coverage"]
+        own = _app_tests(_dry_run(*args))
+        assert own, part
+        tested += own
+    every = _app_tests(_dry_run("test", "coverage", "COMPONENTS=apps", "AREAS=none"))
+    members = {str(p.parent.relative_to(REPO)) for p in REPO.glob("apps/*/pubspec.yaml")}
+    assert members <= set(every)
+    assert {f"coverage {m}" for m in members} <= set(every)
+    assert "packages/bothy_viz/harness" in every, "the nested member"
+    assert any("/android/" in t for t in every), "the JVM tests"
+    assert any(t.endswith("run_tests.sh") for t in every), "the Windows runner tests"
+    assert sorted(tested) == sorted(every)
+
+
+def test_the_steps_of_one_part_name_a_part_that_runs() -> None:
+    """The Android locks, Gradle's cache and the console's browser tests belong to one part."""
+    job = _jobs()["test-apps"]
+    only = "matrix.part == 'others'"
+    assert "others" in job["strategy"]["matrix"]["part"]
+    guarded = [str(s["run"]).split()[:2] for s in job["steps"] if s.get("if") == only]
+    assert guarded == [["sh", "apps/client/tool/android_locks.sh"], ["make", "console-web-test"]]
+    [toolchain] = [s for s in job["steps"] if "toolchain" in str(s.get("uses"))]
+    assert toolchain["with"]["gradle-cache"] == f"${{{{ {only} }}}}"
 
 
 @pytest.mark.parametrize("job", sorted(ADAPTER_JOBS))

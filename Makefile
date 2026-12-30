@@ -51,8 +51,8 @@ GO_SHARD_RECORD ?= .cache/go-shard/go-shard.txt
 # `make test` then runs only the test files tools/ci/py_shards.py assigns to shard I, without the
 # coverage threshold, which the merge of the shards checks; empty runs every project whole.
 PY_TEST_SHARD ?=
-# Python and TypeScript projects a run leaves out, for a CI job whose neighbour runs them
-# ("test (SDKs and plugins)"); a new project is in no such list, so it runs.
+# Python and TypeScript projects and Dart members a run leaves out, for a CI job whose neighbour
+# runs them ("test (SDKs and plugins)", "test (apps)"); a new one is in no such list, so it runs.
 SKIP_PROJECTS ?=
 # Build tags of `make test` (G8 response validation); the shard split lists packages with them.
 GO_TEST_TAGS := contract_validate
@@ -140,7 +140,7 @@ GO_MODS := $(patsubst %/,%,$(sort $(dir $(shell git ls-files -- 'services/*go.mo
 GO_CROSS_MODULES := services/host
 GO_CROSS_OS := linux darwin windows
 # Members of the Dart workspace; the root pubspec.yaml is the workspace itself, not a member.
-DART_PKGS := $(filter-out .,$(patsubst %/,%,$(sort $(dir $(shell git ls-files -- 'apps/*pubspec.yaml' 'packages/*pubspec.yaml' 2>/dev/null)))))
+DART_PKGS := $(filter-out . $(SKIP_PROJECTS),$(patsubst %/,%,$(sort $(dir $(shell git ls-files -- 'apps/*pubspec.yaml' 'packages/*pubspec.yaml' 2>/dev/null)))))
 # Generated Dart files: out of the format check, the doc and style lint (root
 # analysis_options.yaml) and coverage (tools/ci/lcov_filter.py); docs/DECISIONS.md D-M4-01-4.
 # Gradle modules of the Dart members with JVM tests (brief M5-01): <member>/android/<module>

@@ -24,10 +24,13 @@ emulator processes it started (tools/ci/device_leftovers.py). The system `ios`
 `--system ios`, or on a Mac without `--system` after the `macos` ones; `--system macos` skips them
 (PL/44). The system `ios-minimum` holds the commands for the simulator of the oldest iOS version
 the app supports; they run only with `--system ios-minimum` on a macOS host, never otherwise,
-because that runtime must be installed first (plan row V3-86). The CI jobs `apps-macos`
-(`--system macos`), `apps-ios` (`--system ios`), `apps-ios-minimum` (`--system ios-minimum`, all
-three macos-15), `apps-windows` (windows-2025) and `apps-android` (ubuntu-24.04 with an emulator)
-call it; it is not part of `make gates`, because it needs a desktop session or a device.
+because that runtime must be installed first (plan row V3-86). `--system ios --part <name>` runs
+one part of the `ios` commands (IOS_PARTS, CI-APPS-SPLIT/3); all parts together run every command,
+and without `--part` they all run. The CI jobs `apps-macos`
+(`--system macos`), `apps-ios` (`--system ios`, one job per part), `apps-ios-minimum`
+(`--system ios-minimum`, all three macos-15), `apps-windows` (windows-2025) and `apps-android`
+(ubuntu-24.04 with an emulator) call it; it is not part of `make gates`, because it needs a
+desktop session or a device.
 
 Before the first command, the SQLite libraries of the system that the build hook of `sqlite3` would
 download without a check go into the hook's cache (tools/ci/native_assets.py,
@@ -54,6 +57,7 @@ command `ANDROID_START_ATTEMPTS` times, because the adb connection to the emulat
 then while the app starts (FAPS/1). A failed test never runs again.
 
 Usage: apps_platform.py [--root <repository>] [--system macos|windows|android|ios|ios-minimum]
+                        [--part others|share]
 Exit 0 when every command that was to run passed (or nothing was to run), 1 when one failed or
 the Android target is ambiguous, 2 when a `platform-tests.json` is invalid.
 """
@@ -88,6 +92,21 @@ IOS = "ios"
 # The entries that run on the simulator of the minimum iOS version (V3-86): only with
 # `--system ios-minimum`, in the job apps-ios-minimum, which selects that runtime first.
 IOS_MINIMUM = "ios-minimum"
+# The parts of the `ios` commands, which the job apps-ios runs at the same time (CI-APPS-SPLIT/3):
+# each part names the commands it runs, and OTHERS runs every command that no part names, so a new
+# command needs no entry here. The commands of EVERY_PART (the Swift package lock before and after
+# the builds) run in each part, because each part builds in a checkout of its own.
+IOS_PARTS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "share": (
+        ("sh", "tool/run_share_device_tests.sh", "ios"),
+        ("sh", "darwin/run_ios_sim_tests.sh"),
+    ),
+}
+OTHERS = "others"
+EVERY_PART = (
+    ("sh", "tool/swiftpm_locked.sh", "resolve", "ios"),
+    ("sh", "tool/swiftpm_locked.sh", "unchanged", "ios"),
+)
 _PLATFORMS = {"darwin": "macos", "win32": "windows"}
 
 
@@ -120,6 +139,19 @@ def load(path: Path) -> dict[str, list[list[str]]]:
                     f"{system}: every command is a non-empty list of strings, not {command!r}"
                 )
     return data
+
+
+def part_commands(commands: list[list[str]], part: str | None) -> list[list[str]]:
+    """The `ios` commands of `part` in their order; every command when `part` is None."""
+    if part is None:
+        return commands
+    named = {command for own in IOS_PARTS.values() for command in own}
+    return [
+        command
+        for command in commands
+        if tuple(command) in EVERY_PART
+        or (tuple(command) not in named if part == OTHERS else tuple(command) in IOS_PARTS[part])
+    ]
 
 
 def android_devices() -> int:
@@ -539,7 +571,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the platform tests of the host system.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--system", choices=[*SYSTEMS, "linux"], default=None)
+    parser.add_argument("--part", choices=[OTHERS, *IOS_PARTS], default=None)
     args = parser.parse_args(argv)
+    if args.part is not None and args.system != IOS:
+        parser.error(f"--part needs --system {IOS}")
     since = time.time()
     names = ("SIGTERM", "SIGHUP")
     signals = [getattr(signal, n) for n in names if hasattr(signal, n)]
@@ -571,7 +606,10 @@ def _main(args: argparse.Namespace) -> int:
     for file in files:
         rel = file.relative_to(args.root).as_posix()
         try:
-            plans.append((file.parent.relative_to(args.root).as_posix(), file.parent, load(file)))
+            tests = load(file)
+            if IOS in tests:
+                tests[IOS] = part_commands(tests[IOS], args.part)
+            plans.append((file.parent.relative_to(args.root).as_posix(), file.parent, tests))
         except (PlatformTestsError, json.JSONDecodeError) as exc:
             print(f"apps-platform: {rel}: {exc}", file=sys.stderr)
             return 2

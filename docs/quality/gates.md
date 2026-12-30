@@ -24,7 +24,8 @@ chapter 23, section 11.
 
 `make gates` runs in seven jobs at the same time, each with every toolchain, the Go, npm, uv and
 pub caches and the cache of the pinned binaries (the server tests as a matrix of shards, followed
-by `test (server coverage)` with Go alone, the SDKs and plugins as a matrix of two parts), and in
+by `test (server coverage)` with Go alone, the apps and the SDKs and plugins as a matrix of two
+parts each), and in
 the shards of the Hermes adapter's suite with `test (Hermes adapter coverage)` after them, which
 need uv alone; together they run every target of `make gates`
 once for the components of the plan, the tests split by component
@@ -39,7 +40,8 @@ once for the components of the plan, the tests split by component
 | `test (server, shard I of N)` | `test COMPONENTS=server AREAS=none GO_TEST_SHARD=I/N`, one job per shard of a matrix | when the plan needs it |
 | `test (server coverage)` | `-o test coverage COMPONENTS=server AREAS=none` on the merged profiles of the shards | when the plan needs it |
 | `test (server contract)` | `contract-test COMPONENTS=server AREAS=none`, beside the shards | when the plan needs it |
-| `test (apps)` | `test coverage console-web-test COMPONENTS=apps AREAS=none` (Dart and JVM, then the console's browser adapter tests in Chrome) | when the plan needs it |
+| `test (apps, client)` | `test coverage COMPONENTS=apps AREAS=none DART_PKGS=apps/client JVM_TEST_MODULES= RUNNER_TESTS=`: the Dart tests of `apps/client` | when the plan needs it |
+| `test (apps, others)` | `test coverage COMPONENTS=apps AREAS=none SKIP_PROJECTS=apps/client`: every other member of the Dart workspace, the JVM tests and the tests of the Windows runner code; then `console-web-test`, the console's browser adapter tests in Chrome | when the plan needs it |
 | `test (SDKs and plugins, claude-code-runner)` | `test coverage` for the planned `sdk-python`, `sdk-typescript`, `plugins` with `AREAS=none PY_PROJECTS=plugins/claude-code-runner TS_PROJECTS=` | when the plan needs it |
 | `test (SDKs and plugins, others)` | the same targets with `SKIP_PROJECTS` naming the Claude Code runner and the Hermes adapter: every other project | when the plan needs it |
 | `test (Hermes adapter, shard I of N)` | `test COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS= PY_TEST_SHARD=I/N`, one job per shard of a matrix | when the plan needs it |
@@ -144,6 +146,21 @@ cancelled shard makes `ci-ok` red. Locally `make test` runs the suite in one run
 one shard. To refresh the durations, run `tools/ci/py_shards.py timings` on the `junit.xml` files
 in the artifacts `py-shard-<I>` of a run.
 
+`test (apps)` runs in two parts, `client` and `others` (docs/decisions.d/CI-APPS-SPLIT.md). Each
+member of the Dart workspace runs whole in one part, so its coverage threshold reads the same
+report as in one run and nothing is merged. `others` leaves out only `apps/client`, so a new member
+runs there without an entry; `tools/ci/tests/test_ci_parallel_gates.py` compares both parts with
+`make test coverage`.
+
+`apps (iOS)` runs in two parts of the `ios` entries of the `platform-tests.json` files
+(`apps_platform.py --system ios --part <part>`): `share` runs the entries that `IOS_PARTS` names
+(the device tests of sharing and the simulator tests of `device_key`), `others` every entry that no
+part names. Both resolve and check the Swift package lock. `tools/ci/tests/test_apps_platform_parts.py`
+fails when an entry runs in no part or in two. `apps (macOS)` and `apps (Windows)` stay one job:
+most integration tests share one app build in `integration_test/desktop_suite_test.dart`.
+GitHub runs five macOS jobs at once; a pull request with the full plan starts four of `ci.yml`
+and the Swift entry of `codeql.yml`, and a change of the release steps adds its trials.
+
 ## Jobs a change needs
 
 One plan decides which jobs a change needs: `tools/ci/components.py ci-plan`, the component map
@@ -170,9 +187,9 @@ queue, a push to `main`, a manual run and a release keep the plans below, which 
 
 | Jobs | Run when the change touches |
 |---|---|
-| `test (server)` (all shards, `test (server coverage)` and `test (server contract)`), `test (apps)`, `test (SDKs and plugins)` (both parts) | their component in the component map (`server`; `apps`; `sdk-python`, `sdk-typescript` or `plugins`) |
+| `test (server)` (all shards, `test (server coverage)` and `test (server contract)`), `test (apps)` and `test (SDKs and plugins)` (both parts of each) | their component in the component map (`server`; `apps`; `sdk-python`, `sdk-typescript` or `plugins`) |
 | `test (Hermes adapter)` (all shards and `test (Hermes adapter coverage)`) | the component `sdk-python` or `plugins`; the lane above |
-| `apps (macOS)`, `apps (iOS)`, `apps (iOS minimum)`, `apps (Windows)`, `apps (Android API 26)`, `apps (Android API 36)` | `apps/`, `packages/` (with the native code of the members), the root `pubspec.yaml` (Flutter pin) or `pubspec.lock`; the Android jobs only in the public phase. Other inputs of the component `apps` (`design/`, the SLO generator, `analysis_options.yaml`, `tools/arch-check/`) feed the Dart gates and committed generated files under `packages/`, which `test (apps)` checks |
+| `apps (macOS)`, `apps (iOS)` (both parts), `apps (iOS minimum)`, `apps (Windows)`, `apps (Android API 26)`, `apps (Android API 36)` | `apps/`, `packages/` (with the native code of the members), the root `pubspec.yaml` (Flutter pin) or `pubspec.lock`; the Android jobs only in the public phase. Other inputs of the component `apps` (`design/`, the SLO generator, `analysis_options.yaml`, `tools/arch-check/`) feed the Dart gates and committed generated files under `packages/`, which `test (apps)` checks |
 | `postgres-image (amd64)`, `postgres-image (arm64)` | what `bothy-postgres` is built and tested from: `services/server/images/bothy-postgres/`, `internal/`, `cmd/bothy-backupd/`, `migrations/`, `migrations.sha256`, `test/postgresimage/`, `go.mod`, `go.sum`, `VERSION` and `.golangci.yml` under `services/server/` |
 | `desktop trial (macOS)`, `desktop trial (Windows)` | the release steps of the desktop app (brief M7-12): `apps/distribution/`, `tools/distribution/` (but `hostdist.py` and its test), `apps/client/Makefile`, `.github/workflows/release.yml`, the branding tool and example, `apps/client/lib/app/branding.dart` (the version the app reports, which the trials check in the built app), and the runner files they package or sign (`DISTRIBUTION_FILES` in `tools/ci/components.py`); never for a shared input alone and never on `main`, because each builds the app twice on its own runner (docs/decisions.d/M7-12.md) |
 | `mobile trial (iOS)`, `mobile trial (Android)` | the release steps of the phone apps (brief M7-13): `apps/distribution/`, `tools/distribution/` (but `hostdist.py` and its test) and the files that shape the phone builds (`MOBILE_TRIAL_FILES` in `tools/ci/components.py`: `apps/client/Makefile`, the Gradle build file of the app, the Xcode project, the branding tool, example and `branding.dart`, `.github/workflows/release.yml`); never for a shared input alone and never on `main`: the unsigned iOS archive of a test publisher with its structure and entitlements checked, and the Android App Bundle signed with a throwaway upload key and verified (docs/decisions.d/M7-13.md) |
@@ -270,7 +287,7 @@ they run `test (Hermes adapter)`, D-HERMES-FAST-UPDATE-CI), and a maintainer squ
    run there; the scan of the pull request is the quality gate of its new code. The ruleset
    (`tools/ci/merge_queue.py ruleset`, values in `QUEUE_PARAMETERS`): squash, up to five pull
    requests per group (`max_entries_to_merge`), no minimum (`min_entries_to_merge`), two groups
-   built at a time (`max_entries_to_build`; each holds two macOS jobs), only the head of a group
+   built at a time (`max_entries_to_build`; each holds four macOS jobs), only the head of a group
    needs a green `ci-ok` (`grouping_strategy` `HEADGREEN`, one full run per batch), and a check
    that has not reported after 360 minutes (`check_response_timeout_minutes`) fails the group. When the run of a group fails, GitHub removes the pull request at its head
    from the queue and rebuilds the groups behind it without that pull request; the group in
@@ -828,7 +845,7 @@ or the pre-push hook:
 | `portability-trial` | the portability test end to end against the local trial release of the product (source `release-download`), plus a forced failure that must print state and logs before the cleanup and an unsigned image that must fail before `install.sh`; refuses to run under GitHub Actions (D-W-127) | build host, tickets that change `install.sh`, the bundle, `compose.yaml` or the test |
 | `tofu-vm-test` | the OpenTofu module `generic-vm` on a local VM: the product trial, a pinned Ubuntu cloud image in QEMU (KVM, HVF or TCG) with the rendered user data, the smoke probe against the stack, a second delivery over SSH that changes nothing, a wrong checksum and a wrong signature that stop the setup ([infra/tofu/test/generic-vm/README.md](../../infra/tofu/test/generic-vm/README.md)); needs QEMU on the build host and refuses to run under GitHub Actions (D-W-127) | build host, tickets that change `infra/tofu/modules/generic-vm` or the bundle |
 | `console-e2e` | SEC-T05: the web console of the server image under its CSP in Chromium, Firefox and WebKit against the Compose smoke stack (`tools/console-e2e`, M6-03) | CI job `console-e2e` of `ci.yml` (also run by `build-verify.yml`) when the plan lists it ("Jobs a change needs"), feeding `ci-ok` |
-| `console-web-test` | the console's browser adapter tests (`apps/console/test/web`, `@TestOn('browser')`: WebAuthn, sessionStorage, the Grafana iframe, IndexedDB of the terminal pins) in Chrome, which `make test` skips on the VM | CI job `test (apps)` of `ci.yml` (also run by `build-verify.yml`) in the same `make` call after `test coverage`, feeding `ci-ok` |
+| `console-web-test` | the console's browser adapter tests (`apps/console/test/web`, `@TestOn('browser')`: WebAuthn, sessionStorage, the Grafana iframe, IndexedDB of the terminal pins) in Chrome, which `make test` skips on the VM | CI job `test (apps, others)` of `ci.yml` (also run by `build-verify.yml`) in a step of its own after `test coverage`, feeding `ci-ok` |
 | `runner-real-cli` | level one of the runner's real-CLI suite: the Linux x64 package of the CLI version named in `plugins/claude-code-runner/tests/real_cli/ci_cli.py`, checked against its recorded integrity, runs the contract checks (version against the pin, `--help` flags, error texts, stream fields, `check-config`, the named pipe) and background sessions against the local stand-in for the API (no login, no model call); it refuses to run outside GitHub Actions, because a background session shares the CLI's supervisor with the host user's sessions (FIX-RUNNER-BG-NO-PROMPT) | CI job `test (adapters end to end)` |
 | `computer-e2e` | 27 15 row CU-T24 (CU-06): Fake-Claude's MCP client against the `bothy-computer-mcp` of the tree (`plugins/claude-code-runner/tests/computer_mcp`), then `services/server/test/terminal/e2e/computer` (build tag `computere2e`): the terminal stack with a desktop (host service with `host_service.computer_use`, the Linux test backend in Xvfb, the fixture app) and a runner machine (the runner with `runner.computer_use` and a scripted Fake-Claude); enable, open, click, type, zoom with pixel checks, lock and unlock, `stopComputerSession`, no key pressed, no image byte on the server; needs Go, uv and a Docker-compatible runtime | CI job `test (adapters end to end)` |
 | `alert-e2e` | 17 10: the alert path end to end against the Compose smoke stack with the profile `observability` (`tools/observability/alert_e2e.py`, M7-20): Alertmanager refuses to start without its URL files, the owner sets up the channel "Operations", app and incoming webhook with step-up, `alert-setup.sh` writes the URLs, a test rule fires and resolves; the channel shows firing and resolved messages with origin `app`, the external stub gets only the `page` alert, the heartbeat stub the Watchdog | before a release and on a change of `infra/observability/alertmanager`, `infra/compose/alert-setup.sh` or the incoming webhooks; locally, needs `make image`; most of its run time is the `group_interval` of Alertmanager before the resolved message |

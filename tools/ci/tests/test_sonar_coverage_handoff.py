@@ -27,7 +27,7 @@ SONAR_ARTIFACT = "sonar-coverage"
 # SonarQube reads); test-server-coverage merges the reports of the shards of test-server.
 TEST_JOBS = {
     "test-server-coverage": "server",
-    "test-apps": "apps",
+    "test-apps": "apps-${{ matrix.part }}",
     "test-sdk-plugins": "sdk-plugins-${{ matrix.part }}",
     # The merged report of the shards of test-hermes-adapter (tools/ci/py_shards.py).
     "test-hermes-adapter-coverage": "hermes-adapter",
