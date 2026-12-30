@@ -121,6 +121,7 @@ def _timings(args: argparse.Namespace) -> int:
     modules = {f.removesuffix(".py").replace("/", "."): f for f in args.files}
     seconds: Counter[str] = Counter()
     for report in args.reports:
+        # The XML is a report pytest wrote in this checkout, no outside input.
         for case in ET.parse(report).iter("testcase"):  # noqa: S314  # nosec B314
             name = case.attrib["classname"]
             [file] = [f for m, f in modules.items() if f"{name}.".startswith(f"{m}.")]
