@@ -582,8 +582,8 @@ jobs:
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-sdk-plugins ')
     runs-on: ubuntu-24.04
     # The Hermes adapter suite against the pinned Hermes takes most of the job (D-HAM-6); the
-    # limit is about one and a half times its longest passing run (RED-RUNS-1128/1).
-    timeout-minutes: 110
+    # limit is about one and a half times its longest passing run (RED-RUNS-1128/4).
+    timeout-minutes: 155
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -657,8 +657,8 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-hermes-adapter ')
     runs-on: ubuntu-24.04
-    # The adapter suite is most of test (SDKs and plugins), so the same limit (RED-RUNS-1128/1).
-    timeout-minutes: 110
+    # The adapter suite is most of test (SDKs and plugins), so the same limit (RED-RUNS-1128/4).
+    timeout-minutes: 155
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
