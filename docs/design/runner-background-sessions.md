@@ -1007,7 +1007,7 @@ carries (item 32, reproduced with an SSH agent socket). Decided:
       `runner.poll_interval`, and the model's first tool call of that answer needs a request.
       In a team run another agent's input started, that agent's text stands in the same first
       message as the real list, above it. The runner puts its check last and the check says
-      that nothing above it counts; that the model keeps to it is not enforced.
+      that nothing above it in that message counts; that the model keeps to it is not enforced.
       The model's check rests on the model: it is told to compute the digest with a tool and
       to count each code once, and a session without a tool that computes it treats every
       follow-up as a relayed message.

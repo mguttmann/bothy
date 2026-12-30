@@ -31,6 +31,7 @@ from claude_code_runner.computer import COMPUTER_PROMPT, ComputerPaths, mark_lef
 
 from .conftest import BACKGROUND, LogLines, World
 from .test_bg_sessions import launches
+from .test_team import team_run
 
 pytestmark = pytest.mark.anyio
 
@@ -337,6 +338,22 @@ async def test_a_left_transcript_is_named_in_the_next_run(world: World) -> None:
     assert json.dumps(cause("computer_transcript_left"))[1:-1] in patches
     assert not any(path.exists() for path in planted)
     assert not (world.state / "computer" / "left" / f"{first.thread_id}.json").exists()
+
+
+async def test_a_run_a_member_started_lists_no_desktops(
+    bg_world: World, computer_server: dict[str, Any]
+) -> None:
+    """The run has an owner for its codes, but no person asked for it (`_computer_list`)."""
+    world = bg_world
+    world.fake.world.tool_class = "host"
+    world.scenario(fixture="plain")
+    await world.start(_config(world, **BACKGROUND))
+    run = await team_run(world, "@web open the desktop", source="member")
+    assert await world.ended(run.run_id) == "completed"
+    [launch] = launches(world)
+    assert "Owner check of this run" in launch["prompt"]
+    assert "--mcp-config" in launch["argv"]  # the tools are there, only the list is missing
+    assert computer_server["seen"] == []
 
 
 async def test_background_session_gets_the_file_and_is_removed(

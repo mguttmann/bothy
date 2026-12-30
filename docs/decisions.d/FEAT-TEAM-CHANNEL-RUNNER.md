@@ -22,7 +22,9 @@ cannot read the runner process's memory or forge the server's data of a message.
 
 Amended on 2026-12-30 by [FIX-RUNNER-TEAM-OWNER-CODES](FIX-RUNNER-TEAM-OWNER-CODES.md): it
 replaces D-TEAM-RUNNER-3, so a run a member's input started has an owner check in background mode.
-The note of D-TEAM-RUNNER-9 stays for such a run without one. In the reason of D-TEAM-RUNNER-5
+The note of D-TEAM-RUNNER-9 stays for such a run without one; its evidence
+`test_a_run_a_member_started_has_no_owner_check` is now
+`test_print_mode_has_no_owner_code_in_a_run_a_member_started`. In the reason of D-TEAM-RUNNER-5
 the `sub` of a follow-up's token still grants nothing.
 
 Open minors (red team, round 1; for the next run in this area): no scenario for a team run of a

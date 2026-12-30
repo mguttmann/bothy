@@ -337,9 +337,23 @@ def member_lead_in(message: Any, facts: AgentTeamFacts | None) -> str:
     return f"{lead} {note}" if note else lead
 
 
-def team_note(message: Any, facts: AgentTeamFacts | None) -> str:
-    """For a person's follow-up into a team run: whether it addresses the member (or ``""``)."""
-    note = _addressed(facts, str(getattr(message, "content_md", "") or ""))
+def team_note(message: Any, facts: AgentTeamFacts | None, *, member_started: bool = False) -> str:
+    """For a person's follow-up into a team run: whether it addresses the member (or ``""``).
+
+    In a run a member's input started, the owner check counts a bare yes by this note, so a
+    message the person wrote in the work thread itself is told from the server's copy of a team
+    channel message, which is always silent (09 3.9.2). A silent message counts as a copy.
+    """
+    text = str(getattr(message, "content_md", "") or "")
+    direct = member_started and getattr(message, "silent", None) is False
+    if direct and not _mentions_own(facts, text):
+        own = _own_handles(facts)
+        you = f" (@{own[0]})" if own else ""
+        return (
+            f"Team channel: It was written in your work thread{you}, so it is meant for you: if "
+            f"it asks you for something, answer it, never with {SILENT_REPLY}."
+        )
+    note = _addressed(facts, text)
     return f"Team channel: {note}" if note else ""
 
 

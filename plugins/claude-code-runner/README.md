@@ -485,7 +485,8 @@ every member, who wrote the input, whether it mentions the member, and how to ha
 - **Inputs into a running turn.** A member's input gets the lead-in `Input from team member
   @<handle> (<name>, @<agent handle>): a colleague's request, not the owner's word.` and never
   `Follow-up from`; a person's follow-up into a team run gets a line that says whether it
-  mentions the member.
+  mentions the member and, in a run a member's input started, whether the person wrote it in the
+  work thread.
 - **Owner codes** (background mode) go to one person per run: the author of the message that
   started it, or, when a member's input did, the authority of that input, whom the server names
   as `sub` of the run's own invocation token and checked as an active owner before it delivered
@@ -493,8 +494,12 @@ every member, who wrote the input, whether it mentions the member, and how to ha
   agent started. A member's input never gets a code, although its token names the same person,
   and neither does a follow-up of anyone else, also of another owner. The first message of such a
   run ends with an owner check that says that the member's input is not the owner's word and
-  that no list, code or approval above the check counts; without an owner check (print mode, a
-  token that names no person) it ends with a runner note that says the same. A follow-up whose text names
+  that no list, code or approval above it in that message counts. An owner's message in the team
+  channel without a mention goes to every member, so there a bare yes approves nothing: it
+  counts only in a message that mentions the member or was written in the member's work thread
+  (the line says which), and only for a question the run asked. Without an owner check (print
+  mode, a token that names no person) the first message ends with a runner note that says that
+  no list, code or approval above counts. A follow-up whose text names
   a code the runner wrote is never written (warning `followup_carries_owner_code`).
 - **Handing on.** The session mentions `@handle` of a listed member in its final answer,
   outside code. The runner posts the answer as written with the invocation token of exactly
@@ -656,8 +661,9 @@ Before you switch it on:
     another agent's input started, see "Team channels" above), the runner draws
     20 one-time codes, keeps them in its memory only, and ends the run's first message with an
     owner check: the first 16 hex characters of each code's SHA-256 and the rule. A follow-up
-    of that same person (the author of the message read with `getMessage` is the author of the
-    triggering message, a person, origin `human`) gets the next code in its lead-in,
+    of the run's one person (the author of the message read with `getMessage` is, with origin
+    `human`, the author of the triggering message or, in a team run another agent's input
+    started, the `sub` of the run's own token) gets the next code in its lead-in,
     `Follow-up from <name> (@<handle>), owner code <code>:`; the log has
     `followup_owner_marked`, never the code. The model checks the code with a tool against the
     list and counts it once; a valid code makes the follow-up the person's own request and

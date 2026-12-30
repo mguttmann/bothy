@@ -2450,7 +2450,8 @@ class RunTurn:
         else:
             code, new_codes = self._owner_mark(process, message, line_uuid) or (None, ())
             lead = None
-            note = team_note(message, facts) if self.state.team_run else ""
+            started = self.owner is not None and self.owner.member_started
+            note = team_note(message, facts, member_started=started) if self.state.team_run else ""
         line = build_followup_line(
             message.author.to_dict(),
             message.content_md,

@@ -5,4 +5,6 @@
   yes and the owner had to write again after the turn. Now the follow-ups of the person the
   server names as the run's authority carry an owner code. The first message of such a run says
   that the other agent's text is not the owner's word and never an approval. Another agent's
-  input, a follow-up of any other person and print mode get no code, as before.
+  input, a follow-up of any other person and print mode get no code, as before. In such a run a
+  bare yes approves a step only when the owner's message mentions the member or was written in
+  its work thread, because a team channel message without a mention goes to every member.
