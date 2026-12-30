@@ -252,7 +252,9 @@ def _check_work(texts: Mapping[str, str]) -> None:
 
 def _read(path: Path) -> dict[str, Any]:
     try:
-        with path.open("rb") as file:
+        # The path of --config comes from the operator's start command, never from a model
+        # (D-CA-06-67).
+        with path.open("rb") as file:  # NOSONAR
             found = os.fstat(file.fileno())
             if found.st_uid != os.getuid() or found.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
                 raise ConfigError("the file must belong to this user, and only they may write it")

@@ -48,7 +48,9 @@ def _become(end: float, mode: str, names: str, program: str) -> NoReturn:
     signal.signal(signal.SIGHUP, signal.SIG_DFL)
     signal.alarm(left)
     environment = {name: os.environ[name] for name in names.split(",") if name}
-    os.execve(program, sys.argv[5:], environment)  # noqa: S606  # nosec B606 - argument list, no shell
+    # The service itself starts this file and gives the program and an argument list, no shell
+    # reads them (D-CA-03-9).
+    os.execve(program, sys.argv[5:], environment)  # noqa: S606  # nosec B606  # NOSONAR
 
 
 if __name__ == "__main__":

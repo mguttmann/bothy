@@ -397,7 +397,7 @@ def _write(path: Path, line: Mapping[str, Any]) -> None:
     # (suppressed below, D-CA-10-15).
     if path.exists() and path.stat().st_size > _LOG_BYTES:  # NOSONAR
         path.replace(path.with_name(path.name + ".1"))  # NOSONAR
-    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)  # NOSONAR
     try:
         os.write(handle, json.dumps(dict(line)).encode() + b"\n")
     finally:
