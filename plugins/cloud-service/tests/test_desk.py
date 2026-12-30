@@ -226,8 +226,10 @@ def test_a_secret_in_a_folder_or_a_further_repository_is_refused(
         (folder / "inner" / name).unlink()
     shut = folder / FAKE
     shut.mkdir(mode=0o000)
-    refused_secret(service, service.start, files=[str(folder)])
-    shut.rmdir()
+    try:
+        refused_secret(service, service.start, files=[str(folder)])
+    finally:
+        shut.rmdir()
     for other in ({"repository": FAKE, "base": "main"}, {"repository": "example", "base": FAKE}):
         assert "'others'" in refused_secret(service, service.start, others=[other])
     assert service.order(service.start(files=[str(folder)])).files == (
@@ -418,13 +420,15 @@ secrets.zip.bak token.1
 terraform.tfstate terraform.tfstate.backup prod.tfstate.1699000000.backup cookies.txt
 site_cookies.json login.json pwd.txt dotenv dotenv.txt rclone.conf wg0.conf wg0.conf.bak
 wg-home.conf wireguard.conf PassWord.txt myPassWord.json
+terraform.tfvars prod.auto.tfvars terraform.tfvars.json prod.auto.tfvars.json x.tfvars.bak
+terraform.tfvars.example prod.tfvars.sample
 """
 LOGINS = _LOGINS.split()
 _MATERIAL = """
 token_test.go auth.py auth.py.bak secret_store.dart credentials.ts env.sh auth.md
 token-rules.md.old auth-flow.png fix-auth.diff secrets.tf author.txt authority.json
 environment.yaml tokenizer.json keyboard.json monkey.txt config.yaml secretary.txt envelope.json
-report.pdf main.tf versions.tf.json blogins.json login.py cookies.md nginx.conf
+report.pdf main.tf variables.tf versions.tf.json blogins.json login.py cookies.md nginx.conf
 """
 MATERIAL = _MATERIAL.split()
 

@@ -693,7 +693,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T157 | `check` with a service that is ready, missing, silent, blocked or full | one line with the one reason (19.6) |
 | CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; without the key as before (19.6) |
 | CA-T159 | A script with CRLF in a further repository, the main one with `text` and `eol` attributes; a rebuilt machine | the same bytes after `git am --keep-cr` and after `restore` (18.7) |
-| CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings, with capitals inside a word, state of Terraform, settings of rclone and WireGuard; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
+| CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings, with capitals inside a word, state and values of Terraform, settings of rclone and WireGuard; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
 
 ## 14. Tickets
 
@@ -1534,8 +1534,9 @@ environment.
     - Source code, documents and pictures may go, by their ending: `auth.py`, `token_test.go`,
       `secrets.tf`, `auth.md`. A word in such a name says what the file is about.
     - Of all other files, also data, settings, plain text and names without an ending, those stay
-      that have the ending of a key or of a Terraform state anywhere (`server.key.production`,
-      `terraform.tfstate.backup`), one of the words `auth`, `oauth`, `cookies`, `creds`, `dotenv`,
+      that have the ending of a key or of a state or a values file of Terraform anywhere
+      (`server.key.production`, `terraform.tfstate.backup`, `prod.auto.tfvars.json`, also
+      `terraform.tfvars.example`), one of the words `auth`, `oauth`, `cookies`, `creds`, `dotenv`,
       `env`, `login` or `pwd`, that are settings of rclone or WireGuard (`rclone.conf`, `wg0.conf`),
       or that have anywhere in the name `credential`, `secret`, `token`, `passw`, `passphrase`,
       `api key`, `kubeconfig`, `netrc`, `npmrc`, `pypirc`, `pgpass` or `id_rsa` and its

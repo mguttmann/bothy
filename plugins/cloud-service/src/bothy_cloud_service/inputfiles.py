@@ -39,7 +39,7 @@ _MATERIAL = re.compile(
 )
 """Source code, documents and pictures: a word in their names says only what they are about."""
 _LOGIN = re.compile(
-    r"\.(env|jks|kdbx|key|keystore|keytab|ovpn|p12|p8|pem|pfx|ppk|tfstate)(\.|$)"
+    r"\.(env|jks|kdbx|key|keystore|keytab|ovpn|p12|p8|pem|pfx|ppk|tfstate|tfvars)(\.|$)"
     r"|(^|[^a-z0-9])(auth|oauth2?|cookies?|creds?|dotenv|env|envrc|login|pwd)([^a-z]|$)"
     r"|(^|[^a-z0-9])(rclone|wg[0-9]*|wireguard)([^a-z].*)?\.conf(\.|$)"
     r"|credential|secret(?!ar)|token(?!i)|passw|passphrase|api[ ._-]?key|kube[ ._-]?config"
@@ -47,7 +47,7 @@ _LOGIN = re.compile(
 )
 """Endings of keys, also in front of another ending, and words that mean a login.
 
-The state of Terraform and the settings of rclone and WireGuard hold keys as plain text."""
+State and values of Terraform and the settings of rclone and WireGuard hold keys as plain text."""
 _PRIVATE = {".aws", ".azure", ".docker", ".gnupg", ".kube", ".ssh", "keychains"}
 _AGENT = ".hermes"
 """Home of a local agent: its settings, stores and logs hold logins, so only texts may go."""
