@@ -20,5 +20,6 @@ follows in [CA-TEAM-HERMES.md](CA-TEAM-HERMES.md).
   (`token.ContextFeeders`). When a later run begins a new session of the work thread with that message in its
   window, the server refuses its replies with `team_source_not_owner`, and those of the later runs
   of that session. The runner cannot name the ended run: the server refuses an answer to it
-  (`run_not_active`). It needs a server change that ties such a message to the run that gave the order.
+  (`run_not_active`). It needs a server change that ties such a message to the run that gave the order:
+  reproduced, with a proposal, in [CA-TEAM-RESULT.md](CA-TEAM-RESULT.md).
 - The result stands in the work thread and not in the team channel.

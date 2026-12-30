@@ -1365,7 +1365,9 @@ the Bothy server for the run itself (20.3).
   starts no run. **Known gap:** a run that begins a new session of the work thread with this message
   in its context window has a text on its record that speaks for no person, so its replies, and
   those of later runs of that session, are refused with `team_source_not_owner`. A run that resumes its session
-  does not read the agent's own messages and is not affected. Only the server can close the gap.
+  does not read the agent's own messages and is not affected. Only the server can close the gap, and
+  only with a change of the REST contract
+  ([CA-TEAM-RESULT.md](../decisions.d/CA-TEAM-RESULT.md)).
 
 ### 19.3 Steps
 
