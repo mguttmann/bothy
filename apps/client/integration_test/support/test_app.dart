@@ -33,6 +33,14 @@ export '../../test/support/fake_instance.dart' show FakeInstance, eventually;
 export '../../test/support/other_device.dart' show OtherDevice;
 export '../../test/support/ready.dart' show tapWhenEnabled, untilStill;
 
+/// The day 30 days from now as the day fields take it, for example `2027-01-28`. The app reads
+/// the real clock and refuses a day before today, so a fixed day fails once it has passed.
+String dayAhead() {
+  final today = DateTime.now();
+  final day = DateTime.utc(today.year, today.month, today.day + 30);
+  return day.toIso8601String().substring(0, 10);
+}
+
 /// The running test app and its fake.
 class TestApp {
   TestApp._(this.tester, this.fake);

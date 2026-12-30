@@ -89,8 +89,8 @@ ADAPTER = ROOT / "tests" / "portability" / "adapter.py"
 REPO_KEY = ROOT / "quality" / "release" / "cosign-private-phase.pub"
 # renovate: datasource=docker depName=ghcr.io/sigstore/cosign/cosign
 COSIGN_IMAGE = (
-    "ghcr.io/sigstore/cosign/cosign:v3.1.3"
-    "@sha256:9e5c2f2edc34351160407ca3416c61855bdf9403c3c5936e0f0be7fc261611b8"
+    "ghcr.io/sigstore/cosign/cosign:v3.1.7"
+    "@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"
 )
 OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 TAG = re.compile(r"^v(?P<version>[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?)$")

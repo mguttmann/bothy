@@ -88,12 +88,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 # The pinned Sparkle release: version, archive and its SHA-256 (brief M7-12 rule 9).
 # renovate: datasource=github-releases depName=sparkle-project/Sparkle
-SPARKLE_VERSION = "2.10.1"
+SPARKLE_VERSION = "2.11.1"
 SPARKLE_URL = (
     "https://github.com/sparkle-project/Sparkle/releases/download/"
     f"{SPARKLE_VERSION}/Sparkle-{SPARKLE_VERSION}.tar.xz"
 )
-SPARKLE_SHA256 = "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
+SPARKLE_SHA256 = "d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98"
 CACHE = REPO / ".cache" / "sparkle"
 HARNESS = Path(__file__).resolve().parent / "macos" / "update_harness.swift"
 
