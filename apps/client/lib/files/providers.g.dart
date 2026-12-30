@@ -195,7 +195,7 @@ final class DownloadServiceProvider
   }
 }
 
-String _$downloadServiceHash() => r'681c0fa9764ac949896024c3cc5f1cbb46081b2e';
+String _$downloadServiceHash() => r'b899f46bae27d57fdaa8e7dcf4d75f475d81a9e6';
 
 /// The file tickets of the signed-in instance (12 9.2), or null.
 
