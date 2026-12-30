@@ -133,7 +133,7 @@ async def test_a_cancel_that_finds_no_service_is_kept(cloud: FakeCloud, short_di
     await room.watch.finish(completed=False, stop_reason="user_cancelled", kept=False)
     posted: list[str] = []
 
-    async def post(thread: UUID, text: str, message: UUID) -> str:
+    async def post(thread: UUID, text: str, message: UUID, run: UUID | None) -> str:
         posted.append(text)
         return "sent"
 
@@ -171,7 +171,7 @@ async def test_a_stop_reaches_orders_the_runner_never_saw(
 async def _posted(room: Room) -> list[str]:
     posted: list[str] = []
 
-    async def post(thread: UUID, text: str, message: UUID) -> str:
+    async def post(thread: UUID, text: str, message: UUID, run: UUID | None) -> str:
         posted.append(text)
         return "sent"
 
@@ -445,7 +445,7 @@ async def test_the_book_goes_with_its_orders_and_a_broken_one_is_no_end(
     path = room.desk.book(THREAD).path
     assert path.exists()
 
-    async def post(thread: UUID, text: str, message: UUID) -> str:
+    async def post(thread: UUID, text: str, message: UUID, run: UUID | None) -> str:
         raise AssertionError
 
     await room.desk.deliver(set, post)

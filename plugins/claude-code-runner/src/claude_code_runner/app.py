@@ -43,6 +43,7 @@ from bothy_sdk.agent_interview import InterviewReply, InterviewRequest
 from bothy_sdk.auth import Credentials, FileDpopKey, Secret
 from bothy_sdk.client import Client
 from bothy_sdk.clock import Clock, SystemClock
+from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.errors import InvocationTokenInvalid, NotFoundError, ProblemError
 from bothy_sdk.gateway import CloseReason
 from bothy_sdk.generated.api.me import get_me
@@ -663,15 +664,13 @@ class RunnerHandler(AgentHandler):
         """The runs whose orders belong to them: active here, or left for an adoption."""
         return self.active_runs() | recorded_runs(self.config.state_dir)
 
-    async def _post_cloud_result(self, thread_id: UUID, text: str, client_msg_id: UUID) -> str:
-        """Post a message of no run in a thread, once per ``client_msg_id``."""
+    async def _post_cloud_result(
+        self, thread_id: UUID, text: str, client_msg_id: UUID, run: UUID | None
+    ) -> str | None:
+        """Post the result of a cloud order in its thread (`bothy_sdk.cloud_desk.post_result`)."""
         if self.adapter is None:
             raise RuntimeError("no adapter")
-        with self.adapter.client.unbound():
-            entry = await self.adapter.outbox.send_message(
-                thread_id, text, client_msg_id=client_msg_id
-            )
-        return entry.state.value
+        return await post_result(self.adapter, thread_id, text, client_msg_id, run)
 
     def start_cloud(self) -> None:
         """Start posting the results of orders whose run has ended (once); `close` cancels it."""

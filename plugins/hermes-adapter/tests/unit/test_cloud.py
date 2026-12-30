@@ -22,6 +22,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from adapter_kit import FakeRuntime, MemoryBridge, Rig, rig
+from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fake_cloud import FakeCloud
 
@@ -113,10 +114,8 @@ async def _rig(root: Path, runs: _Runs) -> AsyncIterator[Rig]:
         cloud_state_dir=folder,
     ) as r:
 
-        async def post(thread: UUID, text: str, ident: UUID) -> str:
-            with r.loop.client.unbound():
-                entry = await r.loop.outbox.send_message(thread, text, client_msg_id=ident)
-            return str(entry.state.value)
+        async def post(thread: UUID, text: str, ident: UUID, run: UUID | None) -> str | None:
+            return await post_result(r.loop, thread, text, ident, run)
 
         loop = asyncio.get_running_loop()
         r.handler.cloud = Cloud(folder, root / "cloud", loop, r.handler.open_runs, post)
@@ -442,7 +441,7 @@ async def test_a_restart_in_between_loses_and_repeats_nothing(
     service.threads = lambda _: str(thread)
     posts: list[tuple[UUID, UUID]] = []
 
-    async def post(where: UUID, text: str, ident: UUID) -> str:
+    async def post(where: UUID, text: str, ident: UUID, run: UUID | None) -> str:
         posts.append((where, ident))
         if len(posts) == 1:
             raise OSError  # the gateway died after the message was sent
@@ -488,7 +487,7 @@ async def test_a_stop_of_a_person_stops_the_orders_of_that_run(
 
 @pytest.fixture
 async def desk(tmp_path: Path, service: FakeCloud) -> tuple[Cloud, Caller]:
-    async def post(where: UUID, text: str, ident: UUID) -> str:
+    async def post(where: UUID, text: str, ident: UUID, run: UUID | None) -> str:
         return "sent"
 
     caller = Caller(uuid4(), uuid4(), lambda: True)
@@ -567,7 +566,7 @@ async def test_a_call_that_the_loop_kept_waiting_does_not_hold_the_results(
 ) -> None:
     posts: list[str] = []
 
-    async def post(where: UUID, text: str, ident: UUID) -> str:
+    async def post(where: UUID, text: str, ident: UUID, run: UUID | None) -> str:
         posts.append(text)
         return "sent"
 

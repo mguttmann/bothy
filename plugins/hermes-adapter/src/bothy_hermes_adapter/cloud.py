@@ -24,7 +24,7 @@ import logging
 import threading
 import time
 from collections import Counter
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any, Final, NamedTuple
 from uuid import UUID
@@ -38,7 +38,7 @@ from bothy_sdk.cloud import (
     Words,
     ask,
 )
-from bothy_sdk.cloud_desk import Desk, Mark
+from bothy_sdk.cloud_desk import Desk, Mark, Post
 
 from bothy_hermes_adapter.defaults import CLOUD_NOT_OWNER_RUN
 from bothy_hermes_adapter.team import SILENT_REPLY
@@ -170,7 +170,7 @@ class Cloud:
         folder: The adapter's private folder of what was handed over.
         loop: The loop of the adapter; it alone touches the books.
         open_runs: The runs that are open now.
-        post: Sends one message of no run with its ``client_msg_id``, returns its state.
+        post: Sends the result of an order, see `bothy_sdk.cloud_desk.Post`.
     """
 
     def __init__(
@@ -179,7 +179,7 @@ class Cloud:
         folder: Path,
         loop: asyncio.AbstractEventLoop,
         open_runs: Callable[[], Collection[str]],
-        post: Callable[[UUID, str, UUID], Awaitable[str]],
+        post: Post,
     ) -> None:
         """Start idle; `start` begins to look for results."""
         self._socket = state_dir / SOCKET_NAME
