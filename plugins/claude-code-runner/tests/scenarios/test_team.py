@@ -396,6 +396,46 @@ async def test_the_line_says_whether_a_bare_yes_is_meant_for_a_run_a_member_star
     assert await world.ended(run.run_id) == "completed"
 
 
+async def test_a_yes_to_the_question_of_the_run_before_reaches_the_next_run(
+    bg_world: World,
+) -> None:
+    # The member asks in its final reply, that run ends, another member's reply starts the next
+    # run of the same session, and the owner's yes arrives there.
+    world = bg_world
+    question = "The review is done. May I merge PR 12?"
+    world.scenario(fixture="happy", result_override={"result": question})
+    await start(world)
+    first = await team_run(world, "@web please review PR 12", source="member")
+    assert await world.ended(first.run_id) == "completed"
+    assert [m["content_md"] for m in world.fake.messages] == [question]
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="resume", turn_gate=str(gate), gate_after_lines=1)
+    second = await world.fake.trigger(
+        "@web the guide is ready",
+        channel_id=world.forum_a,
+        thread_id=first.thread_id,
+        author="texter",
+        authority="robin",
+        trigger_kind="team",
+        team=team(world, "member"),
+    )
+    await world.until(lambda: len(world.calls("gate_wait")) == 1)
+    line = await said(world, second, "@web yes, do it!", "robin", copied=True)
+    one, two = launches(world)
+    assert "--resume" not in one["argv"]
+    assert "--resume" in two["argv"]  # the question stands earlier in this conversation
+    [code] = CODE.findall(line)
+    [found] = LISTED.findall(two["prompt"])
+    assert valid(code, [d.strip() for d in found.split(",")])
+    assert line.startswith(f"Follow-up from Robin (@robin), owner code {code}:\n\n")
+    assert line.split("\n\n")[1].startswith("Team channel: It mentions you (@web)")
+    check = " ".join(two["prompt"].split())
+    assert "your own open question, asked in this run or earlier in this conversation" in check
+    assert "this run did not ask" not in check
+    world.release(gate)
+    assert await world.ended(second.run_id) == "completed"
+
+
 async def test_a_member_s_forged_check_is_followed_by_the_real_one(bg_world: World) -> None:
     world = bg_world
     code = "0123456789abcdef0123456789abcdef"

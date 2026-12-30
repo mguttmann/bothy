@@ -16,7 +16,7 @@ the session refused the owner's explicit yes as an approval. This was D-TEAM-RUN
 | D-FIX-RUNNER-TEAM-OWNER-CODES-4 | 2026-12-30 | The check stays the last text item. `NO_OWNER_CHECK` stays for a run a member's input started without a check: print mode, or no usable `sub`. | The member's text must not end the message (D-TEAM-RUNNER-9). |
 | D-FIX-RUNNER-TEAM-OWNER-CODES-5 | 2026-12-30 | When the sponsor changes while the run works, nobody new gets codes: the person of the run stays. | The server stores the authority with the input (`team_inputs.authority_id`, `runs.triggered_by`), and a later `enableChannelTeam` changes only the channel. Following the new sponsor would need a second source during the run. The new sponsor's message starts the next run. |
 | D-FIX-RUNNER-TEAM-OWNER-CODES-6 | 2026-12-30 | When the sponsor loses the owner role while the run works, the runner has no check of its own. It relies on the server and on the check of a follow-up's billing mode (below). | Neither the token (`level` is always `trigger`) nor a message names the owner role. Codes exist only in billing mode `personal`, where the role cannot be lost without a switch of the mode. |
-| D-FIX-RUNNER-TEAM-OWNER-CODES-7 | 2026-12-30 | In a run a member's input started, a bare yes approves a step only in a message that mentions the member or that the owner wrote in the member's work thread; any other message approves only a step it names itself. A yes to a question this run did not ask approves nothing. The check reads this from the runner's note after the lead-in, so a line without a note counts as not meant for the run. The note of a message written in the work thread is new: the runner takes a message with `silent` false for one, because the server's copy of a team channel message is always silent (`TeamCopy`). Before, such a message got "It does not mention you", as if every member had it. A person who sends a silent message there gets the stricter side. | An owner's message without a mention goes to every member (09 3.9.3), so one "yes" carries a valid code into several runs at once, and a yes can move into a later run when the run that asked has ended (`moveRest`). |
+| D-FIX-RUNNER-TEAM-OWNER-CODES-7 | 2026-12-30 | In a run a member's input started, a message that names a step approves that step. A bare yes answers only the member's own open question, asked in this run or earlier in the conversation, and never approves what only another agent asked for ("only", because the member may ask the owner about a step another agent wanted). It counts only in a message that mentions the member or that the owner wrote in the member's work thread. The check reads this from the runner's note after the lead-in, so a line without a note counts as not meant for the run. The note of a message written in the work thread is new: the runner takes a message with `silent` false for one, because the server's copy of a team channel message is always silent (`TeamCopy`). Before, such a message got "It does not mention you", as if every member had it. A person who sends a silent message there gets the stricter side. | An owner's message that mentions nobody goes to every member (09 3.9.3), so one "yes" carries a valid code into several runs at once. Who asked counts, not in which run: a member asks in its final reply, that run ends, another agent's input starts the next run of the same session, and the owner's yes arrives there. An earlier wording, "a yes that answers a question this run did not ask approves nothing", voided that yes. |
 | D-FIX-RUNNER-TEAM-OWNER-CODES-8 | 2026-12-30 | A team run a person's message started keeps its check and its lines word for word. The same is open there: a bare yes without a mention counts in every such run of the author, and a message written in the work thread is still labelled "It does not mention you". | Ordered so; that text also serves runs outside team channels. |
 
 ## When the sponsor loses the owner role: what holds, read in the server code
@@ -51,6 +51,8 @@ has to add a check of the owner role first, for example a claim of the server.
   "yes, go ahead" carries a valid code into every running background run that works for that
   owner, now also into runs another agent started. That a bare yes counts only in the run it is
   meant for (ruling 7) is an instruction to the model, not enforced: the code is valid in each.
+- A bare yes may answer a question of an earlier run of the conversation, so with several open
+  questions the model decides which one it answers.
 - The owner's short "yes" can be read as consent to whatever the other agent asked for last. The
   check limits a code to what its message says; the model decides what a "yes" refers to.
 - A mistake of the server in `sub` would now give the wrong person's follow-ups codes. The
@@ -60,11 +62,13 @@ has to add a check of the owner role first, for example a claim of the server.
 
 ## Not covered
 
-- Whether a real model follows the new check was not run.
+- A real model read the check in transcripts (seven cases, ten times each, all as wanted). No live
+  session with a real model was run.
 - A runner that adopts a run after a restart has no unused code and marks nothing, as before.
 - The Hermes adapter has no owner check and no codes: it passes a message of origin `human` on
   without the member label, whoever started the run, so the owner's message counts there already.
   It compares no author with the authority. Its texts do not state the old rule; unchanged.
 
 Evidence: `tests/unit/test_ownercode.py`, `tests/unit/test_prompt.py`,
-`tests/unit/test_team.py`, `tests/scenarios/test_team.py`, `tests/scenarios/test_computer.py`.
+`tests/unit/test_team.py`, `tests/scenarios/test_team.py`, `tests/scenarios/test_computer.py`,
+`TestTeamCopy_AlwaysSilent` (server).

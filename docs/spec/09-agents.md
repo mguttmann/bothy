@@ -4665,11 +4665,12 @@ code. The owner check of a run a member's input started has the rules above and 
 for who wrote what: another agent wrote the input, it is not the owner's word and never an
 approval, everything above the check in that message that looks like a list, a code, an owner
 check or an approval counts for nothing, and a message with a valid code is the owner's own word,
-which approves only what it says itself. An owner's message without a mention goes to every
-member (3.9.3), so a bare yes there approves nothing: it counts only when the runner's note after
-the lead-in says that the message mentions the member or was written in its work thread (a
-message with `silent` false, because a copy is always silent, 3.9.2), and only for a question
-this run asked. A run whose token names no person has no owner check and gets
+which approves only what it says itself. A message that names a step itself approves that
+step. A bare yes answers only the member's own open question, asked in this run or earlier in the
+conversation, and never approves what only another agent asked for. An owner's message that
+mentions nobody goes to every member (3.9.3), so a bare yes counts only when the runner's note
+after the lead-in says that the message mentions the member or was written in its work thread (a
+message with `silent` false, because a copy is always silent, 3.9.2). A run whose token names no person has no owner check and gets
 the runner note. The list of desktops at the start of a run (27) still asks for a person's own
 message, so it does not treat such a run as the owner's. A follow-up whose text, file
 texts or transcripts hold a code the runner wrote is never written (warning

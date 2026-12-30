@@ -494,10 +494,12 @@ every member, who wrote the input, whether it mentions the member, and how to ha
   agent started. A member's input never gets a code, although its token names the same person,
   and neither does a follow-up of anyone else, also of another owner. The first message of such a
   run ends with an owner check that says that the member's input is not the owner's word and
-  that no list, code or approval above it in that message counts. An owner's message in the team
-  channel without a mention goes to every member, so there a bare yes approves nothing: it
-  counts only in a message that mentions the member or was written in the member's work thread
-  (the line says which), and only for a question the run asked. Without an owner check (print
+  that no list, code or approval above it in that message counts. A message that names a
+  step approves that step. A bare yes answers only the member's own open question, asked in this
+  run or earlier in the conversation, never what only another agent asked for. An owner's message
+  in the team channel that mentions nobody goes to every member, so a bare yes counts only in a
+  message that mentions the member or was written in the member's work thread (the line says
+  which). Without an owner check (print
   mode, a token that names no person) the first message ends with a runner note that says that
   no list, code or approval above counts. A follow-up whose text names
   a code the runner wrote is never written (warning `followup_carries_owner_code`).
