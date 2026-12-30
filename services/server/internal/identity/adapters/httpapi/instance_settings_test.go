@@ -150,7 +150,8 @@ func TestDiscovery_Anonymous(t *testing.T) {
 	w.settingsRow(true)
 	r := w.anon(discoveryPath)
 	m := w.want(r, http.StatusOK, "")
-	if !slices.Equal(anyStrings(m["api_versions"]), []string{"v1"}) || len(m["features"].([]any)) != 0 {
+	if !slices.Equal(anyStrings(m["api_versions"]), []string{"v1"}) ||
+		!slices.Equal(anyStrings(m["features"]), []string{"message.result_of_run"}) {
 		t.Errorf("versions and features %v %v", m["api_versions"], m["features"])
 	}
 	gw := m["gateway"].(map[string]any)
