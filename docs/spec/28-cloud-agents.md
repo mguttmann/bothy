@@ -619,7 +619,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T119 | Task with link, code, wrong code, lost code, code for a former link, restart; a provider that fails or does no tasks | the code goes once from the server to the provider and into no file, log or report; the report itself always gets through |
 | CA-T142 | Free places: each reason against a new session, for one account and for all; a provider or a health file that does not say it | the number that the choice of an account then gives; zero without a word of the service |
 | CA-T143 | Result with a link to its session in a commit message, a changed file or the report | taken unchanged; the caller and the thread read which commits and files |
-| CA-T144 | Several hooks at once with fewer free places; a count that is locked, broken or cannot be written; a clock that ran ahead | as many refusals as places until the health file is newer; the call passes in doubt and never waits long |
+| CA-T144 | Several hooks at once with fewer free places; a count that is locked, broken or cannot be written; a clock that ran ahead | as many refusals as places until the health file is newer and 30 seconds are over; the call passes in doubt and never waits long |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
@@ -1208,7 +1208,8 @@ usable login or without a readable usage has none. A service that does not say i
 without a free place: local work goes on.
 
 Several agents can start at the same moment, also in different runs. So a refusal in `prefer` takes a
-free place until the health file is newer than it. The hooks share these times in
+free place until the health file is newer than it, and for at least 30 seconds, since the session
+still has to place its order. The hooks share these times in
 `guard-claims.json` beside `health.json`. A call that cannot get or read that file within half a
 second passes with the outcome `not_counted`. When
 no order can start, the call passes in `prefer` with the outcome `cannot_start` and the code of the
