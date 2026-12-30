@@ -102,6 +102,49 @@ async def test_a_followup_during_a_held_tool_call_is_answered_before_the_final_a
         assert json.dumps(f"{QUESTION}\n\n{FOLLOWUP_NOTE}")[1:-1] in bodies
 
 
+@pytest.mark.parametrize("way", list(STREAMING))
+async def test_a_followup_during_a_turn_hermes_started_itself_is_answered_in_it(
+    world: HermesWorld, way: str
+) -> None:
+    """A finished background command makes Hermes go on by itself, and that work takes long."""
+    background = {
+        "command": "until test -e first-done; do sleep 0.1; done",
+        "background": True,
+        "notify_on_complete": True,
+    }
+    held = "touch build-runs; until test -e build-done; do sleep 0.1; done"
+    script = [
+        ScriptTurn(tool_calls=({"name": "terminal", "arguments": background},)),
+        ScriptTurn(text=("Started.",), paced=True),
+        ScriptTurn(tool_calls=({"name": "terminal", "arguments": {"command": held}},)),
+        ScriptTurn(text=(REPLY,), tool_calls=(TODO,), paced=True),
+        ScriptTurn(text=(FINAL,), hold="final", paced=True),
+    ]
+    profile = Profile(
+        toolsets=("todo", "terminal"),
+        config={"streaming": STREAMING[way], "approvals": {"mode": "off"}},
+    )
+    async with hermes_rig(
+        world, script, profile=profile, texts=[QUESTION], tool_class="host"
+    ) as rig:
+        work = rig.homes.home
+        triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
+        await _until(rig, lambda: _texts(rig), "the first answer")
+        (work / "first-done").touch()
+        await _until(rig, (work / "build-runs").exists, "the command of Hermes' own turn")
+        message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+        await _until(rig, lambda: _delivered(rig, message), "the steered follow-up")
+        (work / "build-done").touch()
+        await asyncio.to_thread(rig.model.wait_held, "final")
+        await _until(rig, lambda: len(_texts(rig)) == 2, "the answer to the follow-up")
+        assert _texts(rig) == ["Started.", REPLY], gateway_log(rig)
+        assert not rig.finished(triggered.run_id)
+        rig.model.release("final")
+        await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+        assert _texts(rig) == ["Started.", REPLY, FINAL], gateway_log(rig)
+
+
 @pytest.mark.parametrize("way", ["draft", "commentary"])
 async def test_a_followup_during_the_final_answer_is_answered_in_its_own_turn(
     world: HermesWorld, way: str

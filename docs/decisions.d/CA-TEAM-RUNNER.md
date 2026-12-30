@@ -12,7 +12,7 @@ follows in [CA-TEAM-HERMES.md](CA-TEAM-HERMES.md).
 | D-CA-TEAM-2 | 2026-12-30 | No further check for a member's input. | It gives no new right: the session already runs under `host` as the user of the service, whose socket answers that user, and `checkCloudRun` already confirms the run. The limits per run and per day (28 section 12) and the brake of the team channel stay. |
 | D-CA-TEAM-3 | 2026-12-30 | The section on cloud agents says in every run how a team channel is served: no `@` while an order is open, the hand-over after the last one. | Every turn that ends is mirrored, and a mention in an interim reply would start another member too early. The CLI keeps the first system prompt of a session, and a work thread has runs of several kinds. |
 | D-CA-TEAM-4 | 2026-12-30 | While an order is open, the runner's text for a silent first reply says that work runs in the cloud. | The former text says that the run ended and nothing is done, which is false then. |
-| D-CA-TEAM-5 | 2026-12-30 | The result of an order that ends after its team run stays a message without a run. | The server hands on only replies that name their run, so no text in it can start a member. |
+| D-CA-TEAM-5 | 2026-12-30 | The result of an order that ends after its team run stays a message without a run (since CA-TEAM-RESULT it names the ended run as `result_of_run_id`). | The server hands on only replies that name their run, so no text in it can start a member. |
 
 ## Open
 

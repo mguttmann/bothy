@@ -229,6 +229,65 @@ async def test_a_team_run_that_a_member_started_orders_and_hands_on(world: Herme
         assert _posted(rig) == []  # the run has read it
 
 
+# CA-T161
+async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
+    world: HermesWorld,
+) -> None:
+    """The turn for a finished process reads and answers; other work holds the run (09 17.12)."""
+
+    def command(text: str) -> dict[str, Any]:
+        given = {"command": text, "background": True, "notify_on_complete": True}
+        return {"name": "terminal", "arguments": given}
+
+    script = [
+        ScriptTurn(
+            tool_calls=(
+                _use("start", **ORDER),
+                command("until test -e one-done; do sleep 0.2; done"),
+                command("sleep 90"),
+            )
+        ),
+        ScriptTurn(text=("Ordered.",)),
+        ScriptTurn(tool_calls=(_use("result", order=FIRST),)),
+        ScriptTurn(text=("One broken link.",)),
+        *[ScriptTurn(text=("Later.",))] * 4,
+    ]
+    async with hermes_rig(
+        world,
+        script,
+        start=False,
+        tool_class="host",
+        billing_mode="personal",
+        profile=Profile(toolsets=("terminal",), config={"approvals": {"mode": "off"}}, **PERSONAL),
+    ) as rig:
+        cloud = _service(rig)
+
+        def books() -> list[dict[str, Any]]:
+            found = rig.homes.root.rglob(f"{run.thread_id}.json")
+            return [json.loads(path.read_text(encoding="utf-8")) for path in found]
+
+        try:
+            await _start(rig, cloud)
+            run = await rig.fake.trigger("Have it reviewed.", session_mode="new")
+            await _until(rig, "the first answer", lambda: rig.fake.messages)
+            cloud.end(FIRST, report="# The finding")
+            for folder in (rig.homes.home, rig.homes.work):
+                (folder / "one-done").touch()
+            await _until(
+                rig,
+                "the second answer",
+                lambda: any("One broken link." in m["content_md"] for m in rig.fake.messages),
+            )
+            await _until(rig, "the record", lambda: any(b["marks"][FIRST]["done"] for b in books()))
+            assert rig.fake.run_state(run.run_id).state == "running"
+            await asyncio.to_thread(rig.gateway.stop)
+            await _start_gateway(rig)
+            await asyncio.sleep(5)
+        finally:
+            cloud.stop()
+        assert _posted(rig) == [], gateway_log(rig)
+
+
 # CA-T158
 async def test_a_subagent_gets_nothing(world: HermesWorld) -> None:
     """A delegated task runs in a session of its own: it is not the run of the owner."""

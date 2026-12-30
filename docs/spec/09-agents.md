@@ -3671,7 +3671,9 @@ work of the runner (18.5) for Hermes:
    run (section 7).
 5. A follow-up written while the run holds work, and one the run's first turn did not take (after
    its answer, or at `queue`, 17.5) once the run holds work, is a turn of its own in the run, one
-   after the other: the person's text with the note of 17.5, the format rules and channel
+   after the other. While a turn of the run works, also one of point 3, `steer` passes it into that
+   turn as in 17.5 (addendum of 2026-12-30, FIX-HERMES-ANSWER-FIRST), unless an earlier follow-up
+   waits. The turn of its own: the person's text with the note of 17.5, the format rules and channel
    instructions on the user side (the run context rode the first turn), `delivered` at its start and `absorbed` when it
    completed; a failed one ends the run `failed` (`runtime_error`). The files of such a
    follow-up ride its turn as media, as on a trigger (17.6); one with audio or with a file that

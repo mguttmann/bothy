@@ -11,7 +11,7 @@ Rulings of the tools `bothy_cloud_*` in runs of a team channel
 | D-CA-TH-2 | 2026-12-30 | The section on cloud agents speaks of the team channel in every run, not only in team runs. | A run that the owner starts in a work thread posts in the team channel too, and the adapter gets no team facts for it. |
 | D-CA-TH-3 | 2026-12-30 | It tells the model to wait for the orders it needs before its final reply. | An open order does not hold a Hermes run (D-CA-21-6), and a result posted later reaches no member. |
 | D-CA-TH-4 | 2026-12-30 | The text for a silent first answer says that work runs in the cloud only when the service names such an order at that moment. | The adapter has no list of its own of open orders. With a silent service a request is rather asked again than lost. |
-| D-CA-TH-5 | 2026-12-30 | `bothy_sdk` is unchanged. | The posted result already names no run and holds foreign text in code only. |
+| D-CA-TH-5 | 2026-12-30 | `bothy_sdk` is unchanged (until CA-TEAM-RESULT). | The posted result already names no run and holds foreign text in code only. |
 
 ## Open
 

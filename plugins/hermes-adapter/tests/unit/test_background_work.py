@@ -545,7 +545,33 @@ async def test_followup_without_background_work_stays_for_the_follow_on_run(
     assert len(rt.turns) == 1
 
 
-async def test_followup_during_the_result_turn_waits_and_the_run_ends(tmp_path: Path) -> None:
+async def test_followup_during_a_working_result_turn_goes_into_it(tmp_path: Path) -> None:
+    rt = FakeRuntime(script=_starting(TEAM, JOB))
+    async with rig(tmp_path, runtime=rt, **FAST) as r:
+        triggered = await r.fake.trigger()
+        thread = triggered.thread_id
+        await r.until(lambda: _steps(r, triggered.run_id, "subagent"), "the subagent step")
+        await r.until(lambda: r.fake.messages, "the first answer")
+        r.handler.on_model_reply(thread, 0)  # the answer of the first turn
+        rt.finish_background(thread, "deleg_1")
+        r.handler.on_turn_started(thread)  # Hermes' result turn runs, and works for long
+        r.handler.on_model_reply(thread, 1)
+        followup = await r.fake.deliver_followup(triggered.run_id, "Is it done?")
+        await r.until(lambda: rt.steered, "the text in the running turn")
+        assert rt.steered == [(thread, noted("Is it done?"), followup)]
+        r.handler.on_followup_read(thread)
+        r.handler.on_model_reply(thread, 1, "Not yet.")
+        assert await r.handler.on_answer(thread, "Not yet.", None) is not None
+        assert r.fake.run_state(triggered.run_id).state == "running"
+        r.handler.on_turn_ended(thread)
+        rt.finish_background(thread, "proc_1")
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+        assert r.fake.followup_state(triggered.run_id, followup) == "absorbed"
+    assert len(rt.turns) == 1
+    assert [m["content_md"] for m in r.fake.messages] == ["Started a team.", "Not yet."]
+
+
+async def test_followup_after_the_answer_of_the_result_turn_waits(tmp_path: Path) -> None:
     async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
         if len(rt.turns) == 1:
             rt.background[turn.thread_id] = [TEAM]
@@ -563,6 +589,7 @@ async def test_followup_during_the_result_turn_waits_and_the_run_ends(tmp_path: 
         await r.until(lambda: r.fake.messages, "the first answer")
         rt.finish_background(thread, "deleg_1")
         r.handler.on_turn_started(thread)  # Hermes' result turn runs
+        r.handler.on_model_reply(thread, 0)  # its answer: nothing goes into it any more (17.5)
         followup = await r.fake.deliver_followup(triggered.run_id, "Is it done?")
         for _ in range(10):
             await r.fake.pass_time(0.05)
@@ -612,6 +639,7 @@ async def test_failed_result_turn_without_session_end_fails_the_run(tmp_path: Pa
         run_id, thread = await _held_with_finished_work(r, rt)
         rt.busy.add(thread)
         r.handler.on_turn_started(thread)
+        r.handler.on_model_reply(thread, 0)
         followup = await r.fake.deliver_followup(run_id, "Is it done?")
         await _pass(r, 0.5)
         assert r.fake.run_state(run_id).state == "running"

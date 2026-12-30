@@ -70,6 +70,13 @@ nobody can answer a question of ssh. The token of the sessions is never in this 
 [Cloud environment](#cloud-environment)). The template for launchd is
 [launchd/com.example.bothy-cloud-service.plist](launchd/com.example.bothy-cloud-service.plist).
 
+## Going back to an older version
+
+The service reads only order files whose fields it knows. A version from before 2026-12-30 does not
+start with an order that holds a message with the field `run`. Before you start such a version, stop
+the service, keep a copy of its state folder and remove that field from every entry of `messages` in
+each `order.json`. The older version then posts the results as it did before.
+
 ## Cloud environment
 
 The folder [environment](environment) holds the two blocks that the owner pastes once into a cloud

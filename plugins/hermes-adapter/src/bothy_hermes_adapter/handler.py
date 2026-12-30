@@ -1332,6 +1332,8 @@ class HermesHandler(AgentHandler):
         if failed:
             turn.failed_result = True
             _LOG.info("run %s: a turn Hermes started itself failed", turn.run_id)
+        else:
+            self._cloud_answered(turn)
         if turn.live is not None and not turn.ended:
             with self._bound(turn):
                 turn.live.end(failed=failed)
@@ -1969,7 +1971,7 @@ class HermesHandler(AgentHandler):
                     content.later,
                 )
                 return
-        if turn.held:
+        if turn.held and not self._takes_text(turn):
             # The run holds background work: the follow-up is a turn of its own (09 17.12).
             if content is not None and content.later is not None:
                 _LOG.info(
@@ -2012,6 +2014,22 @@ class HermesHandler(AgentHandler):
         if content is not None:
             turn.prepared[message_id] = content
         turn.pending.append(message)
+
+    def _takes_text(self, turn: _Turn) -> bool:
+        """Whether a turn of a run that holds work runs now and still takes a person's text.
+
+        Such a turn, for example the one Hermes starts itself for a finished process, can work
+        for long; only its model replies tell that it goes on (`_into_turn`). A follow-up that
+        waits already goes first.
+        """
+        return (
+            self.busy_mode == BusyMode.STEER
+            and turn.hermes_open
+            and not turn.final_reply
+            and not turn.failed_result
+            and not turn.pending
+            and self.runtime.turn_running(turn.thread_id) is not False
+        )
 
     def _why_not(self, turn: _Turn) -> str:
         """The log code of a follow-up `_into_turn` did not pass (D-FMS-6)."""
@@ -2586,6 +2604,9 @@ class HermesHandler(AgentHandler):
         turn.answers[key] = (entry.message_id, int(entry.message_version or 1))
         if self.cloud is not None:
             turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
+            if turn.held and not (turn.own_turns or turn.internal or turn.failed_result):
+                # Hermes sends the answer of a turn it started itself after the turn's end.
+                self._cloud_answered(turn)
         if reply is not None:
             turn.followup_answers += 1
             if text == sent.strip():
@@ -2895,6 +2916,7 @@ class HermesHandler(AgentHandler):
         turn.followup_sent.clear()
         if turn.own_turns == 0:
             turn.internal = True
+            turn.final_reply = False
         self._touch(turn)
 
     def on_turn_ended(self, thread_id: UUID, *, failed: bool = False) -> None:

@@ -39,7 +39,13 @@ from bothy_hermes_adapter.defaults import COMPUTER_TOOLSET
 from bothy_hermes_adapter.entry import cloud_schemas, computer_schemas
 from bothy_hermes_adapter.handler import _own_message
 from bothy_hermes_adapter.installer import check
-from bothy_hermes_adapter.runtime import ResolvedCredential, TurnOutcome, TurnRequest
+from bothy_hermes_adapter.runtime import (
+    BackgroundKind,
+    BackgroundTask,
+    ResolvedCredential,
+    TurnOutcome,
+    TurnRequest,
+)
 from bothy_hermes_adapter.team import NOTICE_MARK, SILENT_REPLY
 
 pytestmark = pytest.mark.anyio
@@ -431,6 +437,46 @@ async def test_what_an_answered_turn_read_is_settled_although_the_run_goes_on(
         await r.until(lambda: any("Order 0" in p for p in _posted(r)), "the result nobody read")
         await r.fake.pass_time(0.2)
         assert len(_posted(r)) == (4 if cut else 1)
+
+
+# CA-T161
+@pytest.mark.parametrize("how", ["answer_first", "end_first", "failed"])
+async def test_what_a_turn_of_hermes_itself_read_and_answered_is_settled(
+    tmp_path: Path, service: FakeCloud, how: str
+) -> None:
+    """A finished process makes Hermes start a turn while other work holds the run (09 17.12)."""
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    async with _rig(tmp_path, runs) as r:
+        cloud = r.handler.cloud
+        assert cloud is not None
+        triggered = await r.fake.trigger()
+        thread = triggered.thread_id
+        r.runtime.background[thread] = [
+            BackgroundTask("proc_1", BackgroundKind.JOB, "sleep 600", "running", True)
+        ]
+        runs.gate.set()
+        await r.until(
+            lambda: (t := r.handler._turns.get(thread)) and t.seen_work, "the work holds the run"
+        )
+
+        r.handler.on_turn_started(thread)
+        service.end(service.orders[0]["order"], "The finding.")
+        assert runs.caller is not None
+        await asyncio.to_thread(
+            cloud.call, runs.caller, "result", {"order": service.orders[0]["order"]}
+        )
+        [mark] = cloud.desk.book(thread).marks.values()
+        if how == "end_first":
+            r.handler.on_turn_ended(thread)
+            assert not mark.done  # read, and nobody was told yet
+        await r.handler.on_answer(thread, "One broken link.", None)
+        if how != "end_first":
+            assert not mark.done  # the turn may still fail
+            r.handler.on_turn_ended(thread, failed=how == "failed")
+        assert mark.done is (how != "failed")
+        r.runtime.finish_background(thread, "proc_1")
+        await r.until(lambda: r.finished(triggered.run_id))
 
 
 # CA-T155
