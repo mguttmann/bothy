@@ -266,13 +266,15 @@ def test_killed_at_a_step_the_order_still_ends_right(make: Make, step: str) -> N
 
 
 # CA-T58
-def test_an_order_with_a_secret_is_not_published(make: Make) -> None:
+def test_rules_with_a_secret_are_not_published(make: Make) -> None:
+    """The desk refuses what a caller gives; the rules of the host are read when preparing."""
     kit = make()
-    order = kit.service.start(text=f"Use {FAKE} for it.")
+    (kit.service.folder / "rules.md").write_text(f"Use {FAKE}.\n", encoding="utf-8")
+    order = kit.service.start()
     kit.service.finish(order)
     result = kit.result(order)
     assert (result["state"], result["detail"]) == ("not_prepared", "secret_in_order")
-    assert result["explanation"] == "GitHub token in the order text"
+    assert result["explanation"] == "GitHub token in the working rules"
     assert kit.branches() == set()
 
 

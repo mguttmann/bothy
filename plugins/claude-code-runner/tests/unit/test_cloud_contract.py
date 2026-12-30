@@ -284,6 +284,26 @@ def test_a_run_of_another_person_is_refused_by_the_service(real: Any) -> None:
         ask(real.socket, {"op": "nothing"}, 5.0)
 
 
+# CA-T146
+def test_the_refusal_of_a_secret_reaches_the_session(real: Any) -> None:
+    secret = "ghp_" + "c3" * 18
+    tools = CloudTools(real.socket, "run-1", "thread-1")
+    start, failed = tools.call("start_agent", ORDER | {"title": f"With {secret}"})
+    assert failed
+    assert real.orders.all() == []
+    assert real.health()["starts"]["runs"] == {}
+    tools.call("start_agent", ORDER)
+    [order] = real.orders.all()
+    send, failed = tools.call("send", {"order": order.id, "text": f"The key is {secret}."})
+    assert failed
+    assert real.orders.get(order.id).messages == ()
+    for text, member in ((start, "title"), (send, "text")):
+        assert "Refused (secret_in_request)" in text
+        assert f"The member '{member}' holds a secret (GitHub token)" in text
+        assert "Take it out and ask again; a cloud session gets no secrets." in text
+        assert secret not in text
+
+
 # CA-T69
 def test_another_thread_sees_nothing_of_an_order(real: Any) -> None:
     CloudTools(real.socket, "run-1", "thread-1").call("start_agent", ORDER)

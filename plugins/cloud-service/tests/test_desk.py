@@ -3,16 +3,23 @@
 
 from __future__ import annotations
 
+import inspect
+import json
 import os
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fakes import RUN, Service, works
+from test_engine import own_texts
+from test_workrepo import FAKE
 
 from bothy_cloud_service.config import Limits
-from bothy_cloud_service.desk import RequestRefusedError
+from bothy_cloud_service.desk import Desk, RequestRefusedError
+from bothy_cloud_service.engine import STOP, WRAP_UP
+from bothy_cloud_service.launch import LaunchProblem
 from bothy_cloud_service.orders import Orders
 from bothy_cloud_service.ports import NoRunCheck
 from bothy_cloud_service.store import StoreError
@@ -155,6 +162,101 @@ def test_sizes(service: Service, tmp_path: Path) -> None:
 )
 def test_requests_that_are_refused(service: Service, change: dict[str, Any], code: str) -> None:
     assert refused(service, service.start, **change) == code
+
+
+# CA-T145
+
+
+def refused_secret(service: Service, call: Any, *arguments: Any, **more: Any) -> str:
+    """The words of the refusal of a secret; its value is nowhere, and nothing was sent."""
+    sends = list(service.cloud.sends)
+    with pytest.raises(RequestRefusedError) as caught:
+        call(*arguments, **more)
+    assert caught.value.code == "secret_in_request"
+    for _ in range(50):
+        service.once()
+    assert service.cloud.sends == sends
+    assert FAKE not in str(service.cloud.arguments) + str(service.cloud.launches)
+    for path in service.config.state_dir.rglob("*"):
+        assert FAKE not in path.name
+        assert not path.is_file() or FAKE.encode() not in path.read_bytes()
+    words = str(caught.value)
+    assert "GitHub token" in words
+    assert "Nothing was stored or sent" in words
+    assert FAKE not in words
+    return words
+
+
+def test_a_secret_in_an_order_is_refused(service: Service, tmp_path: Path) -> None:
+    for member in ("text", "title"):
+        words = refused_secret(service, service.start, **{member: f"Use {FAKE} now"})
+        assert f"'{member}'" in words
+    (tmp_path / "a.txt").write_text("plain")
+    (tmp_path / "b.txt").write_bytes(b"\xff\0key=" + FAKE.encode())
+    files = [str(tmp_path / name) for name in ("a.txt", "b.txt")]
+    assert "'b.txt'" in refused_secret(service, service.start, files=files)
+    (tmp_path / FAKE).write_text("plain")
+    assert "'files'" in refused_secret(service, service.start, files=[str(tmp_path / FAKE)])
+    assert service.orders.all() == []
+    assert list((service.config.state_dir / "orders").iterdir()) == []
+    # Another request of the run avoids it, so it says nothing about the next one.
+    assert service.desk.health() == {"starts": {"blocked": None, "runs": {}}}
+
+
+def test_a_secret_in_a_follow_up_is_refused(service: Service) -> None:
+    service.cloud.reply = works
+    open_order = service.start()
+    service.until(lambda: service.state(open_order) == "working")
+    refused_secret(service, service.send, open_order, f"The key is {FAKE}.")
+    assert service.order(open_order).messages == ()
+
+
+def test_a_secret_in_a_follow_up_to_an_ended_order_is_refused(service: Service) -> None:
+    order = service.start()
+    service.finish(order)
+    before = service.order(order)
+    refused_secret(service, service.send, order, f"The key is {FAKE}.")
+    assert service.order(order) == before
+    service.send(order, "And the tests?")
+    service.finish(order)
+    assert own_texts(service, order) == ["And the tests?"]
+
+
+def caller_members() -> Iterator[tuple[str, str]]:
+    """Every member of every operation; a new one is in here by itself."""
+    for name, operation in Desk.operations().items():
+        for member in inspect.signature(operation).parameters:
+            if member not in ("self", "_parent"):
+                yield name, member
+
+
+@pytest.mark.parametrize(("name", "member"), list(caller_members()))
+@pytest.mark.parametrize("shape", ["text", "list", "nested"])
+def test_no_member_takes_a_secret(service: Service, name: str, member: str, shape: str) -> None:
+    value = {"text": FAKE, "list": ["a", FAKE], "nested": [{"a": {FAKE: 1}}]}[shape]
+    needed = {
+        other: "x"
+        for other, given in inspect.signature(Desk.operations()[name]).parameters.items()
+        if given.default is inspect.Parameter.empty and other != "self"
+    }
+    words = refused_secret(service, service.desk.handle, {"op": name} | needed | {member: value})
+    assert f"'{member}'" in words
+
+
+def test_what_the_service_sends_later_was_checked(service: Service) -> None:
+    """A start on another account and the own messages of the service hold no unchecked text."""
+    service.accounts.add("other", five_hour=50)
+    service.cloud.launch_plan = [LaunchProblem.LIMIT]
+    service.cloud.reply = works
+    order = service.start(text="Look at it.", title="A look")
+    service.send(order, "One more thing.")
+    service.until(lambda: service.state(order) == "out_of_time")
+    assert service.order(order).account == "other"
+    assert len(service.cloud.launches) == 2
+    assert {one.title for one in service.cloud.arguments} == {"A look"}
+    kept = json.loads((service.orders.folder(order) / "order.json").read_text())
+    assert (kept["text"], kept["title"]) == ("Look at it.", "A look")
+    assert own_texts(service, order) == ["One more thing.", WRAP_UP, STOP]
 
 
 def test_links_pipes_and_twins_are_no_files(service: Service, tmp_path: Path) -> None:

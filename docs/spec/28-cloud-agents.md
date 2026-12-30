@@ -592,7 +592,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T55 | A whole order through the real work repository with local repositories: start, follow-up, result, clean-up | the code of the target, a checked commit per piece of work, every branch gone at the end |
 | CA-T56 | A follow-up on a rebuilt machine, also after the clean-up | the message names the commit; the work goes on from it |
 | CA-T57 | The service dies at every step of such an order | the same result, one claim, no message twice |
-| CA-T58 | Secret in the order or in the base; refusals of a base and of a result | named with place and kind, never the value |
+| CA-T58 | Secret in the working rules or in the base; refusals of a base and of a result | named with place and kind, never the value |
 | CA-T59 | Tools of the provider's server offered or called: at work, before a follow-up, after the end of the turn, during another stop, and with a death at every point | `platform_tools` with the names of the tools; nothing but one stop is sent; the saved commit is named; a further message is refused |
 | CA-T91 | Tools of the platform listed, found, called, or only named in a text | a signal with the name for the first three; none for the text |
 | CA-T92 | Trust dialog that loses a key or is drawn again with "No" | the keys follow the drawing, with a bound; Enter is never repeated over silence, also when the client stalls; no other dialog gets one |
@@ -627,6 +627,8 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T142 | Free places: each reason against a new session, for one account and for all; a provider or a health file that does not say it | the number that the choice of an account then gives; zero without a word of the service |
 | CA-T143 | Result with a link to its session in a commit message, a changed file or the report | taken unchanged; the caller and the thread read which commits and files |
 | CA-T144 | Several hooks at once with fewer free places; a count that is locked, broken or cannot be written; a clock that ran ahead | as many refusals as places until the health file is newer and 30 seconds are over; the call passes in doubt and never waits long |
+| CA-T145 | Secret in each member of each operation, in a file and in its name; in the title, in a follow-up, in one to an ended order; a start on another account and the own messages of the service | refused with member and kind; the value in no file, log or message; the next request of the run is taken; only checked texts go out |
+| CA-T146 | Refusal of a secret through the tool of the runner's sessions, for an order and for a follow-up | the session reads code, member, kind and what to do, not the value; nothing is stored |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
@@ -1047,9 +1049,11 @@ The interface for the service is the module `workrepo` of `plugins/cloud-service
 find in a transcript what a session handed over or saved, import it, list unverified work, set or
 lift a stop, clean up. Every step can be repeated.
 
-An order is published only when its text, the working rules, its files and their names hold no known
-form of a secret. The base commit is scanned too: what it holds is named with place and kind, never
-with the value, and does not stop the order. **The history before the base goes to the work
+What a caller gives is checked for known forms of secrets when the service takes the request (20.3).
+As a second line an order is published only when its text, the working rules, its files and their
+names hold none; for the rules, which are a file of the host, this is the only check. The base
+commit is scanned too: what it holds is named with place and kind, never with the value, and does not
+stop the order. **The history before the base goes to the work
 repository as well and is not scanned.**
 
 ### 18.1 Branches and rights
@@ -1423,6 +1427,14 @@ environment.
    owner begins a new run; the owner reads it once per run in the log (20.8).
 4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
    order is taken, since both may change before the launch.
+5. **No secret.** Every member of every request is searched for the known forms of secrets before the
+   operation begins, at one place and however deep a text lies in it, so that a new member is checked
+   without more work. The copied files of an order and their names are searched before it is stored.
+   The refusal `secret_in_request` names the member or the file and the kind, never the value;
+   nothing is stored, logged or sent. It covers the text of an order, its title, which the client
+   gets as an argument, and follow-ups, also to an ended order. What the service sends later is a
+   text that was checked here, such as the order once more on another account, or a fixed sentence of its
+   own, such as the request to come to an end. A form that is not known is not found.
 
 ### 20.4 Loop, places and time
 
@@ -1584,8 +1596,9 @@ takes a result only from the line of 18.5, together with the tree that the line 
   this product counts only with a right checksum and without `EXAMPLE` at the start of its random
   part, as in the examples of the documents; every other form counts wherever it stands.
 - **Secrets.** What looks like a secret in the base, or in a changed file that held it in the base
-  already, stands in `secrets` of the order with place and kind. An order that holds one itself ends
-  `not_prepared` with `secret_in_order`.
+  already, stands in `secrets` of the order with place and kind. A request that holds
+  one is refused (20.3). Working rules that hold one end every order as `not_prepared` with
+  `secret_in_order`.
 - **Work that was only saved** in a piece of work without a result is named as `unchecked_commit`.
 
 ### 20.7 Operation
@@ -1605,8 +1618,8 @@ takes a result only from the line of 18.5, together with the tree that the line 
   `no_repository`, `clock_unknown`, `day_limit`, or a refusal every run would get, such as
   `run_not_confirmed_now`), `runs` per run (`run_limit`, or the code of its last refusal). Limits and
   pauses are worked out anew each time. Another refusal counts for ten minutes or until an order is
-  taken; one that another request avoids, such as `bad_title`, does not count. With a server the file
-  has the time of the last report and the failures since. An old time means a dead service. After a
+  taken; one that another request avoids, such as `bad_title` or `secret_in_request`, does not count.
+  With a server the file has the time of the last report and the failures since. An old time means a dead service. After a
   failed start it says `running: false` with the reason.
 - `service.log` in the state folder: one JSON object per line, at most four files of 5 MB. Members
   come from a fixed list and hold names and numbers. Texts of messages, transcripts, screens and

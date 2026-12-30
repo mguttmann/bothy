@@ -14,7 +14,7 @@ import re
 import shutil
 import stat
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,7 @@ from bothy_cloud_service.hostclock import HostClock
 from bothy_cloud_service.journal import note
 from bothy_cloud_service.orders import DAY, NEW_WORK, FollowUp, Order, Orders, Phase
 from bothy_cloud_service.ports import Refused, RunCheck
+from bothy_cloud_service.secretscan import secrets_in
 from bothy_cloud_service.states import STATES
 from bothy_cloud_service.wishes import Wishes
 
@@ -56,7 +57,7 @@ _REFUSED_FOR = 600.0
 _MENDABLE = frozenset(
     {
         *("bad_base", "bad_file", "bad_key", "bad_request", "bad_text", "bad_title", "bad_want"),
-        *("file_limit", "key_conflict", "unknown_base"),
+        *("file_limit", "key_conflict", "secret_in_request", "unknown_base"),
     }
 )
 """Refusals that another request of the same run can avoid; they say nothing about the next one."""
@@ -100,36 +101,44 @@ class Desk:
         Raises:
             RequestRefusedError: it is not carried out, and nothing changed.
         """
-        operations: dict[str, Callable[..., dict[str, Any]]] = {
-            "start_agent": self.start_agent,
-            "status": self.status,
-            "list": self.listed,
-            "send": self.send,
-            "result": self.result,
-            "cancel": self.cancel,
-            "pull_request": self.pull_request,
-        }
         members = dict(request)
-        operation = operations.get(str(members.pop("op", None)))
+        operation = self.operations().get(str(members.pop("op", None)))
         if operation is None:
             raise RequestRefusedError("unknown_operation", "This operation does not exist.")
         try:
-            inspect.signature(operation).bind(**members)
+            inspect.signature(operation).bind(self, **members)
         except TypeError:
             # Also how a caller learns that account, model, effort and environment are not theirs.
             raise _bad_request() from None
         if "_parent" in members:  # the service itself names the order that orders (CA-16)
             raise _bad_request()
-        if operation != self.start_agent:
-            return operation(**members)
+        # Here, before any operation, so that no member can be forgotten: each may be stored,
+        # logged, sent to a session or shown.
+        for member, value in members.items():
+            _refuse_secrets(f"The member '{member}'", _texts_in(value))
+        if operation is not Desk.start_agent:
+            return operation(self, **members)
         try:
-            view = operation(**members)
+            view = operation(self, **members)
         except RequestRefusedError as refusal:
             self._refused_start(members["run"], refusal.code)
             raise
         self._refusals.pop("", None)
         self._refusals.pop(members["run"], None)
         return view
+
+    @staticmethod
+    def operations() -> dict[str, Callable[..., dict[str, Any]]]:
+        """The operations by the name in a request."""
+        return {
+            "start_agent": Desk.start_agent,
+            "status": Desk.status,
+            "list": Desk.listed,
+            "send": Desk.send,
+            "result": Desk.result,
+            "cancel": Desk.cancel,
+            "pull_request": Desk.pull_request,
+        }
 
     # ---- what the health file says of new orders ------------------------------------------------
 
@@ -201,6 +210,7 @@ class Desk:
         folder = self._orders.new_folder()
         try:
             names = self._copy(asked[-1], folder / "files")
+            _refuse_secret_files(folder / "files")
             now = self._clock.now()
             order = Order(
                 id=folder.name,
@@ -562,6 +572,39 @@ def _bad_request() -> RequestRefusedError:
 
 def _unknown_order() -> RequestRefusedError:
     return RequestRefusedError("unknown_order", "There is no such order.")
+
+
+def _texts_in(value: object) -> Iterator[bytes]:
+    """Every text in a member of a request, however deep."""
+    if isinstance(value, str):
+        yield value.encode(errors="surrogatepass")
+    elif isinstance(value, Mapping):
+        for name, item in value.items():
+            yield from _texts_in(name)
+            yield from _texts_in(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _texts_in(item)
+
+
+def _refuse_secrets(place: str, texts: Iterable[bytes]) -> None:
+    """Refuse a known form of a secret, by its place and kind and never by its value."""
+    for text in texts:
+        if kinds := sorted(set(secrets_in(text).values())):
+            raise RequestRefusedError(
+                "secret_in_request",
+                f"{place} holds a secret ({', '.join(kinds)}). Nothing was stored or sent to the "
+                "cloud. Take it out and ask again; a cloud session gets no secrets.",
+            )
+
+
+def _refuse_secret_files(folder: Path) -> None:
+    """Refuse secrets in the copied files of an order; their paths were a member of it."""
+    for path in sorted(folder.rglob("*")):
+        name = str(path.relative_to(folder))
+        _refuse_secrets("The name of a file", _texts_in(name))
+        if path.is_file():
+            _refuse_secrets(f"The file '{name}'", [path.read_bytes()])
 
 
 def _commit_of(source: Path, base: str) -> str:
