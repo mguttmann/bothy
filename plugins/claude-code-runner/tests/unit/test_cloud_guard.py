@@ -267,12 +267,23 @@ def test_calls_at_the_same_time_share_the_free_places(cloud: FakeCloud, tmp_path
     lines = [json.loads(line) for line in (tmp_path / "log").read_text().splitlines()]
     assert Counter(line["why"] for line in lines) == {"no_place": 3, "cloud_has_room": 2}
     assert _hooks(cloud, 1, tmp_path / "log") == [0]
-    cloud.health(accounts=[account])  # newer than the refusals: it knows what came of them
+    cloud.health(accounts=[account])  # newer, but the orders may not be there yet
+    assert _hooks(cloud, 2, tmp_path / "log") == [0, 0]
+    claims = cloud.folder / cloudguard.CLAIMS_NAME
+    first, second = json.loads(claims.read_text())
+    claims.write_text(json.dumps([first - 31, second - 31]))
     assert _hooks(cloud, 3, tmp_path / "log") == [0, 2, 2]
+    # After that time a refusal still counts while the health file is older than it.
+    now = time.time()
+    claims.write_text(json.dumps([now - 35, now - 35]))
+    cloud.health(accounts=[account], at=now - 40)
+    assert _hooks(cloud, 1, tmp_path / "log") == [0]
 
 
 # CA-T144
-@pytest.mark.parametrize("fault", ["locked", "broken", "folder", "link", "pipe", "unwritable"])
+@pytest.mark.parametrize(
+    "fault", ["locked", "broken", "huge", "folder", "link", "pipe", "unwritable"]
+)
 def test_a_count_that_cannot_be_kept_lets_the_call_pass(
     cloud: FakeCloud, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str
 ) -> None:
@@ -288,6 +299,8 @@ def test_a_count_that_cannot_be_kept_lets_the_call_pass(
         fcntl.flock(held, fcntl.LOCK_EX)
     elif fault == "broken":
         path.write_text("[1, ")
+    elif fault == "huge":
+        path.write_text(f"[{'9' * 400}]")
     elif fault == "folder":
         path.mkdir()
     elif fault == "link":
@@ -305,7 +318,7 @@ def test_a_count_that_cannot_be_kept_lets_the_call_pass(
     assert not (tmp_path / "elsewhere").exists()
     if held is not None:
         os.close(held)
-    if fault in ("locked", "broken"):  # it does not stay so
+    if fault in ("locked", "broken", "huge"):  # it does not stay so
         assert note()["refused"]
 
 

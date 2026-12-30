@@ -56,6 +56,8 @@ _LOG_BYTES = 1 << 20
 CLAIMS_NAME = "guard-claims.json"
 """The file beside the health file with the times of the last refusals of all hooks."""
 _LOCK_SECONDS = 0.5
+_CLAIM_SECONDS = 30.0
+"""A refusal counts at least so long: the session still has to write and place its order."""
 _CLAIMS_BYTES = 1 << 16
 
 _LOCAL = re.compile(r"^\s*(?:(?:#|//|\*)\s*)?local:[ \t]*(\S.*)$", re.MULTILINE | re.IGNORECASE)
@@ -246,7 +248,8 @@ def _claim(state: Path, free: int, at: float) -> int | None:
     Args:
         state: The state folder of the service: its places are shared by all runs.
         free: The places that are free by the health file.
-        at: The time of that file. It knows what came of older refusals.
+        at: The time of that file. It knows what came of refusals before it, once these are old
+            enough for their orders to exist.
 
     Returns:
         The places that were left for this call; ``None`` when nobody can tell.
@@ -263,10 +266,10 @@ def _claim(state: Path, free: int, at: float) -> int | None:
         try:
             known = json.loads(os.read(handle, _CLAIMS_BYTES) or b"[]")
             claims = [float(one) for one in known if abs(now - one) <= _HEALTH_AGE]
-        except (ValueError, TypeError, RecursionError):
+        except (ValueError, TypeError, OverflowError, RecursionError):
             os.ftruncate(handle, 0)  # the next call counts anew
             return None
-        left = free - sum(one >= at for one in claims)
+        left = free - sum(one >= at or now - one < _CLAIM_SECONDS for one in claims)
         if left > 0:
             text = json.dumps([*claims, now]).encode()
             if len(text) > _CLAIMS_BYTES:
