@@ -62,12 +62,15 @@ class FollowUp:
         key: the key of the caller, empty for a message of the service.
         dropped: whether a stop came before it was sent; it is never sent then.
         at: Unix time at which the caller gave it, 0 for a message of the service.
+        run: the run that gave it, confirmed by the server; empty for a message of the service and
+            in the file of an older service.
     """
 
     text: str
     key: str = ""
     dropped: bool = False
     at: float = 0.0
+    run: str = ""
 
 
 @dataclass(frozen=True)

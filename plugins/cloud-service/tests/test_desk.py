@@ -78,6 +78,25 @@ def test_the_same_key_gives_the_same_message(service: Service) -> None:
     assert refused(service, service.send, order, "nein", key="m") == "key_conflict"
 
 
+# CA-TEAM-RESULT
+def test_an_order_names_the_runs_that_wrote_to_its_session(service: Service) -> None:
+    service.runs.owner = {RUN, "run-2"}
+    order = service.start()
+    assert service.desk.status(order=order)["fed_by"] == [RUN]
+    service.send(order, "More.")
+    assert service.desk.status(order=order)["fed_by"] == [RUN]
+    service.send(order, "And this.", run="run-2")
+    service.restart()
+    assert service.desk.status(order=order)["fed_by"] == sorted([RUN, "run-2"])
+    file = service.orders.folder(order) / "order.json"
+    kept = json.loads(file.read_text())
+    for message in kept["messages"]:
+        del message["run"]  # as an older service stored it
+    file.write_text(json.dumps(kept))
+    service.restart()
+    assert service.desk.status(order=order)["fed_by"] == ["", RUN]
+
+
 # CA-T41
 def test_orders_per_run_and_per_day(service: Service) -> None:
     service.limits(orders_per_run=2, orders_per_day=3)

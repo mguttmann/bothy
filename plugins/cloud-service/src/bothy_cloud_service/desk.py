@@ -312,7 +312,7 @@ class Desk:
             if now.stop == "tools":
                 raise RequestRefusedError("platform_tools", STATES["platform_tools"].sentence)
             at = self._clock.now()
-            more = {"messages": (*now.messages, FollowUp(text, key, at=at))}
+            more = {"messages": (*now.messages, FollowUp(text, key, at=at, run=run))}
             if now.phase is not Phase.DONE:
                 return more
             first = len(now.messages) + 1  # behind the first message, which the launch gave
@@ -548,6 +548,7 @@ class Desk:
         return {
             "order": order.id,
             "run": order.run,
+            "fed_by": _fed_by(order),
             "thread": order.thread,
             "title": order.title,
             "state": order.state,
@@ -571,6 +572,14 @@ class Desk:
             "accepted_at": order.accepted_at,
             "ended_at": order.ended_at or None,
         }
+
+
+def _fed_by(order: Order) -> list[str]:
+    """The runs whose words the session got; an empty name for one that nobody noted."""
+    runs = {order.run} | {message.run for message in order.messages if message.key}
+    if order.depth > 1:  # its text comes from the session of another order
+        runs.add("")
+    return sorted(runs)
 
 
 def _bad_request() -> RequestRefusedError:
