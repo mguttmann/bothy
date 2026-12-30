@@ -12,12 +12,14 @@ import 'dart:io';
 import 'package:api_client/api_client.dart' show ApiProblem;
 import 'package:auth/auth.dart' show StepUpCancelled, StepUpUnavailable;
 import 'package:client/app/providers/ports.dart';
+import 'package:client/files/file_ports.dart';
 import 'package:client/settings/data_export.dart';
 import 'package:client/settings/data_export_row.dart';
 import 'package:client/settings/privacy_section.dart';
 import 'package:client/settings/settings_providers.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:l10n/l10n.dart';
@@ -44,6 +46,9 @@ class FakeExport implements DataExportPort {
 
   /// What [latest] returns after a failed download.
   DataExport? afterFailedDownload;
+
+  /// What [download] writes, if anything.
+  List<int>? archive;
 
   final List<String> calls = [];
 
@@ -83,6 +88,7 @@ class FakeExport implements DataExportPort {
       current = afterFailedDownload ?? current;
       throw error;
     }
+    if (archive case final bytes?) await File(path).writeAsBytes(bytes);
     return 4867;
   }
 }
@@ -112,7 +118,7 @@ void main() {
 
   Widget host(
     DataExportPort? port, {
-    FakePicker? picker,
+    FilePicker? picker,
     String platform = 'macos',
     DateTime? at,
     Locale locale = const Locale('en'),
@@ -362,18 +368,61 @@ void main() {
       expect(key('settings.dataExport.saved'), findsNothing);
     });
 
-    testWidgets('a phone shows the state and names the desktop app for the '
-        'download', (tester) async {
-      final port = FakeExport(export(DataExportPhase.ready));
-      await tester.pumpWidget(host(port, platform: 'ios'));
-      await settle(tester);
-
-      expect(
-        find.text(en.settingsDataExportReadyNoSave(until)),
-        findsOneWidget,
+    /// Taps "Download" on a phone whose dialog ends as [dialogs] say.
+    Future<FakePhoneDialogs> onPhone(
+      WidgetTester tester, {
+      Object? error,
+    }) async {
+      final temporary = Directory.systemTemp.createTempSync('export-phone');
+      addTearDown(() => temporary.deleteSync(recursive: true));
+      final dialogs = FakePhoneDialogs(temporary)..error = error;
+      final port = FakeExport(export(DataExportPhase.ready))
+        ..archive = [1, 2, 3];
+      await tester.pumpWidget(
+        host(port, picker: dialogs.files, platform: 'ios'),
       );
-      expect(key('settings.dataExport.download'), findsNothing);
-      expect(key('settings.dataExport.request'), findsNothing);
+      await settle(tester);
+      expect(find.text(en.settingsDataExportReady(until)), findsOneWidget);
+      await tester.tap(key('settings.dataExport.download'));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(dialogs.paths, hasLength(1));
+      expect(dialogs.leftovers, isEmpty);
+      // The button is on again.
+      expect(
+        tester
+            .widget<OutlinedButton>(key('settings.dataExport.download'))
+            .onPressed,
+        isNotNull,
+      );
+      return dialogs;
+    }
+
+    testWidgets('a phone downloads first and stores the archive with the '
+        "system's dialog", (tester) async {
+      final dialogs = await onPhone(tester);
+      final (name, bytes) = dialogs.saved.single;
+      expect(name, 'export-2026-11-12.zip');
+      expect(bytes, [1, 2, 3]);
+      expect(key('settings.dataExport.saved'), findsOneWidget);
+    });
+
+    testWidgets('a cancelled dialog of a phone saves nothing and is no error', (
+      tester,
+    ) async {
+      await onPhone(tester, error: FakePhoneDialogs.cancelled);
+      expect(key('settings.dataExport.saved'), findsNothing);
+      expect(key('settings.dataExport.error'), findsNothing);
+    });
+
+    testWidgets('a failed dialog of a phone is an error', (tester) async {
+      await onPhone(tester, error: PlatformException(code: 'failed'));
+      expect(key('settings.dataExport.saved'), findsNothing);
+      expect(key('settings.dataExport.error'), findsOneWidget);
     });
 
     testWidgets('an archive that expired meanwhile is named and the row shows '

@@ -346,6 +346,17 @@ interface AndroidPlatformApi {
    * then (01 screen M8).
    */
   fun hardwareKeyboardConnected(): Boolean
+  /**
+   * Lets the person store the file at [path] under its name with `ACTION_CREATE_DOCUMENT` and
+   * copies the bytes there; one dialog at a time, a second ends with `cancelled`
+   * (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
+   */
+  suspend fun saveFile(path: String)
+  /**
+   * Shows the share sheet (`ACTION_SEND`) for the file at [path]; returns when the sheet
+   * started, so the file must stay for the app the person chooses.
+   */
+  fun shareFile(path: String)
 
   companion object {
     /** The codec used by AndroidPlatformApi. */
@@ -501,6 +512,44 @@ interface AndroidPlatformApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.hardwareKeyboardConnected())
+            } catch (exception: Throwable) {
+              AndroidPlatformApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.client.AndroidPlatformApi.saveFile$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.saveFile(pathArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                AndroidPlatformApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.client.AndroidPlatformApi.shareFile$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.shareFile(pathArg)
+              listOf(null)
             } catch (exception: Throwable) {
               AndroidPlatformApiPigeonUtils.wrapError(exception)
             }

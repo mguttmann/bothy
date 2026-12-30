@@ -25,6 +25,7 @@ import 'package:l10n/l10n.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../files/attachment_mapping.dart' show fileSizeLabel;
+import '../files/file_ports.dart' show SaveFailed, SaveTarget;
 import '../settings/settings_providers.dart';
 
 /// How an export ended without a complete file.
@@ -228,12 +229,25 @@ class _ChannelExportDialogState extends ConsumerState<ChannelExportDialog> {
     final locale = Localizations.localeOf(context);
     final services = ref.read(signedInServicesProvider);
     if (services == null) return;
-    final path = await ref
+    final target = await ref
         .read(appPortsProvider)
         .files
         .picker
-        .saveLocation(channelExportFileName(widget.channel, _from, _to));
-    if (path == null || !mounted) return;
+        .saveTarget(channelExportFileName(widget.channel, _from, _to));
+    if (target == null) return;
+    try {
+      if (mounted) await _exportTo(target, services.auth.api, l, locale);
+    } finally {
+      await target.dispose();
+    }
+  }
+
+  Future<void> _exportTo(
+    SaveTarget target,
+    ApiClient api,
+    AppLocalizations l,
+    Locale locale,
+  ) async {
     final zone = ref.read(personTimeZoneProvider);
     final format = L10nFormat(locale);
     final cancel = CancelToken();
@@ -246,7 +260,7 @@ class _ChannelExportDialogState extends ConsumerState<ChannelExportDialog> {
     String? notice;
     var error = false;
     try {
-      final bytes = await ChannelExporter(services.auth.api).run(
+      final bytes = await ChannelExporter(api).run(
         channel: widget.channel.id,
         // The days are the person's: from the start of the first to the start of the day
         // after the last (the end is exclusive).
@@ -257,16 +271,26 @@ class _ChannelExportDialogState extends ConsumerState<ChannelExportDialog> {
           timeZone: zone,
         ),
         to: format.dayStart(_to.year, _to.month, _to.day + 1, timeZone: zone),
-        path: path,
+        path: target.path,
         purpose: l.stepUpPurposeChannelExport(widget.channel.name),
         onProgress: (n) {
           if (mounted) setState(() => _bytes = n);
         },
         cancel: cancel,
       );
+      if (!mounted) return;
+      if (!await target.finish()) {
+        // The phone's dialog comes after the export: cancelled like the desktop's, nothing is
+        // saved and the range stays.
+        if (mounted) setState(() => _phase = _Phase.range);
+        return;
+      }
       notice = l.exportDone(fileSizeLabel(l, bytes, locale: locale.toString()));
     } on ChannelExportCancelled {
       notice = l.exportCancelled;
+    } on SaveFailed {
+      notice = problemText(l, 'save_failed');
+      error = true;
     } on ChannelExportBrokeOff {
       notice = l.exportBrokeOff;
       error = true;

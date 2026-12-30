@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/providers/ports.dart';
 import 'attachment_mapping.dart';
 import 'download_service.dart';
 import 'providers.dart';
@@ -107,7 +108,8 @@ class ImagePreview extends ConsumerWidget {
 }
 
 /// Opens the full view of the image [file]: the original from `downloadFile` (12 9.1), with
-/// Save as and Close.
+/// Save as, Close, and the way out of the app: Share on a phone (the system's share sheet), Open
+/// in another app on a desktop.
 Future<void> showImageViewer(BuildContext context, FileMeta file) =>
     showDialog<void>(
       context: context,
@@ -124,7 +126,8 @@ class _ImageViewer extends ConsumerStatefulWidget {
 }
 
 class _ImageViewerState extends ConsumerState<_ImageViewer> {
-  String? _saved;
+  String? _notice;
+  bool _busy = false;
 
   late final Future<DownloadResult?> _original =
       ref
@@ -132,10 +135,31 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
           ?.fetch(widget.file.id, name: widget.file.originalName) ??
       Future.value();
 
+  Future<void> _run(
+    Future<DownloadResult> Function(DownloadService d) action, {
+    String? done,
+  }) async {
+    final l = AppLocalizations.of(context);
+    final downloads = ref.read(downloadServiceProvider);
+    if (downloads == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    final result = await action(downloads);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _notice = result is Downloaded ? done : downloadResultText(l, result);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = context.dsColors;
+    final ports = ref.watch(filePortsProvider);
+    final phone = ref.watch(appPortsProvider).formFactor.isPhone;
     return Dialog(
       key: const ValueKey('file.viewer'),
       child: Padding(
@@ -169,11 +193,11 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
                 },
               ),
             ),
-            if (_saved case final saved?)
+            if (_notice case final notice?)
               Padding(
                 padding: const EdgeInsets.only(top: DsSpace.s8),
                 child: Text(
-                  saved,
+                  notice,
                   key: const ValueKey('file.viewer.notice'),
                   style: dsTextStyle(DsType.caption)
                       .copyWith(color: colors.textSecondary),
@@ -188,20 +212,22 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
                   key: const ValueKey('file.viewer.save'),
                   label: l.fileSaveAs,
                   style: DsButtonStyle.ghost,
-                  onPressed: () async {
-                    final downloads = ref.read(downloadServiceProvider);
-                    final picker = ref.read(filePortsProvider).picker;
-                    final result = await downloads?.saveAs(widget.file, picker);
-                    if (!mounted || result == null) return;
-                    setState(
-                      () => _saved = switch (result) {
-                        Downloaded() => l.fileSaved(
-                          dsIsolate(widget.file.originalName),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(
+                          (d) => d.saveAs(widget.file, ports.picker),
+                          done: l.fileSaved(
+                            dsIsolate(widget.file.originalName),
+                          ),
                         ),
-                        _ => downloadResultText(l, result),
-                      },
-                    );
-                  },
+                ),
+                DsButton(
+                  key: const ValueKey('file.viewer.share'),
+                  label: phone ? l.fileShare : l.documentOpenExternally,
+                  style: DsButtonStyle.ghost,
+                  onPressed: _busy
+                      ? null
+                      : () => _run((d) => d.open(widget.file, ports.opener)),
                 ),
                 DsButton(
                   key: const ValueKey('file.viewer.close'),

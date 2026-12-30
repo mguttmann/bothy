@@ -308,6 +308,50 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
     }
   }
 
+  // MARK: Files for other apps (docs/decisions.d/FIX-PHONE-SAVE-AS.md)
+
+  private var fileDialog: FileDialog?
+
+  /// Stores a copy of the file at a path where the person chooses.
+  func saveFile(path: String) async throws {
+    try await runFileDialog { dialog, _ in dialog.exporter(of: URL(fileURLWithPath: path)) }
+  }
+
+  /// Shows the share sheet for the file at a path.
+  func shareFile(path: String) async throws {
+    try await runFileDialog { dialog, presenter in
+      dialog.shareSheet(for: URL(fileURLWithPath: path), over: presenter)
+    }
+  }
+
+  /// Presents what [make] builds above the shown view controller and waits for its end; a second
+  /// dialog while one is open ends with `cancelled`.
+  private func runFileDialog(
+    _ make: @escaping @MainActor (FileDialog, UIViewController) -> UIViewController
+  ) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      Task { @MainActor in
+        guard self.fileDialog == nil else {
+          continuation.resume(throwing: failure("cancelled"))
+          return
+        }
+        guard var presenter = keyWindow().rootViewController else {
+          continuation.resume(throwing: failure("unavailable"))
+          return
+        }
+        while let shown = presenter.presentedViewController, !shown.isBeingDismissed {
+          presenter = shown
+        }
+        let dialog = FileDialog { [weak self] result in
+          self?.fileDialog = nil
+          continuation.resume(with: result)
+        }
+        self.fileDialog = dialog
+        presenter.present(make(dialog, presenter), animated: true)
+      }
+    }
+  }
+
   // MARK: Terminal (brief M5-12 Design notes 2 and 4)
 
   /// Whether the screen is recorded, mirrored or shown on another display now.
@@ -440,6 +484,68 @@ private final class PasskeyCeremony: NSObject, ASAuthorizationControllerDelegate
       "response": response,
       "clientExtensionResults": [String: Any](),
     ]
+  }
+}
+
+/// One save dialog or share sheet for a file. It ends exactly once: UIKit may report a choice
+/// and the dismissal, or several activities of one sheet.
+@MainActor
+private final class FileDialog: NSObject, UIDocumentPickerDelegate,
+  UIAdaptivePresentationControllerDelegate
+{
+  private let done: (Result<Void, Error>) -> Void
+  private var ended = false
+
+  init(done: @escaping (Result<Void, Error>) -> Void) {
+    self.done = done
+  }
+
+  private func finish(_ result: Result<Void, Error>) {
+    guard !ended else { return }
+    ended = true
+    done(result)
+  }
+
+  /// The system's dialog that stores a copy of [file] under its name.
+  func exporter(of file: URL) -> UIViewController {
+    let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+    picker.delegate = self
+    picker.presentationController?.delegate = self
+    return picker
+  }
+
+  /// The share sheet for [file]; on an iPad a popover in the middle of [presenter], which needs
+  /// an anchor.
+  func shareSheet(for file: URL, over presenter: UIViewController) -> UIViewController {
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    if let popover = sheet.popoverPresentationController {
+      popover.sourceView = presenter.view
+      popover.sourceRect = CGRect(
+        x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+      popover.permittedArrowDirections = []
+    }
+    sheet.completionWithItemsHandler = { [weak self, weak sheet] _, completed, _, error in
+      // The app deletes the file now, so a sheet that stays after a cancelled activity goes too.
+      sheet?.presentingViewController?.dismiss(animated: true)
+      let failed = !completed && error != nil && (error as? CocoaError)?.code != .userCancelled
+      self?.finish(failed ? .failure(failure("failed")) : .success(()))
+    }
+    return sheet
+  }
+
+  func documentPicker(
+    _ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]
+  ) {
+    finish(.success(()))
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finish(.failure(failure("cancelled")))
+  }
+
+  /// The person swiped the save dialog away.
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    finish(.failure(failure("cancelled")))
   }
 }
 

@@ -209,6 +209,20 @@
             android:name="firebase_analytics_collection_enabled"
             android:value="false" />
 
+        <!--
+          The copies of the share sheet for the app the person chooses there
+          (docs/decisions.d/FIX-PHONE-SAVE-AS.md): readable only with the grant of the intent.
+        -->
+        <provider
+            android:name=".SharedFilesProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Used by the Flutter tool to generate GeneratedPluginRegistrant.java. -->
         <meta-data
             android:name="flutterEmbedding"

@@ -38,13 +38,38 @@ final class PickedFile {
   final bool owned;
 }
 
+/// Where a file is written that the person saves.
+///
+/// Write the file at [path], then call [finish], and call [dispose] in every outcome. On a
+/// desktop the person chose [path] before, so both do nothing; on a phone `PhoneFiles` hands
+/// out a temporary copy, which [finish] stores with the system's dialog and [dispose] deletes.
+base class SaveTarget {
+  /// Creates the target of the file at [path].
+  const SaveTarget(this.path);
+
+  /// The file to write.
+  final String path;
+
+  /// Stores the written file; false when the person cancelled. Throws [SaveFailed].
+  Future<bool> finish() async => true;
+
+  /// Removes what was only temporary.
+  Future<void> dispose() async {}
+}
+
+/// The system's dialog could not store or share a file; the cause is in the diagnostic log.
+final class SaveFailed implements Exception {
+  /// Creates the failure.
+  const SaveFailed();
+}
+
 /// The open and save dialogs of the platform.
 abstract interface class FilePicker {
   /// Lets the person pick files; empty when cancelled.
   Future<List<PickedFile>> pickFiles();
 
-  /// Lets the person choose where to save a file named [suggestedName]; null when cancelled.
-  Future<String?> saveLocation(String suggestedName);
+  /// Where to write a file to save as [suggestedName]; null when the person cancelled.
+  Future<SaveTarget?> saveTarget(String suggestedName);
 }
 
 /// The files of the clipboard (paste, brief M4-22 Scope).
@@ -54,7 +79,8 @@ abstract interface class PasteSource {
   Future<List<PickedFile>> read(Directory scratch);
 }
 
-/// Opens a local file with the system's default app.
+/// Opens a local file outside the app: with the system's default app on a desktop, through the
+/// share sheet on a phone (`PhoneFiles`).
 abstract interface class FileOpener {
   /// Opens [path]; false when the system refused.
   Future<bool> open(String path);
@@ -120,7 +146,8 @@ final class FilePorts {
   final Future<Directory> Function() temporary;
 }
 
-/// [FilePicker] over package `file_selector`.
+/// [FilePicker] over package `file_selector`. Only its desktop implementations have a save
+/// dialog; on a phone `PhoneFiles` saves.
 final class SelectorFilePicker implements FilePicker {
   /// Creates the picker.
   const SelectorFilePicker();
@@ -132,8 +159,10 @@ final class SelectorFilePicker implements FilePicker {
   ];
 
   @override
-  Future<String?> saveLocation(String suggestedName) async =>
-      (await selector.getSaveLocation(suggestedName: suggestedName))?.path;
+  Future<SaveTarget?> saveTarget(String suggestedName) async {
+    final chosen = await selector.getSaveLocation(suggestedName: suggestedName);
+    return chosen == null ? null : SaveTarget(chosen.path);
+  }
 }
 
 /// [PasteSource] over package `pasteboard`: copied files, else a copied image.
@@ -160,7 +189,8 @@ final class PasteboardSource implements PasteSource {
   }
 }
 
-/// [FileOpener] over package `url_launcher` with a `file:` URI.
+/// [FileOpener] of the desktop over package `url_launcher` with a `file:` URI. Never on a
+/// phone: iOS hands the file to an app of its own choice and Android refuses the URI.
 final class LauncherFileOpener implements FileOpener {
   /// Creates the opener.
   const LauncherFileOpener();

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Only the copies of the share sheet (lib/files/phone_files.dart), nothing else of the app. -->
+<paths>
+    <cache-path
+        name="share"
+        path="phone-files/share/" />
+</paths>

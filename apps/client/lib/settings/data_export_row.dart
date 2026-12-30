@@ -19,6 +19,7 @@ import 'package:l10n/l10n.dart';
 
 import '../app/providers/ports.dart';
 import '../files/attachment_mapping.dart' show fileSizeLabel;
+import '../files/file_ports.dart' show SaveFailed, SaveTarget;
 import 'data_export.dart';
 import 'settings_providers.dart';
 import 'settings_shell.dart';
@@ -36,9 +37,8 @@ String dataExportFileName(DataExport export) {
 /// of a completed one.
 ///
 /// The row reads the newest export request when it appears and after every action; "Check
-/// again" reads it once more while the request waits for an owner or for the job. A build
-/// without a dialog to save a file (the phones) shows the state of the request and names the
-/// desktop app for the download. Nothing shows before the login.
+/// again" reads it once more while the request waits for an owner or for the job. Nothing shows
+/// before the login.
 class DataExportRow extends ConsumerStatefulWidget {
   /// Creates the row.
   const DataExportRow({super.key});
@@ -95,6 +95,8 @@ class _DataExportRowState extends ConsumerState<DataExportRow> {
       await step(port);
     } on DataExportRefused catch (e) {
       error = failed(_reason(l, e.problem));
+    } on SaveFailed {
+      error = failed(problemText(l, 'save_failed'));
     } on DataExportBrokeOff {
       error = l.exportBrokeOff;
     } on StepUpCancelled {
@@ -142,23 +144,36 @@ class _DataExportRowState extends ConsumerState<DataExportRow> {
   Future<void> _download(DataExport export) async {
     final l = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
-    final path = await ref
+    final target = await ref
         .read(appPortsProvider)
         .files
         .picker
-        .saveLocation(dataExportFileName(export));
-    if (path == null || !mounted) return;
+        .saveTarget(dataExportFileName(export));
+    if (target == null) return;
+    try {
+      if (mounted) await _downloadTo(target, export, l, locale);
+    } finally {
+      await target.dispose();
+    }
+  }
+
+  Future<void> _downloadTo(
+    SaveTarget target,
+    DataExport export,
+    AppLocalizations l,
+    String locale,
+  ) async {
     final cancel = _cancel = CancelToken();
     await _run((port) async {
       if (mounted) setState(() => _downloading = true);
       try {
         final bytes = await port.download(
           export,
-          path: path,
+          path: target.path,
           purpose: l.stepUpPurposeDataExportDownload,
           cancel: cancel,
         );
-        if (mounted) {
+        if (mounted && await target.finish() && mounted) {
           setState(
             () =>
                 _saved = l.exportDone(fileSizeLabel(l, bytes, locale: locale)),
@@ -198,7 +213,6 @@ class _DataExportRowState extends ConsumerState<DataExportRow> {
       return const SizedBox.shrink();
     }
     final ports = ref.watch(appPortsProvider);
-    final canSave = !ports.formFactor.isPhone;
     final zone = ref.watch(personTimeZoneProvider);
     String when(DateTime at) =>
         activityText(context, at, now: ports.clock.now(), timeZone: zone);
@@ -211,9 +225,7 @@ class _DataExportRowState extends ConsumerState<DataExportRow> {
       DataExport(phase: DataExportPhase.preparing) =>
         l.settingsDataExportPreparing(when(export.requestedAt)),
       DataExport(phase: DataExportPhase.ready, :final availableUntil?) =>
-        canSave
-            ? l.settingsDataExportReady(when(availableUntil))
-            : l.settingsDataExportReadyNoSave(when(availableUntil)),
+        l.settingsDataExportReady(when(availableUntil)),
       DataExport(phase: DataExportPhase.ready) => null,
       DataExport(phase: DataExportPhase.expired) => l.settingsDataExportExpired(
         when(export.requestedAt),
@@ -298,14 +310,11 @@ class _DataExportRowState extends ConsumerState<DataExportRow> {
                 child: Text(l.settingsDataExportCheck),
               )
             else if (ready)
-              if (canSave)
-                OutlinedButton(
-                  key: const ValueKey('settings.dataExport.download'),
-                  onPressed: _busy ? null : () => _download(export!),
-                  child: Text(l.settingsDataExportDownload),
-                )
-              else
-                const SizedBox.shrink()
+              OutlinedButton(
+                key: const ValueKey('settings.dataExport.download'),
+                onPressed: _busy ? null : () => _download(export!),
+                child: Text(l.settingsDataExportDownload),
+              )
             else
               OutlinedButton(
                 key: const ValueKey('settings.dataExport.request'),

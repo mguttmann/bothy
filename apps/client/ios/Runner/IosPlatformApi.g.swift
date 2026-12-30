@@ -152,6 +152,13 @@ protocol IosPlatformApi {
   /// Ends the background task [id] of [beginBackgroundTask]; an ended or unknown task is no
   /// error.
   func endBackgroundTask(id: Int64) throws
+  /// Lets the person store a copy of the file at [path] under its name with a
+  /// `UIDocumentPickerViewController`; one file dialog at a time, a second ends with
+  /// `cancelled` (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
+  func saveFile(path: String) async throws
+  /// Shows the share sheet (`UIActivityViewController`) for the file at [path]; returns when it
+  /// closed, with or without a choice.
+  func shareFile(path: String) async throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -353,6 +360,45 @@ class IosPlatformApiSetup {
       }
     } else {
       endBackgroundTaskChannel.setMessageHandler(nil)
+    }
+    /// Lets the person store a copy of the file at [path] under its name with a
+    /// `UIDocumentPickerViewController`; one file dialog at a time, a second ends with
+    /// `cancelled` (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
+    let saveFileChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.client.IosPlatformApi.saveFile\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      saveFileChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pathArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            try await api.saveFile(path: pathArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      saveFileChannel.setMessageHandler(nil)
+    }
+    /// Shows the share sheet (`UIActivityViewController`) for the file at [path]; returns when it
+    /// closed, with or without a choice.
+    let shareFileChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.client.IosPlatformApi.shareFile\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      shareFileChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pathArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            try await api.shareFile(path: pathArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      shareFileChannel.setMessageHandler(nil)
     }
   }
 }

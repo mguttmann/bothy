@@ -49,6 +49,8 @@
 	<string>The camera takes the photos you send.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The microphone records the voice messages you send.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>An image you save from the share sheet is added to your photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Photos you choose in the system photo picker are sent as attachments; the app reads no other photos.</string>
 	<key>UIApplicationSceneManifest</key>

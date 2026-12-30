@@ -203,6 +203,8 @@ class _DocumentViewerState extends ConsumerState<DocumentViewer> {
       unawaited(
         showDocumentViewer(context, ref, file, siblings: widget.siblings),
       );
+    } else if (opensInImageViewer(file)) {
+      unawaited(showImageViewer(context, file));
     } else {
       unawaited(_openExternally(file));
     }

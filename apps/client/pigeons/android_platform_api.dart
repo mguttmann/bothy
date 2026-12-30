@@ -101,4 +101,14 @@ abstract class AndroidPlatformApi {
   /// `KEYBOARD_NOKEYS` and `hardKeyboardHidden` is `NO`); the terminal hides its extra keys bar
   /// then (01 screen M8).
   bool hardwareKeyboardConnected();
+
+  /// Lets the person store the file at [path] under its name with `ACTION_CREATE_DOCUMENT` and
+  /// copies the bytes there; one dialog at a time, a second ends with `cancelled`
+  /// (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
+  @async
+  void saveFile(String path);
+
+  /// Shows the share sheet (`ACTION_SEND`) for the file at [path]; returns when the sheet
+  /// started, so the file must stay for the app the person chooses.
+  void shareFile(String path);
 }

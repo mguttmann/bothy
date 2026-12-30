@@ -80,6 +80,17 @@ abstract class IosPlatformApi {
   /// Ends the background task [id] of [beginBackgroundTask]; an ended or unknown task is no
   /// error.
   void endBackgroundTask(int id);
+
+  /// Lets the person store a copy of the file at [path] under its name with a
+  /// `UIDocumentPickerViewController`; one file dialog at a time, a second ends with
+  /// `cancelled` (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
+  @async
+  void saveFile(String path);
+
+  /// Shows the share sheet (`UIActivityViewController`) for the file at [path]; returns when it
+  /// closed, with or without a choice.
+  @async
+  void shareFile(String path);
 }
 
 /// Calls from the iOS runner into the app.

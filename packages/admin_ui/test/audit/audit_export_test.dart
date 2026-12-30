@@ -135,6 +135,21 @@ void main() {
       print('NDJSON fixture export: ${target.bytes.length} bytes');
     });
 
+    testWidgets('a dialog after the bytes that is cancelled says nothing, one '
+        'that failed says so', (tester) async {
+      await pumpAudit(tester, repository, saveTarget: target.call);
+      await range(tester);
+      target.closeFails = const AuditNotSaved(cancelled: true);
+      await export(tester, 'audit.export');
+      expect(target.names, hasLength(1));
+      expect(find.byKey(const ValueKey('audit.exportNotice')), findsNothing);
+
+      target.closeFails = const AuditNotSaved(cancelled: false);
+      await export(tester, 'audit.export');
+      expect(find.byKey(const ValueKey('audit.exportNotice')), findsOneWidget);
+      expect(find.text('Export saved.'), findsNothing);
+    });
+
     testWidgets('the CSV is converted from the same stream', (tester) async {
       await pumpAudit(tester, repository, saveTarget: target.call);
       await range(tester);

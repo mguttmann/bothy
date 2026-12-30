@@ -1348,6 +1348,19 @@ file cache through the same download as "Open" and "Save as" (section 6 `file_ca
 design system (`DsMarkdownDocument`, `DsMarkdown.block`), lazily block by block; nothing of a
 document is fetched from elsewhere except a web image after a click.
 
+Files that leave the app (`AppPorts.files`, docs/decisions.d/FIX-PHONE-SAVE-AS.md): on the desktop
+the save dialog comes first and the bytes go straight into the chosen file (the macOS sandbox
+grants only that file), and "Open" hands the file to the default app. A phone app cannot write
+to a place the person names, so every save (an attachment, the channel export, the own data
+export, the audit export) first writes a copy into the app's private temporary folder; then the
+system's dialog stores it under its original name: `UIDocumentPickerViewController(forExporting:)`
+on iOS, `ACTION_CREATE_DOCUMENT` on Android, whose bytes are copied off the main thread. "Open"
+and "Share" show the share sheet for such a copy: `UIActivityViewController` on iOS,
+`ACTION_SEND` over a content URI of the app's own `FileProvider` on Android, which serves only
+the folder of these copies. One dialog is open at a time, closing it is no error, and the copy is
+deleted in every outcome; Android's share sheet ends before the other app has read the file, so
+there the copy goes with the next share or the next start of the app.
+
 ## 15. Auto-update
 
 | Platform | Mechanism | Channels |

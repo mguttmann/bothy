@@ -425,4 +425,49 @@ class AndroidPlatformApi {
     );
     return pigeonVar_replyValue! as bool;
   }
+
+  /// Lets the person store the file at [path] under its name with `ACTION_CREATE_DOCUMENT` and
+  /// copies the bytes there; one dialog at a time, a second ends with `cancelled`
+  /// (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
+  Future<void> saveFile(String path) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.client.AndroidPlatformApi.saveFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Shows the share sheet (`ACTION_SEND`) for the file at [path]; returns when the sheet
+  /// started, so the file must stay for the app the person chooses.
+  Future<void> shareFile(String path) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.client.AndroidPlatformApi.shareFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
 }

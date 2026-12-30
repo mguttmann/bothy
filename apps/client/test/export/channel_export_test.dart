@@ -21,6 +21,7 @@ import 'package:domain/domain.dart';
 import 'package:fake_server/testing.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart';
@@ -308,14 +309,18 @@ void main() {
     late FakePicker picker;
     late Directory out;
 
-    Future<void> open(WidgetTester tester, {required bool capability}) async {
+    Future<void> open(
+      WidgetTester tester, {
+      required bool capability,
+      FilePicker? phone,
+    }) async {
       saved = HttpOverrides.current;
       HttpOverrides.global = null;
       picker = FakePicker();
       await tester.runAsync(() async {
         f = await FakeInstance.start(
           stepUpPrompt: RecordingPrompt(),
-          files: FilePorts(picker: picker),
+          files: FilePorts(picker: phone ?? picker),
         );
         c = appContainer(f);
         out = await Directory.systemTemp.createTemp('export');
@@ -426,5 +431,43 @@ void main() {
       await tester.pump();
       await close(tester);
     });
+
+    for (final (outcome, error) in [
+      ('stored', null),
+      ('cancelled', FakePhoneDialogs.cancelled),
+      ('failed', PlatformException(code: 'failed')),
+    ]) {
+      testWidgets('on a phone the dialog comes after the export: $outcome', (
+        tester,
+      ) async {
+        final temporary = Directory.systemTemp.createTempSync('export-phone');
+        final dialogs = FakePhoneDialogs(temporary)..error = error;
+        await open(tester, capability: true, phone: dialogs.files);
+        await tester.tap(find.byKey(const ValueKey('export.start')));
+        await until(tester, find.byKey(const ValueKey('export.progress')));
+        await until(
+          tester,
+          error == FakePhoneDialogs.cancelled
+              ? find.byKey(const ValueKey('export.start'))
+              : find.byKey(const ValueKey('export.close')),
+        );
+        expect(dialogs.paths.single, endsWith('.ndjson'));
+        expect(dialogs.saved, hasLength(error == null ? 1 : 0));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        expect(dialogs.leftovers, isEmpty);
+        expect(
+          find.byKey(const ValueKey('export.notice')),
+          error == FakePhoneDialogs.cancelled ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.textContaining('Export saved'),
+          error == null ? findsOneWidget : findsNothing,
+        );
+        temporary.deleteSync(recursive: true);
+        await close(tester);
+      });
+    }
   });
 }

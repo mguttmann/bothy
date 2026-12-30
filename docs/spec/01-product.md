@@ -170,7 +170,7 @@ built in several milestones, the remark names the build milestones from the
 | Read state, drafts, settings, sidebar in sync | core | D, M | | |
 | Approve, revoke a device; end sessions | core | D, M, W | `device.approve`, `device.revoke`, `session.revoke` | new devices wait |
 | Own sign-in methods: password with one-time code, passkeys, linked login services | core | D, M, W | `identity.read`, `local_credential.set`, `passkey.register`, `identity.link` | Settings, Sign-in (D8) and the console page "Sign-in" (5.5); a passkey where the platform can create one (the console, the Windows app over Windows Hello, a phone build with a public domain); revoking an own passkey and unlinking an identity have no view and stay with the API ([08-identity.md](08-identity.md) 2.5, 3.3) |
-| Export of the own data: request, state, archive | core | D, M | `gdpr.request.create`, `gdpr.request.read`, `gdpr.export.download` | step-up; Settings, Privacy (D8); the archive is saved on the desktop, a phone shows the state; a deletion or rectification request and the decision of an owner have no view and stay with the API ([20-privacy.md](20-privacy.md) 5.1) |
+| Export of the own data: request, state, archive | core | D, M | `gdpr.request.create`, `gdpr.request.read`, `gdpr.export.download` | step-up; Settings, Privacy (D8); the archive is saved on the desktop and the phone; a deletion or rectification request and the decision of an owner have no view and stay with the API ([20-privacy.md](20-privacy.md) 5.1) |
 | End-to-end encryption of chat content | never | | | agents must read (Baseline 4); the terminal stream, by contrast, is end-to-end encrypted (3.8) |
 | Chat in the browser | never | | | web only for the console (ADR 0028) |
 
@@ -2302,7 +2302,12 @@ console shows no attachments.
    `.log`, `.json`, `.yaml`, `.yml` or `.csv`, or of the MIME type `text/markdown`,
    `text/plain`, `application/json`, `text/csv` or a YAML type, opens in the document viewer on
    a tap or click of its tile and on "Open". A file being checked, blocked, failed or deleted
-   never opens (`scan_status` is respected); every other file keeps "Open" with the system.
+   never opens (`scan_status` is respected). "Open" on a servable image shows the image viewer,
+   the same one as a tap on its preview, on the desktop and the phone. "Open" on every other file
+   leaves the app: the default app of the system on the desktop, the share sheet of the system on
+   the phone, where the person chooses; a phone never hands a file to an app the person did not
+   choose. The image viewer offers "Save as" and, on the phone, "Share" (the same share sheet), on
+   the desktop "Open in another app" (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
 2. **Rendering.** Markdown renders with the renderer of messages (one renderer, 6.12, 6.14):
    headings, nested lists, task lists, tables with a horizontal scroll, code blocks with syntax
    colors and the copy, wrap and collapse of 6.14, inline code, quotes, links and horizontal
@@ -2311,7 +2316,8 @@ console shows no attachments.
    length on a wide screen (`layout.message-max-width`), in light and dark.
 3. **Links and images.** A web link opens in the browser and an internal path in the app, after
    the viewer closes; a relative link that names another attachment of the same message opens
-   that file (a text file in a second viewer above, any other with the system); a link to
+   that file (a text file in a second viewer above, an image in the image viewer, any other as
+   "Open" does); a link to
    `#heading` jumps to that heading. An image that names another image attachment of the message
    (by its file name or `attachment:<id>`) shows its thumbnail from the server; an image from the
    web shows a button "Load image from <domain>" and loads only on that click.

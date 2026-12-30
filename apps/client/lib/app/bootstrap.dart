@@ -34,6 +34,7 @@ import '../desktop/tray.dart';
 import '../desktop/window_behavior.dart';
 import '../files/file_cache.dart';
 import '../files/file_ports.dart';
+import '../files/phone_files.dart';
 import '../files/upload_executor.dart';
 import '../lock/app_lock_controller.dart' show SinceBoot;
 import '../lock/app_lock_port.dart';
@@ -387,6 +388,16 @@ AppPorts productionPorts({
   final ios = Platform.isIOS ? IosPlatformApi() : null;
   final androidApi = Platform.isAndroid ? AndroidPlatformApi() : null;
   final phone = ios != null || androidApi != null;
+  final phoneFiles = phone
+      ? PhoneFiles(
+          save: ios?.saveFile ?? androidApi!.saveFile,
+          share: ios?.shareFile ?? androidApi!.shareFile,
+          temporary: getTemporaryDirectory,
+          keepShared: androidApi != null,
+          log: log.sink('files'),
+        )
+      : null;
+  if (phoneFiles != null) unawaited(phoneFiles.deleteLeftovers());
   final domain = branding.associatedDomain;
   final BrowserSessionLogin? webAuth = ios != null
       ? AppleWebAuthentication(api: ios, bundleId: branding.bundleId)
@@ -418,6 +429,7 @@ AppPorts productionPorts({
   );
   return AppPorts(
     diagnostics: log,
+    files: FilePorts(picker: phoneFiles, opener: phoneFiles),
     measurements: measurements,
     push: _platformPush(measurements.metrics, log.sink('push')),
     appleShare: Platform.isIOS || Platform.isMacOS

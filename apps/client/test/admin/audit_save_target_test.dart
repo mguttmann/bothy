@@ -15,6 +15,7 @@ import 'package:client/app/providers/session.dart';
 import 'package:client/files/file_ports.dart';
 import 'package:client/status/status_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,5 +98,46 @@ void main() {
     final untouched = (await auditSaveTargetOf(picker)('audit.csv'))!;
     await untouched.discard();
     expect(File(picker.saveTo!).existsSync(), isFalse);
+  });
+
+  group('on a phone', () {
+    Future<(FakePhoneDialogs, Object?)> export(Object? error) async {
+      final dialogs = FakePhoneDialogs(root)..error = error;
+      final file = (await auditSaveTargetOf(dialogs.files)('audit.csv'))!;
+      await file.addStream(Stream.value([1, 2]));
+      final failure = await file.close().then<Object?>(
+        (_) => null,
+        onError: (Object e) => e,
+      );
+      expect(dialogs.leftovers, isEmpty);
+      return (dialogs, failure);
+    }
+
+    test('the export is stored when it is complete', () async {
+      final (dialogs, failure) = await export(null);
+      expect(failure, isNull);
+      final (name, bytes) = dialogs.saved.single;
+      expect(name, 'audit.csv');
+      expect(bytes, [1, 2]);
+    });
+
+    test(
+      'a cancelled and a failed dialog say that nothing was saved',
+      () async {
+        final (_, cancelled) = await export(FakePhoneDialogs.cancelled);
+        expect((cancelled! as AuditNotSaved).cancelled, isTrue);
+        final (_, failed) = await export(PlatformException(code: 'failed'));
+        expect((failed! as AuditNotSaved).cancelled, isFalse);
+      },
+    );
+
+    test('a discarded export asks nothing and leaves nothing', () async {
+      final dialogs = FakePhoneDialogs(root);
+      final file = (await auditSaveTargetOf(dialogs.files)('audit.csv'))!;
+      await file.addStream(Stream.value([1]));
+      await file.discard();
+      expect(dialogs.paths, isEmpty);
+      expect(dialogs.leftovers, isEmpty);
+    });
   });
 }
