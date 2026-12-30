@@ -29,6 +29,12 @@ Read in the source of the pinned version and in the version in operation:
 
 ## Open minors
 
+- A delegated subagent's command above 120 seconds goes to the background too, and Hermes kills a
+  subagent's processes when the subagent ends (before: only above 600 seconds). Hermes tells the
+  subagent not to start it again and how to wait for it, and names a process that was still running
+  in the subagent's result. A subagent that ends without waiting loses the command. Seen in the rig
+  (`test_open_approval_cards.py` asked for 150 seconds; it asks for 120 now). An operator who needs
+  longer foreground commands there sets a higher value.
 - Hermes can hand a running foreground command to the background the moment a person writes
   (`request_yield`), but only for `busy_input_mode: interrupt`, which the adapter refuses
   (17.5); with `steer` it waits. An upstream change that yields on a steer too would bring the

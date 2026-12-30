@@ -125,7 +125,8 @@ module it had not loaded yet (the session mirror, at its first hook) from the ne
 `install` also sets `TERMINAL_MAX_FOREGROUND_TIMEOUT=120` in the profile's `.env`, unless a value is
 there. Hermes reads a person's follow-up only between two tool calls, so a command that asks for more
 than that many seconds runs in the background and its completion comes back as a turn of the same
-run. Hermes reads the variable at its start. A command without a timeout and a wait for a
+run; in a delegated subagent such a command ends with the subagent, unless it waits for it. Hermes
+reads the variable at its start. A command without a timeout and a wait for a
 background process still block up to `TERMINAL_TIMEOUT` (Hermes' default: 180 seconds), and
 `execute_code` up to `code_execution.timeout` (300 seconds).
 
