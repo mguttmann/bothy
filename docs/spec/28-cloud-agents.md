@@ -1528,24 +1528,26 @@ environment.
    goes along under its own name. These never go: logins and keys, everything below folders such as
    `.ssh`, below `.hermes` everything but plain texts, and packed files and bundles, since nobody
    can look for secrets in them. Whether a file is a login or a key says its name, in this order:
-   - What a second copy adds is taken off: `~`, a number, `.bak`, `.old`, `.orig`, `.save`, `.copy`
-     and `.backup`, also with a date.
-   - Source code, documents and pictures may go, by their ending: `auth.py`, `token_test.go`,
-     `secrets.tf`, `auth.md`. A word in such a name says what the file is about.
-   - Of all other files, also data, settings, plain text and names without an ending, those stay
-     that have the ending of a key or of a Terraform state anywhere (`server.key.production`,
-     `terraform.tfstate.backup`), one of the words `auth`, `oauth`, `cookies`, `creds`, `dotenv`,
-     `env`, `login` or `pwd`, that are settings of rclone or WireGuard (`rclone.conf`, `wg0.conf`),
-     or that have anywhere in the name `credential`, `secret`, `token`, `passw`, `passphrase`,
-     `api key`, `kubeconfig`, `netrc`, `npmrc`, `pypirc`, `pgpass` or `id_rsa` and its
-     kind. So `client_secret.json` and `settings.env.local` stay, and `environment.yaml` goes. A
-     harmless file may stay as well; it is in the list. Capitals divide words or not:
-     `clientAuth.json` and `PassWord.txt` both stay.
 
-   Of a repository only commits go (18), never open files, so this rule is not needed there. Named
-   directly, such a file refuses the order (`bad_file`). In a folder it is left out, like links and
-   hidden files, and the session reads the list in `input/left-out.txt`; `.git` is left out without
-   a word. Links are never followed. The content is searched for secrets too (7).
+    - What a second copy adds is taken off: `~`, a number, `.bak`, `.old`, `.orig`, `.save`, `.copy`
+      and `.backup`, also with a date.
+    - Source code, documents and pictures may go, by their ending: `auth.py`, `token_test.go`,
+      `secrets.tf`, `auth.md`. A word in such a name says what the file is about.
+    - Of all other files, also data, settings, plain text and names without an ending, those stay
+      that have the ending of a key or of a Terraform state anywhere (`server.key.production`,
+      `terraform.tfstate.backup`), one of the words `auth`, `oauth`, `cookies`, `creds`, `dotenv`,
+      `env`, `login` or `pwd`, that are settings of rclone or WireGuard (`rclone.conf`, `wg0.conf`),
+      or that have anywhere in the name `credential`, `secret`, `token`, `passw`, `passphrase`,
+      `api key`, `kubeconfig`, `netrc`, `npmrc`, `pypirc`, `pgpass` or `id_rsa` and its
+      kind. So `client_secret.json` and `settings.env.local` stay, and `environment.yaml` goes. A
+      harmless file may stay as well; it is in the list. Capitals divide words or not:
+      `clientAuth.json` and `PassWord.txt` both stay.
+
+    Of a repository only commits go (18), never open files, so this rule is not needed there. Named
+    directly, such a file refuses the order (`bad_file`). In a folder it is left out, like links and
+    hidden files, and the session reads the list in `input/left-out.txt`; `.git` is left out without
+    a word. Links are never followed. The content is searched for secrets too (7).
+
 7. **No secret.** Every member of every request is searched for the known forms of secrets before the
    operation begins, at one place and however deep a text lies in it, so that a new member is checked
    without more work. The copied files of an order, those of its folders too, and their names are
