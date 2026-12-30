@@ -58,8 +58,9 @@ It returns the outbox state, or ``None`` when it is too early to send.
 _LOG = logging.getLogger("bothy_sdk")
 _ASK_SECONDS = 5.0
 _POST_MOST = 6000
-_END_WAIT = 600.0
-"""Seconds a result waits for the end of its run to reach the server."""
+_END_WAIT = 1200.0
+"""Seconds a result waits for the end of its run to reach the server; above the 15 minutes after
+which the server ends a run whose adapter is gone (``run.orphan_timeout``)."""
 _ORDER_ID = re.compile(r"[0-9a-f]{16}")
 
 

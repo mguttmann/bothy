@@ -265,7 +265,7 @@ async def test_a_result_waits_for_the_end_of_its_run_but_not_for_ever(
         assert await post_result(adapter, THREAD, "Done.", first, RUN) == "sent"
         server.run_state = "running"
         server.refuse = lambda: _problem(409, "conflict", "run_result_refused")
-        now = time.time() + 601
+        now = time.time() + 1201
         monkeypatch.setattr("bothy_sdk.cloud_desk.time.time", lambda: now)
         assert await post_result(adapter, THREAD, "Done.", second, RUN) == "sent"
     assert server.stored == {str(first): str(RUN), str(second): None}

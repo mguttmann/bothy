@@ -331,7 +331,9 @@ func TestAG22_RotationKeepsTheKeyOfAnActiveRun(t *testing.T) {
 				t.Errorf("the token of the ended run resolves as %s", got)
 			}
 			// Its result may still come with the token (CA-TEAM-RESULT), so the key stays for that time.
-			rotate(lifecycle.ResultMaxAge - x.cfg.CheckInterval)
+			// One jump: every single check of these days takes minutes and shows nothing more.
+			x.w.Clock.Set(x.w.Clock.Now().Add(lifecycle.ResultMaxAge - 2*x.cfg.CheckInterval))
+			rotate(x.cfg.CheckInterval)
 			if stateOf() != "retiring" {
 				t.Errorf("the key is %s while the result of the ended run may still come", stateOf())
 			}

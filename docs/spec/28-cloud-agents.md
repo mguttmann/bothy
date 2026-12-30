@@ -1371,7 +1371,7 @@ the Bothy server for the run itself (20.3).
   hands it on, whatever handle it holds, so it stands in the work thread only and starts no run. The
   runner names the run only when the server lists `message.result_of_run` in the discovery and when
   no other run wrote to the session of the order (`fed_by`, 20.2). While the server does not know
-  the end of the run yet, the result waits for at most 10 minutes. When the server refuses it with
+  the end of the run yet, the result waits for at most 20 minutes. When the server refuses it with
   the run, the same message goes out without it. A message without a run speaks for no person: a run
   that begins a new session of the work thread with it in its context window cannot hand on
   (`team_source_not_owner`), nor can the later runs of that session. This is left for a run that a

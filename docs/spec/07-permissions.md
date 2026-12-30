@@ -929,7 +929,7 @@ invalid, because SR9 binds a run. An active run (`queued`, `running`, `waiting_i
 ended one answers `invocation_token_invalid` with `reason: run_inactive`, every other failure
 `reason: invalid`, also for the header sent by a principal that is not an agent. Expiry and the
 currency of the `jti` are not checked: a run outlives `agent.invocation_token_ttl` (its signing key
-stays published until it ends, [09-agents.md](09-agents.md) section 4.5), the binding
+stays published while its token or a result may still come, [09-agents.md](09-agents.md) section 4.5), the binding
 always intersects with the run's triggering person, and the token never adds a right, so a leaked or older token gives its
 holder nothing the agent token alone would not give (docs/DECISIONS.md D-M2-14-3). One request takes the token of an ended run: `createMessage` whose `result_of_run_id` names exactly the
 run of the token and whose thread is the thread of that run (CA-TEAM-RESULT). It is decided with the
