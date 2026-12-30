@@ -77,6 +77,8 @@ _STEP_STATUS = {
     "cancelled": "cancelled",
 }
 
+_BY_AGENT = float("inf")
+
 CLOUD_PROMPT = f"""\
 ## Cloud agents
 
@@ -271,8 +273,11 @@ class CloudWatch:
         self._written: dict[str, float] = {}
         self._calls: dict[str, str] = {}
         """Calls of ``result`` without an answer yet: the ID of the call and its order."""
-        self._read: set[str] = set()
-        """Orders whose result this session has read since the last look."""
+        self._read: dict[str, float] = {}
+        """Orders whose result was read since the last look, with `_answers` at that moment; never
+        answered (`_BY_AGENT`) for a subagent, whose reading the session may not know yet."""
+        self._answers = 0
+        """Answers of this run that reached the thread."""
         self._released = False
         self._task: asyncio.Task[None] | None = None
 
@@ -365,7 +370,8 @@ class CloudWatch:
             if item.get("type") == "tool_result":
                 order = self._calls.pop(str(item.get("tool_use_id")), None)
                 if order is not None and item.get("is_error") is not True:
-                    self._read.add(order)
+                    inner = message.get("parent_tool_use_id") is not None
+                    self._read[order] = _BY_AGENT if inner else self._answers
                     self._kick.set()
 
     def taken(self, line: object) -> None:
@@ -376,15 +382,24 @@ class CloudWatch:
                 self._waiting.discard(order)
                 self.book.save()
 
+    def answered(self) -> None:
+        """Note that a turn ended normally and its answer is in the thread.
+
+        What the session has read by then is handed over, whatever becomes of the run. The next
+        look settles a reading that no look has seen yet.
+        """
+        self._answers += 1
+        self.book.hand_over(self.book.read_by(self.ids["run_id"]))
+
     async def look(self) -> None:
         """Ask once and act on the answer: steps, lines, what is still open."""
         async with self._looking:
             asked = self._clock()
-            read, self._read = self._read, set()  # what is read from here on may miss this answer
+            read, self._read = self._read, {}  # what is read from here on may miss this answer
             try:
                 orders = await self.desk.orders(self.book)
             except SilentError:
-                self._read |= read
+                self._read = read | self._read
                 self._asked = asked
                 return
             waiting = set()
@@ -436,7 +451,7 @@ class CloudWatch:
                 async with asyncio.timeout(self.config.cloud_poll_interval):
                     await self._kick.wait()
 
-    async def _hand_over(self, view: Mapping[str, Any], read: Collection[str]) -> bool:
+    async def _hand_over(self, view: Mapping[str, Any], read: Mapping[str, float]) -> bool:
         """Tell the session of an ended order once; True while that is not settled.
 
         `read` names the orders whose result the session had read when the service was asked.
@@ -448,9 +463,7 @@ class CloudWatch:
             mark.run, mark.line, mark.tries, mark.taken = own, "", 0, False
         changed = before.get(order) is not mark
         if view.get("fetched") is True:  # it is of this end: new work takes it back
-            if not mark.taken and (order in read or order in self._read):
-                mark.taken = changed = True
-            self._read.discard(order)
+            changed = self._note_read(mark, self._read.pop(order, read.get(order))) or changed
         if mark.done or mark.taken or mark.post:
             if changed:
                 self.book.save()
@@ -473,6 +486,18 @@ class CloudWatch:
         else:
             mark.tries -= 1
             self.book.save()
+        return True
+
+    def _note_read(self, mark: Mark, at: float | None) -> bool:
+        """Note a reading of this end, made after `at` answers of the run; True if there is."""
+        if at is None:
+            return False
+        mark.taken = True
+        if at != _BY_AGENT:
+            mark.line = ""
+            mark.done = mark.done or self._answers > at
+        else:  # as if told: only an empty `line` says that the session itself has read it
+            mark.line = mark.line or str(uuid.uuid4())
         return True
 
     def _step(self, view: Mapping[str, Any]) -> None:

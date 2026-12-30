@@ -229,7 +229,7 @@ async def test_only_a_personal_run_of_a_message_may_call(
         assert r.handler.cloud_caller(None) is None
     organization = FakeRuntime(script=runs.script)
     async with rig(tmp_path / "o", runtime=organization, background_settle=0.2) as r:
-        r.handler.cloud = object()  # type: ignore[assignment]
+        r.handler.cloud = SimpleNamespace(read_by=lambda *_: [])  # type: ignore[assignment]
         triggered = await r.fake.trigger()
         await r.until(lambda: runs.said == ["refused"])
         r.handler.cloud = None
@@ -262,7 +262,7 @@ async def test_a_team_run_outside_the_personal_mode_may_not_call(
     runs = _Runs(service)
     runs.gate.set()
     async with rig(tmp_path, runtime=FakeRuntime(script=runs.script), background_settle=0.2) as r:
-        r.handler.cloud = object()  # type: ignore[assignment]
+        r.handler.cloud = SimpleNamespace(read_by=lambda *_: [])  # type: ignore[assignment]
         triggered = await _team_run(r)
         await r.until(lambda: runs.said == ["refused"])
         r.handler.cloud = None
@@ -401,6 +401,37 @@ async def test_a_result_after_a_team_run_starts_and_mentions_nobody(
         assert sent.json.get("run_id") is None
         assert "invocation-token" not in sent.headers
         assert len(r.fake.world.runs) == count
+
+
+# CA-T161
+@pytest.mark.parametrize("cut", [False, True], ids=["answered", "cut"])
+async def test_what_an_answered_turn_read_is_settled_although_the_run_goes_on(
+    tmp_path: Path, service: FakeCloud, cut: bool
+) -> None:
+    """Three results read; the turn answers, or fails; the run then ends without ``completed``."""
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER | {"title": f"Order {n}"}) for n in range(4)]
+    runs.outcome = TurnOutcome.FAILED if cut else TurnOutcome.COMPLETED
+    async with _rig(tmp_path, runs) as r:
+        ended = r.handler.cloud.end_run  # type: ignore[union-attr]
+
+        def broken(run_id: UUID, thread_id: UUID, *, completed: bool, stopped: bool) -> None:
+            ended(run_id, thread_id, completed=False, stopped=False)
+
+        r.handler.cloud.end_run = broken  # type: ignore[union-attr, method-assign]
+        triggered = await r.fake.trigger()
+        await r.until(lambda: len(runs.said) == 4)
+        service.end(service.orders[0]["order"])  # the oldest is posted last
+        for order in [o["order"] for o in service.orders[1:]]:
+            service.end(order, "The finding.")
+            assert r.handler.cloud is not None
+            assert runs.caller is not None
+            await asyncio.to_thread(r.handler.cloud.call, runs.caller, "result", {"order": order})
+        runs.gate.set()
+        await r.until(lambda: r.finished(triggered.run_id))
+        await r.until(lambda: any("Order 0" in p for p in _posted(r)), "the result nobody read")
+        await r.fake.pass_time(0.2)
+        assert len(_posted(r)) == (4 if cut else 1)
 
 
 # CA-T155

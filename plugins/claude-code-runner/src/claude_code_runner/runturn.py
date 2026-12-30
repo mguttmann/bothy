@@ -2687,7 +2687,7 @@ class RunTurn:
                 reply, self.state.context.trigger_message, self.state.team, working=working
             )
         body, paths = split_attach_lines(reply)
-        problem: str | None = None
+        sent, problem = False, None
         # M4-47: an answer is never split; above message_max_content_bytes its rest becomes
         # the last attachment answer.txt of the same message (D-M4-47-6).
         try:
@@ -2705,7 +2705,9 @@ class RunTurn:
             if not sent:
                 return  # a stop, or the run ended on the server: nothing was sent
         elif reply.strip():
-            problem = await self._deliver(reply, planned.client_msg_id)
+            sent, problem = True, await self._deliver(reply, planned.client_msg_id)
+        if sent and problem is None and self.cloud is not None:
+            self.cloud.answered()  # before the ledger: a line read again repeats both
         if problem is not None and self.reply_problem is None:
             _log("reply_refused", code=problem, **self.ids)
             self.reply_problem = problem

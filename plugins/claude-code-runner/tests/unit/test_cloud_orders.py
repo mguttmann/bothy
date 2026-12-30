@@ -179,12 +179,13 @@ async def _posted(room: Room) -> list[str]:
     return posted
 
 
-def _reads(room: Room, order: str, *, error: bool = False) -> None:
-    """The stream of a session that called ``result``."""
+def _reads(room: Room, order: str, *, error: bool = False, agent: str | None = None) -> None:
+    """The stream of a session, or of its subagent `agent`, that called ``result``."""
     call = {"type": "tool_use", "id": "t1", "name": "mcp__bothy_cloud__result"}
-    room.watch.saw({"message": {"content": [{**call, "input": {"order": order}}]}})
+    asks = {"content": [{**call, "input": {"order": order}}]}
+    room.watch.saw({"message": asks, "parent_tool_use_id": agent})
     back = {"type": "tool_result", "tool_use_id": "t1", "content": "x", "is_error": error}
-    room.watch.saw({"message": {"content": [back]}})
+    room.watch.saw({"message": {"content": [back]}, "parent_tool_use_id": agent})
 
 
 # CA-T65
@@ -212,6 +213,126 @@ async def test_only_the_end_of_the_run_that_was_told_settles_a_result(
     assert not room.watch.holds(None)
     await room.watch.finish(completed=completed, stop_reason=None, kept=False)
     assert len(await _posted(room)) == (not completed)
+
+
+async def _read_order(room: Room, cloud: FakeCloud, title: str, *, line: bool = True) -> str:
+    """An order that ended, whose line the session took (or not) and whose result it read."""
+    cloud.op_start_agent(run=str(RUN), key=title.replace(" ", "-"), **{**ORDER, "title": title})
+    order = str(cloud.orders[-1]["order"])
+    cloud.end(order, f"Report of {title}.")
+    if line:
+        await room.watch.look()
+        room.watch.taken(room.lines[-1][1])
+    cloud.op_result(order=order)
+    _reads(room, order)
+    return order
+
+
+# CA-T161
+async def test_what_an_answered_turn_read_is_settled_whatever_becomes_of_the_run(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    """A long run: six results read and answered, three not; then the runner restarts."""
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    for number in range(6):
+        await _read_order(room, cloud, f"answered {number}", line=number % 2 == 0)
+        if number % 3:  # the answer may come before the next look at the service
+            await room.watch.look()
+        room.watch.answered()
+        await room.watch.look()
+    book = room.desk.book(THREAD)
+    assert [m.done for m in Book.load(book.path).marks.values()] == [True] * 6  # on the disk
+    await _read_order(room, cloud, "cut turn")
+    cloud.op_start_agent(run=str(RUN), key="told", **{**ORDER, "title": "told only"})
+    cloud.end(cloud.orders[-1]["order"])
+    await room.watch.look()
+    room.watch.taken(room.lines[-1][1])
+    cloud.op_start_agent(run=str(RUN), key="never", **{**ORDER, "title": "never told"})
+    cloud.end(cloud.orders[-1]["order"])
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+    room.desk = CloudDesk(room.config)  # a new process
+    posts = await _posted(room)
+    assert sorted(p.split("`")[1] for p in posts) == ["cut turn", "never told", "told only"]
+    assert await _posted(room) == []
+
+
+# CA-T161
+async def test_a_result_told_and_not_read_is_not_settled_by_an_answer(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    await room.watch.look()
+    room.watch.taken(room.lines[0][1])
+    room.watch.answered()  # "I will read it next."
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+    assert len(await _posted(room)) == 1
+
+
+# CA-T161
+@pytest.mark.parametrize("line", [True, False])
+async def test_a_result_only_a_subagent_read_is_not_settled_by_an_answer(
+    cloud: FakeCloud, short_dir: Path, line: bool
+) -> None:
+    """The turn can end before a background subagent has told the session what it read."""
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    if line:
+        await room.watch.look()
+        room.watch.taken(room.lines[0][1])
+    cloud.op_result(order=order)
+    _reads(room, order, agent="toolu_1")
+    await room.watch.look()
+    room.watch.answered()
+    assert not room.watch.holds(None)
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+    assert len(await _posted(room)) == 1
+
+
+# CA-T161
+async def test_an_adopted_run_settles_what_was_read_before_it(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    """The runner dies between the reading and the answer; the next one posts the answer."""
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    await _read_order(room, cloud, "read")
+    await room.watch.look()
+    desk = CloudDesk(room.config)  # a new process with the same run
+    second = CloudWatch(
+        desk, RUN, THREAD, write=room._write, idle=lambda: True, show=lambda *_: None
+    )
+    assert await second.start(adopt=True)
+    second.answered()
+    await second.finish(completed=False, stop_reason=None, kept=False)
+    room.desk = desk
+    assert await _posted(room) == []
+
+
+# CA-T161
+@pytest.mark.parametrize("looked", [True, False])
+async def test_an_order_that_ends_again_after_an_answer_is_posted(
+    cloud: FakeCloud, short_dir: Path, looked: bool
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    order = await _read_order(room, cloud, "again")
+    if looked:
+        await room.watch.look()
+    room.watch.answered()
+    cloud.op_send(order=order, run=str(RUN), key="m", text="Fix it.")
+    cloud.end(order, "Fixed.", ended_at=1.0)
+    await room.watch.look()
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+    [post] = await _posted(room)
+    assert "Fixed." in post
 
 
 # CA-T65

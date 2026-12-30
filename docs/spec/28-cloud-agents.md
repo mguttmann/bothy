@@ -694,6 +694,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; a team run that a member started waits, reads and only then hands on; without the key as before (19.6) |
 | CA-T159 | A script with CRLF in a further repository, the main one with `text` and `eol` attributes; a rebuilt machine | the same bytes after `git am --keep-cr` and after `restore` (18.7) |
 | CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings, with capitals inside a word, state and values of Terraform, settings of rclone and WireGuard; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
+| CA-T161 | A run that read several results and answered, then a restart; read in a turn that was cut; told and not read; read by a subagent only; never told; ended again after the answer; read before and answered after a change of the runner; a record of an earlier version | nothing that was read and answered is posted; each of the others once; the new end is posted; the form of the record is the same (19.2, 19.6) |
 
 ## 14. Tickets
 
@@ -1341,9 +1342,13 @@ the Bothy server for the run itself (20.3).
   orders, the `uuid` of each line before it is written, the run it went to, whether the session of that
   run took it or read the result, and the `client_msg_id` of a message before it is posted. A next
   runner goes on with the same IDs.
-- **Settled.** An end is settled when the very run whose session took the line or read the result
-  completed. A run that ended in another way has not worked with it: the next run of the thread is
-  told anew with a line of its own, or else the thread gets the result. `fetched` of the service
+- **Settled.** An end is settled for good as soon as the session has read its result and an answer of
+  that run went to the thread afterwards, that is when a turn ended normally and the server took its
+  answer. What becomes of the run later changes nothing: after a restart no old report is posted. An
+  end that was told and not read, or read by a subagent only, is settled when that very run
+  completed. Everything else, such as a result read in a turn that was cut before any answer, has
+  not reached the owner: the next run of the thread is told anew with a line of its own, or else the
+  thread gets the result. An order that ends again after a new message is a new end. `fetched` of the service
   settles nothing, because it does not say who read. That a session read a result is seen in its
   stream: a call of `result` that came back without an error.
 - **Thread.** When no run of the thread is active, the runner posts the result once: the title, the
@@ -1465,8 +1470,9 @@ this section.
   with a sentence.
 - **The end of an order.** An open order does not hold the run, since Hermes starts no turn for it.
   While a run is open the session waits with `bothy_cloud_status` and reads with
-  `bothy_cloud_result`. A result that a run read counts as handed over when that run ends
-  `completed`. Every other one is posted once in the thread as a message of the agent, as in 19.2,
+  `bothy_cloud_result`. A result that a run read counts as handed over when the turn ends
+  normally and its answer is in the thread, whatever becomes of the run later (19.2), or when the run
+  ends `completed`. Every other one is posted once in the thread as a message of the agent, as in 19.2,
   as soon as no run of this kind is open there, also after a restart of the gateway or of the
   service. The message starts no run: the agent goes on when the owner writes again.
 - **In a team channel.** As in 19.2 the rules of each turn say that a reply while an order is open

@@ -38,7 +38,7 @@ from bothy_sdk.cloud import (
     Words,
     ask,
 )
-from bothy_sdk.cloud_desk import Desk
+from bothy_sdk.cloud_desk import Desk, Mark
 
 from bothy_hermes_adapter.defaults import CLOUD_NOT_OWNER_RUN
 from bothy_hermes_adapter.team import SILENT_REPLY
@@ -332,7 +332,7 @@ class Cloud:
         self.desk.wake.set()
 
     async def _read(self, caller: Caller, view: Mapping[str, Any]) -> None:
-        """The run has the result: with its good end nothing is left to post."""
+        """The run has the result: once it has answered nothing is left to post."""
         book = self.desk.book(caller.thread)
         mark = book.mark(view)
         mark.run, mark.taken = str(caller.run), True
@@ -362,6 +362,23 @@ class Cloud:
             for view in (orders if isinstance(orders, list) else [])
             if isinstance(view, dict)
         )
+
+    def read_by(self, run_id: UUID, thread_id: UUID) -> list[Mark]:
+        """What a run has read and not answered yet: the answer sent now hands it over."""
+        run = str(run_id)
+        return self.desk.book(thread_id).read_by(run) if run in self._news else []
+
+    def answered(self, thread_id: UUID, marks: list[Mark]) -> None:
+        """A turn ended normally and its answer is in the thread: these ends are never posted.
+
+        Args:
+            thread_id: The thread.
+            marks: What `read_by` gave when the answer had been sent.
+        """
+        try:
+            self.desk.book(thread_id).hand_over(marks)
+        except OSError as error:
+            _LOG.warning("cloud orders not recorded: %s", type(error).__name__)
 
     def end_run(self, run_id: UUID, thread_id: UUID, *, completed: bool, stopped: bool) -> None:
         """A run left the adapter.

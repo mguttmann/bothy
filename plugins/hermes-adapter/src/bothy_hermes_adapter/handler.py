@@ -70,6 +70,7 @@ from uuid import UUID
 import httpx
 from bothy_sdk.adapter import ActualBilling, AgentHandler, Invocation, StartOptions
 from bothy_sdk.client import Client
+from bothy_sdk.cloud_desk import Mark
 from bothy_sdk.context import is_owner_trigger
 from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.api.admin import get_instance
@@ -283,6 +284,8 @@ class _Turn:
     user_id: UUID | None = None
     user_name: str = ""
     answers: dict[str, tuple[UUID, int]] = field(default_factory=dict)
+    # The results of cloud orders that the last answer in the thread came after (28 19.6).
+    cloud_read: list[Mark] = field(default_factory=list)
     edits: dict[str, str] = field(default_factory=dict)
     # The text each answer has on the server now (an edit to the same text is never sent), and
     # the previews of Hermes' edit transport not posted yet: key -> (last text, reply_to).
@@ -1190,6 +1193,7 @@ class HermesHandler(AgentHandler):
         await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
         await self._report_session(turn)
         if outcome is TurnOutcome.COMPLETED and turn.abort_reason is None:
+            self._cloud_answered(turn)
             self._absorb(turn)
             # The run covers the work its turn left running (09 17.12, R-AG-44).
             await self._hold(turn)
@@ -1222,6 +1226,12 @@ class HermesHandler(AgentHandler):
             await handle.finish("completed", metrics=metrics, costs=costs)
             return
         await handle.finish("failed", reason="runtime_error", metrics=metrics, costs=costs)
+
+    def _cloud_answered(self, turn: _Turn) -> None:
+        """A turn ended normally: what it read before its answer is handed over (28 19.6)."""
+        read, turn.cloud_read = turn.cloud_read, []
+        if self.cloud is not None and read:
+            self.cloud.answered(turn.thread_id, read)
 
     @staticmethod
     def _absorb(turn: _Turn) -> None:
@@ -1684,6 +1694,7 @@ class HermesHandler(AgentHandler):
             turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
         await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
         if outcome is TurnOutcome.COMPLETED:
+            self._cloud_answered(turn)
             with contextlib.suppress(ValueError):
                 run.patch.followup_absorbed(message_id)
         else:
@@ -2547,6 +2558,8 @@ class HermesHandler(AgentHandler):
             return None
         key = str(entry.message_id)
         turn.answers[key] = (entry.message_id, int(entry.message_version or 1))
+        if self.cloud is not None:
+            turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
         # Hermes' own text: a later edit to the same text (the silent reply a notice replaced)
         # is never sent, so it never turns the notice back into silence.
         turn.posted[key] = sent

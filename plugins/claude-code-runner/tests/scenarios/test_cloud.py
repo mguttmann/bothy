@@ -24,7 +24,7 @@ from bothy_sdk.testing._patience import PATIENCE
 from bothy_sdk.testing.fake_cloud import FakeCloud
 
 from claude_code_runner.app import Runner
-from claude_code_runner.cloudorders import CLOUD_PROMPT
+from claude_code_runner.cloudorders import CLOUD_PROMPT, CloudWatch
 from claude_code_runner.team import SILENT_REPLY, mentioned_handles
 
 from .conftest import BACKGROUND, LogLines, World
@@ -125,11 +125,11 @@ async def _session(world: World) -> Session:
 
 
 async def _ordered(
-    world: World, runner: dict[str, Any], count: int = 1
+    world: World, runner: dict[str, Any], count: int = 1, **scenario: Any
 ) -> tuple[Any, Session, Path]:
     """A run whose session has ordered ``count`` times and whose first turn has just ended."""
     gate = world.gate("turn_gate")
-    world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True)
+    world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True, **scenario)
     run = await world.fake.trigger("Review it", channel_id=world.forum_a)
     session = await _session(world)
     await world.until(lambda: world.calls("gate_wait"))  # the session itself runs
@@ -333,6 +333,60 @@ async def test_a_report_read_by_a_run_that_broke_off_still_comes_to_the_thread(
     await _quiet()
     [post] = _posts(world, run.thread_id)
     assert "# Blocker: the finding" in post
+
+
+# CA-T161
+@pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
+async def test_reports_read_before_an_answer_are_not_posted_after_a_restart(
+    bg_world: World, cloud: FakeCloud, mode: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two results read and answered, an order still open; then the runner restarts."""
+    world = bg_world
+    watches: list[CloudWatch] = []
+    begin = CloudWatch.start
+
+    async def start(watch: CloudWatch, *, adopt: bool) -> bool:
+        watches.append(watch)
+        return await begin(watch, adopt=adopt)
+
+    monkeypatch.setattr(CloudWatch, "start", start)
+    runner = await world.start(_config(world, cloud, **mode))
+    hold = world.gate("followup_gate")
+    run, session, gate = await _ordered(world, mode, count=3, followup_gate=str(hold))
+    world.release(gate)
+    await world.until(lambda: world.requests("createMessage"))  # the first turn has answered
+    await _quiet()
+    first, second, last = (o["order"] for o in cloud.orders)
+    for order in (first, second):
+        cloud.end(order, f"Report of {order}")
+    await world.until(lambda: _lines(world))
+    for order in (first, second):
+        text, failed = await session.tool("result", order=order)
+        assert not failed, text
+        # The test calls the tool itself, so the stream of Fake-Claude does not show the call.
+        call = {"id": order, "name": "mcp__bothy_cloud__result", "input": {"order": order}}
+        watches[0].saw({"message": {"content": [call]}})
+        back = {"type": "tool_result", "tool_use_id": order}
+        watches[0].saw({"message": {"content": [back]}})
+    [book] = (world.state / "cloud").glob("*.json")
+
+    def marks() -> dict[str, Any]:
+        return dict(json.loads(book.read_text())["marks"])
+
+    await world.until(lambda: [m["taken"] for m in marks().values()] == [True, True])
+    await _quiet()
+    assert not any(m["done"] for m in marks().values())  # the turn has not ended
+    world.release(hold)
+    await world.until(lambda: all(m["done"] for m in marks().values()))
+    assert world.state_of(run.run_id) == "running"
+    await world.stop(runner)
+    session.close()
+    cloud.end(last, "Report of the last one")
+    await world.start(_config(world, cloud, **mode))
+    await world.until(lambda: _posts(world, run.thread_id))
+    await _quiet()
+    [post] = _posts(world, run.thread_id)
+    assert "Report of the last one" in post
 
 
 # CA-T65

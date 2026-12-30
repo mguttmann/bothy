@@ -76,10 +76,11 @@ class Mark:
     run: str = ""
     """The run whose session was told or read the result: only its end can settle this one."""
     line: str = ""
-    """The ``uuid`` of the line to the session, stored before it is written."""
+    """The ``uuid`` of the line to the session, stored before it is written; empty once the session
+    itself read the result."""
     tries: int = 0
     taken: bool = False
-    """The session of `run` echoed the line or read the result."""
+    """The session of `run` echoed the line or read the result: read it is with `line` empty."""
     post: str = ""
     """The ``client_msg_id`` of the message in the thread, stored before it is sent."""
     done: bool = False
@@ -143,8 +144,28 @@ class Book:
             mark.done = True  # nobody waits for it
         return mark
 
+    def read_by(self, run: str) -> list[Mark]:
+        """The ends whose result the session of a run has read and that are not settled yet."""
+        return [
+            mark
+            for mark in self.marks.values()
+            if mark.run == run and mark.taken and not mark.line and not mark.done
+        ]
+
+    def hand_over(self, marks: Iterable[Mark]) -> None:
+        """Settle ends for good: the turn that read them has answered in the thread.
+
+        Args:
+            marks: Marks of `read_by`. One that a new end has replaced meanwhile changes nothing.
+        """
+        marks = list(marks)
+        for mark in marks:
+            mark.done = True
+        if marks:
+            self.save()
+
     def settle(self, run: str, *, completed: bool) -> None:
-        """End a run: what its session read counts as handed over, if the run went well.
+        """End a run: what its session was told or read is handed over, if the run went well.
 
         Args:
             run: The run.

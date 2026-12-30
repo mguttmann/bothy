@@ -7,6 +7,7 @@ The Claude Code runner and the Hermes adapter share both; their own tests cover 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import shutil
 import socketserver
@@ -231,6 +232,47 @@ async def test_what_a_good_run_read_is_not_posted(cloud: FakeCloud, tmp_path: Pa
         book.settle(RUN, completed=completed)
         await desk.deliver(set, posts)
         assert len(posts.sent) == count
+
+
+# CA-T161
+@pytest.mark.anyio
+async def test_what_was_read_and_answered_is_settled_for_that_end_only(
+    cloud: FakeCloud, tmp_path: Path
+) -> None:
+    desk, posts = _desk(cloud, tmp_path), Posts()
+    book = _known(desk)
+    for key in ("read", "told"):
+        cloud.op_start_agent(run=RUN, key=key, **ORDER)
+        mark_of = str(cloud.orders[-1]["order"])
+        cloud.end(mark_of, f"The {key} one.")
+        mark = book.mark(cloud.op_result(order=mark_of))
+        mark.run, mark.taken = RUN, True
+        mark.line = "" if key == "read" else "a-line"
+    book.hand_over(book.read_by(RUN))
+    book.settle(RUN, completed=False)
+    await _desk(cloud, tmp_path).deliver(set, posts)  # a new process
+    [text] = posts.sent.values()
+    assert "The told one." in text
+    read = str(cloud.orders[0]["order"])
+    cloud.op_send(order=read, run=RUN, key="m", text="Once more.")
+    cloud.end(read, "The new end.", ended_at=1.0)
+    await _desk(cloud, tmp_path).deliver(set, posts)
+    assert len(posts.sent) == 2
+    assert "The new end." in list(posts.sent.values())[-1]
+
+
+# CA-T161
+def test_a_book_of_an_earlier_version_is_read_and_written_in_the_same_form(tmp_path: Path) -> None:
+    mark = {"ended_at": 1.5, "run": RUN, "line": "a-line", "tries": 1, "taken": True}
+    mark |= {"post": "", "done": False}
+    document = {"runs": [RUN], "opened": [], "cancel": [], "marks": {"0" * 16: mark}}
+    path = tmp_path / "orders" / f"{THREAD}.json"
+    path.parent.mkdir(mode=0o700)
+    path.write_text(json.dumps(document))
+    book = Book.load(path)
+    assert book.read_by(RUN) == []  # it does not say whether the session read or was told
+    book.save()
+    assert json.loads(path.read_text()) == document
 
 
 @pytest.mark.anyio
