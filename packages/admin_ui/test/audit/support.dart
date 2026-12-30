@@ -32,9 +32,13 @@ class MemoryTarget {
   /// When set, closing the file throws it.
   Object? closeFails;
 
+  /// When set, asking for the file throws it.
+  Object? asksFail;
+
   /// The target to pass to the view.
   Future<AuditSaveFile?> call(String name) async {
     names.add(name);
+    if (asksFail case final Object error) throw error;
     return _MemoryFile(this);
   }
 }

@@ -9,9 +9,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:client/app/providers/ports.dart';
 import 'package:client/files/download_service.dart';
 import 'package:client/files/file_ports.dart';
+import 'package:client/files/phone_files.dart';
 import 'package:client/thread/history_column.dart';
+import 'package:design_system/design_system.dart';
 // ignore: depend_on_referenced_packages - the phone implementations file_selector registers
 import 'package:file_selector_android/file_selector_android.dart';
 // ignore: depend_on_referenced_packages - the phone implementations file_selector registers
@@ -20,6 +23,7 @@ import 'package:file_selector_ios/file_selector_ios.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart';
 
@@ -32,6 +36,37 @@ import '../support/thread_host.dart';
 import '../support/widgets.dart';
 
 Finder _key(String key) => find.byKey(ValueKey(key));
+
+/// [names] below [root] with the separator of the host, as the app builds its paths.
+String _path(Directory root, List<String> names) =>
+    [root.path, ...names].join(Platform.pathSeparator);
+
+/// A save target that cannot remove its copy.
+final class _StuckTarget extends SaveTarget {
+  _StuckTarget(super.path, this.gate);
+
+  /// Holds the end of the save until it completes.
+  final Completer<void> gate;
+
+  @override
+  Future<void> dispose() async {
+    await gate.future;
+    throw StateError('stuck');
+  }
+}
+
+/// A picker that hands out [target].
+final class _TargetPicker implements FilePicker {
+  _TargetPicker(this.target);
+
+  final SaveTarget target;
+
+  @override
+  Future<List<PickedFile>> pickFiles() async => const [];
+
+  @override
+  Future<SaveTarget?> saveTarget(String suggestedName) async => target;
+}
 
 void main() {
   late Directory temporary;
@@ -82,7 +117,10 @@ void main() {
         // The type of an unexpected error is in the log, nothing of the file is.
         expect(log, ['save failed: UnimplementedError']);
 
-        expect(await downloads.saveAs(photo, dialogs.files), isA<Downloaded>());
+        final result = await downloads.saveAs(photo, dialogs.files);
+        expect(result, isA<Downloaded>());
+        // The copy is gone, the file of the result is not.
+        expect((result as Downloaded).file.readAsBytesSync(), onePixelPng);
         final (saved, bytes) = dialogs.saved.single;
         expect(saved, 'photo.png');
         expect(bytes, onePixelPng);
@@ -119,11 +157,24 @@ void main() {
       expect(copies(), isEmpty);
       expect(dialogs.paths, hasLength(2));
     });
+
+    test(
+      'an unexpected error of Open is a failure, never an exception',
+      () async {
+        await db.customStatement('DROP TABLE file_cache');
+        expect(
+          await downloads.open(photo, dialogs.files),
+          isA<DownloadFailed>().having((r) => r.code, 'code', 'open_failed'),
+        );
+        expect(log, [startsWith('open failed: ')]);
+        expect(dialogs.paths, isEmpty);
+      },
+    );
   });
 
   group('the temporary copy', () {
     test('no name leaves its folder', () async {
-      final root = '${temporary.path}/phone-files/save/';
+      final root = _path(temporary, ['phone-files', 'save', '']);
       for (final (name, stored) in [
         ('a/b.txt', 'a_b.txt'),
         ('../../../evil.txt', '_.._.._evil.txt'),
@@ -134,7 +185,9 @@ void main() {
       ]) {
         final target = (await dialogs.files.saveTarget(name))!;
         expect(target.path, startsWith(root), reason: name);
-        final parts = target.path.substring(root.length).split('/');
+        final parts = target.path
+            .substring(root.length)
+            .split(Platform.pathSeparator);
         expect(parts, hasLength(2), reason: name);
         expect(parts.last, stored);
         await target.dispose();
@@ -143,7 +196,7 @@ void main() {
 
     test('a long name is cut to 255 bytes before its extension', () async {
       final target = (await dialogs.files.saveTarget('${'ü' * 300}.pdf'))!;
-      final name = target.path.split('/').last;
+      final name = File(target.path).uri.pathSegments.last;
       expect(utf8.encode(name).length, lessThanOrEqualTo(255));
       expect(name, endsWith('ü.pdf'));
       await File(target.path).writeAsString('x');
@@ -164,13 +217,67 @@ void main() {
       await dialogs.phoneFiles().deleteLeftovers();
       expect(dialogs.leftovers, isEmpty);
     });
+
+    for (final kind in ['save', 'share']) {
+      test(
+        'the cleanup of the start never deletes a new copy: $kind',
+        () async {
+          final original = File(_path(temporary, ['a.txt']))
+            ..writeAsStringSync('new');
+          final old = File(
+            _path(temporary, ['phone-files', kind, 'old', 'a.txt']),
+          )..createSync(recursive: true);
+          // The cleanup hangs at its first step while the person already acts.
+          final gate = Completer<void>();
+          var first = true;
+          final files = PhoneFiles(
+            save: (_) async {},
+            share: (_) async {},
+            temporary: () async {
+              if (first) {
+                first = false;
+                await gate.future;
+              }
+              return temporary;
+            },
+            keepShared: true,
+          );
+          final cleanup = files.deleteLeftovers();
+          final action = kind == 'share'
+              ? files.open(original.path)
+              : files.saveTarget('a.txt').then((t) => original.copy(t!.path));
+          await Future.any([
+            action,
+            Future<void>.delayed(const Duration(milliseconds: 200)),
+          ]);
+          gate.complete();
+          await cleanup;
+          await action;
+          expect(old.existsSync(), isFalse);
+          expect(
+            dialogs.leftovers.where((f) => f.path != original.path),
+            hasLength(1),
+          );
+        },
+      );
+    }
+
+    test('without a temporary folder a save fails like any other', () async {
+      final blocked = File(_path(temporary, ['blocked']))..createSync();
+      final broken = FakePhoneDialogs(Directory(blocked.path));
+      await expectLater(
+        broken.files.saveTarget('a.txt'),
+        throwsA(isA<SaveFailed>()),
+      );
+      expect(broken.log, [startsWith('save copy failed: ')]);
+    });
   });
 
   group('the share sheet', () {
     late File original;
 
     setUp(() {
-      original = File('${temporary.path}/report.pdf')
+      original = File(_path(temporary, ['report.pdf']))
         ..writeAsStringSync('report');
     });
 
@@ -209,7 +316,10 @@ void main() {
         final files = dialogs.phoneFiles(keepShared: true);
         await files.open(original.path);
         final first = copies().single;
-        expect(first.path, startsWith('${temporary.path}/phone-files/share/'));
+        expect(
+          first.path,
+          startsWith(_path(temporary, ['phone-files', 'share', ''])),
+        );
         await files.open(original.path);
         expect(copies(), hasLength(1));
         expect(first.existsSync(), isFalse);
@@ -357,6 +467,42 @@ void main() {
         expect(_key('file.viewer.notice'), findsOneWidget, reason: action);
       }
       expect(dialogs.leftovers, isEmpty);
+
+      // An unexpected error is a notice too, and the buttons are on again.
+      await tester.runAsync(
+        () => host.db.customStatement('DROP TABLE file_cache'),
+      );
+      await tap(tester, host, 'file.viewer.share');
+      expect(_key('file.viewer.notice'), findsOneWidget);
+      for (final action in ['share', 'save']) {
+        final button = tester.widget<DsButton>(_key('file.viewer.$action'));
+        expect(button.onPressed, isNotNull, reason: action);
+      }
+      await host.dispose(tester);
+    });
+
+    testWidgets('an error after the tile is gone is still in the log', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final host = await open(
+        tester,
+        platform: 'ios',
+        opener: FakeOpener(),
+        picker: _TargetPicker(
+          _StuckTarget(_path(temporary, ['report.pdf']), gate),
+        ),
+      );
+      final diagnostics = ProviderScope.containerOf(
+        tester.element(find.byType(HistoryColumn)),
+      ).read(appPortsProvider).diagnostics;
+      await tap(tester, host, 'file.${report.id.value}.save');
+      await tester.pumpWidget(const SizedBox());
+      gate.complete();
+      await host.settle(tester);
+      expect([
+        for (final e in await diagnostics.entries()) '$e',
+      ], contains(contains('attachment action failed: StateError')));
       await host.dispose(tester);
     });
   });

@@ -57,7 +57,7 @@ base class SaveTarget {
   Future<void> dispose() async {}
 }
 
-/// The system's dialog could not store or share a file; the cause is in the diagnostic log.
+/// A file could not be stored or shared; the cause is in the diagnostic log.
 final class SaveFailed implements Exception {
   /// Creates the failure.
   const SaveFailed();
@@ -68,7 +68,8 @@ abstract interface class FilePicker {
   /// Lets the person pick files; empty when cancelled.
   Future<List<PickedFile>> pickFiles();
 
-  /// Where to write a file to save as [suggestedName]; null when the person cancelled.
+  /// Where to write a file to save as [suggestedName]; null when the person cancelled. Throws
+  /// [SaveFailed].
   Future<SaveTarget?> saveTarget(String suggestedName);
 }
 

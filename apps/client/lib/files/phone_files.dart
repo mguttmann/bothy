@@ -51,13 +51,23 @@ final class PhoneFiles implements FilePicker, FileOpener {
 
   bool _open = false;
 
+  /// The cleanup of the start; a new copy waits for it, else it could go with the old ones.
+  Future<void>? _cleanup;
+
   @override
   Future<List<PickedFile>> pickFiles() =>
       const SelectorFilePicker().pickFiles();
 
   @override
-  Future<SaveTarget?> saveTarget(String suggestedName) async =>
-      _PhoneSaveTarget(this, await _newFile('save', suggestedName));
+  Future<SaveTarget?> saveTarget(String suggestedName) async {
+    try {
+      return _PhoneSaveTarget(this, await _newFile('save', suggestedName));
+    } on Object catch (e) {
+      // No temporary folder, a full disk: a failed save like any other.
+      _log('save copy failed: ${diagnosticErrorCode(e)}');
+      throw const SaveFailed();
+    }
+  }
 
   /// Shares a copy of the file at [path], so the person chooses what happens with it; true
   /// also when they closed the sheet.
@@ -80,7 +90,9 @@ final class PhoneFiles implements FilePicker, FileOpener {
   }
 
   /// Deletes the copies an earlier run left when the system ended it; called at the start.
-  Future<void> deleteLeftovers() async {
+  Future<void> deleteLeftovers() => _cleanup = _deleteLeftovers();
+
+  Future<void> _deleteLeftovers() async {
     try {
       await _delete(await _folder('save'));
       await _delete(await _folder('share'));
@@ -115,6 +127,7 @@ final class PhoneFiles implements FilePicker, FileOpener {
 
   /// A path for [name] in a new folder; always one segment of at most 255 bytes.
   Future<File> _newFile(String kind, String name) async {
+    await _cleanup;
     final parent = await (await _folder(kind)).create(recursive: true);
     final folder = await parent.createTemp();
     return File(

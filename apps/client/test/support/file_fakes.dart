@@ -92,7 +92,7 @@ class FakePhoneDialogs {
   Future<void> _show(String path, List<(String, List<int>)> to) async {
     final file = File(path);
     paths.add(path);
-    final entry = (path.split('/').last, file.readAsBytesSync());
+    final entry = (file.uri.pathSegments.last, file.readAsBytesSync());
     await gate?.future;
     if (error case final e?) throw e;
     to.add(entry);

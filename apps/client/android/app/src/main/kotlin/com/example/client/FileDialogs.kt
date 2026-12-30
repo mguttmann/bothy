@@ -50,8 +50,11 @@ internal fun ChosenDocument.write(file: File) {
     // Read first: opening already cuts the document.
     val wasEmpty = isKnownEmpty()
     try {
-        val out = open() ?: throw FileNotFoundException()
-        out.use { sink -> file.inputStream().use { it.copyTo(sink) } }
+        // The source first: when it is gone, the document keeps its content.
+        file.inputStream().use { source ->
+            val out = open() ?: throw FileNotFoundException()
+            out.use { source.copyTo(it) }
+        }
     } catch (_: Exception) {
         // Whatever the provider throws; its text may name the document.
         if (wasEmpty) runCatching { delete() }

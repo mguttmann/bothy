@@ -425,6 +425,29 @@ void main() {
       expect(key('settings.dataExport.error'), findsOneWidget);
     });
 
+    testWidgets('a phone without a temporary folder is an error', (
+      tester,
+    ) async {
+      final temporary = Directory.systemTemp.createTempSync('export-phone');
+      addTearDown(() => temporary.deleteSync(recursive: true));
+      final blocked = File('${temporary.path}/blocked')..createSync();
+      final dialogs = FakePhoneDialogs(Directory(blocked.path));
+      final port = FakeExport(export(DataExportPhase.ready));
+      await tester.pumpWidget(
+        host(port, picker: dialogs.files, platform: 'ios'),
+      );
+      await settle(tester);
+      await tester.tap(key('settings.dataExport.download'));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(key('settings.dataExport.error'), findsOneWidget);
+      expect(port.calls, isNot(contains('download')));
+    });
+
     testWidgets('an archive that expired meanwhile is named and the row shows '
         'the new state', (tester) async {
       desktopWindow(tester);

@@ -229,11 +229,23 @@ class _ChannelExportDialogState extends ConsumerState<ChannelExportDialog> {
     final locale = Localizations.localeOf(context);
     final services = ref.read(signedInServicesProvider);
     if (services == null) return;
-    final target = await ref
-        .read(appPortsProvider)
-        .files
-        .picker
-        .saveTarget(channelExportFileName(widget.channel, _from, _to));
+    final SaveTarget? target;
+    try {
+      target = await ref
+          .read(appPortsProvider)
+          .files
+          .picker
+          .saveTarget(channelExportFileName(widget.channel, _from, _to));
+    } on SaveFailed {
+      if (mounted) {
+        setState(() {
+          _phase = _Phase.ended;
+          _notice = problemText(l, 'save_failed');
+          _noticeIsError = true;
+        });
+      }
+      return;
+    }
     if (target == null) return;
     try {
       if (mounted) await _exportTo(target, services.auth.api, l, locale);

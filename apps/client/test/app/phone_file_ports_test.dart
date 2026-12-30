@@ -49,19 +49,15 @@ void main() {
         }
 
         final files = productionPorts(platform: platform).files;
-        // The folders themselves go last; before that a new copy could go with them.
-        bool cleaned() => !leftovers.any((f) => f.parent.existsSync());
-        for (var i = 0; i < 100 && !cleaned(); i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-        }
-        expect(cleaned(), isTrue);
-
+        // The first action waits for the cleanup of the start.
         final target = (await files.picker.saveTarget('notes.txt'))!;
+        expect(leftovers.any((f) => f.existsSync()), isFalse);
         File(target.path).writeAsStringSync('saved');
         expect(await target.finish(), isTrue);
         await target.dispose();
-        final shared = File('${temporary.path}/notes.pdf')
-          ..writeAsStringSync('shared');
+        final shared = File(
+          '${temporary.path}${Platform.pathSeparator}notes.pdf',
+        )..writeAsStringSync('shared');
         expect(await files.opener.open(shared.path), isTrue);
         expect(calls, [('saveFile', 'saved'), ('shareFile', 'shared')]);
 

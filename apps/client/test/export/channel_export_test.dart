@@ -24,6 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l10n/l10n.dart' show problemText;
 import 'package:local_store/local_store.dart';
 
 import '../support/column_host.dart';
@@ -469,5 +470,18 @@ void main() {
         await close(tester);
       });
     }
+
+    testWidgets('a phone without a temporary folder says that nothing was '
+        'saved', (tester) async {
+      final temporary = Directory.systemTemp.createTempSync('export-phone');
+      final blocked = File('${temporary.path}/blocked')..createSync();
+      final dialogs = FakePhoneDialogs(Directory(blocked.path));
+      await open(tester, capability: true, phone: dialogs.files);
+      await tester.tap(find.byKey(const ValueKey('export.start')));
+      await until(tester, find.byKey(const ValueKey('export.close')));
+      expect(find.text(problemText(en, 'save_failed')), findsOneWidget);
+      temporary.deleteSync(recursive: true);
+      await close(tester);
+    });
   });
 }

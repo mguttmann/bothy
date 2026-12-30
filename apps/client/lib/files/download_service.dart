@@ -30,7 +30,7 @@ final class Downloaded extends DownloadResult {
   /// Creates the result.
   const Downloaded(this.file);
 
-  /// The cached file (or the saved copy of [DownloadService.saveAs]).
+  /// The cached file, also after [DownloadService.saveAs]: the copy of a phone is gone by then.
   final File file;
 }
 
@@ -209,10 +209,8 @@ final class DownloadService {
       if (target == null) return const DownloadCancelled();
       final result = await fetch(file.id, name: file.originalName);
       if (result is! Downloaded) return result;
-      final saved = await result.file.copy(target.path);
-      return await target.finish()
-          ? Downloaded(saved)
-          : const DownloadCancelled();
+      await result.file.copy(target.path);
+      return await target.finish() ? result : const DownloadCancelled();
     } on Object catch (e) {
       // A folder that went away, a locked file, a full disk or a read-only volume; any other
       // type is a fault of the app, which only the log can show.
@@ -230,17 +228,17 @@ final class DownloadService {
     if (isExecutableName(file.originalName)) {
       return const DownloadFailed('open_refused');
     }
-    final result = await fetch(file.id, name: file.originalName);
-    if (result is! Downloaded) return result;
     try {
+      final result = await fetch(file.id, name: file.originalName);
+      if (result is! Downloaded) return result;
       if (!await opener.open(result.file.path)) {
         return const DownloadFailed('open_failed');
       }
+      return result;
     } on Object catch (e) {
       _log('open failed: ${diagnosticErrorCode(e)}');
       return const DownloadFailed('open_failed');
     }
-    return result;
   }
 
   static DownloadResult _failure(String code, String? reason) => switch (code) {

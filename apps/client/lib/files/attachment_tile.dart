@@ -84,6 +84,8 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
     final l = AppLocalizations.of(context);
     final downloads = ref.read(downloadServiceProvider);
     if (downloads == null || _busy) return;
+    // Read before the wait: the tile may be gone when the action fails.
+    final diagnostics = ref.read(appPortsProvider).diagnostics;
     setState(() {
       _busy = true;
       _notice = null;
@@ -92,13 +94,10 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
     try {
       result = await action(downloads);
     } on Object catch (e) {
-      ref
-          .read(appPortsProvider)
-          .diagnostics
-          .record(
-            'files',
-            'attachment action failed: ${diagnosticErrorCode(e)}',
-          );
+      diagnostics.record(
+        'files',
+        'attachment action failed: ${diagnosticErrorCode(e)}',
+      );
       result = const DownloadFailed('save_failed');
     }
     if (!mounted) return;

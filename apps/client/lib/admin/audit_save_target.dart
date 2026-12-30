@@ -14,7 +14,7 @@ import 'package:admin_ui/admin_ui.dart';
 import '../files/file_ports.dart';
 
 /// The [AuditSaveTarget] over the save dialog of [picker]: null when the person cancels,
-/// else the chosen file.
+/// else the chosen file. Throws [AuditNotSaved] when there is no place to write it.
 ///
 /// Like the channel export (docs/decisions.d/AUD-PKG-P02-client-b.md, AUD-PKG-P02/14) the
 /// bytes go into the chosen file itself, no `.part` file and no copy in the app's folder: the
@@ -22,8 +22,12 @@ import '../files/file_ports.dart';
 ///
 /// Example: `auditSaveTargetOf(ref.read(filePortsProvider).picker)`.
 AuditSaveTarget auditSaveTargetOf(FilePicker picker) => (name) async {
-  final target = await picker.saveTarget(name);
-  return target == null ? null : FileAuditSaveFile(target);
+  try {
+    final target = await picker.saveTarget(name);
+    return target == null ? null : FileAuditSaveFile(target);
+  } on SaveFailed {
+    throw const AuditNotSaved(cancelled: false);
+  }
 };
 
 /// An [AuditSaveFile] that writes into [file]; [discard] deletes it.

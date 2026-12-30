@@ -131,6 +131,18 @@ void main() {
       },
     );
 
+    test('without a temporary folder nothing was saved', () async {
+      final blocked = File('${root.path}${Platform.pathSeparator}blocked')
+        ..createSync();
+      final dialogs = FakePhoneDialogs(Directory(blocked.path));
+      await expectLater(
+        auditSaveTargetOf(dialogs.files)('audit.csv'),
+        throwsA(
+          isA<AuditNotSaved>().having((e) => e.cancelled, 'cancelled', isFalse),
+        ),
+      );
+    });
+
     test('a discarded export asks nothing and leaves nothing', () async {
       final dialogs = FakePhoneDialogs(root);
       final file = (await auditSaveTargetOf(dialogs.files)('audit.csv'))!;

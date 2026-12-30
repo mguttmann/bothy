@@ -35,7 +35,8 @@ abstract interface class AuditSaveFile implements StreamConsumer<List<int>> {
   Future<void> discard();
 }
 
-/// [AuditSaveFile.close] saved nothing: the person cancelled the dialog, or it failed.
+/// Nothing was saved: the person cancelled the dialog of [AuditSaveFile.close], or that or the
+/// [AuditSaveTarget] failed.
 final class AuditNotSaved implements Exception {
   /// Creates the outcome.
   const AuditNotSaved({required this.cancelled});
@@ -45,7 +46,8 @@ final class AuditNotSaved implements Exception {
 }
 
 /// Asks the person where to save a file named [suggestedName] (the save dialog of the host)
-/// and returns that file, or null when the person cancelled.
+/// and returns that file, or null when the person cancelled. Throws [AuditNotSaved] when the
+/// host cannot make the file.
 ///
 /// The host supplies it because a save dialog needs the platform (the desktop app's file
 /// panel, the console's download); a host without one gets no export buttons.
@@ -186,7 +188,20 @@ class _AuditExportBarState extends State<AuditExportBar> {
       setState(() => _notice = SelfNotice(l.auditExportNeedsRange));
       return;
     }
-    final file = await widget.saveTarget(auditExportFileName(from, to, format));
+    final AuditSaveFile? file;
+    try {
+      file = await widget.saveTarget(auditExportFileName(from, to, format));
+    } on AuditNotSaved {
+      if (mounted) {
+        setState(
+          () => _notice = SelfNotice(
+            problemText(l, 'save_failed'),
+            tone: DsTone.danger,
+          ),
+        );
+      }
+      return;
+    }
     if (file == null || !mounted) return;
     setState(() {
       _busy = true;

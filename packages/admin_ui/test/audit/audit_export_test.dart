@@ -150,6 +150,19 @@ void main() {
       expect(find.text('Export saved.'), findsNothing);
     });
 
+    testWidgets('a file that cannot be made says so', (tester) async {
+      await pumpAudit(tester, repository, saveTarget: target.call);
+      await range(tester);
+      target.asksFail = const AuditNotSaved(cancelled: false);
+      await export(tester, 'audit.export');
+      expect(find.byKey(const ValueKey('audit.exportNotice')), findsOneWidget);
+      expect(repository.exportRequests, isEmpty);
+      // The next export works again.
+      target.asksFail = null;
+      await export(tester, 'audit.export');
+      expect(target.closed, isTrue);
+    });
+
     testWidgets('the CSV is converted from the same stream', (tester) async {
       await pumpAudit(tester, repository, saveTarget: target.call);
       await range(tester);

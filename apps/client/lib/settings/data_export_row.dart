@@ -144,11 +144,24 @@ class _DataExportRowState extends ConsumerState<DataExportRow> {
   Future<void> _download(DataExport export) async {
     final l = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
-    final target = await ref
-        .read(appPortsProvider)
-        .files
-        .picker
-        .saveTarget(dataExportFileName(export));
+    final SaveTarget? target;
+    try {
+      target = await ref
+          .read(appPortsProvider)
+          .files
+          .picker
+          .saveTarget(dataExportFileName(export));
+    } on SaveFailed {
+      if (mounted) {
+        setState(() {
+          _error = l.settingsDataExportDownloadFailed(
+            problemText(l, 'save_failed'),
+          );
+          _saved = null;
+        });
+      }
+      return;
+    }
     if (target == null) return;
     try {
       if (mounted) await _downloadTo(target, export, l, locale);

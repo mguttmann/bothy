@@ -41,7 +41,8 @@ class FileDialogsTest {
         private val stream: () -> OutputStream? = { ByteArrayOutputStream() },
     ) : ChosenDocument {
         var deleted = false
-        private var opened = false
+        var opened = false
+            private set
 
         override fun size(): Long? {
             check(!opened) { "opening cuts the document, the size must be read before" }
@@ -88,6 +89,15 @@ class FileDialogsTest {
         assertFalse(failedWrite(FakeDocument({ 7 }, { throw SecurityException() })))
         assertFalse(failedWrite(FakeDocument({ 7 }, { null })))
         assertFalse(failedWrite(FakeDocument({ 7 }, { brokenStream })))
+    }
+
+    @Test
+    fun aMissingSourceLeavesTheDocumentUncut() {
+        assertTrue(file.delete())
+        val document = FakeDocument({ 7 })
+        assertFalse(failedWrite(document))
+        assertFalse(document.opened)
+        assertTrue(failedWrite(FakeDocument({ 0 })))
     }
 
     @Test
