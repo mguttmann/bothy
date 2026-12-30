@@ -62,7 +62,7 @@ The script, in this order:
    Compose 2.26 or newer are present ([16-operations.md](../../../../docs/spec/16-operations.md) 3
    rule 7).
 3. The system user `bothy` in the group `docker`.
-4. cosign 3.1.3 from its GitHub release, checked against the SHA-256 of
+4. cosign 3.1.7 from its GitHub release, checked against the SHA-256 of
    `tools/bin/tools.lock.json`.
 5. `SHA256SUMS`, the bundle and `install.sh`, each with its `.sigstore.json`.
 6. Verification before anything is unpacked: the signature of `SHA256SUMS`, the checksums of

@@ -184,7 +184,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const ValueKey('member.until')),
-          '2026-12-31',
+          dayAhead(),
         );
         await tester.pump();
         await tap('confirm.submit');

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The example of 07 9.3 end to end through the screens (brief M4-27 Tests): Alex opens the
-// grant wizard on the channel Marketing/Kampagnen, chooses Sam, `trigger` until 2026-12-31
-// with a reason, sees the preview text of 07 9.3 unchanged (read from the specification at
-// run time by the fake and by this test, D-W-94) and the H1 hint, confirms with step-up, and
-// "Who has access?" then lists Sam with the direct source.
+// grant wizard on the channel Marketing/Kampagnen, chooses Sam, `trigger` until a day 30 days
+// ahead with a reason, sees the preview text of 07 9.3 unchanged (read from the specification
+// at run time by the fake and by this test, D-W-94) and the H1 hint, confirms with step-up,
+// and "Who has access?" then lists Sam with the direct source.
 
 import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart';
@@ -56,7 +56,7 @@ void main() {
       await tap('level.trigger');
       await tester.enterText(
         find.byKey(const ValueKey('wizard.until')),
-        '2026-12-31',
+        dayAhead(),
       );
       await tester.enterText(
         find.byKey(const ValueKey('wizard.reason')),

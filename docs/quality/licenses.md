@@ -135,7 +135,7 @@ public domain (https://sqlite.org/copyright.html). Both are bundled native code,
 the lock file: OSV-Scanner does not see them and `quality/licenses/allowed.txt` stays unchanged;
 MIT is on that list (docs/DECISIONS.md D-M4-12-9).
 
-The macOS app embeds Sparkle 2.10.1 (`tools/distribution/apple.py`), under the MIT license
+The macOS app embeds Sparkle 2.11.1 (`tools/distribution/apple.py`), under the MIT license
 with the BSD and Zlib licenses of the code it includes. The license texts of
 SQLite3MultipleCiphers (`LICENSE` of its tag `v2.6.1`) and Sparkle (`LICENSE` of the pinned
 release archive) ship unchanged as assets in `apps/client/assets/licenses/`; the About section
