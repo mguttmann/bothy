@@ -25,6 +25,7 @@ from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.sdkserver import RealServer, m4a
 from real_kit import agent_texts, consumer, ended, heartbeat, messages, ok, post, until
 
+from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE
 from bothy_hermes_adapter.hermes_commands import declared_commands
 from bothy_hermes_adapter.runtime import (
     CardKind,
@@ -433,7 +434,7 @@ async def test_followup_steers_the_running_turn(real: RealServer, tmp_path: Path
         view = await ended(real, first.run_id)
     assert view.state == "completed"
     assert [(t, text, m) for t, text, m in runtime.steered] == [
-        (first.thread_id, "Also the import, please", followup)
+        (first.thread_id, f"Also the import, please\n\n{FOLLOWUP_NOTE}", followup)
     ]
     answers = agent_texts(await messages(real, first.thread_id), real.agent_id)
     assert [a["content_md"] for a in answers] == ["Both checked."]
