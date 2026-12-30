@@ -97,6 +97,12 @@ UNANSWERED_OWNER = (
 )
 """What replaces a silent reply to an owner's message that mentions this member."""
 
+WORKING = (
+    "I got your message. Work on it runs in the cloud and is not done yet. (Written by the "
+    "runner: the session replied only that it had nothing to add.)"
+)
+"""What replaces such a reply while a cloud order of the run is open (28 19.2): the run goes on."""
+
 ACCEPTED_TRIGGER_KINDS = frozenset({"message", "team"})
 """The trigger kinds of ``agent.invocation`` the runner starts; it refuses every other one."""
 
@@ -270,7 +276,9 @@ def is_silent_reply(text: str) -> bool:
     return core.lower() == SILENT_REPLY.lower()
 
 
-def team_reply(reply: str, trigger: Any, facts: AgentTeamFacts | None) -> str:
+def team_reply(
+    reply: str, trigger: Any, facts: AgentTeamFacts | None, *, working: bool = False
+) -> str:
     """The first answer of a team run as it goes out (FIX-TEAM-HANDOFF-NOT-NOTHING).
 
     A silent reply to an input that mentions this member (the run's trigger) would be neither
@@ -283,6 +291,7 @@ def team_reply(reply: str, trigger: Any, facts: AgentTeamFacts | None) -> str:
         reply: The session's final reply.
         trigger: The run's triggering message.
         facts: The run's team facts, ``None`` outside a team run.
+        working: A cloud order of the run is open, so the run does not end with this reply.
 
     Returns:
         The reply to send.
@@ -293,11 +302,13 @@ def team_reply(reply: str, trigger: Any, facts: AgentTeamFacts | None) -> str:
     if NOTICE_MARK in text:
         return reply  # the notice of another member asks for nothing
     if not is_member_input(trigger):
-        return UNANSWERED_OWNER
+        return WORKING if working else UNANSWERED_OWNER
     author = getattr(trigger, "author", None)
     source = facts.source_handle if isinstance(facts.source_handle, str) else ""
     handle = source or next(iter(handles_of(facts, getattr(author, "id", None))), "")
     handle = handle or str(getattr(author, "handle", "") or "")
+    if working:
+        return f"{handle}: {WORKING}" if handle else WORKING
     return UNANSWERED_MEMBER.format(handle=handle) if handle else UNANSWERED_OWNER
 
 

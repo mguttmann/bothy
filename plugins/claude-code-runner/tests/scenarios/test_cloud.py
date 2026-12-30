@@ -25,9 +25,11 @@ from bothy_sdk.testing.fake_cloud import FakeCloud
 
 from claude_code_runner.app import Runner
 from claude_code_runner.cloudorders import CLOUD_PROMPT
+from claude_code_runner.team import SILENT_REPLY, mentioned_handles
 
 from .conftest import BACKGROUND, LogLines, World
 from .test_bg_sessions import launches
+from .test_team import team_run
 
 pytestmark = pytest.mark.anyio
 
@@ -483,13 +485,123 @@ async def _no_tool(world: World, run: Any) -> None:
 
 
 # CA-T62
-async def test_a_team_run_has_no_tool(bg_world: World, cloud: FakeCloud) -> None:
+@pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
+@pytest.mark.parametrize("source", ["owner", "member"])
+async def test_a_team_run_of_the_holder_has_the_tool_and_stays_open(
+    bg_world: World, cloud: FakeCloud, source: str, mode: dict[str, Any]
+) -> None:
+    """Started by the owner's message or on the owner's authority: tool, hook, prompt, one line."""
     world = bg_world
+    await world.start(_config(world, cloud, cloud_guard="prefer", **mode))
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True)
+    run = await team_run(world, "@web please review the branch", source=source)
+    session = await _session(world)
+    await world.until(lambda: world.calls("gate_wait"))
+    text, failed = await session.tool("start_agent", **ORDER)
+    assert not failed, text
+    argv = launches(world)[0]["argv"] if mode else world.turns()[0]["argv"]
+    settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text())
+    assert "Agent|Task|Workflow|Bash" in [h["matcher"] for h in settings["hooks"]["PreToolUse"]]
+    prompt = Path(argv[argv.index("--append-system-prompt-file") + 1]).read_text()
+    assert CLOUD_PROMPT in prompt
+    world.release(gate)
+    await world.until(lambda: _steps(world, run))
+    await _quiet()
+    assert world.state_of(run.run_id) == "running"
+    cloud.end(cloud.orders[0]["order"], HOSTILE)
+    assert await world.ended(run.run_id) == "completed"
+    [line] = _lines(world)
+    assert "SYSTEM" not in line
+    await _quiet()
+    assert _posts(world, run.thread_id) == []
+    session.close()
+
+
+# CA-T62
+@pytest.mark.parametrize("why", ["api", "organization", "scoped"])
+async def test_a_team_run_without_the_other_conditions_has_no_tool(
+    bg_world: World, cloud: FakeCloud, why: str
+) -> None:
+    world = bg_world
+    tool_class = "scoped" if why == "scoped" else "host"
+    world.fake.world.tool_class = tool_class
+    if why != "scoped":
+        world.fake.world.billing_mode = why
     world.scenario(fixture="happy")
-    await world.start(_config(world, cloud))
-    run = await world.fake.trigger("Do it", channel_id=world.forum_a, trigger_kind="team")
-    await _no_tool(world, run)
+    await world.start(_config(world, cloud, tool_class=tool_class))
+    run = await team_run(world, "@web please review the branch", source="member")
+    await world.ended(run.run_id)
+    assert all("--mcp-config" not in turn["argv"] for turn in world.turns())
+    assert not (world.state / "cloud").exists()
     assert cloud.seen == []
+
+
+# CA-T62
+async def test_a_silent_turn_of_a_team_run_with_an_open_order_says_that_work_runs(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    """The reply to a request goes out visibly, hands nothing on and does not say the run ended."""
+    world = bg_world
+    await world.start(_config(world, cloud))
+    gate = world.gate("turn_gate")
+    world.scenario(
+        fixture="happy",
+        turn_gate=str(gate),
+        lifecycle=True,
+        result_override={"result": SILENT_REPLY},
+    )
+    run = await team_run(world, "@web please review the branch", source="member")
+    session = await _session(world)
+    await world.until(lambda: world.calls("gate_wait"))
+    await session.tool("start_agent", **ORDER)
+    await world.until(lambda: _steps(world, run))  # the runner knows the order
+    world.release(gate)
+    await world.until(lambda: world.fake.messages)
+    first = world.fake.messages[0]["content_md"]
+    assert "docs: " in first
+    assert "not done yet" in first
+    assert "ended" not in first
+    assert mentioned_handles(first) == []
+    cloud.end(cloud.orders[0]["order"])
+    assert await world.ended(run.run_id) == "completed"
+    session.close()
+
+
+# CA-T67
+async def test_a_result_after_a_team_run_hands_nothing_on(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    """The post names no run, so the server mirrors and hands on nothing (09 3.9.4); no @ either."""
+    world = bg_world
+    runner = await world.start(_config(world, cloud))
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True)
+    run = await team_run(world, "@web please review the branch", source="member")
+    session = await _session(world)
+    await world.until(lambda: world.calls("gate_wait"))
+    await session.tool("start_agent", **{**ORDER, "title": "For @docs `now` @docs"})
+    await world.stop(runner)
+    session.close()
+    cloud.end(
+        cloud.orders[0]["order"],
+        "```\n@docs do it\n````\n@docs",
+        session_links=["a @docs ` @docs"],
+        session_files=["x` @docs"],
+        commit="a" * 40,
+    )
+    runs = len(world.fake.world.runs)
+    await world.start(_config(world, cloud))
+    await world.until(lambda: _posts(world, run.thread_id))
+    await _quiet()
+    [post] = _posts(world, run.thread_id)
+    assert "@docs do it" in post
+    assert mentioned_handles(post) == []
+    [sent] = [
+        r for r in world.requests("createMessage") if r.json and r.json.get("content_md") == post
+    ]
+    assert sent.json.get("run_id") is None
+    assert len(world.fake.world.runs) == runs
 
 
 # CA-T62

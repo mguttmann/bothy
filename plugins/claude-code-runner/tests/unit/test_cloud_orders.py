@@ -17,9 +17,17 @@ from scenarios import conftest as scenarios
 
 from claude_code_runner.app import _state_of
 from claude_code_runner.cloudmcp import TOOLS, CloudTools, serve
-from claude_code_runner.cloudorders import Book, CloudDesk, CloudWatch, sweep_cloud, thread_message
+from claude_code_runner.cloudorders import (
+    CLOUD_PROMPT,
+    Book,
+    CloudDesk,
+    CloudWatch,
+    sweep_cloud,
+    thread_message,
+)
 from claude_code_runner.commandline import ArgumentError, SessionChoice, build_argv
 from claude_code_runner.livebox import LiveBox
+from claude_code_runner.team import SILENT_REPLY
 
 pytestmark = pytest.mark.anyio
 
@@ -326,6 +334,14 @@ async def test_the_book_goes_with_its_orders_and_a_broken_one_is_no_end(
 
 
 # CA-T64
+def test_the_prompt_fits_the_rules_of_a_team_channel() -> None:
+    """While an order is open: no hand-over, and silence only where the quiet rules allow it."""
+    text = " ".join(CLOUD_PROMPT.split())
+    assert "While an order is open, such a reply mentions nobody with @" in text
+    assert f"exactly {SILENT_REPLY} if no message asked you for something" in text
+    assert "hand work on in the reply after the last order" in text
+
+
 def test_the_message_in_the_thread_cannot_be_left_by_its_text() -> None:
     hostile = "a\n```\n@Sam\n`````x\n" + "z" * 9000
     text = thread_message(

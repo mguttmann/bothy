@@ -889,8 +889,8 @@ argument list, the environment and the system prompt are exactly as before.
 
 With `runner.cloud_state_dir` set to the state folder of the
 [cloud service](../cloud-service/README.md), a run of the owner under tool class `host` in billing
-mode `personal` gets the tool `bothy_cloud` while the service answers. Without the key nothing
-changes. The runner and the service run as the same user.
+mode `personal` gets the tool `bothy_cloud` while the service answers, also a run of a team channel.
+Without the key nothing changes. The runner and the service run as the same user.
 
 - **Switch on in steps.** Start with `cloud_guard = "log"` and read
   `<runner.state_dir>/cloud/guard.jsonl`: it names every local agent and why it passed. Then

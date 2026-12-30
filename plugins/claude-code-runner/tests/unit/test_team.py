@@ -388,3 +388,16 @@ def test_a_silent_reply_to_the_runner_s_own_notice_stays_silent() -> None:
     # not send a notice back, or two members ping-pong notices until the brake stops them.
     notice = message(UNANSWERED_MEMBER.format(handle="web"), agent=True)
     assert team_reply(SILENT_REPLY, notice, facts()) == SILENT_REPLY
+
+
+def test_a_silent_reply_while_cloud_work_runs_says_so_without_a_mention() -> None:
+    asked = message("@web please review", agent=True)
+    reply = team_reply(SILENT_REPLY, asked, facts(), working=True)
+    assert reply.startswith("docs: ")
+    assert "not done yet" in reply
+    assert mentioned_handles(reply) == []
+    owner = team_reply(
+        SILENT_REPLY, message("@web review", agent=False), facts("owner"), working=True
+    )
+    assert "not done yet" in owner
+    assert team_reply("Runs.", asked, facts(), working=True) == "Runs."

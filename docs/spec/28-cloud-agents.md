@@ -636,12 +636,12 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T146 | Refusal of a secret through the tool of the runner's sessions, for an order and for a follow-up | the session reads code, member, kind and what to do, not the value; nothing is stored |
 | CA-T147 | Hook: a prompt of 20,000 empty lines, with and without a `local:` line behind them | the same answer as for a short one, in well under a second |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
-| CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
+| CA-T62 | Run of a person who is no owner, billing mode `api` or `organization`, a tool class below `host`, the last three also as a team run; a team run of the holder, started by the owner's message or by a member's input | no tool, no hook; the team run of the holder has tool, hook and prompt, stays open for its order and gets one line |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
 | CA-T64 | Report that imitates the runner, the owner, the data marks and a code fence | stays inside the data block and inside the message of the thread |
 | CA-T65 | The runner dies or restarts while an order is open | the end reaches the session of a run that completes once, or the thread once; what a run took or read that broke off comes to the next run or the thread |
 | CA-T66 | The service goes away while an order is open, also right after `start_agent` | the run stays open for `runner.cloud_service_wait`; after that the thread gets the result when the service is back |
-| CA-T67 | Run that ended before its order | one message in the thread, also after a post without an answer |
+| CA-T67 | Run that ended before its order, also a team run whose order and result hold an `@handle` | one message in the thread, also after a post without an answer; it names no run and mentions no member |
 | CA-T68 | Cancel by the session, stop by a person | the order is cancelled; a stop without the service is made up for later, also for an order the runner never saw |
 | CA-T69 | The tools against the real socket and rules of the cloud service | same answers of the service and of the fake of the tests; the committed report, not the chat; a run of somebody else and an order of another thread are refused |
 | CA-T70 | Hook: each stage, no place, nothing can start, no service, a hanging service, a call from a subagent, `local: <reason>`, `claude -p` and `claude --bg` in every usual form, a broken call | refused only as in 19.4; everything in doubt passes; the log holds no text of the call |
@@ -1284,9 +1284,16 @@ What this does not do:
 A run of the Claude Code runner gets the MCP server `bothy_cloud` (stdio, a module of the runner)
 when all of this is true at its start: `runner.cloud_state_dir` is set, the run belongs to the
 runner's own agent under tool class `host`, its billing mode is `personal` (then only the holder
-of the subscription may trigger it, I1 and I2), a person triggered it with a message of their own,
-it is no team run, and the service answers within 2 seconds. Otherwise the session does not have
-the tool, and its command line, prompt and settings are exactly as without the key.
+of the subscription may trigger it, I1 and I2), a person triggered it with a message of their own
+or it is a run of a team channel, and the service answers within 2 seconds. Otherwise the session
+does not have the tool, and its command line, prompt and settings are exactly as without the key.
+
+**Team runs** ([09](09-agents.md) 3.9). The trigger of a team run is the authority of its input: the
+owner who wrote, or the sponsor when another member handed the work on. The server checks that
+person as if they had written in the work thread, so in billing mode `personal` it is the holder.
+The tool gives such a run nothing new: its session already works under `host` as the user of the
+service, whose socket answers that user, and `checkCloudRun` (17.6) confirms the run for its trigger.
+A member's input stays a colleague's request, and the text of a cloud session stays material.
 
 The per-turn file names the server with four variables: the socket, the run, its thread and the
 repository of the results. The server holds no credential. The service trusts none of it: it asks
@@ -1347,6 +1354,18 @@ the Bothy server for the run itself (20.3).
   thread. The wish is stored for the runs, not for single orders, so that a service that was silent
   at the stop later also gets it for an order the runner never saw. A stop or restart of the runner
   cancels nothing.
+- **In a team channel.** The open run holds up no other member: each one works in a thread of its
+  own, and an input for this agent reaches the open run as a follow-up. Every turn that ends posts
+  its reply, which the server mirrors and hands on when it mentions a member (09 3.9.4). So the
+  prompt says that a reply while an order is open mentions nobody, and that the result and the
+  hand-over follow after the last order. Where the runner replaces a silent first reply to a request,
+  it says while an order is open that work runs in the cloud, and not that the run ended.
+- **After a team run.** The result that the runner posts names no run. The server neither mirrors
+  such a message nor hands it on, whatever handle it holds, so it stands in the work thread only and
+  starts no run. **Known gap:** a run that begins a new session of the work thread with this message
+  in its context window has a text on its record that speaks for no person, so its replies, and
+  those of later runs of that session, are refused with `team_source_not_owner`. A run that resumes its session
+  does not read the agent's own messages and is not affected. Only the server can close the gap.
 
 ### 19.3 Steps
 
@@ -1382,8 +1401,8 @@ service as `cause`. A here document is input and no command, unless a shell read
 The refusal names `start_agent`. A line `local: <reason>` in the description, the prompt or a
 comment of the command lets the call pass, and the reason is noted. These always pass: a call from
 inside a subagent, a call while the service does not answer or its health file is older than a
-minute, and every call when the hook itself fails. A run without the tool, so also every team run,
-has no hook. The log `<runner.state_dir>/cloud/guard.jsonl` holds time, run, tool, outcome, free places,
+minute, and every call when the hook itself fails. A run without the tool has no hook; a team run
+with the tool has it like every other. The log `<runner.state_dir>/cloud/guard.jsonl` holds time, run, tool, outcome, free places,
 that cause and that reason, nothing else of the call.
 
 The hook is a guide for the session and no protection: a session under `host` can start a program

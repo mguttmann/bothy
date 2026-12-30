@@ -1136,10 +1136,10 @@ class RunTurn:
     async def _cloud_start(self, *, adopt: bool) -> None:
         """Give a run of the owner the tool ``bothy_cloud`` while the service answers (28 19.1).
 
-        Only the runner's own agent under ``host``, on a person's own message, in the billing mode
-        whose trigger is the holder of the subscription: never a team run, a run of another
-        person or agent, or a hosted turn. An adopted run has the tool when its first runner gave
-        it.
+        Only the runner's own agent under ``host``, in the billing mode whose trigger is the holder
+        of the subscription, on a person's own message or in a team run, whose trigger is the
+        authority of its input (09 3.9.2): never a hosted turn or another run without a person's
+        message. An adopted run has the tool when its first runner gave it.
         """
         desk: CloudDesk | None = getattr(self.h, "cloud", None)
         if desk is None or self.cloud is not None or self.state.hosted is not None:
@@ -1147,10 +1147,9 @@ class RunTurn:
         context = self.state.context
         if not adopt and (
             self.cfg.tool_class != "host"
-            or self.state.team_run
             or self.state.mode != "personal"
             or context is None
-            or not is_owner_trigger(context.trigger_message)
+            or not (self.state.team_run or is_owner_trigger(context.trigger_message))
         ):
             return
         watch = CloudWatch(
@@ -2683,7 +2682,10 @@ class RunTurn:
         if run_first and self.state.team_run and self.state.context is not None:
             # A silent reply to a request that mentions this member is never lost
             # (FIX-TEAM-HANDOFF-NOT-NOTHING).
-            reply = team_reply(reply, self.state.context.trigger_message, self.state.team)
+            working = self.cloud is not None and self.cloud.open
+            reply = team_reply(
+                reply, self.state.context.trigger_message, self.state.team, working=working
+            )
         body, paths = split_attach_lines(reply)
         problem: str | None = None
         # M4-47: an answer is never split; above message_max_content_bytes its rest becomes
