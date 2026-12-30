@@ -193,6 +193,14 @@ func (s *acceptance) acceptTrigger(ctx context.Context, ev messaging.MessagePost
 // speaks for no person in a later run context and for no run in a team channel (09 3.9.4); every
 // other message passes.
 func (s *acceptance) answer(ctx context.Context, ev messaging.MessagePosted) error {
+	if ev.ResultOfRunID != nil {
+		// The result of an ended run (CA-TEAM-RESULT): it carries the record of that run, but it is
+		// no reply, so RunID stays nil and the team hook schedules nothing for it.
+		if err := s.life.checkResult(ctx, ev); err != nil {
+			return err
+		}
+		return s.d.Repo.RecordAnswer(ctx, ev.MessageID, *ev.ResultOfRunID)
+	}
 	if ev.RunID == nil {
 		return nil
 	}

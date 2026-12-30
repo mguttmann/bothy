@@ -131,14 +131,17 @@ def test_install_switch_and_check_without_values(tmp_path: Path) -> None:
     holder = uuid7()
     bridge.credential = ResolvedCredential("anthropic", "oauth")
     personal = switch_mode(bridge, "personal", holder)
-    assert bridge.env == {"BOTHY_ALLOWED_USERS": f"{holder},{CONTROL_SENDER}"}
+    assert bridge.env == {
+        "BOTHY_ALLOWED_USERS": f"{holder},{CONTROL_SENDER}",
+        "TERMINAL_MAX_FOREGROUND_TIMEOUT": "120",
+    }
     assert "predicted mode: personal" in "\n".join(personal)
     with pytest.raises(InstallError, match="ANTHROPIC_API_KEY"):
         switch_mode(bridge, "organization", None)
     bridge.env.update({"ANTHROPIC_API_KEY": CANARY, "ANTHROPIC_TOKEN": CANARY})
     bridge.credential = ResolvedCredential("anthropic", "api_key")
     organization = switch_mode(bridge, "organization", None)
-    assert set(bridge.env) == {"ANTHROPIC_API_KEY"}
+    assert set(bridge.env) == {"ANTHROPIC_API_KEY", "TERMINAL_MAX_FOREGROUND_TIMEOUT"}
     assert bridge.config["auth"]["adopt_external_logins"] is False
     assert "restart" in "\n".join(organization)
     with pytest.raises(InstallError, match="mode must be"):
@@ -191,7 +194,7 @@ def test_plugin_entry_imports_neither_hermes_nor_the_platform() -> None:
     )
     assert done.stdout.strip() == (
         "['bothy', 'pre_llm_call', 'on_session_reset', 'post_api_request', 'on_session_end', "
-        "'pre_tool_call', 'post_llm_call', 'post_tool_call'] []"
+        "'pre_tool_call', 'post_llm_call', 'post_tool_call', 'on_steer_drained'] []"
     ), done.stdout + done.stderr
 
 

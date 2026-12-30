@@ -10,6 +10,12 @@ const List<AppConfigKey> appConfigKeys = <AppConfigKey>[
   AppConfigKey('auth.device_pending_ttl', 'Server', AppConfigKind.duration, '24h'),
   AppConfigKey('client.cache_max_age', 'Server', AppConfigKind.duration, '30d'),
   AppConfigKey('client.cache_max_bytes', 'App', AppConfigKind.bytes, '1GiB'),
+  AppConfigKey('client.cloud_login_warning', 'App', AppConfigKind.duration, '7d'),
+  AppConfigKey('client.cloud_poll_backoff_max', 'App', AppConfigKind.duration, '5m'),
+  AppConfigKey('client.cloud_poll_interval', 'App', AppConfigKind.duration, '30s'),
+  AppConfigKey('client.cloud_reading_old', 'App', AppConfigKind.duration, '10m'),
+  AppConfigKey('client.cloud_task_poll_interval', 'App', AppConfigKind.duration, '5s'),
+  AppConfigKey('client.cloud_usage_near', 'App', AppConfigKind.integer, '80'),
   AppConfigKey('client.http_connect_timeout', 'App', AppConfigKind.duration, '30s'),
   AppConfigKey('client.http_receive_timeout', 'App', AppConfigKind.duration, '2m'),
   AppConfigKey('client.http_send_idle_timeout', 'App', AppConfigKind.duration, '2m'),
@@ -97,6 +103,18 @@ extension AppConfigValues on AppConfig {
   Duration get cacheMaxAge => value<Duration>('client.cache_max_age');
   /// `client.cache_max_bytes` (bytes, default `1GiB`).
   int get cacheMaxBytes => value<int>('client.cache_max_bytes');
+  /// `client.cloud_login_warning` (duration, default `7d`).
+  Duration get cloudLoginWarning => value<Duration>('client.cloud_login_warning');
+  /// `client.cloud_poll_backoff_max` (duration, default `5m`).
+  Duration get cloudPollBackoffMax => value<Duration>('client.cloud_poll_backoff_max');
+  /// `client.cloud_poll_interval` (duration, default `30s`).
+  Duration get cloudPollInterval => value<Duration>('client.cloud_poll_interval');
+  /// `client.cloud_reading_old` (duration, default `10m`).
+  Duration get cloudReadingOld => value<Duration>('client.cloud_reading_old');
+  /// `client.cloud_task_poll_interval` (duration, default `5s`).
+  Duration get cloudTaskPollInterval => value<Duration>('client.cloud_task_poll_interval');
+  /// `client.cloud_usage_near` (integer, default `80`).
+  int get cloudUsageNear => value<int>('client.cloud_usage_near');
   /// `client.http_connect_timeout` (duration, default `30s`).
   Duration get httpConnectTimeout => value<Duration>('client.http_connect_timeout');
   /// `client.http_receive_timeout` (duration, default `2m`).

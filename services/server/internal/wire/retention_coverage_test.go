@@ -18,6 +18,7 @@ import (
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
 	billingpg "github.com/OWNER/bothy/services/server/internal/billing/adapters/postgres"
 	chatapp "github.com/OWNER/bothy/services/server/internal/chat/app"
+	cloudpg "github.com/OWNER/bothy/services/server/internal/cloud/adapters/postgres"
 	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
 	importerpg "github.com/OWNER/bothy/services/server/internal/importer/adapters/postgres"
 	instancepg "github.com/OWNER/bothy/services/server/internal/instance/adapters/postgres"
@@ -102,7 +103,7 @@ func retentionParticipants(t *testing.T) []retention.Participant {
 	}
 	return []retention.Participant{
 		identitypg.NewRetention(nil), instancepg.NewRepository(nil).Retention(), notifypg.NewRegistrations(nil),
-		terminalpg.NewRetention(nil), appspg.NewRetention(nil, nil), billingpg.NewRetention(nil),
+		terminalpg.NewRetention(nil), appspg.NewRetention(nil, nil), billingpg.NewRetention(nil), cloudpg.NewRetention(nil),
 		new(messagingapp.Service).Retention(), trim, auditapp.NewIPKeys(auditpg.NewRepository(nil), nil),
 		statuspg.NewRetention(nil), privacypg.NewRetention(nil), importerpg.NewRetention(nil),
 		runspg.NewRetention(nil), new(chatapp.Service).TitleRetention(),

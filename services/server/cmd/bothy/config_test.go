@@ -373,6 +373,9 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"client.recommended_version.ios =   # default\n" +
 		"client.recommended_version.macos =   # default\n" +
 		"client.recommended_version.windows =   # default\n" +
+		"cloud.account_task_answer_max_age = 5m  # default\n" +
+		"cloud.account_task_answers = 5  # default\n" +
+		"cloud.account_task_max_age = 15m  # default\n" +
 		"cluster.mode = single  # default\n" +
 		"cluster.presence_flush_interval = 2s  # default\n" +
 		"cluster.presence_ttl = 10s  # default\n" +
@@ -590,6 +593,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"reaction.max_distinct_per_message = 20  # default\n" +
 		"retention.audit = 365d  # default\n" +
 		"retention.batch_size = 500  # default\n" +
+		"retention.cloud = 90d  # default\n" +
 		"retention.content = none  # default\n" +
 		"retention.content_none_reason =   # default\n" +
 		"retention.cost = 395d  # default\n" +

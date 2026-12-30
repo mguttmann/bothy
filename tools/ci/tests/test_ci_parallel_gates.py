@@ -17,6 +17,7 @@ from typing import Any
 
 import ci_ok
 import components as component_map
+import py_shards
 import pytest
 import workflow_steps
 import yaml
@@ -33,13 +34,18 @@ GATE_JOBS = (
     "test-server-contract",
     "test-apps",
     "test-sdk-plugins",
+    "test-hermes-adapter",
+    "test-hermes-adapter-coverage",
 )
 # Component test jobs and the component each one tests; the plan may skip them.
 COMPONENT_TESTS = {
     "test-server": {"server"},
     "test-apps": {"apps"},
     "test-sdk-plugins": {"sdk-python", "sdk-typescript", "plugins"},
+    "test-hermes-adapter": {"sdk-python", "plugins"},
 }
+# The jobs that run their tests in shards; a job after them merges the coverage.
+SHARDED = {"test-server", "test-hermes-adapter"}
 GO_IF = "hashFiles('services/*/go.mod') != ''"
 FLUTTER_IF = "hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''"
 ANDROID_IF = "hashFiles('packages/*/android/gradlew') != ''"
@@ -107,7 +113,7 @@ def test_the_tools_tests_run_with_no_component_and_every_area() -> None:
     assert step["env"]["COMPONENTS"] == "none"
 
 
-@pytest.mark.parametrize("job", sorted(set(COMPONENT_TESTS) - {"test-server"}))
+@pytest.mark.parametrize("job", sorted(set(COMPONENT_TESTS) - SHARDED))
 def test_component_tests_leave_the_tools_suite_to_its_job(job: str) -> None:
     [args] = _make_args(job)
     assert args[:2] == ["test", "coverage"]
@@ -154,8 +160,12 @@ def test_repository_gates_follow_the_plan(job: str) -> None:
     assert step["env"]["COMPONENTS"] == "${{ needs.plan.outputs.components }}"
 
 
-# test-server-coverage only merges profiles and reads them with `go tool cover`.
-@pytest.mark.parametrize("job", sorted(set(GATE_JOBS) - {"test-server-coverage"}))
+# test-server-coverage only merges profiles and reads them with `go tool cover`; the jobs of the
+# Hermes adapter need only uv (test_the_adapter_jobs_need_only_uv).
+ADAPTER_JOBS = {"test-hermes-adapter", "test-hermes-adapter-coverage"}
+
+
+@pytest.mark.parametrize("job", sorted(set(GATE_JOBS) - {"test-server-coverage"} - ADAPTER_JOBS))
 def test_gate_jobs_install_every_toolchain_with_caches(job: str) -> None:
     # The steps that run, with the local toolchain action expanded (V3-82).
     steps = workflow_steps.job_steps(REPO, _jobs()[job])
@@ -212,16 +222,33 @@ def test_the_table_of_gates_md_names_the_targets_of_each_gates_job(row: str, job
     assert _doc_targets(row) == _targets(job)
 
 
-# --- the lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md) ----------------
+# --- the shards of the Hermes adapter and the parts of the other projects -------------------------
 
-LANE_MAKE = [
+SHARD_MAKE = [
     "test",
-    "coverage",
     "COMPONENTS=plugins",
     "AREAS=none",
     "PY_PROJECTS=plugins/hermes-adapter",
     "TS_PROJECTS=",
 ]
+
+
+def _dry_run(*args: str) -> str:
+    make = shutil.which("make")
+    assert make
+    return subprocess.run(  # nosec B603 - a dry run of the repository's own Makefile
+        [make, "-n", "--no-print-directory", *args],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+def _tested_projects(out: str) -> list[str]:
+    """The Python and TypeScript projects whose tests a dry run of `make test` runs."""
+    loops = re.findall(r"for p in ([^;]*); do (?:\(cd \$p && uv run|npm|uv run[^;]*py_shards)", out)
+    return [p for loop in loops for p in loop.split()]
 
 
 def test_the_tools_tests_run_when_the_plan_lists_them() -> None:
@@ -230,36 +257,79 @@ def test_the_tools_tests_run_when_the_plan_lists_them() -> None:
     assert job["if"] == "contains(format(' {0} ', needs.plan.outputs.jobs), ' test-tools ')"
 
 
-def test_the_adapter_lane_runs_the_adapter_suite_as_make_test_does() -> None:
+def test_the_adapter_shards_run_the_adapter_suite_through_make_test() -> None:
     job = _jobs()["test-hermes-adapter"]
-    assert job["if"] == (
-        "contains(format(' {0} ', needs.plan.outputs.jobs), ' test-hermes-adapter ')"
-    )
     assert job["needs"] == "plan"
-    assert job["timeout-minutes"] == _jobs()["test-sdk-plugins"]["timeout-minutes"]
-    assert _make_args("test-hermes-adapter") == [LANE_MAKE]
-    make = shutil.which("make")
-    assert make
-    out = subprocess.run(  # nosec B603 - a dry run of the repository's own Makefile
-        [make, "-n", "--no-print-directory", *LANE_MAKE],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    # The one Python project with the command of `make test`, and the tools tests that read
-    # component sources (TOOLS_SOURCE_TESTS), which test (tools) would run otherwise.
-    assert (
-        "for p in plugins/hermes-adapter; do (cd $p && uv run --locked pytest --cov"
-        " --cov-report=xml:coverage.xml)"
-    ) in out
+    shards = job["strategy"]["matrix"]["shard"]
+    assert shards == list(range(1, len(shards) + 1))
+    assert job["strategy"]["fail-fast"] is False
+    assert job["name"] == f"test (Hermes adapter, shard ${{{{ matrix.shard }}}} of {len(shards)})"
+    [step] = [s for s in job["steps"] if "make test" in str(s.get("run"))]
+    assert step["env"]["PY_TEST_SHARD"] == f"${{{{ matrix.shard }}}}/{len(shards)}"
+    assert _make_args("test-hermes-adapter") == [[*SHARD_MAKE, 'PY_TEST_SHARD="$PY_TEST_SHARD"']]
+    out = _dry_run(*SHARD_MAKE, "PY_TEST_SHARD=1/2")
+    # The one Python project, and the tools tests that read component sources
+    # (TOOLS_SOURCE_TESTS), which test (tools) would run otherwise.
+    assert _tested_projects(out) == ["plugins/hermes-adapter"]
     assert "ci/tests/test_product_name_places.py" in out
     for skipped in ("go-test", "dart-test", "jvm-test", "ts-test", "install-test"):
         assert f"if [ -z \"\" ]; then printf '  SKIP  %-14s %s\\n' '{skipped}'" in out, skipped
 
 
-def test_the_adapter_lane_needs_only_uv() -> None:
-    steps = workflow_steps.job_steps(REPO, _jobs()["test-hermes-adapter"])
+def test_the_adapter_coverage_follows_its_shards() -> None:
+    jobs = _jobs()
+    job = jobs["test-hermes-adapter-coverage"]
+    assert job["needs"] == ["plan", "test-hermes-adapter"]
+    assert job["if"] == jobs["test-hermes-adapter"]["if"]
+    [upload] = [
+        s
+        for s in jobs["test-hermes-adapter"]["steps"]
+        if str(s.get("uses", "")).startswith("actions/upload-artifact@")
+    ]
+    assert upload["with"]["name"] == "py-shard-${{ matrix.shard }}"
+    assert upload["with"]["path"] == f"{py_shards.RECORDS}/"
+    assert upload["with"]["if-no-files-found"] == "error"
+    [download] = [
+        s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@")
+    ]
+    assert download["with"]["pattern"] == "py-shard-*"
+    [merge] = [s for s in job["steps"] if "py_shards.py merge" in str(s.get("run"))]
+    assert '--project plugins/hermes-adapter --from "$RUNNER_TEMP/py-shards"' in merge["run"]
+
+
+def test_every_sdk_and_plugin_project_runs_in_exactly_one_job(tmp_path: Path) -> None:
+    """The parts of test (SDKs and plugins) and the adapter shards together test the projects of
+    `make test`: the step of each part runs here with a `make` that records its arguments."""
+    job = _jobs()["test-sdk-plugins"]
+    assert job["strategy"]["fail-fast"] is False
+    [step] = [s for s in job["steps"] if "make test" in str(s.get("run"))]
+    assert step["env"]["PART"] == "${{ matrix.part }}"
+    fake = tmp_path / "make"
+    fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
+    fake.chmod(0o755)
+    tested = ["plugins/hermes-adapter"]
+    for part in job["strategy"]["matrix"]["part"]:
+        args = subprocess.run(  # nosec B603 B607 - the workflow's own step
+            ["bash", "-e", "-c", str(step["run"])],
+            env={"PATH": f"{tmp_path}:/usr/bin:/bin", "PLANNED": "all", "PART": part},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        assert args[:2] == ["test", "coverage"]
+        assert "COMPONENTS=sdk-python sdk-typescript plugins" in args
+        projects = _tested_projects(_dry_run(*args))
+        assert projects, part
+        tested += projects
+    components = "COMPONENTS=sdk-python sdk-typescript plugins"
+    every = _tested_projects(_dry_run("test", components, "AREAS=none"))
+    assert {"sdk/python", "sdk/typescript", "plugins/hermes-adapter"} < set(every)
+    assert sorted(tested) == sorted(every)
+
+
+@pytest.mark.parametrize("job", sorted(ADAPTER_JOBS))
+def test_the_adapter_jobs_need_only_uv(job: str) -> None:
+    steps = workflow_steps.job_steps(REPO, _jobs()[job])
     actions = [str(s["uses"]).split("@")[0] for s in steps if "uses" in s]
     assert actions[0] == "actions/checkout"
     assert "astral-sh/setup-uv" in actions

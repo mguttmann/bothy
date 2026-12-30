@@ -32,6 +32,7 @@ const (
 var fullReply = `{"client_msg_id":"` + replyMsgID + `","kind":"card","content_md":"Ticket for @alex created.",` +
 	`"reply_to_message_id":"` + replyQuoteID + `","attachment_file_ids":["` + replyFileID + `"],` +
 	`"mention_ids":["` + replyAlexID + `"],"silent":true,"clear_draft":false,"run_id":"` + replyQuoteID + `",` +
+	`"result_of_run_id":"` + replyFileID + `",` +
 	`"components":[{"custom_id":"close","type":"button","definition":{"label":"Close","style":"primary"},` +
 	`"single_use":true,"required_capability":"approve_actions","restricted_to":"owner","expires_at":"2026-10-23T12:00:00.000Z"}]}`
 
@@ -51,10 +52,12 @@ func TestDecodeAppReply(t *testing.T) {
 			ClientMsgID: ids.MustParse(replyMsgID), Kind: ptr("card"), ContentMD: ptr("Ticket for @alex created."),
 			ReplyToMessageID: ptr(ids.MustParse(replyQuoteID)), AttachmentFileIDs: []ids.ID{ids.MustParse(replyFileID)},
 			MentionIDs: []ids.ID{ids.MustParse(replyAlexID)}, Silent: true, RunID: ptr(ids.MustParse(replyQuoteID)),
+			ResultOfRunID: ptr(ids.MustParse(replyFileID)),
 		}
 		if r.ClientMsgID != want.ClientMsgID || *r.Kind != *want.Kind || *r.ContentMD != *want.ContentMD ||
 			*r.ReplyToMessageID != *want.ReplyToMessageID || fmt.Sprint(r.AttachmentFileIDs) != fmt.Sprint(want.AttachmentFileIDs) ||
-			fmt.Sprint(r.MentionIDs) != fmt.Sprint(want.MentionIDs) || !r.Silent || r.ClearDraft || *r.RunID != *want.RunID {
+			fmt.Sprint(r.MentionIDs) != fmt.Sprint(want.MentionIDs) || !r.Silent || r.ClearDraft || *r.RunID != *want.RunID ||
+			*r.ResultOfRunID != *want.ResultOfRunID {
 			t.Fatalf("DecodeAppReply(full) members differ")
 		}
 		if len(r.Components) != 1 {
@@ -76,7 +79,7 @@ func TestDecodeAppReply(t *testing.T) {
 		if err != nil {
 			t.Fatalf("DecodeAppReply(minimal) = %v", err)
 		}
-		if r.Kind != nil || r.ReplyToMessageID != nil || r.AttachmentFileIDs != nil || r.MentionIDs != nil || r.RunID != nil ||
+		if r.Kind != nil || r.ReplyToMessageID != nil || r.AttachmentFileIDs != nil || r.MentionIDs != nil || r.RunID != nil || r.ResultOfRunID != nil ||
 			r.Components != nil || r.Silent || r.ClearDraft {
 			t.Fatalf("absent members became present")
 		}

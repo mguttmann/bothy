@@ -18,9 +18,6 @@ using flutter::EncodableList;
 using flutter::EncodableMap;
 using flutter::EncodableValue;
 
-// The ID of the one icon of the window in the notification area.
-constexpr UINT kIconId = 1;
-
 std::wstring Utf16(const std::string& text) {
   if (text.empty()) return std::wstring();
   const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(),
@@ -39,13 +36,14 @@ const EncodableValue* Field(const EncodableMap& map, const char* key) {
 
 }  // namespace
 
-DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window)
+DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window,
+                           bool started_hidden)
     : window_(window), taskbar_created_(RegisterWindowMessageW(L"TaskbarCreated")) {
   window_channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger, "bothy/desktop_window", &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler(
-      [this](const flutter::MethodCall<EncodableValue>& call,
-             std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+      [this, started_hidden](const flutter::MethodCall<EncodableValue>& call,
+                             std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
         const std::string& method = call.method_name();
         if (method == "start") {
           const auto* args = std::get_if<EncodableMap>(call.arguments());
@@ -53,7 +51,7 @@ DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window)
           prevent_close_ = prevent != nullptr && std::get_if<bool>(prevent) != nullptr &&
                            std::get<bool>(*prevent);
           minimized_ = IsIconic(window_) != 0;
-          result->Success();
+          result->Success(EncodableValue(!started_hidden || IsWindowVisible(window_) != 0));
         } else if (method == "hide") {
           ShowWindow(window_, SW_HIDE);
           result->Success();
@@ -101,6 +99,8 @@ DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window)
             menu.push_back(k && l ? MenuEntry{*k, Utf16(*l)} : MenuEntry{});
           }
           menu_ = std::move(menu);
+          const EncodableValue* icon = Field(*args, "icon");
+          SetIcon(icon ? std::get_if<std::vector<uint8_t>>(icon) : nullptr);
           if (!ShowIcon(Utf16(*text))) {
             result->Error("tray", "the notification area did not take the icon");
             return;
@@ -120,6 +120,7 @@ DesktopShell::DesktopShell(flutter::BinaryMessenger* messenger, HWND window)
 
 DesktopShell::~DesktopShell() {
   RemoveIcon();
+  SetIcon(nullptr);
 }
 
 std::optional<LRESULT> DesktopShell::HandleMessage(HWND window, UINT message, WPARAM wparam,
@@ -173,14 +174,28 @@ bool DesktopShell::ShowIcon(const std::wstring& tooltip) {
   data.uCallbackMessage = kTrayMessage;
   // The small size of the runner's icon, as the notification area shows it (shared, so the
   // system frees it).
-  data.hIcon = static_cast<HICON>(LoadImageW(GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON),
-                                             IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
-                                             GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+  data.hIcon = drawn_ != nullptr
+                   ? drawn_
+                   : static_cast<HICON>(LoadImageW(
+                         GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+                         GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
   wcsncpy_s(data.szTip, tooltip.c_str(), _TRUNCATE);
   tooltip_ = tooltip;
   if (icon_added_ && Shell_NotifyIconW(NIM_MODIFY, &data)) return true;
   icon_added_ = Shell_NotifyIconW(NIM_ADD, &data) != FALSE;
   return icon_added_;
+}
+
+void DesktopShell::SetIcon(const std::vector<uint8_t>* png) {
+  // The notification area keeps its own copy of an icon, so the old one can go.
+  if (drawn_ != nullptr) DestroyIcon(drawn_);
+  drawn_ = nullptr;
+  if (png == nullptr || png->empty()) return;
+  // An icon resource may be a PNG since Windows Vista; 0x00030000 is the version of the format.
+  drawn_ = CreateIconFromResourceEx(const_cast<PBYTE>(png->data()),
+                                    static_cast<DWORD>(png->size()), TRUE, 0x00030000,
+                                    GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+                                    LR_DEFAULTCOLOR);
 }
 
 void DesktopShell::RemoveIcon() {

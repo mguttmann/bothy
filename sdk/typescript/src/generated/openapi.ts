@@ -5935,6 +5935,506 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cloud/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the switches cloud or local
+         * @description Every channel and thread that does not inherit its place, with the default of the instance (docs/spec/28-cloud-agents.md 16). Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/{channel_id}/cloud-place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the place of a channel
+         * @description The own switch of the channel and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
+         */
+        get: operations["getChannelCloudPlace"];
+        /**
+         * Set the place of a channel
+         * @description Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the channel gets `404`, everybody else who is no owner `403`.
+         */
+        put: operations["setChannelCloudPlace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{thread_id}/cloud-place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the place of a thread
+         * @description The own switch of the thread and the place that applies to a session that starts now (docs/spec/28-cloud-agents.md 16.2). Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
+         */
+        get: operations["getThreadCloudPlace"];
+        /**
+         * Set the place of a thread
+         * @description Sets `cloud`, `local` or `inherit` with an optional reason. It applies to sessions that start later; an existing session stays where it is (docs/spec/28-cloud-agents.md 16.3). Audited. Only an active owner in a session (07 2.16). Who cannot read the thread gets `404`, everybody else who is no owner `403`.
+         */
+        put: operations["setThreadCloudPlace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/cloud-place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read where the session of a run works
+         * @description Only the agent of the run. The runner asks before it starts or resumes a session (docs/spec/28-cloud-agents.md 16.3). The first that applies: a run that no active owner triggered, judged at the time of the question, works `local` (`source: run`), also when its thread has a cloud session, which it then must not resume: it starts a new local session. An existing session keeps its place (`source: session`). Otherwise the switch of the thread, of the channel or the default applies.
+         *
+         *     Before the runner passes a person's input into a session that already runs in the cloud, it asks again with `message_id` (a follow-up) or `interaction_id` (16.4). Then the author of that input must be an active owner too. Any answer but `place: cloud` means: do not pass it on. 404 for an input that does not belong to the run.
+         *
+         *     A runner works locally when the server does not know this operation (404).
+         */
+        get: operations["getRunCloudPlace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the wishes for cloud sessions
+         * @description Pause of new starts, default place and limits (docs/spec/28-cloud-agents.md 17.4). Only an active owner in a session (07 2.16).
+         */
+        get: operations["getCloudSettings"];
+        /**
+         * Set the wishes for cloud sessions
+         * @description Replaces all wishes. Without a total limit there is none, without a limit per account it is 15, and an absent limit of orders means the own value of the cloud service (docs/spec/28-cloud-agents.md 17.4). Audited. Only an active owner in a session (07 2.16).
+         */
+        put: operations["putCloudSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the accounts
+         * @description The accounts the local services reported, by label, with the used share and reset of both windows and the login expiry (docs/spec/28-cloud-agents.md 17.1). Never an email address, an organization, an ID of the provider or anything of a login. Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudAccounts"];
+        put?: never;
+        /**
+         * Ask to add an account
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8) that runs like a new sign-in. The new account appears in the list with the next report of the service. It takes the place of an open addition. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["addCloudAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to switch the local machines to an account
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8): the seat service makes this account the login of the local machines and reports `done` or `refused`. It takes the place of an open switch. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["activateCloudAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to remove an account
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8): the service takes the account off its list, begins nothing new with its login and reports `done` or `refused`; the account leaves the list here with `removed_account_ids`. The login itself stays on the host. The service refuses it for the account that is active on the local machines. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["removeCloudAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to sign an account in again
+         * @description Starts an account task (docs/spec/28-cloud-agents.md 17.8): a service opens the sign-in and reports a link, the owner signs in there and enters the code with `answerCloudAccountTask`. It takes the place of an open sign-in of this account. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["signInCloudAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pause an account or end its pause
+         * @description A wish that the services read with their next report: the account takes no new cloud session. Running sessions go on, and the login of the local machines does not move (docs/spec/28-cloud-agents.md 17.1). Audited. Only an active owner in a session (07 2.16).
+         */
+        put: operations["setCloudAccountPause"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/accounts/{account_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage history of an account
+         * @description One item per hour with a reading, oldest first: the highest used share of each window in that hour. The range is at most 31 days (docs/spec/28-cloud-agents.md 17.1). Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudAccountUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the cloud sessions
+         * @description Newest first (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/{cloud_session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a cloud session
+         * @description One cloud session (docs/spec/28-cloud-agents.md 17.2). Only an active owner in a session (07 2.16).
+         */
+        get: operations["getCloudSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/{cloud_session_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to stop a cloud session
+         * @description A wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2): it stops the session and reports the end. Until then the session shows `stop_requested_at` and its old state. A second wish renews the time, and one for a session that ended changes nothing. The session may still work for a moment (28 section 8). Audited. Only an active owner in a session (07 2.16).
+         */
+        post: operations["stopCloudSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/{cloud_session_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an ended cloud session as settled
+         * @description The owner has seen the end and nothing is left to do (docs/spec/28-cloud-agents.md 17.2): `actor` becomes `nobody` until the service reports a later change, which is a new end also under the same name. Nothing reaches the service. A repetition changes nothing. 409 `conflict` with `reason` `session_open` for a session that has not ended, and `state_changed` when `state_since` is not the one the owner saw. Audited. Only an active owner in a session (07 2.16).
+         */
+        post: operations["dismissCloudSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark several ended cloud sessions as settled
+         * @description What `dismissCloudSession` does, for all the sessions the owner saw. The answer has those that are dismissed now, in no order and without a cursor; an unknown one, one that has not ended and one with another `state_since` by now are left out and stay as they are. Audited per session. Only an active owner in a session (07 2.16).
+         */
+        post: operations["dismissCloudSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/sessions/{cloud_session_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whether a message in doubt is sent again
+         * @description For a session in the state `message_unclear`: a wish that the cloud service reads with its next report (docs/spec/28-cloud-agents.md 17.2). The last answer counts. 409 `conflict` with `reason` `message_not_unclear` when the session does not wait for an answer about this message, for example because the service acted already. Audited. Only an active owner in a session (07 2.16).
+         */
+        post: operations["answerCloudSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/account-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the account tasks
+         * @description The newest tasks with their state, and with the link while the owner can sign in there (docs/spec/28-cloud-agents.md 17.8). Never the code the owner entered. Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudAccountTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/account-tasks/{account_task_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter the code of a sign-in
+         * @description The code the provider showed behind the link (docs/spec/28-cloud-agents.md 17.8). The server keeps it only in memory, for a short time, and hands it out once, to the service that sent the link; it is never stored, logged or returned to a person. 409 `conflict` with `reason` `no_link` without a valid link and `answer_given` while a code waits. No `Idempotency-Key`, so nothing of the request is kept. Audited. Needs a fresh step-up. Only an active owner in a session (07 2.16).
+         */
+        post: operations["answerCloudAccountTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/account-tasks/{account_task_id}/take-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the code of a sign-in once
+         * @description For the service that reported the link, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.8). The code comes once and is gone from the server afterwards; the task becomes `checking`. 404 for a task of another service, 409 `conflict` with `reason` `no_answer` when no code waits. Audited without the code.
+         */
+        post: operations["takeCloudAccountTaskAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the reporting services
+         * @description Per service its version, its report interval, its last report and what it warns about (docs/spec/28-cloud-agents.md 17.9). Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what Bothy started, changed or stopped
+         * @description Newest first (docs/spec/28-cloud-agents.md 17.3). Changes that an owner made are in the audit log. `subject_id` narrows it to one session or account. Only an active owner in a session (07 2.16).
+         */
+        get: operations["listCloudLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check the run an order names
+         * @description For the cloud service, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.6). 200 means that an active owner of the instance, judged now, triggered this run; `active` tells whether it still runs. A run that does not exist, one that nobody or somebody else triggered, one whose person is no owner any more, and one in a deleted thread or channel get the same 404. The service accepts an order only for 200 with `active: true`.
+         */
+        get: operations["checkCloudRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cloud/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report accounts, cloud sessions and log entries
+         * @description For the local services, as an app with the scope `cloud:report` (docs/spec/28-cloud-agents.md 17.5). Every member is optional; an empty report only reads the wishes in the answer. An entry replaces the stored one unless it is older; a log entry with a known ID is skipped, so a report may be repeated. An account or session that is not named stays as it is. A member with an invalid value is not stored and named in `skipped`, and everything else is stored, also the rest of its session or account: a session without a valid branch still reports its state. A whole session is skipped only without a valid `id` or `changed_at`, a whole account without a valid `id` or, when it is new, `label`, and a log entry, an alert or news of an account task with any invalid value. A read, change or log time ahead of the clock counts as now. 400 is only for a body of a wrong form: no JSON, an unknown or missing member, a wrong type, an ID that is no UUID, a time that is none, a text above 1024 characters (a link: 8192), or a list above its length.
+         */
+        post: operations["submitCloudReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hosts/{host_id}/terminal/sessions": {
         parameters: {
             query?: never;
@@ -6838,7 +7338,7 @@ export interface components {
              * @example 1.0.0
              */
             spec_version: string;
-            /** @description Feature keys this server implements beyond the base contract of its spec version. */
+            /** @description Feature keys this server implements beyond the base contract of its spec version: `message.result_of_run` (it accepts `MessageCreate.result_of_run_id`). */
             features?: string[];
             gateway: components["schemas"]["GatewayInfo"];
             branding: components["schemas"]["PublicBranding"];
@@ -7627,7 +8127,7 @@ export interface components {
             secret: string;
         };
         /** @enum {string} */
-        AppScope: "messages:read" | "messages:write" | "files:read" | "files:write" | "commands:write" | "components:write" | "users:read" | "events:subscribe" | "costs:reconcile";
+        AppScope: "messages:read" | "messages:write" | "files:read" | "files:write" | "commands:write" | "components:write" | "users:read" | "events:subscribe" | "costs:reconcile" | "cloud:report";
         Group: {
             id: components["schemas"]["Uuid"];
             /** @example Support */
@@ -8436,6 +8936,8 @@ export interface components {
             clear_draft?: boolean;
             /** @description Agents only; the run this message belongs to. It must name an active run (`queued`, `running`, `waiting_input`) of the calling agent in this thread. Never stored on the message (`Message.run_id` stays absent). A person or app, an unknown run, a run of another thread or of another agent answer alike `400 validation_failed` with `errors[].code` `run_mismatch`; an ended own run answers `409 conflict` with `reason` `run_not_active`. With `kind = card` it also binds the components of the card to this run (`Component.run_id`, 09 11.4) and is part of the canonical request of `client_msg_id` (`bothy-msg-v2`); for every other kind it is not (09 4.7). */
             run_id?: components["schemas"]["Uuid"];
+            /** @description Agents only; the ended run whose result this message brings later, for example the report of a cloud order (28 19.2). The request carries the invocation token of exactly this run in `Invocation-Token`; it is the only request the token of an ended run opens (07 SR9). The run belongs to the calling agent, lies in this thread, ended at most 9 days ago, and nobody and no rule stopped it (09 4.7). The message then speaks for the persons who fed that run (09 3.9.4), but it is no reply: it is neither mirrored nor handed on and starts nothing. Not together with `run_id`, only for `kind = text` (`400 validation_failed` with `errors[].code` `invalid`). A person or app, a request without the token of this run, an unknown run, a run of another thread or of another agent answer alike `400 validation_failed` with `errors[].code` `run_mismatch`; an own run that is still active, ended too long ago or was stopped answers `409 conflict` with `reason` `run_result_refused`; the token of another ended run answers `403 invocation_token_invalid`. Never stored on the message and not part of the canonical request of `client_msg_id`, so a client that was refused sends the same message again without it. A server that accepts it names `message.result_of_run` in `Discovery.features`. */
+            result_of_run_id?: components["schemas"]["Uuid"];
             /** @description Requires `kind = card`, and `kind = card` requires at least one component; at most `component.max_per_message`. Agents and apps send cards (people get `invalid`). An app needs `write` and `messages:write` as for every message; without `components:write` its components stay inactive, and a use answers `409 component_used`. The whole `message.created` payload of the card must fit `sync.event_payload_max_bytes`, else `too_long` on `/components`. An agent whose owner switched `supports_components` off gets `403 feature_disabled` (09, 2.2 and 11.1); the switch does not apply to apps. */
             components?: components["schemas"]["ComponentCreate"][];
         };
@@ -13517,6 +14019,577 @@ export interface components {
              */
             version: number;
         };
+        /**
+         * @description Where a session works.
+         * @enum {string}
+         */
+        CloudPlaceValue: "cloud" | "local";
+        /**
+         * @description A switch: a place, or the place of the level above.
+         * @enum {string}
+         */
+        CloudPlaceChoice: "inherit" | "cloud" | "local";
+        /**
+         * @description The level whose switch applies.
+         * @enum {string}
+         */
+        CloudPlaceSource: "thread" | "channel" | "default";
+        /**
+         * @description What decided the place of a run: the run itself (no active owner triggered it or gave the named input), its existing session, or a switch.
+         * @enum {string}
+         */
+        CloudRunPlaceSource: "session" | "run" | "thread" | "channel" | "default";
+        /**
+         * @description `none`: the local machines cannot use this login; `available`: they can switch to it; `active`: they use it now. At most one account is `active`.
+         * @enum {string}
+         */
+        CloudLocalLogin: "none" | "available" | "active";
+        /**
+         * @description State of a cloud session (docs/spec/28-cloud-agents.md 10). `unknown`: the service reported a state that this server does not know.
+         * @enum {string}
+         */
+        CloudSessionState: "waiting_place" | "waiting_account" | "account_blocked" | "clock_unknown" | "starts_paused" | "not_prepared" | "launching" | "launch_failed" | "unknown_dialog" | "starting" | "working" | "sending" | "message_unclear" | "unreadable" | "settling" | "importing" | "waiting_agent" | "client_missing" | "limit_reached" | "login_expired" | "paid_usage_on" | "machine_lost" | "finished" | "finished_without_marker" | "import_failed" | "limit_too_long" | "records_broken" | "result_refused" | "stopping" | "stopped" | "platform_tools" | "out_of_time" | "unknown";
+        /**
+         * @description State of the run that belongs to a state of a cloud session.
+         * @enum {string}
+         */
+        CloudRunState: "queued" | "running" | "completed" | "failed" | "cancelled";
+        /**
+         * @description Who has to act in a state.
+         * @enum {string}
+         */
+        CloudActor: "nobody" | "owner";
+        /**
+         * @description What Bothy did.
+         * @enum {string}
+         */
+        CloudLogAction: "started" | "changed" | "stopped";
+        /**
+         * @description What it did it to.
+         * @enum {string}
+         */
+        CloudLogSubject: "session" | "account" | "service";
+        /** @description Request of `cloud.place.set`. */
+        CloudPlacePut: {
+            /** @description The switch. */
+            place: components["schemas"]["CloudPlaceChoice"];
+            /** @description Why, for example why this work stays local; not stored for `inherit`. */
+            reason?: string;
+        };
+        /** @description The switch of one channel or thread and the place that applies to a session that starts now. Exactly one of `channel_id` and `thread_id` is set. */
+        CloudPlace: {
+            /** @description The channel. */
+            channel_id?: components["schemas"]["Uuid"];
+            /** @description The thread. */
+            thread_id?: components["schemas"]["Uuid"];
+            /** @description The own switch. */
+            place: components["schemas"]["CloudPlaceChoice"];
+            /** @description Reason of the own switch. */
+            reason?: string;
+            /** @description The place after inheritance. */
+            effective: components["schemas"]["CloudPlaceValue"];
+            /** @description The level that decided. */
+            source: components["schemas"]["CloudPlaceSource"];
+            /** @description Last change of the own switch; absent for `inherit`. */
+            updated_at?: components["schemas"]["Timestamp"];
+        };
+        /** @description One switch that is not `inherit`. Exactly one of `channel_id` and `thread_id` is set. */
+        CloudPlaceSetting: {
+            /** @description The channel. */
+            channel_id?: components["schemas"]["Uuid"];
+            /** @description The thread. */
+            thread_id?: components["schemas"]["Uuid"];
+            /** @description The place. */
+            place: components["schemas"]["CloudPlaceValue"];
+            /** @description Why. */
+            reason?: string;
+            /** @description Last change. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description One page of switches. */
+        CloudPlacePage: {
+            /** @description Place of a channel without an own switch. */
+            default_place: components["schemas"]["CloudPlaceValue"];
+            /** @description The switches. */
+            items: components["schemas"]["CloudPlaceSetting"][];
+            /** @description Absent on the last page. */
+            next_cursor?: components["schemas"]["Cursor"];
+        };
+        /** @description Where the session of a run works. */
+        CloudRunPlace: {
+            /** @description The place. */
+            place: components["schemas"]["CloudPlaceValue"];
+            /** @description What decided. */
+            source: components["schemas"]["CloudRunPlaceSource"];
+        };
+        /** @description Request of `cloud.settings.set`: all wishes. An absent `max_sessions` means no total limit, an absent `max_sessions_per_account` 15, and an absent limit of orders the own value of the cloud service. */
+        CloudSettingsPut: {
+            /** @description No new cloud session starts while true. */
+            starts_paused: boolean;
+            /** @description Place of a channel without an own switch. */
+            default_place: components["schemas"]["CloudPlaceValue"];
+            /** @description Most cloud sessions at the same time on all accounts together. Absent: no total limit. */
+            max_sessions?: number;
+            /**
+             * @description Most cloud sessions at the same time on one account; 15 when the owner sets nothing.
+             * @default 15
+             */
+            max_sessions_per_account: number;
+            /** @description Most orders of one run. */
+            max_orders_per_run?: number;
+            /** @description Most orders of one day. */
+            max_orders_per_day?: number;
+        };
+        /** @description The wishes of the owner for cloud sessions. An absent limit of orders means the own value of the cloud service. */
+        CloudSettings: {
+            /** @description No new cloud session starts while true. */
+            starts_paused: boolean;
+            /** @description Place of a channel without an own switch. */
+            default_place: components["schemas"]["CloudPlaceValue"];
+            /** @description Most cloud sessions at the same time on all accounts together. Absent: no total limit. */
+            max_sessions?: number;
+            /** @description Most cloud sessions at the same time on one account; 15 when the owner sets nothing. */
+            max_sessions_per_account: number;
+            /** @description Most orders of one run. */
+            max_orders_per_run?: number;
+            /** @description Most orders of one day. */
+            max_orders_per_day?: number;
+            /**
+             * Format: int64
+             * @description Version for `If-Match`.
+             */
+            version: number;
+            /** @description Last change. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description One usage window of an account. */
+        CloudUsageWindow: {
+            /** @description Used share. */
+            used_percent: number;
+            /** @description Time of the reset; absent when unknown. */
+            resets_at?: components["schemas"]["Timestamp"];
+        };
+        /** @description A reading of the usage of an account. */
+        CloudUsage: {
+            /** @description Time of the reading. An old reading counts as unknown. */
+            read_at: components["schemas"]["Timestamp"];
+            /** @description The window of five hours; absent when it was not readable. */
+            five_hour?: components["schemas"]["CloudUsageWindow"];
+            /** @description The window of seven days; absent when it was not readable. */
+            seven_day?: components["schemas"]["CloudUsageWindow"];
+        };
+        /** @description An account of the owner. Never an email address, an organization, an ID of the provider or anything of a login. */
+        CloudAccount: {
+            /** @description ID that the local service chose: a UUID of any version, never an ID of the provider. */
+            id: components["schemas"]["Uuid"];
+            /** @description Name the owner chose; never an email address, so `@` is refused. */
+            label: string;
+            /** @description The account may take cloud sessions. */
+            cloud_enabled: boolean;
+            /** @description Whether the local machines can use the login of this account, and whether they use it now. */
+            local_login: components["schemas"]["CloudLocalLogin"];
+            /** @description The owner paused the account for new cloud sessions. It does not move the local login. */
+            paused: boolean;
+            /** @description The account the seat service would switch to next; true for at most one. */
+            next: boolean;
+            /** @description Last reading; absent before the first one. */
+            usage?: components["schemas"]["CloudUsage"];
+            /** @description When the login expires; absent when unknown. */
+            login_expires_at?: components["schemas"]["Timestamp"];
+            /** @description Last report. */
+            reported_at: components["schemas"]["Timestamp"];
+        };
+        /** @description The accounts by label. */
+        CloudAccountList: {
+            /** @description The accounts. */
+            items: components["schemas"]["CloudAccount"][];
+        };
+        /** @description Request of `cloud.account.pause`. */
+        CloudAccountPausePut: {
+            /** @description Whether the account is paused. */
+            paused: boolean;
+        };
+        /** @description The highest used share of each window in one hour. */
+        CloudUsageHour: {
+            /** @description Start of the hour. */
+            hour: components["schemas"]["Timestamp"];
+            /** @description Window of five hours; absent without a reading. */
+            five_hour_percent?: number;
+            /** @description Window of seven days; absent without a reading. */
+            seven_day_percent?: number;
+        };
+        /** @description Usage history of one account, oldest first. */
+        CloudUsageHistory: {
+            /** @description The hours with a reading. */
+            items: components["schemas"]["CloudUsageHour"][];
+        };
+        /** @description A cloud session. */
+        CloudSession: {
+            /** @description ID that the cloud service chose: a UUID of any version, the same one in every report. */
+            id: components["schemas"]["Uuid"];
+            /** @description State. */
+            state: components["schemas"]["CloudSessionState"];
+            /** @description State of the run that belongs to it. */
+            run_state: components["schemas"]["CloudRunState"];
+            /** @description Who has to act. */
+            actor: components["schemas"]["CloudActor"];
+            /** @description Since when the state holds. In a state that ended or in which the owner has to act it is the last change the service reported, also under the same name: a newer one than the owner saw is a new end or a new need. */
+            state_since: components["schemas"]["Timestamp"];
+            /** @description Thread the session works for. */
+            thread_id?: components["schemas"]["Uuid"];
+            /** @description Account the session runs on. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Branch with the result. */
+            branch?: string;
+            /** @description ID of the session at the provider; absent until it is known. */
+            session_ref?: string;
+            /**
+             * Format: uri
+             * @description Address of the pull or merge request with the result.
+             */
+            pull_request_url?: string;
+            /** @description When the owner last asked to stop the session; absent without the wish and once an end that lies not before it was reported. An app shows no pending stop for a session that ended. */
+            stop_requested_at?: components["schemas"]["Timestamp"];
+            /** @description When the owner marked this end as settled; `actor` is `nobody` then. Absent without it and after a later change that the service reports. */
+            dismissed_at?: components["schemas"]["Timestamp"];
+            /** @description The message of which nobody knows whether it arrived; `answerCloudSession` decides about it. Only with the state `message_unclear`. */
+            unclear_message_id?: string;
+            /** @description The answer of the owner about `unclear_message_id`; absent before it. */
+            send_again?: boolean;
+            /**
+             * Format: uri
+             * @description Address of the session on claude.ai, made from `session_ref`.
+             */
+            url?: string;
+            /** @description First report. */
+            created_at: components["schemas"]["Timestamp"];
+            /** @description Last report. */
+            reported_at: components["schemas"]["Timestamp"];
+        };
+        /** @description One page of cloud sessions. */
+        CloudSessionPage: {
+            /** @description The sessions. */
+            items: components["schemas"]["CloudSession"][];
+            /** @description Absent on the last page. */
+            next_cursor?: components["schemas"]["Cursor"];
+        };
+        /** @description One entry of the log. */
+        CloudLogEntry: {
+            /** @description ID that the service chose: a UUID of any version. */
+            id: components["schemas"]["Uuid"];
+            /** @description When. */
+            occurred_at: components["schemas"]["Timestamp"];
+            /** @description What Bothy did. */
+            action: components["schemas"]["CloudLogAction"];
+            /** @description To what. */
+            subject: components["schemas"]["CloudLogSubject"];
+            /** @description The session or account; absent for `service`. */
+            subject_id?: components["schemas"]["Uuid"];
+            /** @description Machine-readable detail, for example `session_launched`; never free text. */
+            code: string;
+        };
+        /** @description One page of the log. */
+        CloudLogPage: {
+            /** @description The entries. */
+            items: components["schemas"]["CloudLogEntry"][];
+            /** @description Absent on the last page. */
+            next_cursor?: components["schemas"]["Cursor"];
+        };
+        /** @description The state of one account in a report. */
+        CloudAccountReport: {
+            /** @description ID that the local service chose: a UUID of any version, never an ID of the provider. */
+            id: components["schemas"]["Uuid"];
+            /** @description Name the owner chose, 1 to 64 characters; never an email address. With an invalid one a known account keeps its name, and a new one is skipped. */
+            label: string;
+            /** @description The account may take cloud sessions. */
+            cloud_enabled: boolean;
+            /** @description A value of `CloudLocalLogin`: whether the local machines can use the login of this account, and whether they use it now. Another value keeps the stored one. */
+            local_login: string;
+            /** @description Since when `local_login` holds at the service. An older one than the stored one changes nothing, and an `active` older than that of another account counts as `available`. */
+            local_login_since: components["schemas"]["Timestamp"];
+            /** @description The account the seat service would switch to next. True ends it for every other account, absent keeps what is stored; a second one in a report is not stored. */
+            next?: boolean;
+            /** @description A new reading; absent keeps the stored one. */
+            usage?: components["schemas"]["CloudUsageReport"];
+            /** @description When the login expires; absent when unknown. */
+            login_expires_at?: components["schemas"]["Timestamp"];
+        };
+        /** @description The whole current state of one cloud session in a report. */
+        CloudSessionReport: {
+            /** @description ID that the cloud service chose: a UUID of any version, the same one in every report. */
+            id: components["schemas"]["Uuid"];
+            /** @description A value of `CloudSessionState`; another one is stored as `unknown` and named in `skipped`. */
+            state: string;
+            /** @description When this entry last changed at the service; an older entry than the stored one is skipped. Repeat it as it is while nothing changed: in a state that ended or in which the owner has to act, a newer one asks the owner again. */
+            changed_at: components["schemas"]["Timestamp"];
+            /** @description Thread the session works for. */
+            thread_id?: components["schemas"]["Uuid"];
+            /** @description Account the session runs on. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Branch with the result: 1 to 255 characters, none of them a space, a control character, `@` or one of `~^:?*[\`, and not `/`, `.` or `-` as the first. */
+            branch?: string;
+            /** @description ID of the session at the provider; absent until it is known. */
+            session_ref?: string;
+            /** @description Address of the pull or merge request with the result: `https`, ends in `/pull/` or `/merge_requests/` and the number, without a query. Another form is skipped. */
+            pull_request_url?: string;
+            /** @description With the state `message_unclear`: the random ID of the message in doubt (28 6.1), 32 hex digits in lower case. The owner answers for exactly this message. */
+            unclear_message_id?: string;
+        };
+        /** @description One usage window of an account in a report. */
+        CloudUsageWindowReport: {
+            /** @description Used share, 0 to 100. With another number the window counts as not readable. */
+            used_percent: number;
+            /** @description Time of the reset; absent when unknown. */
+            resets_at?: components["schemas"]["Timestamp"];
+        };
+        /** @description A reading of the usage of an account in a report. */
+        CloudUsageReport: {
+            /** @description Time of the reading. */
+            read_at: components["schemas"]["Timestamp"];
+            /** @description The window of five hours; absent when it was not readable. */
+            five_hour?: components["schemas"]["CloudUsageWindowReport"];
+            /** @description The window of seven days; absent when it was not readable. */
+            seven_day?: components["schemas"]["CloudUsageWindowReport"];
+        };
+        /** @description One new log entry in a report. An entry with a wrong value is skipped. */
+        CloudLogReport: {
+            /** @description ID that the service chose: a UUID of any version. */
+            id: components["schemas"]["Uuid"];
+            /** @description When. */
+            occurred_at: components["schemas"]["Timestamp"];
+            /** @description A value of `CloudLogAction`. */
+            action: string;
+            /** @description A value of `CloudLogSubject`. */
+            subject: string;
+            /** @description The session or account; absent for `service`. */
+            subject_id?: components["schemas"]["Uuid"];
+            /** @description Machine-readable detail, for example `session_launched`: a lower case letter, then lower case letters, digits and `_`, at most 64 characters; never free text. */
+            code: string;
+        };
+        /** @description Report of a local service. Every member is optional. */
+        CloudReport: {
+            /** @description Accounts to create or replace. At most one is `active`; it ends the active login of every other account. */
+            accounts?: components["schemas"]["CloudAccountReport"][];
+            /** @description Accounts to remove with their usage history; one that stands in `accounts` too is not removed. A pause holds again when the account comes back. */
+            removed_account_ids?: components["schemas"]["Uuid"][];
+            /** @description Cloud sessions to create or replace. More than 200 in one report are refused as a whole with `400`; the rest goes into the next report, and what is not named stays as it is. */
+            sessions?: components["schemas"]["CloudSessionReport"][];
+            /** @description New log entries. */
+            log?: components["schemas"]["CloudLogReport"][];
+            /** @description News of account tasks. The first one binds the task to this service. */
+            account_tasks?: components["schemas"]["CloudAccountTaskReport"][];
+            /** @description The service itself; absent keeps what is stored. */
+            service?: components["schemas"]["CloudServiceReport"];
+            /** @description Everything this service warns about now; it replaces its former list. Absent keeps it, an empty list ends all. */
+            alerts?: components["schemas"]["CloudAlertReport"][];
+        };
+        /** @description What a service says about itself. */
+        CloudServiceReport: {
+            /** @description Version of the program: letters, digits, `.`, `+`, `_` and `-`. Another form is skipped. */
+            version?: string;
+            /** @description How often it reports, 1 to 86400, so a missing report can be seen. Another number is skipped. */
+            report_interval_seconds?: number;
+        };
+        /** @description Something a service warns about now. One with a wrong code is skipped. */
+        CloudAlertReport: {
+            /** @description Stable code, for example `login_expires_soon`: lower case, digits and `_`, at most 64 characters; never free text. */
+            code: string;
+            /** @description The account it is about; absent when it is about none. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Since when. */
+            since: components["schemas"]["Timestamp"];
+        };
+        /** @description Something a service warns about. The app has the text. */
+        CloudAlert: {
+            /** @description Stable code, for example `login_expires_soon`; never free text. */
+            code: string;
+            /** @description The account it is about; absent when it is about none. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Since when. */
+            since: components["schemas"]["Timestamp"];
+        };
+        /** @description A reporting service. */
+        CloudServiceState: {
+            /** @description The app the service reports as. */
+            id: components["schemas"]["Uuid"];
+            /** @description Version of the program; absent when it does not tell. */
+            version?: string;
+            /** @description How often it reports; absent when it does not tell. */
+            report_interval_seconds?: number;
+            /** @description Last report. */
+            reported_at: components["schemas"]["Timestamp"];
+            /** @description What it warns about. */
+            alerts: components["schemas"]["CloudAlert"][];
+        };
+        /** @description The reporting services. */
+        CloudServiceList: {
+            /** @description The services. */
+            items: components["schemas"]["CloudServiceState"][];
+        };
+        /**
+         * @description What the owner wants done: switch the local machines to an account, remove it, sign it in again, or add a new one.
+         * @enum {string}
+         */
+        CloudAccountTaskKind: "activate" | "remove" | "sign_in" | "add";
+        /**
+         * @description `waiting` for the service, `link`: the owner signs in at the link and enters the code, `checking`: the service took the code, `done`, or `refused` with a code.
+         * @enum {string}
+         */
+        CloudAccountTaskState: "waiting" | "link" | "checking" | "done" | "refused";
+        /** @description An account task (docs/spec/28-cloud-agents.md 17.8). */
+        CloudAccountTask: {
+            /** @description ID of the task. */
+            id: components["schemas"]["Uuid"];
+            /** @description What is to be done. */
+            kind: components["schemas"]["CloudAccountTaskKind"];
+            /** @description The account; for `add` the new one, once the service named it. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Name for the new account; only for `add`. */
+            label?: string;
+            /** @description State. */
+            state: components["schemas"]["CloudAccountTaskState"];
+            /** @description The service that does the task, an `id` of `listCloudServices`; absent before its first report about it. */
+            service_id?: components["schemas"]["Uuid"];
+            /** @description Why it was refused: a code of the service, or `replaced`, `expired` or `too_many_answers` of the server. Only with `refused`. */
+            code?: string;
+            /**
+             * Format: uri
+             * @description Where the owner signs in, https. Only with the state `link` and only for the owner. The server cannot judge the address: the app shows its host before it opens it, and a host in punycode (`xn--`) as it stands here, not translated.
+             */
+            link?: string;
+            /** @description End of the validity of the link. */
+            link_expires_at?: components["schemas"]["Timestamp"];
+            /** @description A code waits for the service. False again when the service took it, when it became too old and after a restart of the server; the owner can then enter it again. */
+            answer_ready: boolean;
+            /** @description When the owner started it. */
+            created_at: components["schemas"]["Timestamp"];
+            /** @description When it ends as `refused` with `expired`. */
+            expires_at: components["schemas"]["Timestamp"];
+            /** @description Last change. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description The newest account tasks, newest first. */
+        CloudAccountTaskList: {
+            /** @description The tasks. */
+            items: components["schemas"]["CloudAccountTask"][];
+        };
+        /** @description Request to add an account (`cloud.account.sign_in`). */
+        CloudAccountAdd: {
+            /** @description Name for the new account; never an email address, so `@` is refused. */
+            label: string;
+        };
+        /** @description Request of `cloud.account_task.answer`. */
+        CloudAccountTaskAnswer: {
+            /** @description The code: printable ASCII without spaces, at most 2048 characters. */
+            answer: string;
+        };
+        /** @description The code of a sign-in, handed out once. */
+        CloudAccountTaskCode: {
+            /** @description The code as the owner entered it. */
+            answer: string;
+        };
+        /** @description News of an account task in a report. */
+        CloudAccountTaskReport: {
+            /** @description The task. */
+            id: components["schemas"]["Uuid"];
+            /** @description `link` with a new link, `done`, or `refused` with a code. Another one is skipped. */
+            state: string;
+            /** @description Why it was refused: lower case, digits and `_`, at most 64 characters; never free text. */
+            code?: string;
+            /** @description Where the owner signs in: https, without a user name, at most 2048 characters, with a valid host and port and not this device (`localhost`, loopback). Each link once: one whose code was taken changes nothing. */
+            link?: string;
+            /** @description End of the validity of the link; required with it. */
+            link_expires_at?: components["schemas"]["Timestamp"];
+            /** @description With `done` of `add`: the new account. */
+            account_id?: components["schemas"]["Uuid"];
+        };
+        /** @description An account task that a service has to do. */
+        CloudOpenAccountTask: {
+            /** @description ID of the task. */
+            id: components["schemas"]["Uuid"];
+            /** @description What is to be done. A service ignores a kind it does not know or does not do. */
+            kind: components["schemas"]["CloudAccountTaskKind"];
+            /** @description The account; absent for `add`. */
+            account_id?: components["schemas"]["Uuid"];
+            /** @description Name for the new account; only for `add`. */
+            label?: string;
+            /** @description `waiting`, `link` or `checking`. */
+            state: components["schemas"]["CloudAccountTaskState"];
+            /** @description A code waits; `takeCloudAccountTaskAnswer` hands it out once. */
+            answer_ready: boolean;
+            /** @description When the owner started it. */
+            created_at: components["schemas"]["Timestamp"];
+            /** @description When the service has to give up. */
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        /** @description A run that an active owner of the instance triggered. */
+        CloudRunCheck: {
+            /** @description The run. */
+            run_id: components["schemas"]["Uuid"];
+            /** @description True while the run is `queued`, `running` or `waiting_input`; false once it ended. */
+            active: boolean;
+            /** @description The thread the run works in. */
+            thread_id: components["schemas"]["Uuid"];
+            /** @description The channel of that thread. */
+            channel_id: components["schemas"]["Uuid"];
+        };
+        /** @description The answer of the owner about a message in doubt. */
+        CloudMessageAnswer: {
+            /** @description The session. */
+            session_id: components["schemas"]["Uuid"];
+            /** @description The message, as the service reported it. */
+            message_id: string;
+            /** @description True: send it again. False: leave it. */
+            send_again: boolean;
+        };
+        /** @description Request of `cloud.session.answer`. */
+        CloudSessionAnswer: {
+            /** @description `unclear_message_id` of the session, so an answer never meets a later message. */
+            message_id: string;
+            /** @description True: send it again. False: leave it. */
+            send_again: boolean;
+        };
+        /** @description Request of `cloud.session.dismiss` for one session. */
+        CloudSessionDismissal: {
+            /** @description `state_since` of the session as the owner saw it, so a newer end is never dismissed unseen. */
+            state_since: components["schemas"]["Timestamp"];
+        };
+        /** @description Request of `cloud.session.dismiss` for several sessions. */
+        CloudSessionsDismissal: {
+            /** @description The sessions the owner saw. */
+            sessions: components["schemas"]["CloudSeenSession"][];
+        };
+        /** @description A session as the owner saw it. */
+        CloudSeenSession: {
+            /** @description The session. */
+            id: components["schemas"]["Uuid"];
+            /** @description Its `state_since`. */
+            state_since: components["schemas"]["Timestamp"];
+        };
+        /** @description The wish of the owner that a session ends. */
+        CloudStopRequest: {
+            /** @description The session. */
+            session_id: components["schemas"]["Uuid"];
+            /** @description When the owner asked, the last time. */
+            requested_at: components["schemas"]["Timestamp"];
+        };
+        /** @description What the services have to respect. */
+        CloudWishes: {
+            /** @description Pause, default place and limits. */
+            settings: components["schemas"]["CloudSettings"];
+            /** @description Accounts the owner paused. */
+            paused_account_ids: components["schemas"]["Uuid"][];
+            /** @description Sessions the owner wants to end, without the time of the wish. One stays in the list until an end is reported that does not lie before the wish, so it can already have ended. Use `stop_requests` and compare `requested_at` with the start of the present work. */
+            stop_session_ids: components["schemas"]["Uuid"][];
+            /** @description The sessions of `stop_session_ids`, each with the time of the wish. The service carries a wish out only when `requested_at` is newer than the start of the present work of the session. */
+            stop_requests: components["schemas"]["CloudStopRequest"][];
+            /** @description Answers of the owner about messages in doubt; each stays until the service reports another state or message. */
+            message_answers: components["schemas"]["CloudMessageAnswer"][];
+            /** @description Open account tasks that nobody does yet and those of this service, oldest first, without their link. One that is missing here is over. */
+            account_tasks: components["schemas"]["CloudOpenAccountTask"][];
+            /** @description Parts of this report that were not stored because they are invalid, and states that were stored as `unknown`. The pointer names the member of the request; everything else was stored. */
+            skipped: components["schemas"]["FieldError"][];
+        };
         /** @description Computer sessions of the owner (`computer.session.read`). */
         ComputerSessionList: {
             /** @description The sessions. */
@@ -14037,6 +15110,11 @@ export interface components {
         ComputerSessionIdPath: components["schemas"]["Uuid"];
         /** @description Only computer sessions in this state; without it, all states. */
         ComputerSessionStateQuery: components["schemas"]["ComputerSessionState"];
+        CloudAccountIdPath: components["schemas"]["Uuid"];
+        CloudSessionIdPath: components["schemas"]["Uuid"];
+        CloudAccountTaskIdPath: components["schemas"]["Uuid"];
+        /** @description Only entries about this session or account; without it, all. */
+        CloudLogSubjectQuery: components["schemas"]["Uuid"];
         ConsumerPath: string;
         RunIdPath: components["schemas"]["Uuid"];
         WakeIdPath: components["schemas"]["Uuid"];
@@ -26723,6 +27801,958 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudPlaces: {
+        parameters: {
+            query?: {
+                /** @description Cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudPlacePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getChannelCloudPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: components["parameters"]["ChannelIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudPlace"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setChannelCloudPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: components["parameters"]["ChannelIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudPlacePut"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudPlace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getThreadCloudPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudPlace"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setThreadCloudPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudPlacePut"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudPlace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRunCloudPlace: {
+        parameters: {
+            query?: {
+                /** @description A follow-up of this run; the answer is for passing it on. Not together with `interaction_id`. */
+                message_id?: components["schemas"]["Uuid"];
+                /** @description An interaction with a card of this agent in the thread of the run; the answer is for passing it on. */
+                interaction_id?: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudRunPlace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCloudSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putCloudSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag of the version the change is based on, e.g. `"7"`. Mismatch gives 412 `version_conflict`. */
+                "If-Match": components["parameters"]["IfMatchRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSettingsPut"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    addCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudAccountAdd"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    activateCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    signInCloudAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setCloudAccountPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudAccountPausePut"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccount"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudAccountUsage: {
+        parameters: {
+            query: {
+                /** @description Start of the range (inclusive). */
+                from: components["schemas"]["Timestamp"];
+                /** @description End of the range (exclusive). */
+                to: components["schemas"]["Timestamp"];
+            };
+            header?: never;
+            path: {
+                account_id: components["parameters"]["CloudAccountIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudUsageHistory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudSessions: {
+        parameters: {
+            query?: {
+                /** @description Cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description `true` for sessions whose run is queued or running, `false` for ended ones; without it, all. */
+                open?: boolean;
+                /** @description Only sessions about which this actor has to act; a dismissed one counts for `nobody`. */
+                actor?: components["schemas"]["CloudActor"];
+                /** @description Only sessions of this thread. */
+                thread_id?: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSessionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCloudSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    stopCloudSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    dismissCloudSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionDismissal"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    dismissCloudSessions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionsDismissal"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSessionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    answerCloudSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                cloud_session_id: components["parameters"]["CloudSessionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudSessionAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudAccountTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTaskList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    answerCloudAccountTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_task_id: components["parameters"]["CloudAccountTaskIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudAccountTaskAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    takeCloudAccountTaskAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_task_id: components["parameters"]["CloudAccountTaskIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudAccountTaskCode"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudServiceList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCloudLog: {
+        parameters: {
+            query?: {
+                /** @description Cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Only entries about this session or account; without it, all. */
+                subject_id?: components["parameters"]["CloudLogSubjectQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudLogPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    checkCloudRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudRunCheck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    submitCloudReport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudReport"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudWishes"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

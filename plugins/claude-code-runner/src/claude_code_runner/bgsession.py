@@ -292,6 +292,7 @@ def background_argv(  # noqa: PLR0913 - every input of the command line is expli
     plugin_dirs: Sequence[Path] = (),
     own_messages: bool = False,
     computer_mcp: Path | None = None,
+    cloud_mcp: Path | None = None,
 ) -> list[str]:
     """Build the argument list of the launch command in the order of 09 18.2.
 
@@ -325,6 +326,8 @@ def background_argv(  # noqa: PLR0913 - every input of the command line is expli
         computer_mcp: The per-turn MCP file of ``bothy-computer-mcp`` (docs/spec/27-computer-use.md
             10.1): ``--mcp-config`` directly after the flags of the class, without
             ``--strict-mcp-config``, only under ``host``.
+        cloud_mcp: The per-turn MCP file of ``bothy_cloud`` (docs/spec/28-cloud-agents.md 19.1),
+            in the same ``--mcp-config`` and under the same rule.
 
     Returns:
         The argument list.
@@ -333,7 +336,8 @@ def background_argv(  # noqa: PLR0913 - every input of the command line is expli
         ArgumentError: An invalid model or tool, ``add_dir`` or an MCP file under ``chat``,
             a channel skill folder below ``host``, or a computer MCP file below ``host``.
     """
-    if computer_mcp is not None and tool_class != "host":  # 27 10.1: never below host
+    mcp = computer_argument(computer_mcp, cloud_mcp)
+    if mcp and (tool_class != "host" or (cloud_mcp and hosted)):  # 27 10.1, 28 19.1
         raise ArgumentError("invalid_argument")
     if not check_argument(model):
         raise ArgumentError("invalid_argument")
@@ -346,7 +350,7 @@ def background_argv(  # noqa: PLR0913 - every input of the command line is expli
         argv += ["--resume", resume]
     argv += ["--bg", "--name", name, "--model", model]
     argv += background_class_flags(tool_class, tools, hosted, own_messages=own_messages)
-    argv += computer_argument(computer_mcp)
+    argv += mcp
     if hosted is None:
         argv += [a for folder in plugin_dirs for a in ("--plugin-dir", str(folder))]
     else:
@@ -369,6 +373,7 @@ def settings_document(
     base: Mapping[str, Any] | None = None,
     *,
     own_messages: bool = False,
+    cloud_guard: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the settings of a run's background session (``--settings``, 09 18.2).
 
@@ -421,6 +426,8 @@ def settings_document(
         env: The environment of the turn (`claude_code_runner.environment.build_environment`).
         base: The settings of a hosted turn, if any.
         own_messages: The session may message its own subagents (`own_agent_messages`).
+        cloud_guard: The ``PreToolUse`` entry of a run with the tool ``bothy_cloud``
+            (`claude_code_runner.cloudorders.guard_settings`), never in a hosted turn.
 
     Returns:
         The document; ``env`` holds ``CLAUDE_PRODUCT_RUN``, ``DISABLE_AUTOUPDATER``, the run's
@@ -436,7 +443,7 @@ def settings_document(
     session_env.update({name: env[name] for name, _ in TELEMETRY_OFF if name in env})
     permissions = dict((base or {}).get("permissions") or {})
     permissions[NO_PROMPT_SETTING] = True
-    document = {
+    document: dict[str, Any] = {
         **(base or {}),
         "worktree": {"bgIsolation": "none"},
         "env": session_env,
@@ -453,6 +460,8 @@ def settings_document(
         }
         document["hooks"] = {"PreToolUse": [guard]}
         document["disableAllHooks"] = False
+    if cloud_guard is not None and base is None:
+        document.setdefault("hooks", {}).setdefault("PreToolUse", []).append(dict(cloud_guard))
     return document
 
 

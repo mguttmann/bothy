@@ -30,10 +30,11 @@ void main() {
       expect(find.byKey(const ValueKey('column.sidebar')), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('phone.tab.me')));
-      // The Me list is longer than the phone window (M5-12), and the Emergency entry of the
-      // owner Alex comes with `getMe` after the page shows, pushing "Log out" down by one row:
-      // scroll to the button only once the list has that entry, else it can end below the
-      // window (two iOS failures: never found, or gone right after it was found).
+      // The Me list is longer than the phone window (M5-12), and the entries Cloud and Emergency
+      // of the owner Alex come with answers of the server after the page shows, each pushing
+      // "Log out" down by one row: scroll to the button only once the list has both, else it can
+      // end below the window (two iOS failures and one on Android API 26: never found, or gone
+      // right after it was found). [TestApp.showMeEntry] waits for Cloud.
       await app.showMeEntry('phone.me.emergency');
       await app.showMeEntry('shell.logout');
       await tester.tap(find.byKey(const ValueKey('shell.logout')));

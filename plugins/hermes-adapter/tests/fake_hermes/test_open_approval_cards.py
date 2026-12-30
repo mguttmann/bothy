@@ -38,7 +38,9 @@ class _Commands:
     def call(self, name: str, *, background: bool = False) -> dict[str, Any]:
         loop = f"for i in $(seq 1 600); do echo $i > {self.root}/{name}; sleep 0.2; done"
         arguments: dict[str, Any] = {"command": f"rm -r {self.root}/missing-{name}; {loop}"}
-        arguments |= {"background": True} if background else {"timeout": 150}
+        # At most the installer's TERMINAL_MAX_FOREGROUND_TIMEOUT: above it Hermes starts the
+        # command in the background and kills it with the subagent that asked for it.
+        arguments |= {"background": True} if background else {"timeout": 120}
         return {"name": "terminal", "arguments": arguments}
 
     def ticks(self, name: str) -> str:

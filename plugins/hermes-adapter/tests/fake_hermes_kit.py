@@ -55,6 +55,7 @@ from hermes_harness.fixtures import make_root
 from hermes_harness.gateway import HermesGateway
 from hermes_harness.integrity import (
     CheckoutState,
+    assert_unchanged,
     installed_digest,
     restore_writable,
     snapshot_checkout,
@@ -85,6 +86,17 @@ _NO_PLATFORM = "No messaging platforms enabled."
 #: is the sign the start loop goes by (docs/decisions.d/FIX-MAIN-RED-1705.md). The Fake-Hermes
 #: test ``test_pinned_hermes_names_a_tool_module_it_could_not_import`` holds the line to the pin.
 _TOOL_IMPORT_FAILED = "Could not import tool module"
+#: Timings of the FakeServer that differ from its defaults. The adapter sends its first heartbeat
+#: after a random part of the interval (04 6.3), and every gateway start waits for that heartbeat:
+#: 15 s on average at the default of 30 s. The miss limit keeps the server's deadline (interval
+#: times limit + 1) at the 90 s of the defaults; the interval stays well above the time a
+#: synchronous installer call holds the event loop of the FakeServer, because the adapter
+#: reconnects when an interval passes without an acknowledgement.
+FAKE_TIMINGS = {
+    "agent.invocation_token_ttl": 3600,
+    "sync.heartbeat_interval": 10,
+    "sync.heartbeat_miss_limit": 8,
+}
 _CREDENTIAL_NAMES = {"anthropic_api_key": "ANTHROPIC_API_KEY", "anthropic_oauth": "ANTHROPIC_TOKEN"}
 
 
@@ -355,7 +367,10 @@ def source_path(*extra: Path) -> str:
 
 
 def provision_world(request: pytest.FixtureRequest) -> Iterator[HermesWorld]:
-    """Provision the pinned version once and add the adapter (fails without network)."""
+    """Provision the pinned version once and add the adapter (fails without network).
+
+    After the last test it fails when the checkout or the installed files changed.
+    """
     version = request.config.getoption("--hermes-version")
     if version not in ("pin", "latest"):
         raise AssertionError("--hermes-version is pin or latest")
@@ -373,7 +388,7 @@ def provision_world(request: pytest.FixtureRequest) -> Iterator[HermesWorld]:
         before = _freeze(python)
         rc, coverage_dir = _add_adapter(install, root)
         after = _freeze(python)
-        yield HermesWorld(
+        world = HermesWorld(
             install=install,
             root=root,
             python=python,
@@ -384,6 +399,11 @@ def provision_world(request: pytest.FixtureRequest) -> Iterator[HermesWorld]:
             coverage_rc=rc,
             coverage_dir=coverage_dir,
         )
+        yield world
+        # The check of test_zz_integrity after the last test of every session: CI runs the test
+        # files in shards, each with a Hermes of its own, and that file is in one of them only.
+        assert_unchanged(world.checkout, snapshot_checkout(install.checkout))
+        assert_unchanged(world.digest, installed_digest(install.venv))
     finally:
         if install is not None:
             release(install)
@@ -671,7 +691,7 @@ async def hermes_rig(
         dpop=False,
         billing_mode=billing_mode,
         tool_class=tool_class,
-        timings={"agent.invocation_token_ttl": 3600},
+        timings=FAKE_TIMINGS,
     )
     homes = ThrowawayHomes.create(world.next_dir())
     home = homes.hermes("h")
@@ -737,7 +757,9 @@ async def hermes_rig(
         yield rig
     finally:
         if rig.gateway is not None:
-            rig.gateway.stop()
+            # In a thread: the FakeServer answers the adapter's close on this event loop. While
+            # the loop waited here, Hermes ran into its disconnect timeouts, 10 s a test.
+            await asyncio.to_thread(rig.gateway.stop)
         collect_coverage(world)
         await fake.stop()
         for server in (model, egress):

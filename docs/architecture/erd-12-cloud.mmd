@@ -1,0 +1,102 @@
+%% ERD part 12: the cloud agents (module cloud).
+%% Source: 03-data-model.md, 4.17.
+%% Tables of other parts only with their key. cloud_sessions.account_id and
+%% cloud_log_entries.subject_id deliberately have no foreign key, nor have the IDs of
+%% cloud_account_tasks and cloud_services.
+erDiagram
+  direction LR
+  cloud_settings {
+    smallint id PK "always 1"
+    boolean starts_paused
+    text default_place "cloud, local"
+    integer max_sessions
+    integer max_sessions_per_account
+    integer max_orders_per_run
+    integer max_orders_per_day
+  }
+  cloud_places {
+    uuid id PK
+    uuid channel_id FK "UK"
+    uuid thread_id FK "UK"
+    text place "cloud, local"
+    text reason
+  }
+  cloud_accounts {
+    uuid id PK
+    text label
+    boolean cloud_enabled
+    text local_login "UK when active"
+    timestamptz local_login_since
+    boolean paused
+    boolean next_account "UK when true"
+    timestamptz usage_read_at
+    integer five_hour_percent
+    timestamptz five_hour_resets_at
+    integer seven_day_percent
+    timestamptz seven_day_resets_at
+    timestamptz login_expires_at
+    timestamptz removed_at
+  }
+  cloud_account_usage {
+    uuid id PK
+    uuid account_id FK "UK with hour"
+    timestamptz hour
+    integer five_hour_percent
+    integer seven_day_percent
+  }
+  cloud_sessions {
+    uuid id PK
+    text state
+    timestamptz state_since
+    uuid thread_id FK
+    uuid account_id "no FK"
+    text branch
+    text session_ref
+    text pull_request_url
+    timestamptz stop_requested_at
+    text unclear_message_id
+    boolean send_again
+    timestamptz dismissed_at
+    timestamptz changed_at
+  }
+  cloud_log_entries {
+    uuid id PK
+    timestamptz occurred_at
+    text action "started, changed, stopped"
+    text subject "session, account, service"
+    uuid subject_id "no FK"
+    text code
+  }
+  cloud_account_tasks {
+    uuid id PK
+    text kind "activate, remove, sign_in, add"
+    uuid account_id "no FK"
+    text label
+    text state "waiting, link, checking, done, refused"
+    text code
+    uuid service_id "no FK"
+    text link "only in state link"
+    timestamptz link_expires_at
+    integer answers
+    bytea used_links "SHA-256, array"
+    timestamptz expires_at
+  }
+  cloud_services {
+    uuid id PK "the app"
+    text version
+    integer report_interval_seconds
+    jsonb alerts
+    timestamptz updated_at
+  }
+  channels {
+    uuid id PK
+  }
+  threads {
+    uuid id PK
+  }
+
+  channels ||--o| cloud_places : "switch"
+  threads ||--o| cloud_places : "switch"
+  cloud_accounts ||--o{ cloud_account_usage : "history"
+  threads |o--o{ cloud_sessions : "works for"
+  cloud_accounts |o..o{ cloud_account_tasks : "no FK"

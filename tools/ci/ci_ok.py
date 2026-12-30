@@ -12,8 +12,9 @@ job plan) and fails when a job did not pass:
 - a conditional job may end skipped only when the plan did not list it (test-tools too: every
   plan lists it but the lane of the Hermes adapter); a job that ran must pass,
   listed or not; a job that follows a conditional job (FOLLOWS: test-server-coverage merges the
-  shards of test-server, test-server-contract runs the contract tests beside them) is needed
-  exactly when the plan lists that job;
+  shards of test-server, test-server-contract runs the contract tests beside them,
+  test-hermes-adapter-coverage merges the shards of test-hermes-adapter) is needed exactly when
+  the plan lists that job;
 - `sonar` (MAY_SKIP) may end skipped: without the secrets, on main without SONAR_MAIN_ANALYSIS,
   in the merge queue, and after a failed or cancelled test job, which fails through that job. In a
   pull request with the private checks (SONAR_EXPECTED `true`, set by ci-ok of ci.yml) only the
@@ -50,13 +51,18 @@ SONAR_NEEDS = frozenset(
         "test-apps",
         "test-sdk-plugins",
         "test-hermes-adapter",
+        "test-hermes-adapter-coverage",
     }
 )
 SONAR_SKIPPED = "sonar: skipped, but a pull request with the private checks needs it"
 # Groups of jobs of which exactly one runs; that one must pass.
 ONE_OF: tuple[frozenset[str], ...] = (frozenset({"denylist", "denylist-fork"}),)
 # Jobs that run after a conditional job and only when the plan lists it (job -> that job).
-FOLLOWS = {"test-server-coverage": "test-server", "test-server-contract": "test-server"}
+FOLLOWS = {
+    "test-server-coverage": "test-server",
+    "test-server-contract": "test-server",
+    "test-hermes-adapter-coverage": "test-hermes-adapter",
+}
 # Jobs that must be among the results of every run.
 REQUIRED = ("plan", *components.CONDITIONAL_JOBS, *FOLLOWS)
 

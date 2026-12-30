@@ -25,6 +25,9 @@ Computer use (27 10.6): ``register`` adds one Hermes tool ``bothy_computer_<name
 with ``hermes_adapter.computer_use`` (``check_fn``); each call goes to
 `bothy_hermes_adapter.platform.dispatch_computer`, which binds it to the calling thread's run.
 
+Cloud agents (28 19.6): the tools ``bothy_cloud_<name>`` of the toolset ``bothy_cloud`` come from
+``cloud_tools.json`` in the same way and show only with ``hermes_adapter.cloud_state_dir``.
+
 Examples:
     >>> callable(make_register("bothy"))
     True
@@ -35,18 +38,29 @@ from __future__ import annotations
 import json
 import logging
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
 
 from bothy_hermes_adapter.defaults import (
+    CLOUD_NOT_OWNER_RUN,
+    CLOUD_TOOL_PREFIX,
+    CLOUD_TOOLSET,
     COMPUTER_NOT_OWNER_RUN,
     COMPUTER_TOOL_PREFIX,
     COMPUTER_TOOLSET,
     NO_SPLIT_LENGTH,
 )
 
-__all__ = ["HOOKS", "computer_schemas", "make_register", "parse_target_ref", "standalone_send"]
+__all__ = [
+    "HOOKS",
+    "cloud_schemas",
+    "computer_schemas",
+    "make_register",
+    "parse_target_ref",
+    "standalone_send",
+]
 
 HOOKS: Final = (
     "pre_llm_call",
@@ -56,6 +70,7 @@ HOOKS: Final = (
     "pre_tool_call",
     "post_llm_call",
     "post_tool_call",
+    "on_steer_drained",
 )
 """The Hermes plugin hooks the platform and the session mirror listen to."""
 
@@ -68,6 +83,7 @@ mirror tells its sessions apart by their ID."""
 
 _PLATFORM_MODULE: Final = "bothy_hermes_adapter.platform"
 _COMPUTER_TOOLS: Final = Path(__file__).with_name("computer_tools.json")
+_CLOUD_TOOLS: Final = Path(__file__).with_name("cloud_tools.json")
 
 
 def computer_schemas() -> list[tuple[str, dict[str, Any]]]:
@@ -80,12 +96,26 @@ def computer_schemas() -> list[tuple[str, dict[str, Any]]]:
         >>> computer_schemas()[0][1]["name"]
         'bothy_computer_list_desktops'
     """
-    document = json.loads(_COMPUTER_TOOLS.read_text(encoding="utf-8"))
+    return _schemas(_COMPUTER_TOOLS, COMPUTER_TOOL_PREFIX)
+
+
+def cloud_schemas() -> list[tuple[str, dict[str, Any]]]:
+    """The tools for cloud agents in the same form, from ``cloud_tools.json``.
+
+    Examples:
+        >>> [schema["name"] for _, schema in cloud_schemas()][:2]
+        ['bothy_cloud_start', 'bothy_cloud_send']
+    """
+    return _schemas(_CLOUD_TOOLS, CLOUD_TOOL_PREFIX)
+
+
+def _schemas(path: Path, prefix: str) -> list[tuple[str, dict[str, Any]]]:
+    document = json.loads(path.read_text(encoding="utf-8"))
     return [
         (
             tool["name"],
             {
-                "name": f"{COMPUTER_TOOL_PREFIX}{tool['name']}",
+                "name": f"{prefix}{tool['name']}",
                 "description": tool["description"],
                 "parameters": tool["inputSchema"],
             },
@@ -162,7 +192,7 @@ def make_register(platform_key: str) -> Any:
         platform_key: `hermes_adapter.platform_key`.
 
     Returns:
-        ``register(ctx)``: registers the platform, the hooks and the computer tools.
+        ``register(ctx)``: registers the platform, the hooks and the tools.
     """
 
     def factory(config: Any) -> Any:
@@ -193,20 +223,25 @@ def make_register(platform_key: str) -> Any:
 
         return callback
 
-    def computer_on() -> bool:
-        # Hermes asks this before it offers the tools; no platform module, no tools.
-        # While the gateway still imports the platform module, it has no function yet.
-        enabled = getattr(sys.modules.get(_PLATFORM_MODULE), "computer_enabled", None)
-        return enabled is not None and bool(enabled(platform_key))
+    def when(function: str) -> Callable[[], bool]:
+        def on() -> bool:
+            # Hermes asks this before it offers the tools; no platform module, no tools.
+            # While the gateway still imports the platform module, it has no function yet.
+            enabled = getattr(sys.modules.get(_PLATFORM_MODULE), function, None)
+            return enabled is not None and bool(enabled(platform_key))
 
-    def computer_tool(tool: str) -> Any:
+        return on
+
+    def passed(function: str, refusal: str, tool: str) -> Any:
         def handle(args: dict[str, Any], **kwargs: Any) -> Any:
-            dispatch = getattr(sys.modules.get(_PLATFORM_MODULE), "dispatch_computer", None)
+            dispatch = getattr(sys.modules.get(_PLATFORM_MODULE), function, None)
             if dispatch is None:
-                return COMPUTER_NOT_OWNER_RUN
+                return refusal
             return dispatch(platform_key, tool, args or {}, kwargs)
 
         return handle
+
+    computer_on, cloud_on = when("computer_enabled"), when("cloud_enabled")
 
     def register(ctx: Any) -> None:
         ctx.register_platform(
@@ -226,14 +261,22 @@ def make_register(platform_key: str) -> Any:
             ctx.register_hook(name, hook(name))
         register_tool = getattr(ctx, "register_tool", None)
         if register_tool is None:
-            return  # a Hermes without plugin tools: no computer use (27 10.6)
+            return  # a Hermes without plugin tools: no computer use, no cloud agents
         for tool, schema in computer_schemas():
             register_tool(
                 name=schema["name"],
                 toolset=COMPUTER_TOOLSET,
                 schema=schema,
-                handler=computer_tool(tool),
+                handler=passed("dispatch_computer", COMPUTER_NOT_OWNER_RUN, tool),
                 check_fn=computer_on,
+            )
+        for tool, schema in cloud_schemas():
+            register_tool(
+                name=schema["name"],
+                toolset=CLOUD_TOOLSET,
+                schema=schema,
+                handler=passed("dispatch_cloud", CLOUD_NOT_OWNER_RUN, tool),
+                check_fn=cloud_on,
             )
         # Hermes caches a check for 30 s, and its first answer comes before the platform connects;
         # the check only reads the platform's state, so it runs uncached (Hermes' own mark for a
@@ -241,5 +284,6 @@ def make_register(platform_key: str) -> Any:
         uncached = getattr(sys.modules.get("tools.registry"), "no_cache_check_fn", None)
         if uncached is not None:
             uncached(computer_on)
+            uncached(cloud_on)
 
     return register

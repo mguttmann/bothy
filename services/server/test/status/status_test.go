@@ -456,6 +456,10 @@ func TestRetentionOps(t *testing.T) {
 	w.mu.Lock()
 	regs := w.reg.Of(retention.ClassOps)
 	w.mu.Unlock()
+	// The class has other participants with periods of their own (retention.cloud, 28 section 17.7).
+	regs = slices.DeleteFunc(regs, func(r retention.Registration) bool {
+		return !slices.Contains(r.Participant.Tables(), "status_incidents")
+	})
 	if len(regs) != 1 || regs[0].Period != period {
 		t.Fatalf("participants of retention.ops %+v", regs)
 	}

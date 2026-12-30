@@ -144,8 +144,9 @@ type Reply struct {
 	MentionIDs []ids.ID
 	// Silent and ClearDraft are silent and clear_draft; false when absent.
 	Silent, ClearDraft bool
-	// RunID is run_id; nil when absent. The create path refuses it for an app.
-	RunID *ids.ID
+	// RunID and ResultOfRunID are run_id and result_of_run_id; nil when absent. The create path
+	// refuses both for an app.
+	RunID, ResultOfRunID *ids.ID
 	// Components are the members of components in body order; nil when absent.
 	Components []ReplyComponent
 }
@@ -197,7 +198,7 @@ var (
 	}}
 	messageShape = &shape{members: map[string]*shape{
 		"client_msg_id": free, "kind": free, "content_md": free, "reply_to_message_id": free, "attachment_file_ids": free,
-		"mention_ids": free, "silent": free, "clear_draft": free, "run_id": free,
+		"mention_ids": free, "silent": free, "clear_draft": free, "run_id": free, "result_of_run_id": free,
 		"components": {items: componentShape},
 	}}
 	answerShape = &shape{members: map[string]*shape{
@@ -216,6 +217,7 @@ type wireReply struct {
 	Silent            *bool           `json:"silent"`
 	ClearDraft        *bool           `json:"clear_draft"`
 	RunID             *ids.ID         `json:"run_id"`
+	ResultOfRunID     *ids.ID         `json:"result_of_run_id"`
 	Components        []wireComponent `json:"components"`
 }
 
@@ -267,7 +269,7 @@ func DecodeAppReply(body []byte) (Reply, error) {
 	r := Reply{
 		ClientMsgID: *w.ClientMsgID, Kind: w.Kind, ContentMD: w.ContentMD, ReplyToMessageID: w.ReplyToMessageID,
 		AttachmentFileIDs: w.AttachmentFileIDs, MentionIDs: w.MentionIDs, Silent: w.Silent != nil && *w.Silent,
-		ClearDraft: w.ClearDraft != nil && *w.ClearDraft, RunID: w.RunID,
+		ClearDraft: w.ClearDraft != nil && *w.ClearDraft, RunID: w.RunID, ResultOfRunID: w.ResultOfRunID,
 	}
 	if w.Components != nil {
 		r.Components = make([]ReplyComponent, 0, len(w.Components))

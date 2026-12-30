@@ -7,5 +7,6 @@
 -- (tools/lint/sql_visibility.yaml).
 
 -- name: LockRunForAnswer :one
--- Thread, agent and state of the named run with a shared row lock for the rest of the unit.
-SELECT id, thread_id, agent_id, state FROM runs WHERE id = sqlc.arg(id) FOR SHARE;
+-- Thread, agent, state and end of the named run with a shared row lock for the rest of the unit; the
+-- end is what the check of a result reads (result_of_run_id, CA-TEAM-RESULT).
+SELECT id, thread_id, agent_id, state, state_reason, finished_at, (cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs WHERE id = sqlc.arg(id) FOR SHARE;

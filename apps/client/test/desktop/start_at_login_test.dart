@@ -53,7 +53,16 @@ class MemoryStartAtLogin implements StartAtLogin {
     writes.add(value);
     if (refuse) throw StateError('refused by the system');
     on = value;
+    if (!on) hidden = false;
   }
+
+  bool hidden = false;
+
+  @override
+  Future<bool> isHidden() async => hidden;
+
+  @override
+  Future<void> setHidden(bool value) async => hidden = value;
 }
 
 void main() {
@@ -87,6 +96,29 @@ void main() {
           .widget<Switch>(find.byKey(const ValueKey('settings.startAtLogin')))
           .value,
       isTrue,
+    );
+  });
+
+  testWidgets('"Start without a window" shows while the login start is on '
+      '(CA-25)', (tester) async {
+    final login = MemoryStartAtLogin();
+    await tester.pumpWidget(entry(login));
+    await tester.pumpAndSettle();
+    final hidden = find.byKey(const ValueKey('settings.startHidden'));
+    expect(hidden, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('settings.startAtLogin')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(hidden).value, isFalse);
+    await tester.tap(hidden);
+    await tester.pumpAndSettle();
+    expect(login.hidden, isTrue);
+    expect(tester.widget<Switch>(hidden).value, isTrue);
+  });
+
+  test('the Windows runner knows the argument of the login start', () {
+    expect(
+      File('windows/runner/start_hidden.h').readAsStringSync(),
+      contains('"${WindowsRunKey.hiddenFlag}"'),
     );
   });
 

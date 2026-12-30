@@ -1,0 +1,21 @@
+button, label "Back to Me", action tap
+header, label "Monitoring"
+header, label "Service"
+label "⁨Cloud service⁩"
+label "Last seen: Today, 8:57 AM"
+label "Last report: Today, 8:59 AM"
+label "Version: 1.4.0"
+label "Access key expires: Dec 16, 2026, 9:00 AM"
+header, label "Failed sessions"
+label "No failed session among the newest."
+header, label "Accounts"
+label "⁨Account A⁩"
+label "Read: Today, 8:56 AM"
+label "Login expires: Nov 26, 2026, 9:00 AM"
+label "⁨Account B⁩"
+label "Read: Today, 8:56 AM"
+label "Login expiry not known"
+button, label "Spaces\nTab 1 of 4", action tap
+button, label "Mentions\nTab 2 of 4", action tap
+button, label "Running\nTab 3 of 4", action tap
+button, selected, label "Me\nTab 4 of 4", action tap

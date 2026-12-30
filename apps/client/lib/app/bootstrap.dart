@@ -31,6 +31,7 @@ import 'package:sync_engine/sync_engine.dart';
 import '../composer/draft_sync.dart';
 import '../desktop/start_at_login.dart';
 import '../desktop/tray.dart';
+import '../desktop/tray_panel.dart';
 import '../desktop/window_behavior.dart';
 import '../files/file_cache.dart';
 import '../files/file_ports.dart';
@@ -126,6 +127,7 @@ final class AppPorts {
     this.notifications = const NoNotificationPresenter(),
     this.window = const NoDesktopWindow(),
     this.tray = const NoTray(),
+    this.trayPanel = const NoTrayPanel(),
     this.startAtLogin = _noStartAtLogin,
     this.push,
     this.appLock = const NoAppLockPort(),
@@ -292,6 +294,9 @@ final class AppPorts {
 
   /// The icon in the Windows notification area (brief M4-30).
   final TrayPort tray;
+
+  /// The panel with the accounts under the tray icon (28 21.9); none on the phones.
+  final TrayPanelPort trayPanel;
 
   /// "Start at login" of the platform, a device setting (brief M4-30 Design note 4).
   final Future<StartAtLogin> Function() startAtLogin;
@@ -489,10 +494,14 @@ AppPorts productionPorts({
             log: log.sink('notifications'),
           ),
     window: phone ? const NoDesktopWindow() : ChannelDesktopWindow(),
-    // macOS: the menu bar icon only while a computer session is live (D-CU-07-4).
+    // macOS: the menu bar icon only while a computer session is live (D-CU-07-4) or the
+    // accounts are in the menu bar (D-CA-25-2).
     tray: Platform.isWindows || Platform.isMacOS
         ? ChannelTray(menuOnClick: Platform.isMacOS)
         : const NoTray(),
+    trayPanel: Platform.isWindows || Platform.isMacOS
+        ? ChannelTrayPanel()
+        : const NoTrayPanel(),
     startAtLogin: phone
         ? AppPorts._noStartAtLogin
         : () => platformStartAtLogin(appName: branding.appName),

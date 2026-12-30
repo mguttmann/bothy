@@ -1,0 +1,6 @@
+[2J[H  Upload this repository to Anthropic?
+
+  ❯ No, don't start the session
+    Yes, upload it and don't ask again for this repository
+
+  enter to confirm · esc to cancel

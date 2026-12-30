@@ -116,13 +116,14 @@ func (r *Bindings) RunBinding(ctx context.Context, id ids.ID) (token.RunBinding,
 		ThreadID: pg.IDOf(row.ThreadID), State: row.State}, true, nil
 }
 
-// InvocationKeyInUseSince implements KeyUse of the module instance: the time the oldest active run
-// (queued, running or waiting_input) was queued; inUse is false without an active run. Every token
-// such a run may still present was signed at or after that time.
-func (r *Bindings) InvocationKeyInUseSince(ctx context.Context) (since time.Time, inUse bool, err error) {
-	at, err := sqlcgen.New(r.pool).OldestActiveRunSince(ctx)
+// InvocationKeyInUseSince implements KeyUse of the module instance: the time the oldest run was
+// queued that is active (queued, running or waiting_input) or whose result is still accepted at now
+// (lifecycle.ResultMaxAge after its end); inUse is false without one. Every token such a run may
+// still present was signed at or after that time.
+func (r *Bindings) InvocationKeyInUseSince(ctx context.Context, now time.Time) (since time.Time, inUse bool, err error) {
+	at, err := sqlcgen.New(r.pool).OldestRunInUseSince(ctx, ts(now.Add(-lifecycle.ResultMaxAge)))
 	if err != nil {
-		return time.Time{}, false, mapError(err, "reading the oldest active run")
+		return time.Time{}, false, mapError(err, "reading the oldest run with a token in use")
 	}
 	return at.Time, at.Valid, nil
 }
@@ -175,7 +176,7 @@ func (r *Runs) LockRun(ctx context.Context, id ids.ID) (app.RunRow, bool, error)
 	return one(row, err, "locking a run")
 }
 
-// LockRunForAnswer implements app.Repository (M2-19): thread, agent and state of the run id with
+// LockRunForAnswer implements app.Repository (M2-19): thread, agent, state and end of the run id with
 // a shared row lock (FOR SHARE) for the rest of the unit of work. Errors: internal outside a unit
 // of work.
 func (r *Runs) LockRunForAnswer(ctx context.Context, id ids.ID) (lifecycle.AnswerRun, bool, error) {
@@ -190,7 +191,10 @@ func (r *Runs) LockRunForAnswer(ctx context.Context, id ids.ID) (lifecycle.Answe
 	if err != nil {
 		return lifecycle.AnswerRun{}, false, mapError(err, "locking a run for an answer")
 	}
-	return lifecycle.AnswerRun{ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), State: lifecycle.State(row.State)}, true, nil
+	return lifecycle.AnswerRun{
+		ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), State: lifecycle.State(row.State),
+		Reason: row.StateReason.String, FinishedAt: row.FinishedAt.Time, CancelRequested: row.CancelRequested,
+	}, true, nil
 }
 
 // RecordDelivery implements app.Repository: the columns of an allowed delivery and version + 1.

@@ -294,3 +294,18 @@ sql:
         output_files_suffix: .gen
         emit_interface: false
         omit_unused_structs: true
+  # cloud (CA-17, CA-18): the cloud_* tables.
+  - engine: postgresql
+    schema: migrations
+    queries: internal/cloud/adapters/postgres/queries
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/cloud/adapters/postgres/sqlcgen
+        sql_package: pgx/v5
+        output_db_file_name: db.gen.go
+        output_models_file_name: models.gen.go
+        output_querier_file_name: querier.gen.go
+        output_files_suffix: .gen
+        emit_interface: false
+        omit_unused_structs: true

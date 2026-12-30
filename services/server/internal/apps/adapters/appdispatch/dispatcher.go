@@ -475,7 +475,8 @@ func reason(code string) *runs.AppOutcome { return &runs.AppOutcome{Reason: code
 func createCmd(thread ids.ID, r domain.Reply) messaging.CreateMessageCmd {
 	cmd := messaging.CreateMessageCmd{
 		ThreadID: thread, ClientMsgID: r.ClientMsgID, Kind: r.Kind, ContentMD: r.ContentMD, ReplyToID: r.ReplyToMessageID,
-		AttachmentIDs: r.AttachmentFileIDs, RunID: r.RunID, MentionIDs: r.MentionIDs, Silent: r.Silent, ClearDraft: r.ClearDraft,
+		AttachmentIDs: r.AttachmentFileIDs, RunID: r.RunID, ResultOfRunID: r.ResultOfRunID, MentionIDs: r.MentionIDs,
+		Silent: r.Silent, ClearDraft: r.ClearDraft,
 	}
 	if r.Components != nil {
 		cmd.Components = make([]messaging.ComponentInput, 0, len(r.Components))

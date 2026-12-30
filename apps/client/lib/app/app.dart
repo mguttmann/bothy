@@ -17,6 +17,7 @@ import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 
 import '../admin/admin_route.dart';
+import '../cloud/cloud_bar.dart';
 import '../desktop/providers.dart';
 import '../keyboard/app_shortcuts.dart' show KeyboardWindowScope;
 import '../keyboard/menu_bar.dart';
@@ -286,6 +287,18 @@ class _ClientAppState extends ConsumerState<ClientApp> {
     ref.watch(desktopShellProvider);
     // The tray entry that stops the owner's computer sessions (CU-07, 27 11 item 4).
     ref.watch(computerTrayProvider);
+    // The accounts in the menu bar or the notification area (28 21.9), when turned on.
+    ref.watch(cloudBarProvider);
+    ref.listen(cloudBarOpenedProvider, (_, _) {
+      unawaited(ref.read(windowBehaviorProvider).open());
+      _router.go(cloudPath);
+    });
+    // An account chosen in that panel: the page of the accounts asks for the confirmation.
+    ref.listen(cloudWishProvider, (_, wish) {
+      if (wish == null) return;
+      unawaited(ref.read(windowBehaviorProvider).open());
+      _router.go(const CloudLocation(CloudSection.accounts).path);
+    });
     // Push on iOS, macOS and Android follows the signed-in account (M5-04, M5-05).
     ref.watch(pushPlatformProvider);
     // Sharing on iOS and macOS follows the signed-in account (M5-06).
@@ -420,6 +433,10 @@ List<RouteBase> _phoneRoutes() => [
     '/mentions',
     // "Live" of the sidebar (D12).
     '/live',
+    // The area Cloud of an owner (28 21).
+    '/cloud',
+    '/cloud/:section',
+    '/cloud/:section/:id',
     '/search',
     // The terminal view of a host and the hint without one (01 D11, M4-36).
     '/hosts',
@@ -497,6 +514,10 @@ List<RouteBase> _desktopRoutes(Widget Function(Uri location) shell) {
       '/mentions',
       // "Live" of the sidebar (D12).
       '/live',
+      // The area Cloud of an owner (28 21).
+      '/cloud',
+      '/cloud/:section',
+      '/cloud/:section/:id',
       '/search',
       // The terminal view of a host and the hint without one (01 D11, M4-36).
       '/hosts',

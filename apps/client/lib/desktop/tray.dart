@@ -20,6 +20,36 @@ enum TrayAction {
 
   /// Stop the live computer sessions of the owner (27 8.3 `stopped_by_user`).
   stopComputer,
+
+  /// Open the panel with the accounts (28 21.9).
+  panel,
+
+  /// Show the area Cloud in the window (28 21.9).
+  openCloud,
+}
+
+/// The accounts in the item (28 21.9): the icon, the text next to it where the platform shows
+/// one, the text on hovering and the menu entry [cloudLabel].
+final class TrayStatus {
+  /// Creates the status.
+  const TrayStatus({
+    required this.tooltip,
+    required this.cloudLabel,
+    this.title,
+    this.icon,
+  });
+
+  /// The text next to the icon, or null for none.
+  final String? title;
+
+  /// The text on hovering, also the name for screen readers.
+  final String tooltip;
+
+  /// The icon as a PNG, or null for the icon of the app.
+  final Uint8List? icon;
+
+  /// The text of the menu entry that opens the area Cloud.
+  final String cloudLabel;
 }
 
 /// The window the tray drives: `WindowBehavior` of the app.
@@ -43,6 +73,10 @@ abstract interface class TrayPort {
 
   /// Adds the entry [label] ([TrayAction.stopComputer]) to the menu, or removes it with null.
   Future<void> setComputerEntry(String? label);
+
+  /// Shows [status] in the item: a click on it then counts as [TrayAction.panel] and the menu
+  /// has [TrayAction.openCloud]. Null restores the item of before.
+  Future<void> setStatus(TrayStatus? status);
 
   /// Removes the icon until the next [show]; the port stays usable.
   Future<void> hide();
@@ -68,6 +102,9 @@ final class NoTray implements TrayPort {
 
   @override
   Future<void> setComputerEntry(String? label) async {}
+
+  @override
+  Future<void> setStatus(TrayStatus? status) async {}
 
   @override
   Future<void> hide() async {}
@@ -108,8 +145,10 @@ final class ChannelTray implements TrayPort {
   String _openLabel = '';
   String _quitLabel = '';
   String? _computerLabel;
+  TrayStatus? _status;
 
   static const String _open = 'open';
+  static const String _openCloud = 'open_cloud';
   static const String _quit = 'quit';
   static const String _stopComputer = 'stop_computer';
 
@@ -137,16 +176,26 @@ final class ChannelTray implements TrayPort {
   }
 
   @override
+  Future<void> setStatus(TrayStatus? status) async {
+    _status = status;
+    if (_listening) await _show();
+  }
+
+  @override
   Future<void> hide() => _channel.invokeMethod<void>('destroy');
 
   Future<void> _show() => _channel.invokeMethod<void>('show', {
-    'tooltip': _tooltip,
+    'tooltip': _status?.tooltip ?? _tooltip,
+    'title': ?_status?.title,
+    'icon': ?_status?.icon,
     'items': [
       if (_computerLabel case final stop?) ...[
         {'key': _stopComputer, 'label': stop},
         {'separator': true},
       ],
       {'key': _open, 'label': _openLabel},
+      if (_status case final status?)
+        {'key': _openCloud, 'label': status.cloudLabel},
       {'separator': true},
       {'key': _quit, 'label': _quitLabel},
     ],
@@ -162,7 +211,9 @@ final class ChannelTray implements TrayPort {
   Future<void> _onCall(MethodCall call) async {
     switch (call.method) {
       case 'iconClick':
-        if (menuOnClick) {
+        if (_status != null) {
+          _add(TrayAction.panel);
+        } else if (menuOnClick) {
           await _channel.invokeMethod<void>('popUpMenu');
         } else {
           _add(TrayAction.open);
@@ -173,6 +224,8 @@ final class ChannelTray implements TrayPort {
         switch (call.arguments) {
           case _open:
             _add(TrayAction.open);
+          case _openCloud:
+            _add(TrayAction.openCloud);
           case _quit:
             _add(TrayAction.quit);
           case _stopComputer:
@@ -194,7 +247,8 @@ final class ChannelTray implements TrayPort {
 /// entry stops the owner's live computer sessions.
 ///
 /// A [persistent] tray (Windows) shows its icon from [start] on; a tray that is not (macOS,
-/// D-CU-07-4) shows the icon only while the computer entry is set.
+/// D-CU-07-4, D-CA-25-2) shows the icon only while the computer entry or the status with the
+/// accounts is set.
 ///
 /// Example:
 /// ```dart
@@ -223,6 +277,9 @@ final class DesktopTray {
   ({String tooltip, String openLabel, String quitLabel})? _labels;
   String? _computerLabel;
   void Function()? _onStop;
+  TrayStatus? _status;
+  void Function()? _onPanel;
+  void Function()? _onCloud;
   bool _shown = false;
 
   /// Sets the icon's [tooltip] and the menu [openLabel] and [quitLabel], and shows the icon
@@ -242,10 +299,14 @@ final class DesktopTray {
         case TrayAction.stopComputer:
           // A click that raced the removal of the entry stops nothing.
           if (_computerLabel != null) _onStop?.call();
+        case TrayAction.panel:
+          _onPanel?.call();
+        case TrayAction.openCloud:
+          _onCloud?.call();
       }
     });
     _labels = (tooltip: tooltip, openLabel: openLabel, quitLabel: quitLabel);
-    if (persistent || _computerLabel != null) await _show();
+    if (_wanted) await _show();
   }
 
   /// Sets the computer entry [label] with [onStop], or removes it with null; a tray that is
@@ -258,10 +319,31 @@ final class DesktopTray {
     _onStop = label == null ? null : onStop;
     if (label != null && !_shown && _labels != null) await _show();
     if (_shown) await port.setComputerEntry(label);
-    if (label == null && !persistent && _shown) {
-      _shown = false;
-      await port.hide();
-    }
+    await _hideUnwanted();
+  }
+
+  /// Shows [status] with the accounts in the item, or removes it with null. A click on the item
+  /// calls [onPanel], the menu entry [onCloud].
+  Future<void> setStatus(
+    TrayStatus? status, {
+    void Function()? onPanel,
+    void Function()? onCloud,
+  }) async {
+    _status = status;
+    _onPanel = status == null ? null : onPanel;
+    _onCloud = status == null ? null : onCloud;
+    if (status != null && !_shown && _labels != null) await _show();
+    if (_shown) await port.setStatus(status);
+    await _hideUnwanted();
+  }
+
+  /// Whether anything asks for the icon.
+  bool get _wanted => persistent || _computerLabel != null || _status != null;
+
+  Future<void> _hideUnwanted() async {
+    if (_wanted || !_shown) return;
+    _shown = false;
+    await port.hide();
   }
 
   Future<void> _show() async {

@@ -38,7 +38,8 @@ enum DesktopWindowEvent {
 /// The window of the app, the port [WindowBehavior] drives.
 abstract interface class DesktopWindow {
   /// Prepares the window; with [preventClose] a close only reports [DesktopWindowEvent.close].
-  Future<void> start({required bool preventClose});
+  /// Returns false when the app started without showing it (D-CA-25-12).
+  Future<bool> start({required bool preventClose});
 
   /// The events of the window.
   Stream<DesktopWindowEvent> get events;
@@ -59,7 +60,7 @@ final class NoDesktopWindow implements DesktopWindow {
   const NoDesktopWindow();
 
   @override
-  Future<void> start({required bool preventClose}) async {}
+  Future<bool> start({required bool preventClose}) async => true;
 
   @override
   Stream<DesktopWindowEvent> get events => const Stream.empty();
@@ -90,9 +91,12 @@ final class ChannelDesktopWindow implements DesktopWindow {
       StreamController<DesktopWindowEvent>.broadcast();
 
   @override
-  Future<void> start({required bool preventClose}) async {
+  Future<bool> start({required bool preventClose}) async {
     _channel.setMethodCallHandler(_onCall);
-    await _channel.invokeMethod<void>('start', {'preventClose': preventClose});
+    return await _channel.invokeMethod<bool>('start', {
+          'preventClose': preventClose,
+        }) ??
+        true;
   }
 
   @override
@@ -119,8 +123,8 @@ final class ChannelDesktopWindow implements DesktopWindow {
 
 /// Close, Open and Quit of the desktop window, and whether the window is active.
 ///
-/// With [hideOnClose] (Windows, 15 10.3) a close hides the window and nothing else happens:
-/// the sync engine stays connected in the notification area. Without it (macOS) a close is
+/// With [hideOnClose] (Windows, 15 10.3; macOS with the accounts in the menu bar) a close hides the window and nothing else happens:
+/// the sync engine stays connected in the background. Without it (macOS) a close is
 /// left to the system. [quit] runs [shutdown] (the engine and the database close, so the
 /// device has no gateway connection any more and the server creates no notification for it,
 /// 13 4.6 item 3), then ends the window.
@@ -139,7 +143,7 @@ final class WindowBehavior implements TrayWindow {
   /// Creates the behavior of [window].
   WindowBehavior({
     required this.window,
-    required this.hideOnClose,
+    required this._hideOnClose,
     required this._shutdown,
   });
 
@@ -147,7 +151,9 @@ final class WindowBehavior implements TrayWindow {
   final DesktopWindow window;
 
   /// Whether a close hides the window instead of ending the app.
-  final bool hideOnClose;
+  bool get hideOnClose => _hideOnClose;
+  bool _hideOnClose;
+  bool _started = false;
 
   final Future<void> Function() _shutdown;
   final StreamController<bool> _changes = StreamController<bool>.broadcast();
@@ -166,7 +172,19 @@ final class WindowBehavior implements TrayWindow {
   /// Starts listening to the window and prevents the close where it hides.
   Future<void> start() async {
     _sub ??= window.events.listen(_on);
-    await window.start(preventClose: hideOnClose);
+    _started = true;
+    final shown = await window.start(preventClose: hideOnClose);
+    if (!shown) _on(DesktopWindowEvent.hide);
+  }
+
+  /// Changes [hideOnClose] while the app runs: on macOS the accounts in the menu bar turn it on
+  /// (D-CA-25-2). A hidden window comes back when it ends, because nothing else would show it.
+  Future<void> setHideOnClose(bool hide) async {
+    if (hide == _hideOnClose) return;
+    _hideOnClose = hide;
+    if (!_started || _quit != null) return;
+    await window.start(preventClose: hide);
+    if (!hide && !_visible) await window.show();
   }
 
   void _on(DesktopWindowEvent e) {

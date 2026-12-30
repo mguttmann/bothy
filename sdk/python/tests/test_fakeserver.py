@@ -265,6 +265,14 @@ async def test_bearer_mode_without_dpop() -> None:
             assert (await anon.get("/agents/me/channels")).status_code == 401
 
 
+@pytest.mark.parametrize("code", [1000, 1001, 4000])
+async def test_a_close_of_the_client_is_answered_with_its_code(fake: FakeServer, code: int) -> None:
+    # Like the server: with 1000 for 1001 an agent that missed a heartbeat_ack would stop for good.
+    gw = await _connect(fake)
+    await gw.ws.close(code, "heartbeat_ack missing")
+    assert gw.ws.close_code == code
+
+
 # Delivery -----------------------------------------------------------------------------------
 
 

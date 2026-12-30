@@ -47,6 +47,13 @@ GO_TEST_TIMEOUT ?= 40m
 # records them in GO_SHARD_RECORD; empty runs all.
 GO_TEST_SHARD ?=
 GO_SHARD_RECORD ?= .cache/go-shard/go-shard.txt
+# One shard I/N of the tests of the Python projects PY_PROJECTS (CI job "test (Hermes adapter)"):
+# `make test` then runs only the test files tools/ci/py_shards.py assigns to shard I, without the
+# coverage threshold, which the merge of the shards checks; empty runs every project whole.
+PY_TEST_SHARD ?=
+# Python and TypeScript projects a run leaves out, for a CI job whose neighbour runs them
+# ("test (SDKs and plugins)"); a new project is in no such list, so it runs.
+SKIP_PROJECTS ?=
 # Build tags of `make test` (G8 response validation); the shard split lists packages with them.
 GO_TEST_TAGS := contract_validate
 # The flags of every `go test` of `make test`, in one run or in shards.
@@ -102,6 +109,7 @@ FETCH := $(UVRUN) python tools/bin/fetch_tools.py
 # go, a Docker-compatible runtime and the pins of the server gates; a gap fails (R-QA-02).
 GO_PREREQS := $(UVRUN) python tools/ci/go_prereqs.py
 GO_SHARDS := $(UVRUN) python tools/ci/go_shards.py
+PY_SHARDS := $(UVRUN) python tools/ci/py_shards.py
 # Absolute paths: the Go tests call it from inside a module.
 FLAKES := $(UV) run --project $(CURDIR)/tools --locked --quiet python $(CURDIR)/tools/ci/flakes.py
 CODEGEN_CHECK := $(UVRUN) python tools/ci/codegen_check.py
@@ -145,8 +153,8 @@ DART_GENERATED := \.(g|freezed|drift)\.dart$$|/lib/src/generated/|^(apps|package
 # Hand-written Dart files of the members, set in a recipe as `files`.
 dart_files = files=$$(git ls-files -- $(foreach p,$(DART_PKGS),'$(p)/*.dart')) || exit 1; \
   files=$$(printf '%s\n' "$$files" | grep -Ev '$(DART_GENERATED)' || true)
-PY_PROJECTS := $(patsubst %/,%,$(sort $(dir $(shell git ls-files -- 'sdk/python/pyproject.toml' 'plugins/*pyproject.toml' 2>/dev/null))))
-TS_PROJECTS := $(patsubst %/,%,$(sort $(dir $(shell git ls-files -- 'sdk/typescript/package.json' 'plugins/*package.json' 2>/dev/null))))
+PY_PROJECTS := $(filter-out $(SKIP_PROJECTS),$(patsubst %/,%,$(sort $(dir $(shell git ls-files -- 'sdk/python/pyproject.toml' 'plugins/*pyproject.toml' 2>/dev/null)))))
+TS_PROJECTS := $(filter-out $(SKIP_PROJECTS),$(patsubst %/,%,$(sort $(dir $(shell git ls-files -- 'sdk/typescript/package.json' 'plugins/*package.json' 2>/dev/null)))))
 # Lock files OSV-Scanner reads; named explicitly instead of a directory walk, so that
 # only tracked files count and .gitignore rules of enclosing checkouts cannot hide them.
 LOCK_NAMES := uv.lock package-lock.json pnpm-lock.yaml pubspec.lock go.mod
@@ -374,7 +382,7 @@ test: ## All tests with coverage data
 	@if [ -z "$(DART_ON)" ]; then $(call skip,runner-test,no Dart package selected); \
 	else $(MAKE) --no-print-directory runner-test || exit 1; fi
 	@if [ -z "$(PY_ON)" ]; then $(call skip,py-test,no Python project selected); \
-	else for p in $(PY_PROJECTS); do (cd $$p && $(UV) run --locked pytest --cov --cov-report=xml:coverage.xml) || exit 1; done; fi
+	else for p in $(PY_PROJECTS); do $(if $(PY_TEST_SHARD),$(PY_SHARDS) test --project $$p $(PY_TEST_SHARD),(cd $$p && $(UV) run --locked pytest --cov --cov-report=xml:coverage.xml)) || exit 1; done; fi
 	@if [ -z "$(TS_ON)" ]; then $(call skip,ts-test,no TypeScript project selected); \
 	else for p in $(TS_PROJECTS); do npm --prefix $$p test || exit 1; done; fi
 	@# The setup wizard infra/compose/install.sh with stubs, in a pinned container (docs/quality/gates.md),

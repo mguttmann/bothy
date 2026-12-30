@@ -63,6 +63,7 @@ Diagram: [c4-2-container.svg](../architecture/c4-2-container.svg)
 | Apps | Flutter (iOS, Android, macOS, Windows) | chat, outbox, local database, Notification Service Extension | local cache, never authoritative | per device |
 | Web console | Flutter Web | administration, statistics and terminal (B5, [ADR 0070](../adr/0070-terminal-in-the-web-console.md)); no chat | none | static files in the server image, served by the api process under `/console/` from `console.assets_dir` ([16-operations.md](16-operations.md) 14; M6-02) |
 | Agent adapter | outside the server (reference: Hermes agent plugin, Claude Code runner) | consumer with a durable cursor, checks the invocation token, reports runs | own | run by whoever runs the runtime |
+| Cloud service | outside the server (`plugins/cloud-service`, Python), on the host of the runner | orders and cloud sessions of the owner through the installed Claude Code client ([28-cloud-agents.md](28-cloud-agents.md); stage CA) | messages and transcript copies on the host | one per user |
 | Host service `bothy-host` | separate Go binary (`services/host`), on every connected host | PTY per terminal session, Noise peer, profiles, self-check ([24-terminal.md](24-terminal.md)) | keys and scrollback buffer on the host | per host |
 
 The secret source (file, environment, later Key Vault or Secrets Manager) is not a separate container
@@ -176,6 +177,7 @@ Diagram: [c4-3-server-components.svg](../architecture/c4-3-server-components.svg
 | `privacy` | privacy requests, export and deletion through the participants of all modules, deletion journal | `gdpr_requests`, `deletion_journal_state` | 20 |
 | `status` | status page, components, incidents, automatic checks, backup runs | `status_components`, `status_component_probe`, `status_incidents`, `status_incident_updates`, `status_incident_components`, `backup_runs` | 16, 17 |
 | `terminal` | hosts and pairing, declaration of the LLM login (I6), session users per person (T12), terminal sessions, terminal session tokens, control connections of the host services, relay of the streams; computer sessions with their attach tokens and the enablement mirror (stage CU) | `hosts`, `host_session_users`, `terminal_sessions`, `computer_sessions` | 24, 27 |
+| `cloud` | cloud agents: the switch cloud or local with its inheritance, the owner's wishes, accounts with usage history and account tasks, cloud sessions, the log and the report of the local services | `cloud_settings`, `cloud_places`, `cloud_accounts`, `cloud_account_usage`, `cloud_sessions`, `cloud_log_entries`, `cloud_account_tasks`, `cloud_services` | 28 |
 
 Technical tables outside the modules ([03-data-model.md](03-data-model.md), section
 4.13): River creates its own tables with the prefix `river_` (among others `river_migration`, `river_job`,
@@ -211,6 +213,7 @@ of lower modules that the module implements.
 | `privacy` | `Requests` (the five operations of the privacy requests and the jobs `privacy.export`, `privacy.erase`, `privacy.export_expiry`, `privacy.request_reminder`, M7-06) | | | collects all kernel `personaldata.Participant`; kernel `retention.Participant` of the class `privacy_job` |
 | `status` | `Status`, `BackupRuns` (for `bothy-backupd`) | | `agents.AgentDisabled` | |
 | `terminal` | `Hosts` (administration, pairing, declaration), `Sessions` (open, attach, close, list), `Relay` (stream and host connections, only in the adapter `wsrelay`) | | kernel `authorize.AccessChanged`, `identity.DeviceRevoked`, `identity.SessionEnded` (end sessions; M2-46: `app.Subscribers`, bound in the terminal step of `internal/wire`, D-M2-46-16) | `authz.HostSource` (the host's state, assignee, LLM declaration, server host) |
+| `cloud` | none for other modules (`Places`, `Overview` and `Reports` serve its REST adapter) | | | |
 
 The port `Transcripts` of `files` answers the effective transcription mode (`Mode`), starts a
 server transcript (`Request`, `requestTranscription`) and stores the transcript of the operator
@@ -245,8 +248,9 @@ else is forbidden and fails in the gate (section 7).
 | `apps` | `instance`, `identity`, `authz`, `chat`, `agents`, `messaging`, `runs`, `sync` | webhook signing key; app principal and tokens; revoke the grants of the app at the uninstall; scope table for event subscriptions; target of the incoming webhooks; commands of apps; messages from webhooks; implements `runs.AppDispatcher`; disables the components of an app on `app.suspend` and `app.uninstall`; consumer for outgoing webhooks |
 | `gateway` | `chat`, `agents`, `runs`, `sync`, `stats`, `search` | thread to channel for focus and typing; consumer cursor and presence; run patches and delivery preparation; tail, catch-up, snapshot; live frame for `stats.subscribe`; the relays of `search.assist_requested` and `agent.interview_requested` |
 | `terminal` | `instance`, `identity`, `authz`, `agents` | signer for terminal session tokens (purpose `terminal`) and `instance_id` of the `pairHost` response; people, devices, owners, consumption of the step-up, pairing codes (format and HMAC through `identity`, M2-41); grants on hosts and I6; readiness of the dev environment (milestone) |
+| `cloud` | nothing | `internal/wire` binds its read ports to the structure of `chat`, the owner role of `identity`, the run of `runs` and its session of `agents` |
 
-Tiers (from the bottom): `instance`, `billing` · `audit`, `authz` · `identity` · `chat` · `agents`,
+Tiers (from the bottom): `instance`, `billing`, `cloud` · `audit`, `authz` · `identity` · `chat` · `agents`,
 `files` · `messaging`, `terminal` · `runs`, `search`, `importer`, `privacy` · `sync` ·
 `notify`, `apps` · `stats` · `status`, `gateway`. Every edge points downward;
 `tools/docs/tests/test_architecture_tiers.py` holds this line against the register (7.1).
@@ -280,7 +284,7 @@ tickets of the modules `identity`, `chat`, `agents`).
 | `kernel/auditing` | `Recorder`: in the transaction or separately (for denials after a rollback) | `audit` | all |
 | `kernel/idempotency` | `Store` for `Idempotency-Key` in the Unit of Work | `sync` | `platform/httpserver` |
 | `kernel/personaldata` | `Participant`: export and deletion per module for a person | modules with tables of personal data | `privacy` |
-| `kernel/retention` | `Participant` (`Class`, `Tables`, `Purge(cutoff, batch)`): removal of the expired rows of the own tables of one retention class; `Registry` and `Run`, which the jobs `retention.<class>` call, and their job arguments ([20-privacy.md](20-privacy.md) 4.1, M7-05) | `identity`, `instance`, `notify`, `terminal` (`security`), `messaging` (`content`), `apps` (`transient`), `audit` (`audit`), `billing` (`cost`), `importer` (`import`), `status` (`ops`, M7-09) | `wire` |
+| `kernel/retention` | `Participant` (`Class`, `Tables`, `Purge(cutoff, batch)`): removal of the expired rows of the own tables of one retention class; `Registry` and `Run`, which the jobs `retention.<class>` call, and their job arguments ([20-privacy.md](20-privacy.md) 4.1, M7-05) | `identity`, `instance`, `notify`, `terminal` (`security`), `messaging` (`content`), `apps` (`transient`), `audit` (`audit`), `billing` (`cost`), `importer` (`import`), `status` (`ops`, M7-09), `cloud` (`ops`, CA-18) | `wire` |
 | `kernel/measure` | `Recorder.Record(metric, key, value)` of the own measurement; only counters in memory, never blocking ([25-visualization.md](25-visualization.md), section 3) | `stats` | `messaging`, `runs`, `billing`, `agents`, `notify`, `gateway`, `platform/httpserver` |
 | `kernel/presence` | `View`: the live gateway connections of people per device with focus and idle (13 12 point 4), and `None`, which reports no connection; a kernel port because `notify` and `gateway` are on the same top layer (M3-19) | `gateway` (M3-23; until then the push path of `notify` falls back to `None`) | `notify` |
 
@@ -317,6 +321,7 @@ table with the catalogue (section 7.3).
 | `privacy` | `gdpr.request.create`, `gdpr.request.read`, `gdpr.request.decide`, `gdpr.export.download` |
 | `status` | `status.public.read`, `status.read`, `status.manage` |
 | `terminal` | `host.read`, `host.manage`, `host.pair`, `host.connect`, `terminal.open`, `terminal.attach`, `terminal.stream`, `terminal.read_own`, `terminal.close`, `terminal.terminate`, `computer.desktops.list`, `computer.open`, `computer.attach`, `computer.session.read`, `computer.stop`, `computer.device.disable`, `computer.terminate` |
+| `cloud` | `cloud.place.read`, `cloud.place.set`, `cloud.run_place.read`, `cloud.settings.read`, `cloud.settings.set`, `cloud.account.read`, `cloud.account.pause`, `cloud.account.activate`, `cloud.account.remove`, `cloud.account.sign_in`, `cloud.account_task.answer`, `cloud.account_task.take`, `cloud.session.read`, `cloud.session.stop`, `cloud.session.dismiss`, `cloud.session.answer`, `cloud.log.read`, `cloud.report.submit`, `cloud.run.read` |
 
 Rationale for borderline cases:
 
@@ -368,6 +373,7 @@ An event type has exactly one producing module. The receive action is in 05 sect
 | `search` | | `search.assist_requested` | |
 | `stats` | | `stats.live` | `stats.subscribe`, `stats.unsubscribe` (through the shared WebSocket hub) |
 | `terminal` | `host.updated`, `terminal_session.changed`, `computer_session.changed` | `host.presence_changed` | none on the shared WebSocket; separate connections with their own ops (05, section 7) |
+| `cloud` | | | |
 
 `messaging` produces `message.updated` for `trigger_state`, even when `runs` triggers the change
 (through `Messages.SetTriggerState`). Reason: one event type, one producer, one payload definition.

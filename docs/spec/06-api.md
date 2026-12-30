@@ -221,7 +221,8 @@ actions (R-AZ-03).
    token gives `403 invocation_token_invalid` with `reason: invalid` on every action, a valid token
    of an ended run `reason: run_inactive`, except on `run.start` (also `resumeRun`) and
    `run.token.renew`, which answer a valid token exactly as without the header, also when its run
-   has ended. With a bound token every other action is decided
+   has ended, and except on `createMessage` whose `result_of_run_id` names that run and whose thread is
+   its thread (09 4.7). With a bound token every other action is decided
    on the intersection of the agent's rights and the current rights of the person who triggered the
    run: a target invisible only by the intersection answers `404` like an unknown ID, a requirement
    that fails only by it `403 forbidden` with `reason: acting_for_insufficient`, and every list,
@@ -291,7 +292,7 @@ all texts of the YAML files (R-API-15); every response component names its statu
 | `feature_disabled` | 403 | The feature is switched off (for example personal tokens). | Do not retry. |
 | `agent_invocation_denied` | 403 | `agent.invoke` denies; `reason` for example `billing_mode_personal_not_holder`, `project_not_ready`. | Show the reason; do not retry. |
 | `terminal_denied` | 403 | The `terminal` capability exists, but a guard rule or limit blocks; `reason` is `not_host_assignee`, `server_host_owner_only`, `i6_holder_only`, `no_session_user` (no own session user on the host, SR12), `owner_account_owner_only` (the own session user is the owner account of the host and the caller is no active owner, SR12 with ADR 0073), `session_limit` or `profile_unknown` (24 section 13). | Show the reason; do not retry. |
-| `invocation_token_invalid` | 403 | The invocation token is not accepted by `startRun`, `resumeRun` or `renewInvocationToken`; `reason` is `expired` (valid and current, only `exp` passed), `superseded` (valid, but no longer current: a newer delivery or renewal replaced its `jti`, or a start consumed it while the run waits for input) or `invalid` (signature, `kid`, `typ`, audience or run wrong). Also every request with the header `Invocation-Token` (07 guard rule SR9): `reason` is `invalid` (signature, audience, run, agent or triggering person wrong, or the header is repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the token is valid, but its run has ended). | `expired`: renew the token (`renewInvocationToken`) and start again. `superseded`: start nothing, keep the run; start with the newer token of the redelivery or, for a waiting run, of the answer. `invalid`: start nothing and report the run as `failed` with `invalid_invocation_token`; on any other request with `Invocation-Token`, stop using the token, the request is refused. `run_inactive`: the run has ended; end the work on it. |
+| `invocation_token_invalid` | 403 | The invocation token is not accepted by `startRun`, `resumeRun` or `renewInvocationToken`; `reason` is `expired` (valid and current, only `exp` passed), `superseded` (valid, but no longer current: a newer delivery or renewal replaced its `jti`, or a start consumed it while the run waits for input) or `invalid` (signature, `kid`, `typ`, audience or run wrong). Also every request with the header `Invocation-Token` (07 guard rule SR9): `reason` is `invalid` (signature, audience, run, agent or triggering person wrong, or the header is repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the token is valid, but its run has ended; only `createMessage` with the `result_of_run_id` of that run takes it, 09 4.7). | `expired`: renew the token (`renewInvocationToken`) and start again. `superseded`: start nothing, keep the run; start with the newer token of the redelivery or, for a waiting run, of the answer. `invalid`: start nothing and report the run as `failed` with `invalid_invocation_token`; on any other request with `Invocation-Token`, stop using the token, the request is refused. `run_inactive`: the run has ended; end the work on it. |
 | `not_found` | 404 | The resource does not exist or is not visible; both answer the same (R-AZ-01). | Mark the outbox entry as failed. |
 | `method_not_allowed` | 405 | The method is not defined on this path. | Programming error. |
 | `conflict` | 409 | The state prevents the change (for example a name is taken); `reason` names the cause where one is defined (for example `undo_window_passed`, `main_thread`, `dm_channel`, `project_folder_refused` and `space_deleted` of deleting, 07 section 4.5a). | Reload the state; a person decides. |
@@ -384,6 +385,10 @@ all texts of the YAML files (R-API-15); every response component names its statu
    | `listPrices` | `retention.cost`: the open rows and the rows closed within it (older closed rows are pruned, [20-privacy.md](20-privacy.md) 2); ordered by `provider`, `model`, `unit`, `valid_from`, then `id` |
    | `listComputerDesktops` | none named; the desktops of the run's owner (27 4 item 3) |
    | `listComputerSessions` | `api.page_size_max`; the newest computer sessions of the caller (27 12.2, D-CU-04-13) |
+   | `listCloudAccounts` | none named; the accounts of the owner ([28-cloud-agents.md](28-cloud-agents.md) 17.1) |
+   | `listCloudAccountTasks` | `api.page_size_max`; the newest tasks |
+   | `listCloudServices` | none named; one row per app that reports |
+   | `listCloudAccountUsage` | the requested range, at most 31 days with one entry per hour |
 7. Three page forms are built. A generic page iterator of the SDKs (section 14 item 2) follows
    only the first; the event poll of each SDK has its own loop.
 
@@ -450,6 +455,7 @@ all texts of the YAML files (R-API-15); every response component names its statu
 | `createExtensionSession` | POST | `/api/v1/me/sessions/extensions` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `pairHost` | POST | `/api/v1/hosts/pair` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `openComputerSession` | POST | `/api/v1/computer/sessions` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
+| `answerCloudAccountTask` | POST | `/api/v1/cloud/account-tasks/{account_task_id}/answer` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `openTerminalSession` | POST | `/api/v1/hosts/{host_id}/terminal/sessions` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `attachTerminalSession` | POST | `/api/v1/terminal/sessions/{session_id}/attach` | login or session flow: one-time challenge or code, refresh rotation, replacement of the child session |
 | `previewGrant` | POST | `/api/v1/grants/preview` | reads only, changes no durable state |
@@ -473,6 +479,7 @@ all texts of the YAML files (R-API-15); every response component names its statu
 | `checkRunWake` | POST | `/api/v1/wakes/{wake_id}/check` | agent runtime: monotonic or compare-and-swap |
 | `fireRunWake` | POST | `/api/v1/wakes/{wake_id}/fire` | agent runtime: monotonic or compare-and-swap |
 | `answerAutocomplete` | POST | `/api/v1/command-autocompletions/{request_id}/answer` | agent runtime: monotonic or compare-and-swap |
+| `takeCloudAccountTaskAnswer` | POST | `/api/v1/cloud/account-tasks/{account_task_id}/take-answer` | agent runtime: monotonic or compare-and-swap |
 | `postIncomingWebhookWithBearer` | POST | `/api/v1/hooks/{webhook_id}` | client ID in the body (table above) |
 | `postIncomingWebhook` | POST | `/api/v1/hooks/{webhook_id}/{token}` | client ID in the body (table above) |
 | `createMessage` | POST | `/api/v1/threads/{thread_id}/messages` | client ID in the body (table above) |
@@ -688,7 +695,8 @@ request per subscription. Delivery, retry, verification at the receiver and inco
    `api_versions`, `spec_version` and `features`.
    As built, before the first release: the version is not raised per change. openapi.yaml stays at
    `0.2.0` and asyncapi.yaml at `0.1.1` while operations and schemas are added, `features` of the
-   discovery is empty and every event payload has `schema_version` 1 (item 2). So `spec_version`,
+   discovery holds only `message.result_of_run` (the server takes `result_of_run_id` of `MessageCreate`,
+   CA-TEAM-RESULT; a client sends the member only to a server that names it) and every event payload has `schema_version` 1 (item 2). So `spec_version`,
    the `min_api_version` of an app manifest ([11-extensions.md](11-extensions.md) 3.1) and
    `schema_version` tell no two development states of a server apart: the version check of the
    console and the check of `min_api_version` at an app installation compare values that are equal
@@ -1190,6 +1198,7 @@ Generated from openapi.yaml.
 | POST | `/api/v1/command-autocompletions/{request_id}/answer` | `answerAutocomplete` | `command.autocomplete.respond` | Answer an autocomplete request |
 | GET | `/api/v1/computer/desktops` | `listComputerDesktops` | `computer.desktops.list` | List the desktops of the run's owner |
 | POST | `/api/v1/computer/sessions` | `openComputerSession` | `computer.open` | Open a computer session on a desktop for the bound run |
+| GET | `/api/v1/runs/{run_id}/cloud-place` | `getRunCloudPlace` | `cloud.run_place.read` | Read where the session of a run works |
 
 #### Runs
 
@@ -1349,6 +1358,38 @@ Generated from openapi.yaml.
 | GET | `/api/v1/terminal/sessions/{session_id}` | `getTerminalSession` | `terminal.read_own` | Read a terminal session |
 | POST | `/api/v1/terminal/sessions/{session_id}/attach` | `attachTerminalSession` | `terminal.attach` | Attach to an own session again |
 | POST | `/api/v1/terminal/sessions/{session_id}/close` | `closeTerminalSession` | `terminal.close` | End a terminal session |
+
+#### Cloud
+
+| Method | Path | operationId | Action | Purpose (from openapi.yaml) |
+|---|---|---|---|---|
+| GET | `/api/v1/cloud/places` | `listCloudPlaces` | `cloud.place.read` | List the switches cloud or local |
+| GET | `/api/v1/channels/{channel_id}/cloud-place` | `getChannelCloudPlace` | `cloud.place.read` | Read the place of a channel |
+| PUT | `/api/v1/channels/{channel_id}/cloud-place` | `setChannelCloudPlace` | `cloud.place.set` | Set the place of a channel |
+| GET | `/api/v1/threads/{thread_id}/cloud-place` | `getThreadCloudPlace` | `cloud.place.read` | Read the place of a thread |
+| PUT | `/api/v1/threads/{thread_id}/cloud-place` | `setThreadCloudPlace` | `cloud.place.set` | Set the place of a thread |
+| GET | `/api/v1/cloud/settings` | `getCloudSettings` | `cloud.settings.read` | Read the wishes for cloud sessions |
+| PUT | `/api/v1/cloud/settings` | `putCloudSettings` | `cloud.settings.set` | Set the wishes for cloud sessions |
+| GET | `/api/v1/cloud/accounts` | `listCloudAccounts` | `cloud.account.read` | List the accounts |
+| POST | `/api/v1/cloud/accounts` | `addCloudAccount` | `cloud.account.sign_in` | Ask to add an account |
+| POST | `/api/v1/cloud/accounts/{account_id}/activate` | `activateCloudAccount` | `cloud.account.activate` | Ask to switch the local machines to an account |
+| POST | `/api/v1/cloud/accounts/{account_id}/remove` | `removeCloudAccount` | `cloud.account.remove` | Ask to remove an account |
+| POST | `/api/v1/cloud/accounts/{account_id}/sign-in` | `signInCloudAccount` | `cloud.account.sign_in` | Ask to sign an account in again |
+| PUT | `/api/v1/cloud/accounts/{account_id}/pause` | `setCloudAccountPause` | `cloud.account.pause` | Pause an account or end its pause |
+| GET | `/api/v1/cloud/accounts/{account_id}/usage` | `listCloudAccountUsage` | `cloud.account.read` | Usage history of an account |
+| GET | `/api/v1/cloud/sessions` | `listCloudSessions` | `cloud.session.read` | List the cloud sessions |
+| GET | `/api/v1/cloud/sessions/{cloud_session_id}` | `getCloudSession` | `cloud.session.read` | Read a cloud session |
+| POST | `/api/v1/cloud/sessions/{cloud_session_id}/stop` | `stopCloudSession` | `cloud.session.stop` | Ask to stop a cloud session |
+| POST | `/api/v1/cloud/sessions/{cloud_session_id}/dismiss` | `dismissCloudSession` | `cloud.session.dismiss` | Mark an ended cloud session as settled |
+| POST | `/api/v1/cloud/sessions/dismiss` | `dismissCloudSessions` | `cloud.session.dismiss` | Mark several ended cloud sessions as settled |
+| POST | `/api/v1/cloud/sessions/{cloud_session_id}/answer` | `answerCloudSession` | `cloud.session.answer` | Say whether a message in doubt is sent again |
+| GET | `/api/v1/cloud/account-tasks` | `listCloudAccountTasks` | `cloud.account.read` | List the account tasks |
+| POST | `/api/v1/cloud/account-tasks/{account_task_id}/answer` | `answerCloudAccountTask` | `cloud.account_task.answer` | Enter the code of a sign-in |
+| POST | `/api/v1/cloud/account-tasks/{account_task_id}/take-answer` | `takeCloudAccountTaskAnswer` | `cloud.account_task.take` | Take the code of a sign-in once |
+| GET | `/api/v1/cloud/services` | `listCloudServices` | `cloud.account.read` | List the reporting services |
+| GET | `/api/v1/cloud/log` | `listCloudLog` | `cloud.log.read` | List what Bothy started, changed or stopped |
+| GET | `/api/v1/cloud/runs/{run_id}` | `checkCloudRun` | `cloud.run.read` | Check the run an order names |
+| POST | `/api/v1/cloud/reports` | `submitCloudReport` | `cloud.report.submit` | Report accounts, cloud sessions and log entries |
 <!-- END GENERATED: endpoints -->
 
 ## 17. WebSocket ops and events

@@ -110,6 +110,8 @@ EXEMPT_ROUTES: tuple[ExemptRoute, ...] = (
     ExemptRoute("POST", "/auth/trusted-header/login", "auth_flow"),
     ExemptRoute("POST", "/channels/{channel_id}/commands/{command_id}/autocomplete", "read_only"),
     ExemptRoute("POST", "/client-metrics", "telemetry"),
+    ExemptRoute("POST", "/cloud/account-tasks/{account_task_id}/answer", "auth_flow"),
+    ExemptRoute("POST", "/cloud/account-tasks/{account_task_id}/take-answer", "agent_runtime"),
     ExemptRoute("POST", "/command-autocompletions/{request_id}/answer", "agent_runtime"),
     ExemptRoute("POST", "/components/{component_id}/interactions", "client_id"),
     ExemptRoute("POST", "/computer/sessions", "auth_flow"),

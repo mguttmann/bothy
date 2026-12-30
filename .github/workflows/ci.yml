@@ -575,15 +575,22 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The SDK and plugin components of the plan; server and apps have their own jobs.
+  # The SDK and plugin components of the plan in two parts at the same time; server and apps have
+  # their own jobs, the Hermes adapter the next two. The part `others` runs every project but the
+  # two it names, so a new project needs no entry here (tools/ci/tests/test_ci_parallel_gates.py
+  # holds that the parts and test-hermes-adapter run every project once). The plan lists the job
+  # for both parts together, and the one result of the matrix fails when either fails.
   test-sdk-plugins:
-    name: test (SDKs and plugins)
+    name: test (SDKs and plugins, ${{ matrix.part }})
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-sdk-plugins ')
     runs-on: ubuntu-24.04
-    # The Hermes adapter suite against the pinned Hermes takes most of the job (D-HAM-6); the
-    # limit is about one and a half times its longest passing run (RED-RUNS-1128/1).
-    timeout-minutes: 110
+    # About one and a half times the expected time (CI-TEST-SHARDS/5).
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [claude-code-runner, others]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -599,6 +606,7 @@ jobs:
         env:
           MMDC_PUPPETEER_CONFIG: tools/node/puppeteer-ci.json
           PLANNED: ${{ needs.plan.outputs.components }}
+          PART: ${{ matrix.part }}
         run: |
           selected=""
           for c in $PLANNED; do
@@ -607,7 +615,11 @@ jobs:
               sdk-python|sdk-typescript|plugins) selected="$selected $c" ;;
             esac
           done
-          make test coverage COMPONENTS="${selected# }" AREAS=none
+          case "$PART" in
+            claude-code-runner) projects=(PY_PROJECTS=plugins/claude-code-runner TS_PROJECTS=) ;;
+            others) projects=("SKIP_PROJECTS=plugins/claude-code-runner plugins/hermes-adapter") ;;
+          esac
+          make test coverage COMPONENTS="${selected# }" AREAS=none "${projects[@]}"
       # The coverage reports of `make test` in this job for the job sonar, which scans them
       # instead of running the tests again. REPORTS covers every report path of
       # sonar-project.properties (tools/ci/tests/test_sonar_coverage_handoff.py); a component
@@ -641,24 +653,32 @@ jobs:
       - name: Upload the coverage reports for sonar
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sonar-coverage-sdk-plugins
+          name: sonar-coverage-sdk-plugins-${{ matrix.part }}
           path: ${{ runner.temp }}/sonar-coverage/coverage.tar
           if-no-files-found: error
           retention-days: 1
 
-  # The lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md): a pull request or
-  # build branch that changes only the adapter (and its rulings and minors) runs its suite here
-  # instead of test (SDKs and plugins), test (adapters end to end) and test (tools). `make test`
-  # for the adapter alone: its pytest with coverage, as for every Python project, and the tools
+  # The suite of the Hermes adapter in shards that run at the same time: each runs `make test` for
+  # the test files tools/ci/py_shards.py assigns to it (every test file in exactly one shard,
+  # balanced by the measured durations in tools/ci/py_test_timings.json), each with a pinned
+  # Hermes of its own. It runs whenever a component of the Python projects is planned, and alone
+  # in the lane of the adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md): a pull request or
+  # build branch that changes only the adapter (and its rulings and minors), without test (SDKs
+  # and plugins), test (adapters end to end) and test (tools). Each shard also runs the tools
   # tests that read component sources (TOOLS_SOURCE_TESTS of the Makefile). The suite provisions
-  # the pinned Hermes with git and uv from the network; it needs no other toolchain.
+  # the pinned Hermes with git and uv from the network; it needs no other toolchain. The plan
+  # lists the job for all shards together, and the one result of the matrix fails when any fails.
   test-hermes-adapter:
-    name: test (Hermes adapter)
+    name: test (Hermes adapter, shard ${{ matrix.shard }} of 3)
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-hermes-adapter ')
     runs-on: ubuntu-24.04
-    # The adapter suite is most of test (SDKs and plugins), so the same limit (RED-RUNS-1128/1).
-    timeout-minutes: 110
+    # About one and a half times the expected time (CI-TEST-SHARDS/5).
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -675,10 +695,49 @@ jobs:
           cache-dependency-glob: |
             plugins/hermes-adapter/uv.lock
             tools/uv.lock
-      - name: make test coverage
+      - name: make test
         env:
           MMDC_PUPPETEER_CONFIG: tools/node/puppeteer-ci.json
-        run: make test coverage COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS=
+          PY_TEST_SHARD: ${{ matrix.shard }}/3
+        run: make test COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS= PY_TEST_SHARD="$PY_TEST_SHARD"
+      # The shard's list of test files, its coverage data and its JUnit report (which
+      # `py_shards.py timings` reads) for test-hermes-adapter-coverage.
+      - name: Upload the records of the shard
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: py-shard-${{ matrix.shard }}
+          path: .cache/py-shard/
+          include-hidden-files: true # .cache starts with a dot
+          if-no-files-found: error
+          retention-days: 7
+
+  # The coverage of the adapter's suite: the data of its shards combined, after a check that every
+  # shard ran and every test file ran in exactly one, then the threshold of the project on the
+  # combined data and the report for sonar (tools/ci/py_shards.py merge), without testing again.
+  test-hermes-adapter-coverage:
+    name: test (Hermes adapter coverage)
+    needs: [plan, test-hermes-adapter]
+    if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-hermes-adapter ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.7"
+          enable-cache: true
+          cache-dependency-glob: |
+            plugins/hermes-adapter/uv.lock
+            tools/uv.lock
+      - name: Download the records of the shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: py-shard-*
+          path: ${{ runner.temp }}/py-shards
+      - name: Merge the coverage of the shards
+        run: uv run --no-project --python 3.14 tools/ci/py_shards.py merge --project plugins/hermes-adapter --from "$RUNNER_TEMP/py-shards"
       - name: Pack the coverage reports for sonar
         env:
           REPORTS: >-
@@ -820,7 +879,7 @@ jobs:
     # `main` for a short-lived branch and fails its analysis (docs/quality/sonarqube-local.md).
     # Not in the merge queue: the pull request's scan is the quality gate of its new code, and a
     # scan of each temporary gh-readonly-queue branch would only add branch analyses.
-    needs: [plan, test-server, test-server-coverage, test-apps, test-sdk-plugins, test-hermes-adapter]
+    needs: [plan, test-server, test-server-coverage, test-apps, test-sdk-plugins, test-hermes-adapter, test-hermes-adapter-coverage]
     if: >-
       always() && needs.plan.result == 'success' && needs.plan.outputs.private_checks == 'true'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1531,7 +1590,7 @@ jobs:
     # job must succeed, a job that ran must pass, a missing plan fails. It then completes the
     # pending check run that the plan job created, or in a later attempt creates its own
     # (docs/quality/push-discipline.md).
-    needs: [plan, gates, gates-docs, gates-security, test-tools, test-server, test-server-coverage, test-server-contract, test-apps, test-sdk-plugins, test-hermes-adapter, test-adapters-e2e, denylist, denylist-fork, sonar, postgres-image-amd64, postgres-image-arm64, console-e2e, apps-macos, apps-ios, apps-ios-minimum, apps-windows, apps-android-26, apps-android-36, desktop-trial-macos, desktop-trial-windows, mobile-trial-ios, mobile-trial-android, host-trial-macos, host-trial-windows]
+    needs: [plan, gates, gates-docs, gates-security, test-tools, test-server, test-server-coverage, test-server-contract, test-apps, test-sdk-plugins, test-hermes-adapter, test-hermes-adapter-coverage, test-adapters-e2e, denylist, denylist-fork, sonar, postgres-image-amd64, postgres-image-arm64, console-e2e, apps-macos, apps-ios, apps-ios-minimum, apps-windows, apps-android-26, apps-android-36, desktop-trial-macos, desktop-trial-windows, mobile-trial-ios, mobile-trial-android, host-trial-macos, host-trial-windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

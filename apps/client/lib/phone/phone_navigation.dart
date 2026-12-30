@@ -78,6 +78,15 @@ enum PhonePageKind {
   /// The built-in agents of an owner (01 6.20 item 6; brief A1-09).
   builtinAgents,
 
+  /// M14 the overview of the area Cloud of an owner (28 21).
+  cloud,
+
+  /// One section of the area Cloud.
+  cloudSection,
+
+  /// One cloud session.
+  cloudSession,
+
   /// The status page (16 12, M7-21).
   status,
 
@@ -120,7 +129,7 @@ final class PhonePage {
 /// space or search path go to Spaces. The run graph of a control room card belongs to Running;
 /// the run graph opened from the live box sheet of a thread (`from=thread`) stays in the tab of
 /// that thread, on top of it (01 5.3 M3, M12). Settings, administration, Live (M10), the
-/// status page (M7-21) and the hosts and their terminal (M9, M8) belong to Me. An unknown path
+/// status page (M7-21), the area Cloud (M14) and the hosts and their terminal (M9, M8) belong to Me. An unknown path
 /// stays in [current].
 ///
 /// Example: `tabOf(parseLocation(Uri.parse('/t/<id>')), PhoneTab.mentions)` is
@@ -146,6 +155,7 @@ PhoneTab tabOf(
           : PhoneTab.spaces;
     case SectionLocation() ||
         ViewLocation(view: AppView.live) ||
+        CloudLocation() ||
         HostLocation():
       return PhoneTab.me;
     case ThreadLocation():
@@ -214,6 +224,15 @@ List<PhonePage> phoneStack(
       return [root, PhonePage(PhonePageKind.search, path)];
     case ViewLocation(view: AppView.live):
       return [root, PhonePage(PhonePageKind.live, path)];
+    // M14 under Me: the overview, a section on top of it, a session on top of its list.
+    case CloudLocation(:final section, :final sessionId):
+      return [
+        root,
+        const PhonePage(PhonePageKind.cloud, cloudPath),
+        if (section != CloudSection.overview)
+          PhonePage(PhonePageKind.cloudSection, CloudLocation(section).path),
+        if (sessionId != null) PhonePage(PhonePageKind.cloudSession, path),
+      ];
     // M9 under Me, and M8 of one host on top of it (brief M5-12).
     case HostLocation(hostId: null):
       return [root, PhonePage(PhonePageKind.hosts, path)];

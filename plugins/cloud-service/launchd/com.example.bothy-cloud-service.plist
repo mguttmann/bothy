@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Cloud service (docs/spec/28-cloud-agents.md 20.7): a LaunchAgent of the owner. Copy it to
+     ~/Library/LaunchAgents under your own label and replace the label and the example paths.
+     launchd starts it again after a crash, and every ThrottleInterval while it cannot start; the
+     reason stands in service.log in the state folder. A mistake in the configuration file is only
+     shown by check-config. After an orderly end it stays down until the next login. An end waits
+     for the steps under way; what is not over after ExitTimeOut is cut off, and the next start
+     goes on from there. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.example.bothy-cloud-service</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/absolute/path/to/bothy-cloud-service/venv/bin/bothy-cloud-service</string>
+		<string>run</string>
+		<string>--config</string>
+		<string>/absolute/path/to/bothy-cloud-service/config.toml</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>ExitTimeOut</key>
+	<integer>300</integer>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StandardOutPath</key>
+	<string>/dev/null</string>
+	<key>StandardErrorPath</key>
+	<string>/dev/null</string>
+</dict>
+</plist>

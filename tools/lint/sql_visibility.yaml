@@ -412,15 +412,15 @@ exceptions:
   - query: runs.GetRunBinding
     category: authorize_resolution
     reason: "the authentication of a request with the Invocation-Token header loads the one run named by the verified token by primary key, before any authorize, to bind the request to the person who triggered it (07 SR9, 07 7.4 rule 1 exception resolution for authorize); nothing of the row leaves the server (M2-14)"
-  - query: runs.OldestActiveRunSince
+  - query: runs.OldestRunInUseSince
     category: system_job
-    reason: "the job instance.key_rotation reads the start time of the oldest active run, no id and no content, to keep the key that signed its invocation token published (09 4.5 Keys and rotation point 2)"
+    reason: "the job instance.key_rotation reads the queue time of the oldest run that is active or ended within the time a result is accepted (CA-TEAM-RESULT), no id and no content, to keep the key that signed its invocation token published (09 4.5 Keys and rotation point 2)"
   - query: runs.LockRun
     category: system_job
     reason: "the delivery check and the job runs.queued_expiry lock the one run named by the event or the job before agent.invoke decides for its trigger; nothing of the row leaves before that decision (M2-08)"
   - query: runs.LockRunForAnswer
     category: after_authorize
-    reason: "the answer check reads the one run an agent names in run_id by primary key inside the unit of its authorized message.create, under a shared lock so the run cannot end before the answer commits; only the verdict leaves the module, and a run of another thread or agent answers like an unknown one (M2-19 design note 4)"
+    reason: "the answer check reads the one run an agent names in run_id or result_of_run_id by primary key inside the unit of its authorized message.create, under a shared lock so the run cannot end before the answer commits; only the verdict leaves the module, and a run of another thread or agent answers like an unknown one (M2-19 design note 4)"
   - query: runs.LockHeldRunsOfMessage
     category: system_job
     reason: "the subscriber of files.FileFinalized locks the queued held runs of the finalized file's message, without a principal, to release their agent.invocation; nothing of the rows leaves before the delivery decides agent.invoke (M3-07)"

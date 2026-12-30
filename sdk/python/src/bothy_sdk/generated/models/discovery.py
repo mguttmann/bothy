@@ -34,7 +34,8 @@ class Discovery:
         auth_providers (list[AuthProviderInfo]):
         jwks_uri (str):
         webhook_keys_uri (str):
-        features (list[str] | Unset): Feature keys this server implements beyond the base contract of its spec version.
+        features (list[str] | Unset): Feature keys this server implements beyond the base contract of its spec version:
+            `message.result_of_run` (it accepts `MessageCreate.result_of_run_id`).
         local_password_enabled (bool | Unset):
         min_client_versions (list[ClientVersionRequirement] | Unset):
     """

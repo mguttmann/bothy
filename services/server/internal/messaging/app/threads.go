@@ -70,7 +70,7 @@ func (s *Service) prepareFirst(ctx context.Context, a actor.Actor, cmd messaging
 		return nil, nil
 	}
 	// A thread created by this request has no run (M2-19 design note 5).
-	if err := domain.CheckFirstMessageRunID(cmd.FirstMessage.RunID); err != nil {
+	if err := domain.CheckFirstMessageRunID(cmd.FirstMessage.RunID, cmd.FirstMessage.ResultOfRunID); err != nil {
 		return nil, err
 	}
 	first, err := s.prepare(ctx, a, *cmd.FirstMessage, ids.ID{}, newThreadContext(cmd), domain.FirstMessagePointer)

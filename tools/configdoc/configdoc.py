@@ -100,6 +100,7 @@ PLACES = frozenset(
         "Adapter",
         "Hermes adapter",
         "Runner",
+        "Cloud service",
         "Host service",
         "SDK",
         "Reconciliation app",

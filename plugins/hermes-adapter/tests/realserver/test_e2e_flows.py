@@ -20,10 +20,12 @@ from uuid import UUID
 
 import pytest
 from adapter_kit import FakeRuntime, card_script, rig
+from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.sdkserver import RealServer, m4a
 from real_kit import agent_texts, consumer, ended, heartbeat, messages, ok, post, until
 
+from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE
 from bothy_hermes_adapter.hermes_commands import declared_commands
 from bothy_hermes_adapter.runtime import (
     CardKind,
@@ -432,7 +434,7 @@ async def test_followup_steers_the_running_turn(real: RealServer, tmp_path: Path
         view = await ended(real, first.run_id)
     assert view.state == "completed"
     assert [(t, text, m) for t, text, m in runtime.steered] == [
-        (first.thread_id, "Also the import, please", followup)
+        (first.thread_id, f"Also the import, please\n\n{FOLLOWUP_NOTE}", followup)
     ]
     answers = agent_texts(await messages(real, first.thread_id), real.agent_id)
     assert [a["content_md"] for a in answers] == ["Both checked."]
@@ -598,3 +600,24 @@ def _async(check: Any) -> Any:
         return check()
 
     return run
+
+
+# ---- the result of a cloud order after its run (CA-TEAM-RESULT) -------------------------------
+
+
+async def test_the_result_of_an_order_goes_out_with_the_token_of_its_ended_run(
+    real: RealServer, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="bothy_sdk")
+    async with rig(tmp_path, fake=real, consumer=consumer()) as r:
+        first = await real.trigger("Hello @lotse")
+        assert (await ended(real, first.run_id)).state == "completed"
+        message = uuid7()
+        for _ in range(2):
+            state = await post_result(
+                r.loop, first.thread_id, "The finding.", message, first.run_id
+            )
+            assert state == "sent"
+    texts = [m["content_md"] for m in await messages(real, first.thread_id)]
+    assert texts.count("The finding.") == 1
+    assert "goes out without the run" not in caplog.text  # the server took it with the run

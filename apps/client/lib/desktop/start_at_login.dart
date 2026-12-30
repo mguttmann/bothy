@@ -27,6 +27,13 @@ abstract interface class StartAtLogin {
   ///
   /// Throws a [StateError] where it is not [supported], and what the platform throws.
   Future<void> setEnabled(bool on);
+
+  /// Whether the login start shows no window; false while it is off.
+  Future<bool> isHidden();
+
+  /// Turns the start without a window on or off; nothing happens while the login start is off,
+  /// and turning that off forgets it.
+  Future<void> setHidden(bool on);
 }
 
 /// No login start: tests and systems without one.
@@ -43,10 +50,17 @@ final class NoStartAtLogin implements StartAtLogin {
   @override
   Future<void> setEnabled(bool on) async =>
       throw StateError('no login start on this system');
+
+  @override
+  Future<bool> isHidden() async => false;
+
+  @override
+  Future<void> setHidden(bool on) async {}
 }
 
 /// The value `<name>` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`
-/// with the quoted path of the executable; no administrator rights are needed.
+/// with the quoted path of the executable, and [hiddenFlag] for a start without a window; no
+/// administrator rights are needed.
 ///
 /// Example: `WindowsRunKey(name: branding.appName, executable: Platform.resolvedExecutable)`.
 final class WindowsRunKey implements StartAtLogin {
@@ -59,18 +73,39 @@ final class WindowsRunKey implements StartAtLogin {
   /// The path of the executable.
   final String executable;
 
+  /// The argument that keeps the window hidden at the start (`runner/start_hidden.h`).
+  static const String hiddenFlag = '--start-hidden';
+
   static const String _path = r'Software\Microsoft\Windows\CurrentVersion\Run';
 
   @override
   bool get supported => true;
 
   String get _command => '"$executable"';
+  String get _hiddenCommand => '$_command $hiddenFlag';
 
-  @override
-  Future<bool> isEnabled() async {
+  String? _value() {
     final key = CURRENT_USER.create(_path);
     try {
-      return key.getString(name) == _command;
+      return key.getString(name);
+    } finally {
+      key.close();
+    }
+  }
+
+  @override
+  Future<bool> isEnabled() async =>
+      [_command, _hiddenCommand].contains(_value());
+
+  @override
+  Future<bool> isHidden() async => _value() == _hiddenCommand;
+
+  @override
+  Future<void> setHidden(bool on) async {
+    if (!await isEnabled()) return;
+    final key = CURRENT_USER.create(_path);
+    try {
+      key.setValue(name, StringValue(on ? _hiddenCommand : _command));
     } finally {
       key.close();
     }
@@ -126,6 +161,16 @@ final class MacLoginItem implements StartAtLogin {
   Future<void> setEnabled(bool on) async {
     if (!supported) throw StateError('no login item on this system');
     await _channel.invokeMethod<void>('setEnabled', on);
+  }
+
+  @override
+  Future<bool> isHidden() async =>
+      await isEnabled() &&
+      (await _channel.invokeMethod<bool>('isHidden') ?? false);
+
+  @override
+  Future<void> setHidden(bool on) async {
+    if (await isEnabled()) await _channel.invokeMethod<void>('setHidden', on);
   }
 }
 

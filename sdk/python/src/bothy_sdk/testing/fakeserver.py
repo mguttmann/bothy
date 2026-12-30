@@ -128,6 +128,7 @@ _ROUTES: tuple[tuple[str, str, str], ...] = (
     ("POST", "/runs/{run_id}/await-input", "awaitRunInput"),
     ("POST", "/runs/{run_id}/finish", "finishRun"),
     ("POST", "/runs/{run_id}/launch-check", "checkRunLaunch"),
+    ("GET", "/runs/{run_id}/cloud-place", "getRunCloudPlace"),
     ("POST", "/threads/{thread_id}/messages", "createMessage"),
     ("PATCH", "/components/{component_id}", "updateComponent"),
     ("POST", "/interactions/{interaction_id}/respond", "respondToInteraction"),
@@ -1618,6 +1619,9 @@ class FakeServer:
             return 200, world.finish(p["run_id"], body), {}
         if op == "checkRunLaunch":
             return 200, world.launch_check(p["run_id"]), {}
+        if op == "getRunCloudPlace":
+            message_id = request.query.get("message_id")
+            return 200, world.run_cloud_place(p["run_id"], message_id), {}
         if op == "createMessage":
             return self._create_message(p["thread_id"], body)
         if op in _UPLOAD_OPS:

@@ -202,10 +202,11 @@ func TestCreateRules_RunID(t *testing.T) {
 		if err := domain.CheckRunID(kind, nil); err != nil {
 			t.Errorf("%s without run_id: %v", kind, err)
 		}
-		if err := domain.CheckFirstMessageRunID(nil); err != nil {
+		if err := domain.CheckFirstMessageRunID(nil, nil); err != nil {
 			t.Errorf("first_message without run_id: %v", err)
 		}
-		wantField(t, domain.CheckFirstMessageRunID(&run), "/first_message/run_id", domain.FieldRunMismatch)
+		wantField(t, domain.CheckFirstMessageRunID(&run, nil), "/first_message/run_id", domain.FieldRunMismatch)
+		wantField(t, domain.CheckFirstMessageRunID(nil, &run), "/first_message/result_of_run_id", domain.FieldRunMismatch)
 	}
 	if err := domain.CheckRunID("agent", &run); err != nil {
 		t.Fatalf("an agent's run_id is refused in the body rules: %v", err)
@@ -221,4 +222,25 @@ func TestCreateRules_RunID(t *testing.T) {
 		t.Fatalf("details %q differ from %q", details, domain.RunMismatchDetail)
 	}
 	_ = actor.KindAgent
+}
+
+// TestCreateRules_ResultOfRunID: the body rules of result_of_run_id (CA-TEAM-RESULT): an agent, a
+// text and no run_id beside it.
+func TestCreateRules_ResultOfRunID(t *testing.T) {
+	t.Parallel()
+	const pointer = "/result_of_run_id"
+	run := ids.New()
+	for _, kind := range []string{"user", "agent", "app"} {
+		if err := domain.CheckResultOfRunID(kind, domain.KindCard, &run, nil); err != nil {
+			t.Errorf("%s without result_of_run_id: %v", kind, err)
+		}
+	}
+	if err := domain.CheckResultOfRunID("agent", domain.KindText, nil, &run); err != nil {
+		t.Fatalf("an agent's result is refused in the body rules: %v", err)
+	}
+	wantField(t, domain.CheckResultOfRunID("agent", domain.KindText, &run, &run), pointer, domain.FieldInvalid)
+	wantField(t, domain.CheckResultOfRunID("agent", domain.KindCard, nil, &run), pointer, domain.FieldInvalid)
+	for _, kind := range []string{"user", "app"} {
+		wantField(t, domain.CheckResultOfRunID(kind, domain.KindText, nil, &run), pointer, domain.FieldRunMismatch)
+	}
 }

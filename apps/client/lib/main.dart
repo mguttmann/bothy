@@ -13,6 +13,8 @@ import 'app/app.dart';
 import 'app/bootstrap.dart';
 import 'app/providers/ports.dart';
 import 'app/providers/retry.dart';
+import 'cloud/cloud_bar_panel.dart';
+import 'desktop/tray_panel.dart';
 import 'platform/android_platform.dart';
 import 'platform/ios_platform.dart' show IosPlatformApi;
 import 'platform/notification_channels.dart';
@@ -85,6 +87,15 @@ Future<void> main() async {
       child: const ClientApp(),
     ),
   );
+}
+
+/// Starts the panel with the accounts under the tray icon, in the second engine that the runners
+/// of macOS and Windows open for it (28 21.9, D-CA-25-3). It has no ports, no session and no
+/// plugins: everything it shows comes from the main app.
+@pragma('vm:entry-point')
+void trayPanelMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(CloudBarPanelApp(host: TrayPanelHost()));
 }
 
 /// The diagnostic log in `<app support>/diagnostics`; in memory when the folder is not known.

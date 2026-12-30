@@ -242,7 +242,10 @@ func TestRetention_DPT05(t *testing.T) {
 		"computer_sessions",
 		// AUD-PKG-Q12-server-gateway-notify-terminal: idle agent consumer cursors follow
 		// retention.security.
-		"agent_consumer_cursors"}
+		"agent_consumer_cursors",
+		// CA-18: usage history, sessions, log, account tasks and services of the cloud follow
+		// retention.cloud.
+		"cloud_account_usage", "cloud_sessions", "cloud_log_entries", "cloud_account_tasks", "cloud_services"}
 	for _, tb := range want {
 		if !tables[tb] {
 			t.Errorf("the server registers no participant for %s", tb)
@@ -436,9 +439,9 @@ func TestRetention_DPT06(t *testing.T) {
 	// The periods of the keys end long ago (the server's clock stays, so the sessions of the
 	// test stay valid): privacy.audit_ip_key_retention has passed for every key.
 	w.exec(`UPDATE audit_ip_keys SET valid_from = valid_from - interval '400 days', valid_until = valid_until - interval '400 days'`)
-	if n := w.run(retention.ClassAudit, w.clk.Now()); n < keys {
-		t.Fatalf("the audit job removed or destroyed %d rows, want at least the %d keys", n, keys)
-	}
+	// Without its count: the server runs the same job once at its start and may have destroyed the
+	// keys a moment before.
+	w.run(retention.ClassAudit, w.clk.Now())
 	if n := w.count(`SELECT count(*)::int FROM audit_ip_keys WHERE key_ciphertext IS NULL AND destroyed_at IS NOT NULL`); n != keys {
 		t.Fatalf("destroyed keys %d of %d; the rows must stay", n, keys)
 	}

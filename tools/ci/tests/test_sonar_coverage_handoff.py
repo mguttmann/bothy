@@ -28,9 +28,9 @@ SONAR_ARTIFACT = "sonar-coverage"
 TEST_JOBS = {
     "test-server-coverage": "server",
     "test-apps": "apps",
-    "test-sdk-plugins": "sdk-plugins",
-    # The lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md).
-    "test-hermes-adapter": "hermes-adapter",
+    "test-sdk-plugins": "sdk-plugins-${{ matrix.part }}",
+    # The merged report of the shards of test-hermes-adapter (tools/ci/py_shards.py).
+    "test-hermes-adapter-coverage": "hermes-adapter",
 }
 
 
@@ -83,7 +83,9 @@ def test_test_jobs_pack_every_coverage_report_sonar_reads(job: str) -> None:
 def test_test_jobs_upload_the_reports_after_make_test(job: str, part: str) -> None:
     steps = _steps(job)
     make = next(
-        i for i, s in enumerate(steps) if re.search(r"make (-o )?test coverage", str(s.get("run")))
+        i
+        for i, s in enumerate(steps)
+        if re.search(r"make (-o )?test coverage|py_shards\.py merge", str(s.get("run")))
     )
     [pack] = [i for i, s in enumerate(steps) if "REPORTS" in s.get("env", {})]
     # Besides the flake report of the job (flakes-<job>, tools/ci/flakes.py).
@@ -99,8 +101,8 @@ def test_test_jobs_upload_the_reports_after_make_test(job: str, part: str) -> No
 
 def test_sonar_needs_the_test_jobs_and_scans_without_testing() -> None:
     job = _workflow()["jobs"]["sonar"]
-    # test-server too: a failed shard skips test-server-coverage, and the scan must not run.
-    assert set(job["needs"]) == {"plan", "test-server", *TEST_JOBS}
+    # The shards too: a failed one skips the job that merges them, and the scan must not run.
+    assert set(job["needs"]) == {"plan", "test-server", "test-hermes-adapter", *TEST_JOBS}
     # A skipped test job (component not planned) must not skip the scan, a failed one must.
     condition = " ".join(str(job["if"]).split())
     assert condition.startswith("always() && needs.plan.result == 'success'")

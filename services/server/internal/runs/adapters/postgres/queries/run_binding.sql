@@ -9,8 +9,11 @@
 -- name: GetRunBinding :one
 SELECT id, agent_id, triggered_by, thread_id, state FROM runs WHERE id = sqlc.arg(id);
 
--- name: OldestActiveRunSince :one
--- When the oldest active run was queued, NULL without one: the signing key of the invocation tokens
--- stays published while such a run may still present a token it signed (09 section 4.5 "Keys and
--- rotation" point 2). The job instance.key_rotation reads the one time and no content.
-SELECT min(queued_at)::timestamptz AS since FROM runs WHERE state IN ('queued', 'running', 'waiting_input');
+-- name: OldestRunInUseSince :one
+-- When the oldest run was queued that is active or ended after ended_after, NULL without one: the
+-- signing key of the invocation tokens stays published while such a run may still present a token it
+-- signed (09 section 4.5 "Keys and rotation" point 2), an ended one for its result (CA-TEAM-RESULT). The job instance.key_rotation reads the one time and no content.
+SELECT least(
+    (SELECT min(queued_at) FROM runs WHERE state IN ('queued', 'running', 'waiting_input')),
+    (SELECT min(queued_at) FROM runs WHERE state IN ('completed', 'failed', 'cancelled') AND finished_at > sqlc.arg(ended_after)::timestamptz)
+)::timestamptz AS since;

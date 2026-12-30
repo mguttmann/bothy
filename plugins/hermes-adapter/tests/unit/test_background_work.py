@@ -16,7 +16,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from adapter_kit import FakeRuntime, Rig, rig
+from adapter_kit import FakeRuntime, Rig, noted, rig
 from bothy_sdk.testing._fake_tokens import Issuer
 
 from bothy_hermes_adapter.runtime import (
@@ -298,11 +298,11 @@ async def test_followup_while_held_is_a_turn_of_its_own(tmp_path: Path) -> None:
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
     second = rt.turns[1]
-    assert (second.user_text, second.message_id) == ("How far is the team?", followup)
+    assert (second.user_text, second.message_id) == (noted("How far is the team?"), followup)
     assert second.run_id == triggered.run_id
     assert [(m["content_md"], m["run_id"]) for m in r.fake.messages] == [
         ("Started a team.", str(triggered.run_id)),
-        ("About: How far is the team?", str(triggered.run_id)),
+        (f"About: {noted('How far is the team?')}", str(triggered.run_id)),
     ]
     assert r.fake.run_state(triggered.run_id).state == "completed"
 
@@ -328,7 +328,7 @@ async def test_voice_followup_while_held_gets_no_turn_of_its_own(tmp_path: Path)
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
         assert r.fake.followup_state(triggered.run_id, voice) == "queued"
-    assert [t.user_text for t in rt.turns[1:]] == ["How far is the team?"]
+    assert [t.user_text for t in rt.turns[1:]] == [noted("How far is the team?")]
 
 
 async def test_image_followup_while_held_is_a_turn_of_its_own_with_the_image(
@@ -352,7 +352,7 @@ async def test_image_followup_while_held_is_a_turn_of_its_own_with_the_image(
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
     second = rt.turns[1]
-    assert (second.user_text, second.message_id) == ("Is it this?", followup)
+    assert (second.user_text, second.message_id) == (noted("Is it this?"), followup)
     assert [m.media_type for m in second.media] == ["image/jpeg"]
     assert rt.steered == []
 
@@ -516,10 +516,10 @@ async def test_followup_after_the_answer_gets_a_turn_while_the_run_holds(tmp_pat
         )
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
-    assert rt.turns[1].user_text == "Also count the ducks."
+    assert rt.turns[1].user_text == noted("Also count the ducks.")
     assert [m["content_md"] for m in r.fake.messages] == [
         "Started a team.",
-        "About: Also count the ducks.",
+        f"About: {noted('Also count the ducks.')}",
     ]
 
 
@@ -545,7 +545,48 @@ async def test_followup_without_background_work_stays_for_the_follow_on_run(
     assert len(rt.turns) == 1
 
 
-async def test_followup_during_the_result_turn_waits_and_the_run_ends(tmp_path: Path) -> None:
+async def test_followup_during_a_working_result_turn_goes_into_it(tmp_path: Path) -> None:
+    rt = FakeRuntime(script=_starting(TEAM, JOB))
+    async with rig(tmp_path, runtime=rt, **FAST) as r:
+        triggered = await r.fake.trigger()
+        thread = triggered.thread_id
+        await r.until(lambda: _steps(r, triggered.run_id, "subagent"), "the subagent step")
+        await r.until(lambda: r.fake.messages, "the first answer")
+        r.handler.on_model_reply(thread, 0)  # the answer of the first turn
+        rt.finish_background(thread, "deleg_1")
+        r.handler.on_turn_started(thread)  # Hermes' result turn runs, and works for long
+        r.handler.on_model_reply(thread, 1)
+        followup = await r.fake.deliver_followup(triggered.run_id, "Is it done?")
+        await r.until(lambda: rt.steered, "the text in the running turn")
+        assert rt.steered == [(thread, noted("Is it done?"), followup)]
+        r.handler.on_text_read(thread, noted("Is it done?"))
+        r.handler.on_followup_read(thread)
+        r.handler.on_model_reply(thread, 1, "Not yet.")
+        assert await r.handler.on_answer(thread, "Not yet.", None) is not None
+        late = await r.fake.deliver_followup(triggered.run_id, "And now?")
+        await r.until(lambda: len(rt.steered) == 2, "the second text in the running turn")
+        r.handler.on_turn_ended(thread)
+        # The turn ended well: what the model read is absorbed at once, although the run goes on.
+        await r.until(
+            lambda: r.fake.followup_state(triggered.run_id, followup) == "absorbed",
+            "the absorbed follow-up",
+        )
+        assert r.fake.run_state(triggered.run_id).state == "running"
+        # The later text is the message of the next turn. That one fails: nobody has answered it.
+        r.handler.on_turn_started(thread)
+        r.handler.on_text_read(thread, noted("And now?"))
+        r.handler.on_turn_ended(thread, failed=True)
+        r.handler.on_turn_started(thread)  # another command ended; that turn answers only for it
+        r.handler.on_turn_ended(thread)
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+        assert r.fake.run_state(triggered.run_id).state == "failed"
+        assert r.fake.followup_state(triggered.run_id, followup) == "absorbed"
+        assert r.fake.followup_state(triggered.run_id, late) == "delivered"
+    assert len(rt.turns) == 1
+    assert [m["content_md"] for m in r.fake.messages] == ["Started a team.", "Not yet."]
+
+
+async def test_followup_after_the_answer_of_the_result_turn_waits(tmp_path: Path) -> None:
     async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
         if len(rt.turns) == 1:
             rt.background[turn.thread_id] = [TEAM]
@@ -563,6 +604,7 @@ async def test_followup_during_the_result_turn_waits_and_the_run_ends(tmp_path: 
         await r.until(lambda: r.fake.messages, "the first answer")
         rt.finish_background(thread, "deleg_1")
         r.handler.on_turn_started(thread)  # Hermes' result turn runs
+        r.handler.on_model_reply(thread, 0)  # its answer: nothing goes into it any more (17.5)
         followup = await r.fake.deliver_followup(triggered.run_id, "Is it done?")
         for _ in range(10):
             await r.fake.pass_time(0.05)
@@ -578,7 +620,7 @@ async def test_followup_during_the_result_turn_waits_and_the_run_ends(tmp_path: 
     assert [m["content_md"] for m in r.fake.messages] == [
         "Started a team.",
         "The team counted seven boats.",
-        "About: Is it done?",
+        f"About: {noted('Is it done?')}",
     ]
 
 
@@ -612,6 +654,7 @@ async def test_failed_result_turn_without_session_end_fails_the_run(tmp_path: Pa
         run_id, thread = await _held_with_finished_work(r, rt)
         rt.busy.add(thread)
         r.handler.on_turn_started(thread)
+        r.handler.on_model_reply(thread, 0)
         followup = await r.fake.deliver_followup(run_id, "Is it done?")
         await _pass(r, 0.5)
         assert r.fake.run_state(run_id).state == "running"

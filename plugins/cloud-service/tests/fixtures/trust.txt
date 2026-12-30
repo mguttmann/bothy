@@ -1,0 +1,11 @@
+[?25l[2J[H[1m Trust this folder?
+
+ /work/launch
+
+ Files here can run code without asking.
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+[22m

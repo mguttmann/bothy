@@ -124,7 +124,10 @@ func (r *repo) LockRunForAnswer(ctx context.Context, id ids.ID) (lifecycle.Answe
 	if err != nil || !found {
 		return lifecycle.AnswerRun{}, found, err
 	}
-	return lifecycle.AnswerRun{ID: row.ID, ThreadID: row.ThreadID, AgentID: row.AgentID, State: row.State}, true, nil
+	return lifecycle.AnswerRun{
+		ID: row.ID, ThreadID: row.ThreadID, AgentID: row.AgentID, State: row.State,
+		Reason: row.StateReason, FinishedAt: row.FinishedAt, CancelRequested: !row.CancelRequestedAt.IsZero(),
+	}, true, nil
 }
 
 func (r *repo) InsertRun(_ context.Context, n app.NewRun) (app.RunRow, bool, error) {

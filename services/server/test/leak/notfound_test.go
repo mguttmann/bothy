@@ -51,7 +51,9 @@ func newP4World(t *testing.T) *p4World {
 	}
 	s := harness.Start(t, withPush(t, harness.Options{EgressDenyAll: true, Config: ExtrasConfig(harness.RaisedRateLimits())}))
 	w := harness.BuildMatrixWorld(t, s)
-	PrepareTerminalSession(t, s.PublicURL, w, PrepareExtras(t, w))
+	e := PrepareExtras(t, w)
+	PrepareTerminalSession(t, s.PublicURL, w, e)
+	PrepareCloud(t, s.PublicURL, w, e)
 	return &p4World{s: s, w: w, routes: routes, requesters: map[string]*harness.Client{"Alex": w.People["Alex"], "Lotse": w.Agents["Lotse"]}}
 }
 

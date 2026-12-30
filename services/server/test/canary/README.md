@@ -97,6 +97,10 @@ go test -race -count=1 ./test/canary/... ./test/harness/...
   answers with a `MessageCreate` whose text is a canary, so the server writes a reply in
   Ticketing's name; Ticketing posts a card with a form and Alex submits it with a canary value
   (`201`), which the job `runs.app_dispatch` sends to the fake app.
+  `scenario_cloud.go` drives the cloud agents (28 sections 16 and 17): the owner's switches, wishes and
+  account tasks, and an app with `cloud:report` whose reports carry a canary in every text. The
+  link and the codes of a sign-in are secrets; the rest has a scope no observer reads, so it may
+  appear in no event either. It ends with values the server refuses and with Alex on the owner's routes.
 
 ## Sinks
 

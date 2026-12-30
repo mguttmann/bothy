@@ -26,6 +26,7 @@ from bothy_sdk.testing.fakeserver import FakeServer
 
 from bothy_hermes_adapter import cards
 from bothy_hermes_adapter.config import AdapterSettings
+from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE
 from bothy_hermes_adapter.handler import HermesHandler
 from bothy_hermes_adapter.heartbeat import HermesAdapterLoop
 from bothy_hermes_adapter.jobs import JobRegistry
@@ -58,6 +59,11 @@ async def answer_script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
     events.on_usage(turn.thread_id, Usage("anthropic", "model-small", 11, 7))
     await events.on_answer(turn.thread_id, "Done so far.", str(turn.message_id))
     return TurnOutcome.COMPLETED
+
+
+def noted(text: str) -> str:
+    """A person's follow-up as Hermes gets it: the text and the adapter's note (09 17.5)."""
+    return f"{text}\n\n{FOLLOWUP_NOTE}"
 
 
 @dataclass

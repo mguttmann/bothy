@@ -20,7 +20,9 @@ module of the package starts a process; docs/DECISIONS.md D-M2-33-12):
   platform on only in a new section or with ``--enable``: an operator's ``enabled: false`` (a
   parked profile) stays, and the summary says so. It builds the plugin directory in a staging
   directory (`STAGING_PREFIX`), switches it in by rename and writes ``config.yaml`` last, so a
-  failed copy never leaves an enabled plugin without its packages.
+  failed copy never leaves an enabled plugin without its packages. It sets
+  ``TERMINAL_MAX_FOREGROUND_TIMEOUT`` in the profile environment unless the operator did: Hermes
+  reads a follow-up only between two tool calls, so a long command must not hold the turn (09 17.5).
 * ``switch-mode``: ``organization`` requires the API-key variable of the profile environment to
   be set (judged by its name), empties the OAuth variables and Hermes's allow list of the
   platform, refuses a login file of another tool in the profile's home and sets
@@ -61,6 +63,7 @@ from bothy_sdk.auth import FileDpopKey, require_safe_url
 
 from bothy_hermes_adapter import __version__
 from bothy_hermes_adapter.actual_mode import ActualMode, determine
+from bothy_hermes_adapter.cloud import cloud_problem
 from bothy_hermes_adapter.config import ConfigError, load_settings, load_token, platform_extra
 from bothy_hermes_adapter.runtime import ResolvedCredential
 
@@ -95,6 +98,11 @@ __all__ = [
 
 CONTROL_SENDER: Final = "bothy-adapter-control"
 """The adapter's control sender (``platform.CONTROL_SENDER``); a test holds both equal."""
+
+FOREGROUND_VARIABLE: Final = "TERMINAL_MAX_FOREGROUND_TIMEOUT"
+FOREGROUND_SECONDS: Final = "120"
+"""Hermes' longest foreground command in seconds (its default: 600) as `install` writes it to the
+profile environment; Hermes starts a command that asks for more as a background process."""
 
 _LOGIN_FILE: Final = Path(".claude") / ".credentials.json"
 
@@ -535,6 +543,9 @@ def _summary(bridge: ProfileBridge, config: Mapping[str, Any], key: str | None) 
     lines.append(f"{api_key}: {'set' if bridge.env_defines(api_key) else 'empty'}")
     for name in bridge.oauth_variables():
         lines.append(f"{name}: {'set' if bridge.env_defines(name) else 'empty'}")
+    lines.append(
+        f"{FOREGROUND_VARIABLE}: {'set' if bridge.env_defines(FOREGROUND_VARIABLE) else 'empty'}"
+    )
     if key:
         allowed = f"{key.upper()}_ALLOWED_USERS"
         lines.append(f"{allowed}: {'set' if bridge.env_defines(allowed) else 'empty'}")
@@ -616,6 +627,8 @@ def install(
         raise
     if old is not None:
         shutil.rmtree(old, ignore_errors=True)
+    if not bridge.env_defines(FOREGROUND_VARIABLE):
+        bridge.set_env(FOREGROUND_VARIABLE, FOREGROUND_SECONDS)
     _, lines = _prediction(bridge)
     return ["installed", *_summary(bridge, after, request.platform_key), *lines]
 
@@ -845,6 +858,18 @@ def connect_problems(
     return problems
 
 
+def _cloud_state(config: Mapping[str, Any], key: str, mode: str | None) -> list[str]:
+    """One line on the tools for cloud agents, only when they are set up (28 19.6)."""
+    try:
+        folder = load_settings(platform_extra(config, key)).cloud_state_dir
+    except ConfigError:
+        return []  # `connect_problems` names it
+    if folder is None:
+        return []
+    problem = cloud_problem(folder, mode)
+    return [f"cloud agents: not ready: {problem}" if problem else "cloud agents: ready"]
+
+
 def check(
     bridge: ProfileBridge,
     available: Callable[[str], bool] = _importable,
@@ -866,6 +891,7 @@ def check(
     """
     config = bridge.read_config()
     key = _installed_key(config)
+    actual, lines = _prediction(bridge)
     state = []
     if key is not None:
         plugins = config.get("plugins") if isinstance(config.get("plugins"), Mapping) else {}
@@ -874,5 +900,5 @@ def check(
         problems = adapter_problems(bridge.home / "plugins" / key, enabled, available)
         state = [f"{ADAPTER_NOT_LOADABLE}: {'; '.join(problems)}" if problems else ADAPTER_LOADABLE]
         state += [f"{CHECK_PROBLEM}: {text}" for text in connect_problems(config, key, version)]
-    _, lines = _prediction(bridge)
+        state += _cloud_state(config, key, actual.mode)
     return ["check", *_summary(bridge, config, key), *state, *lines]

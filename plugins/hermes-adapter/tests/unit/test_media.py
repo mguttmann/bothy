@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from adapter_kit import FakeRuntime, Rig, captured_logs, rig
+from adapter_kit import FakeRuntime, Rig, captured_logs, noted, rig
 from bothy_sdk.context import DATA_NOTICE
 from bothy_sdk.generated.models import RunContextAttachment
 from bothy_sdk.ids import uuid7
@@ -480,7 +480,7 @@ async def test_image_followup_is_steered_at_once_with_its_path(tmp_path: Path) -
         assert f"It is saved at: {path}." in steered
         assert "'shot.jpg' (image/jpeg)" in steered
         assert "image analysis tool" in steered
-        assert steered.endswith("and this one")
+        assert steered.endswith(noted("and this one"))
         assert r.fake.followup_state(triggered.run_id, with_file) == "absorbed"
         assert r.fake.followup_state(triggered.run_id, plain) == "absorbed"
 
@@ -504,7 +504,7 @@ async def test_followup_with_files_only_is_steered_with_hermes_no_text_wording(
         # A text file is inlined as data of the user and named with its path.
         assert "bring the tent" in steered
         assert "Its content has been included above" in steered
-        assert steered.endswith(NO_TEXT)
+        assert steered.endswith(noted(NO_TEXT))
         assert r.fake.followup_state(triggered.run_id, with_files) == "absorbed"
 
 
@@ -545,7 +545,7 @@ async def test_file_not_ready_after_the_wait_is_left_to_the_follow_on_run(tmp_pa
         steered = rt.steered[0][1]
         assert "not available yet" in steered
         assert "again with that file in a new turn" in steered
-        assert steered.endswith("look")
+        assert steered.endswith(noted("look"))
         assert rt.cached == []
         assert r.fake.followup_state(triggered.run_id, with_file) == "queued"
         assert f"follow-up {with_file} steered, left queued code=scan_pending" in logs.text()

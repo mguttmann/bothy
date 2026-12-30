@@ -98,6 +98,8 @@ class _$MessageCreate extends MessageCreate {
   @override
   final String? runId;
   @override
+  final String? resultOfRunId;
+  @override
   final BuiltList<ComponentCreate>? components;
 
   factory _$MessageCreate([void Function(MessageCreateBuilder)? updates]) =>
@@ -113,6 +115,7 @@ class _$MessageCreate extends MessageCreate {
     this.silent,
     this.clearDraft,
     this.runId,
+    this.resultOfRunId,
     this.components,
   }) : super._();
   @override
@@ -135,6 +138,7 @@ class _$MessageCreate extends MessageCreate {
         silent == other.silent &&
         clearDraft == other.clearDraft &&
         runId == other.runId &&
+        resultOfRunId == other.resultOfRunId &&
         components == other.components;
   }
 
@@ -150,6 +154,7 @@ class _$MessageCreate extends MessageCreate {
     _$hash = $jc(_$hash, silent.hashCode);
     _$hash = $jc(_$hash, clearDraft.hashCode);
     _$hash = $jc(_$hash, runId.hashCode);
+    _$hash = $jc(_$hash, resultOfRunId.hashCode);
     _$hash = $jc(_$hash, components.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
@@ -167,6 +172,7 @@ class _$MessageCreate extends MessageCreate {
           ..add('silent', silent)
           ..add('clearDraft', clearDraft)
           ..add('runId', runId)
+          ..add('resultOfRunId', resultOfRunId)
           ..add('components', components))
         .toString();
   }
@@ -217,6 +223,11 @@ class MessageCreateBuilder
   String? get runId => _$this._runId;
   set runId(String? runId) => _$this._runId = runId;
 
+  String? _resultOfRunId;
+  String? get resultOfRunId => _$this._resultOfRunId;
+  set resultOfRunId(String? resultOfRunId) =>
+      _$this._resultOfRunId = resultOfRunId;
+
   ListBuilder<ComponentCreate>? _components;
   ListBuilder<ComponentCreate> get components =>
       _$this._components ??= ListBuilder<ComponentCreate>();
@@ -239,6 +250,7 @@ class MessageCreateBuilder
       _silent = $v.silent;
       _clearDraft = $v.clearDraft;
       _runId = $v.runId;
+      _resultOfRunId = $v.resultOfRunId;
       _components = $v.components?.toBuilder();
       _$v = null;
     }
@@ -277,6 +289,7 @@ class MessageCreateBuilder
             silent: silent,
             clearDraft: clearDraft,
             runId: runId,
+            resultOfRunId: resultOfRunId,
             components: _components?.build(),
           );
     } catch (_) {

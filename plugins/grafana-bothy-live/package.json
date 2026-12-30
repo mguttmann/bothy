@@ -79,6 +79,7 @@
     "react-router@6": "7.18.5",
     "glob": "$glob",
     "i18next@<26.3.4": "26.5.2",
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "ua-parser-js": "1.0.42"
   }
 }

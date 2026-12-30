@@ -132,12 +132,15 @@ class DesktopShell extends ConsumerWidget {
       open: (target) => context.go(target.path),
     );
     final pinned = ref.watch(overviewPinnedProvider).value ?? false;
-    // The cross-cutting views, the run graph and the terminal of a host have no session
-    // column.
+    // The cross-cutting views, the run graph, the area Cloud and the terminal of a host have
+    // no session column.
     final host = parsed is HostLocation ? parsed : null;
     final newChat = parsed is NewChatLocation ? parsed : null;
     final isView =
-        parsed is ViewLocation || parsed is RunGraphLocation || host != null;
+        parsed is ViewLocation ||
+        parsed is RunGraphLocation ||
+        parsed is CloudLocation ||
+        host != null;
     final hasSession = !isView && sessionThread != null;
     // M4-42 (01 D1, D2): an open thread has a channel column beside it, the main history of a
     // text channel or the pinned overview of a forum, which the person can hide.

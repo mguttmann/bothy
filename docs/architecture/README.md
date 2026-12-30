@@ -52,6 +52,7 @@ come from the core contract ([00](../spec/00-glossary.md), [03](../spec/03-data-
 | Import, status, statistics | Modules `importer`, `status` and `stats`. | [erd-9-import-status-statistics.mmd](erd-9-import-status-statistics.mmd) | [light](erd-9-import-status-statistics.svg), [dark](erd-9-import-status-statistics.dark.svg) |
 | Notification | Module `notify`. | [erd-10-notification.mmd](erd-10-notification.mmd) | [light](erd-10-notification.svg), [dark](erd-10-notification.dark.svg) |
 | Team channels | Module `runs`: team channels and the record of who fed a run. | [erd-11-team-channels.mmd](erd-11-team-channels.mmd) | [light](erd-11-team-channels.svg), [dark](erd-11-team-channels.dark.svg) |
+| Cloud agents | Module `cloud`: switches, wishes, accounts, sessions and log. | [erd-12-cloud.mmd](erd-12-cloud.mmd) | [light](erd-12-cloud.svg), [dark](erd-12-cloud.dark.svg) |
 
 ## Gallery
 
@@ -177,6 +178,11 @@ scheme, the dark rendering (`<name>.dark.svg`) in the dark scheme.
 
 ![Team channels](erd-11-team-channels.svg#only-light)
 ![Team channels](erd-11-team-channels.dark.svg#only-dark)
+
+### Cloud agents
+
+![Cloud agents](erd-12-cloud.svg#only-light)
+![Cloud agents](erd-12-cloud.dark.svg#only-dark)
 
 ## Conventions
 

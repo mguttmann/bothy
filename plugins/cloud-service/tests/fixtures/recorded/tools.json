@@ -1,0 +1,376 @@
+{
+ "offered": {
+  "type": "attachment",
+  "uuid": "00000000-0000-4000-8000-000000000300",
+  "isSidechain": false,
+  "attachment": {
+   "type": "prompt_snapshot",
+   "tools": [
+    {
+     "name": "Agent"
+    },
+    {
+     "name": "AskUserQuestion"
+    },
+    {
+     "name": "Bash"
+    },
+    {
+     "name": "Edit"
+    },
+    {
+     "name": "Glob"
+    },
+    {
+     "name": "Grep"
+    },
+    {
+     "name": "ListAgents"
+    },
+    {
+     "name": "MarkChapter"
+    },
+    {
+     "name": "Read"
+    },
+    {
+     "name": "ReadNotifications"
+    },
+    {
+     "name": "ReportFindings"
+    },
+    {
+     "name": "ScheduleWakeup"
+    },
+    {
+     "name": "SearchPlugins"
+    },
+    {
+     "name": "SendUserFile"
+    },
+    {
+     "name": "ShareOnboardingGuide"
+    },
+    {
+     "name": "ShowOnboardingRolePicker"
+    },
+    {
+     "name": "Skill"
+    },
+    {
+     "name": "SuggestPluginInstall"
+    },
+    {
+     "name": "SuggestSkills"
+    },
+    {
+     "name": "ToolSearch"
+    },
+    {
+     "name": "Workflow"
+    },
+    {
+     "name": "Write"
+    },
+    {
+     "name": "mcp__claude-artifacts__edit_version",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__get_artifact",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__guide",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__list_artifacts",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__publish_files",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__publish_version",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__read_artifact",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-code-remote__add_repo",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__archive_session",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__audience_information",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__check_repo_access",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__confirm_repository_trust",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__create_environment",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__create_session",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__create_trigger",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__delete_trigger",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__fire_trigger",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__get_environment",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__get_event",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__get_session",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__get_trigger",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__interrupt_session",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__list_computer_folders",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__list_environments",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__list_events",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__list_repos",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__list_sessions",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__list_triggers",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__read_documentation",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__register_repo_root",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__request_computer_folder",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__request_credential",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__send_later",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__send_message",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__set_session_tags",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__set_session_title",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__subscribe_pr_activity",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__switch_environment",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__unarchive_session",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__unsubscribe_pr_activity",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__unwatch_url",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__update_environment",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__update_trigger",
+     "server": "claude-code-remote"
+    },
+    {
+     "name": "mcp__claude-code-remote__watch_url",
+     "server": "claude-code-remote"
+    }
+   ],
+   "leadingTools": [
+    "mcp__claude-artifacts__edit_version",
+    "mcp__claude-artifacts__get_artifact",
+    "mcp__claude-artifacts__guide",
+    "mcp__claude-artifacts__list_artifacts",
+    "mcp__claude-artifacts__publish_files",
+    "mcp__claude-artifacts__publish_version",
+    "mcp__claude-artifacts__read_artifact"
+   ]
+  }
+ },
+ "denied": {
+  "type": "attachment",
+  "uuid": "00000000-0000-4000-8000-000000000301",
+  "isSidechain": false,
+  "attachment": {
+   "type": "prompt_snapshot",
+   "tools": [
+    {
+     "name": "Agent"
+    },
+    {
+     "name": "AskUserQuestion"
+    },
+    {
+     "name": "Bash"
+    },
+    {
+     "name": "Edit"
+    },
+    {
+     "name": "Glob"
+    },
+    {
+     "name": "Grep"
+    },
+    {
+     "name": "ListAgents"
+    },
+    {
+     "name": "MarkChapter"
+    },
+    {
+     "name": "Read"
+    },
+    {
+     "name": "ReadNotifications"
+    },
+    {
+     "name": "ReportFindings"
+    },
+    {
+     "name": "ScheduleWakeup"
+    },
+    {
+     "name": "SearchPlugins"
+    },
+    {
+     "name": "SendUserFile"
+    },
+    {
+     "name": "ShareOnboardingGuide"
+    },
+    {
+     "name": "ShowOnboardingRolePicker"
+    },
+    {
+     "name": "Skill"
+    },
+    {
+     "name": "SuggestPluginInstall"
+    },
+    {
+     "name": "SuggestSkills"
+    },
+    {
+     "name": "ToolSearch"
+    },
+    {
+     "name": "Workflow"
+    },
+    {
+     "name": "Write"
+    },
+    {
+     "name": "mcp__claude-artifacts__edit_version",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__get_artifact",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__guide",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__list_artifacts",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__publish_files",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__publish_version",
+     "server": "claude-artifacts"
+    },
+    {
+     "name": "mcp__claude-artifacts__read_artifact",
+     "server": "claude-artifacts"
+    }
+   ],
+   "leadingTools": [
+    "mcp__claude-artifacts__edit_version",
+    "mcp__claude-artifacts__get_artifact",
+    "mcp__claude-artifacts__guide",
+    "mcp__claude-artifacts__list_artifacts",
+    "mcp__claude-artifacts__publish_files",
+    "mcp__claude-artifacts__publish_version",
+    "mcp__claude-artifacts__read_artifact"
+   ]
+  }
+ }
+}

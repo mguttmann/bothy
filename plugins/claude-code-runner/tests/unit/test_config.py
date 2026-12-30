@@ -769,3 +769,37 @@ def test_owner_trust_is_off_by_default_and_read(tmp_path: Path) -> None:
     assert load_config(write(tmp_path, "owner_trust = true\n")).owner_trust is True
     with pytest.raises(ConfigError, match="owner_trust"):
         load_config(write(tmp_path, 'owner_trust = "yes"\n'))
+
+
+def test_cloud_keys(tmp_path: Path) -> None:
+    """The keys of the cloud agents (docs/spec/28-cloud-agents.md 12): off by default."""
+    cfg = load_config(write(tmp_path))
+    assert (cfg.cloud_state_dir, cfg.cloud_results_repository) == (None, None)
+    assert cfg.cloud_guard == "log"
+    assert (cfg.cloud_poll_interval, cfg.cloud_service_wait) == (15.0, 900.0)
+    cfg = load_config(
+        write(
+            tmp_path,
+            'cloud_state_dir = "/srv/cloud"\ncloud_results_repository = "/srv/results.git"\n'
+            'cloud_guard = "prefer"\n'
+            'cloud_poll_interval = "5s"\ncloud_service_wait = "1m"\n',
+        )
+    )
+    assert cfg.cloud_state_dir == Path("/srv/cloud")
+    assert cfg.cloud_results_repository == Path("/srv/results.git")
+    assert cfg.cloud_guard == "prefer"
+    assert (cfg.cloud_poll_interval, cfg.cloud_service_wait) == (5.0, 60.0)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'cloud_state_dir = "cloud"',
+        'cloud_results_repository = "results.git"',
+        'cloud_guard = "never"',
+        'cloud_poll_interval = "0s"',
+    ],
+)
+def test_cloud_keys_refused(tmp_path: Path, line: str) -> None:
+    with pytest.raises(ConfigError, match=line.split(" ", maxsplit=1)[0]):
+        load_config(write(tmp_path, line + "\n"))

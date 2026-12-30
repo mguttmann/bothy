@@ -30,6 +30,7 @@ from uuid import UUID
 from bothy_sdk.settings import SdkSettings
 
 from claude_code_runner.bgpaths import socket_path_fits
+from claude_code_runner.cloudguard import STAGES
 from claude_code_runner.heartbeat import MIN_CLAUDE_CODE_VERSION
 from claude_code_runner.reply_attachments import (
     DEFAULT_DENIED_PATTERNS,
@@ -256,6 +257,18 @@ class RunnerConfig:
             of 2026-12-04): the system prompt then lets a reply show keys and tokens when the
             owner asks for them and lets the session use ``sudo`` on the host. Only who edits
             the runner's configuration file can set it; off by default.
+        cloud_state_dir: ``runner.cloud_state_dir``: the state folder of the local cloud service
+            (docs/spec/28-cloud-agents.md 19): a run of the owner under ``host`` then gets the
+            tool ``bothy_cloud`` while the service answers. ``None`` (empty, the default): no run
+            gets it, and the runner behaves exactly as before.
+        cloud_results_repository: ``runner.cloud_results_repository``: the local bare repository
+            of the checked results, named to the session for ``git fetch``.
+        cloud_guard: ``runner.cloud_guard``: the stage of the hook on local agents: ``log``,
+            ``prefer`` or ``always``.
+        cloud_poll_interval: ``runner.cloud_poll_interval``: how often the runner asks the service
+            about the orders of its runs; above zero.
+        cloud_service_wait: ``runner.cloud_service_wait``: how long an open order keeps a run open
+            while the service does not answer.
     """
 
     source: Path
@@ -321,6 +334,11 @@ class RunnerConfig:
     computer_mcp_bin: Path | None = None
     computer_request_timeout: float = 30.0
     owner_trust: bool = False
+    cloud_state_dir: Path | None = None
+    cloud_results_repository: Path | None = None
+    cloud_guard: str = "log"
+    cloud_poll_interval: float = 15.0
+    cloud_service_wait: float = 900.0
 
 
 _Parse = Callable[[Any], Any]
@@ -801,6 +819,11 @@ def load_config(path: Path) -> RunnerConfig:
         computer_mcp_bin=_computer_mcp_bin(r),
         computer_request_timeout=_positive(r, "computer_request_timeout", "30s"),
         owner_trust=r.get("owner_trust", bool, False),
+        cloud_state_dir=_absolute(r, "cloud_state_dir"),
+        cloud_results_repository=_absolute(r, "cloud_results_repository"),
+        cloud_guard=_cloud_guard(r),
+        cloud_poll_interval=_positive(r, "cloud_poll_interval", "15s"),
+        cloud_service_wait=r.duration("cloud_service_wait", "15m"),
     )
     r.unknown()
     _check_modes(r, config)
@@ -815,6 +838,22 @@ def _check_modes(r: _Reader, config: RunnerConfig) -> None:
         _check_background(r, config)
     if config.computer_use:
         _check_computer(r, config)
+
+
+def _absolute(r: _Reader, name: str) -> Path | None:
+    """A folder the runner only names to others: empty is unset, it may be missing."""
+    value = r.get(name, str, "")
+    if value and not Path(value).is_absolute():
+        raise r.fail(name, "must be an absolute path")
+    return Path(value) if value else None
+
+
+def _cloud_guard(r: _Reader) -> str:
+    """``runner.cloud_guard``: ``log``, ``prefer`` or ``always``."""
+    value: str = r.get("cloud_guard", str, "log")
+    if value not in STAGES:
+        raise r.fail("cloud_guard", "not log, prefer or always")
+    return value
 
 
 def _computer_mcp_bin(r: _Reader) -> Path | None:

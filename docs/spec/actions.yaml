@@ -76,6 +76,7 @@ sections:
 - operations
 - dev
 - terminal
+- cloud
 actions:
 - id: instance.discovery.read
   section: public
@@ -2922,6 +2923,218 @@ actions:
   rights_change: false
   rl_class: none
   effect: write
+- id: cloud.place.read
+  section: cloud
+  description: 'read the switch cloud or local of a channel or thread, or all switches of the instance ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17)'
+  resource: instance, channel, thread
+  right: owner
+  owner: true
+  step_up: false
+  audit: never
+  rights_change: false
+  rl_class: rl.read
+  effect: read
+- id: cloud.place.set
+  section: cloud
+  description: 'set the switch cloud, local or inherit of a channel or thread; it applies to sessions that start later ([28-cloud-agents.md](28-cloud-agents.md) 16, CA-17)'
+  resource: channel, thread
+  right: owner
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.run_place.read
+  section: cloud
+  description: 'read where the session of a run works: `local` for a run or a named input of anybody but an active owner, otherwise the place of its existing session, otherwise the switches ([28-cloud-agents.md](28-cloud-agents.md) 16.3, CA-17)'
+  resource: run
+  right: agent-self of the run's agent
+  owner: false
+  step_up: false
+  audit: never
+  rights_change: false
+  rl_class: rl.agent_runtime
+  effect: read
+- id: cloud.settings.read
+  section: cloud
+  description: 'read the wishes of the owner for cloud sessions: starts paused, default place, limits ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: never
+  rights_change: false
+  rl_class: rl.read
+  effect: read
+- id: cloud.settings.set
+  section: cloud
+  description: 'change the wishes of the owner for cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.4, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account.read
+  section: cloud
+  description: 'read the accounts with their used shares, resets and login expiry, the usage history, the account tasks and the services with their alerts ([28-cloud-agents.md](28-cloud-agents.md) 17.1, 17.8 and 17.9, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: never
+  rights_change: false
+  rl_class: rl.read
+  effect: read
+- id: cloud.account.pause
+  section: cloud
+  description: 'pause an account or end its pause ([28-cloud-agents.md](28-cloud-agents.md) 17.1, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account.activate
+  section: cloud
+  description: 'ask the seat service to switch the local machines to an account ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account.remove
+  section: cloud
+  description: 'ask the services to remove an account ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account.sign_in
+  section: cloud
+  description: 'ask a service to sign an account in again or to add one ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account_task.answer
+  section: cloud
+  description: 'enter the code of a sign-in, which stays in memory only ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: true
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.account_task.take
+  section: cloud
+  description: 'the service that sent the link takes the code of a sign-in once ([28-cloud-agents.md](28-cloud-agents.md) 17.8, CA-18)'
+  resource: instance
+  right: app with scope `cloud:report`
+  owner: false
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+  app_scope: cloud:report
+- id: cloud.session.read
+  section: cloud
+  description: 'read the cloud sessions ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: never
+  rights_change: false
+  rl_class: rl.read
+  effect: read
+- id: cloud.session.stop
+  section: cloud
+  description: 'ask the cloud service to stop a cloud session ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.session.dismiss
+  section: cloud
+  description: 'mark cloud sessions that ended as settled ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.session.answer
+  section: cloud
+  description: 'say whether a message in doubt is sent again to a cloud session ([28-cloud-agents.md](28-cloud-agents.md) 17.2, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: always
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+- id: cloud.log.read
+  section: cloud
+  description: 'read the log of what Bothy started, changed or stopped ([28-cloud-agents.md](28-cloud-agents.md) 17.3, CA-18)'
+  resource: instance
+  right: an active owner in a session
+  owner: true
+  step_up: false
+  audit: never
+  rights_change: false
+  rl_class: rl.read
+  effect: read
+- id: cloud.report.submit
+  section: cloud
+  description: 'the local services report accounts, usage, cloud sessions and log entries and read the wishes of the owner in the answer ([28-cloud-agents.md](28-cloud-agents.md) 17.5, CA-18)'
+  resource: instance
+  right: app with scope `cloud:report`
+  owner: false
+  step_up: false
+  audit: denials
+  rights_change: false
+  rl_class: rl.write
+  effect: write
+  app_scope: cloud:report
+- id: cloud.run.read
+  section: cloud
+  description: 'the cloud service checks the run an order names: active now, triggered by an active owner, its thread and channel; any other run is `404` ([28-cloud-agents.md](28-cloud-agents.md) 17.6, CA-18)'
+  resource: instance
+  right: app with scope `cloud:report`
+  owner: false
+  step_up: false
+  audit: denials
+  rights_change: false
+  rl_class: rl.read
+  effect: read
+  app_scope: cloud:report
 events:
 - type: message.created
   kind: durable

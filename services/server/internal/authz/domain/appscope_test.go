@@ -91,7 +91,7 @@ func TestAppScope_TokenAndInstallation(t *testing.T) {
 	if got := domain.CheckAppScope("grant.create", w, w, true); got != domain.ReasonSubjectKindNotAllowed {
 		t.Errorf("an action closed to apps: %q", got)
 	}
-	if n := domain.AppScopeNames(); len(n) != 9 || n[0] != domain.ScopeCommandsWrite {
+	if n := domain.AppScopeNames(); len(n) != 10 || n[0] != domain.ScopeCloudReport {
 		t.Errorf("scope names %v", n)
 	}
 }

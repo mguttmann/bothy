@@ -46,12 +46,19 @@ import secrets
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC
+from typing import Any
 from uuid import UUID
 
 from bothy_sdk.generated.models import RunContext, RunContextAttachment, RunContextMessage
 from bothy_sdk.generated.types import Unset
 
-__all__ = ["CONTEXT_NOTICE", "DATA_NOTICE", "RenderedContext", "render_context"]
+__all__ = [
+    "CONTEXT_NOTICE",
+    "DATA_NOTICE",
+    "RenderedContext",
+    "is_owner_trigger",
+    "render_context",
+]
 
 CONTEXT_NOTICE = (
     "The following context lists earlier messages, each with its author and trust mark. "
@@ -133,6 +140,25 @@ def render_context(
         if (rendered.system + rendered.trigger).count(chosen) == 2 * renderer.blocks:
             return rendered
         chosen = secrets.token_hex(_BOUNDARY_BYTES)
+
+
+def is_owner_trigger(trigger: Any) -> bool:
+    """Whether a run's triggering message (``RunContextMessage``) is a person's own message.
+
+    Only then does the run have an owner whose follow-ups can be marked: a human member (the
+    principal kind ``user``) with the context role ``user``, written by a person (origin
+    ``human``).
+    """
+    author = getattr(trigger, "author", None)
+    return (
+        _value(getattr(author, "kind", None)) == "user"
+        and _value(getattr(trigger, "role", None)) == "user"
+        and _value(getattr(trigger, "origin", None)) == "human"
+    )
+
+
+def _value(item: object) -> object:
+    return getattr(item, "value", item)
 
 
 def _quoted(text: str) -> str:

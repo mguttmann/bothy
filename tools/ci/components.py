@@ -118,6 +118,8 @@ GATE_COMPONENT_INPUTS: dict[str, tuple[str, ...]] = {
         "docs/operations/configuration.md",
         # The panel's timeline speeds and budget ratio are held to chapter 25 (AUD-P9I/5).
         "docs/spec/25-visualization.md",
+        # The defaults of plugins/cloud-service are held to chapter 28 (CA-03).
+        "docs/spec/28-cloud-agents.md",
         "infra/observability/grafana/dashboards/bothy-live.json",
         "infra/compose/compose.yaml",
         "infra/compose/.env.example",
@@ -252,6 +254,9 @@ COMPONENT_TEST_JOBS: dict[str, tuple[str, ...]] = {
     "test-server": ("server",),
     "test-apps": ("apps",),
     "test-sdk-plugins": ("sdk-python", "sdk-typescript", "plugins"),
+    # The shards of the Hermes adapter's suite (tools/ci/py_shards.py), which test-sdk-plugins
+    # leaves out: `make test` runs every Python project for both components (PY_ON).
+    "test-hermes-adapter": ("sdk-python", "plugins"),
     # The end-to-end suites of the Python adapters against the server of this tree (`make
     # adapters-e2e`, HERMES-E2E-REAL-SERVER): an SDK, plugin or server change (both components
     # own services/server/) and every change of the API contract run them.
@@ -369,7 +374,7 @@ HOST_DISTRIBUTION_FILES = (
 TOOLS_TEST_JOBS = ("test-tools",)
 # The lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md): a pull request or
 # build branch whose every changed file is the adapter or one of its rulings and minors runs the
-# adapter's suite alone, instead of test (SDKs and plugins), the end-to-end suites and test
+# adapter's suite alone, without test (SDKs and plugins), the end-to-end suites and test
 # (tools). A push to main, a manual run, a release and the merge queue never take it.
 HERMES_ADAPTER_JOBS = ("test-hermes-adapter",)
 HERMES_ADAPTER_LANE = (
@@ -380,7 +385,6 @@ HERMES_ADAPTER_LANE = (
 CONDITIONAL_JOBS: tuple[str, ...] = (
     *TOOLS_TEST_JOBS,
     *COMPONENT_TEST_JOBS,
-    *HERMES_ADAPTER_JOBS,
     *DESKTOP_JOBS,
     *ANDROID_JOBS,
     *POSTGRES_IMAGE_JOBS,
@@ -608,8 +612,8 @@ def _plan(
         postgres = "server" in names
         console = bool({"apps", "server"} & set(names))
         computer = False
-    # The trials follow their own files and the adapter lane only its lane (ci_plan).
-    own = {*DISTRIBUTION_JOBS, *MOBILE_TRIAL_JOBS, *HOST_TRIAL_JOBS, *HERMES_ADAPTER_JOBS}
+    # The trials follow their own files (ci_plan).
+    own = {*DISTRIBUTION_JOBS, *MOBILE_TRIAL_JOBS, *HOST_TRIAL_JOBS}
     jobs: set[str] = set(CONDITIONAL_JOBS) - own if full else set(TOOLS_TEST_JOBS)
     if not full:
         jobs.update(job for job, owners in COMPONENT_TEST_JOBS.items() if set(owners) & set(names))

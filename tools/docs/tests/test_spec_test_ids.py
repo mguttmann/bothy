@@ -2,8 +2,8 @@
 """Every test ID of the specification is named in a test, or stands in a ratchet list.
 
 The chapters under docs/spec and docs/security define test IDs in the first column of their test
-tables (AR-T, BA-T, CU-T, DEV-T, DP-T, ID-T, SEC-T, TM-T, VZ-T, and AZ-M and AZ-P of the permission
-matrix). Only the terminal catalogue had a gate that a test exists for an ID
+tables (AR-T, BA-T, CA-T, CU-T, DEV-T, DP-T, ID-T, SEC-T, TM-T, VZ-T, and AZ-M and AZ-P of the
+permission matrix). Only the terminal catalogue had a gate that a test exists for an ID
 (tools/docs/terminal_catalogue.py); for the other families nothing tied an ID to a test, and some
 were tested under another name or not at all (audit finding testing-16).
 
@@ -25,9 +25,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 
-_FAMILIES = r"(?:AR|BA|CU|DEV|DP|ID|SEC|TM|VZ)-T[0-9]{1,3}|AZ-[MP][0-9]{1,3}"
+_FAMILIES = r"(?:AR|BA|CA|CU|DEV|DP|ID|SEC|TM|VZ)-T[0-9]{1,3}|AZ-[MP][0-9]{1,3}"
 _DEFINED = re.compile(rf"^\|\s*`?({_FAMILIES})`?\s*\|")
-_NAMED = r"(AR|BA|CU|DEV|DP|ID|SEC|TM|VZ|AZ)[-_]?(T|M|P)([0-9]{1,3})"
+_NAMED = r"(AR|BA|CA|CU|DEV|DP|ID|SEC|TM|VZ|AZ)[-_]?(T|M|P)([0-9]{1,3})"
 _TEST_PATHS = (
     "*_test.go",
     "*_test.dart",

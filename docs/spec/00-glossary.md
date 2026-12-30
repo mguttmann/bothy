@@ -40,6 +40,8 @@ Code names are English and apply in API, database and code.
 | Client interaction ID | `client_interaction_id` | UUIDv7 of the client per interaction; unique per principal, makes clicks repeatable. |
 | Client message ID | `client_msg_id` | UUIDv7 of the client per message; unique per author, a repetition returns the original. |
 | Close code | `close code` | Code with which the server ends a WebSocket connection, with a defined client reaction. |
+| Cloud session | `cloud session` | A Claude Code session on a machine of the provider that works for a run of the owner; the cloud service on the host starts it, sends its messages and reads its transcript ([28-cloud-agents.md](28-cloud-agents.md)). |
+| Cloud place | `place`, `cloud_places` | Where a session works, `cloud` or `local`: the switch of a thread, of its channel or the default of the instance; read when a session starts (docs/spec/28-cloud-agents.md 16). |
 | Commit order | `commit order` | Order in which transactions become visible; the global sequence follows it exactly. |
 | Component | `component` | Interactive element on a message: button, select or form. |
 | Computer helper | `computer helper` | The only process that captures the screen and injects input for computer use; runs in the desktop session of the console user on macOS and Windows and talks only to the host service ([27-computer-use.md](27-computer-use.md) 9). |

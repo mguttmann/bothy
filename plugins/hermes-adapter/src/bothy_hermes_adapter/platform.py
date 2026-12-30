@@ -73,6 +73,7 @@ from typing import TYPE_CHECKING, Any, Final
 from bothy_sdk.adapter import AdapterConfig
 from bothy_sdk.auth import Credentials, FileDpopKey
 from bothy_sdk.client import Client
+from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.api.me import get_me
 from bothy_sdk.generated.models import Me
@@ -146,7 +147,7 @@ else:
     _load_stt_config = _hi.resolve("speech.transcription.transcriber:_load_stt_config")
     is_stt_enabled = _hi.resolve("speech.transcription.transcriber:is_stt_enabled")
 
-from bothy_hermes_adapter import __version__, cards, computer, hermes_config
+from bothy_hermes_adapter import __version__, cards, cloud, computer, hermes_config
 from bothy_hermes_adapter.config import (
     AdapterSettings,
     ConfigError,
@@ -154,7 +155,11 @@ from bothy_hermes_adapter.config import (
     load_token,
 )
 from bothy_hermes_adapter.context_format import ComposedUserSide
-from bothy_hermes_adapter.defaults import DEFAULT_MAX_MESSAGE_BYTES, NO_SPLIT_LENGTH
+from bothy_hermes_adapter.defaults import (
+    DEFAULT_MAX_MESSAGE_BYTES,
+    FOLLOWUP_NOTE,
+    NO_SPLIT_LENGTH,
+)
 from bothy_hermes_adapter.handler import TOOL_REFUSED, HermesHandler, stack_of
 from bothy_hermes_adapter.heartbeat import ADAPTER_NAME, RUNTIME_NAME, HermesAdapterLoop
 from bothy_hermes_adapter.hermes_commands import declared_commands
@@ -457,6 +462,14 @@ class ServerPlatform(BasePlatformAdapter):
             self.handler.computer = computer.ComputerTools(
                 settings.computer, state_dir, settings.server_url, self._loop
             )
+        if settings.cloud_state_dir is not None:
+            self.handler.cloud = cloud.Cloud(
+                settings.cloud_state_dir,
+                state_dir / "cloud",
+                self._loop,
+                self.handler.open_runs,
+                self._post_cloud_result,
+            )
         config = AdapterConfig(
             base_url=settings.server_url,
             instance_id=settings.instance_id,
@@ -499,6 +512,16 @@ class ServerPlatform(BasePlatformAdapter):
         if not self._closing:
             self._awaiting_source = False
             self._mark_connected()
+            if self.handler is not None and self.handler.cloud is not None:
+                self.handler.cloud.start()
+
+    async def _post_cloud_result(
+        self, thread: uuid.UUID, text: str, client_msg_id: uuid.UUID, run: uuid.UUID | None
+    ) -> str | None:
+        """Post the result of a cloud order in its thread, outside every run (28 19.6)."""
+        if self._sdk is None:
+            raise RuntimeError("not connected")
+        return await post_result(self._sdk, thread, text, client_msg_id, run)
 
     def _skills_or_none(self) -> Mapping[str, str]:
         """The skill commands to declare; an unreadable skill list declares none (logged)."""
@@ -575,6 +598,8 @@ class ServerPlatform(BasePlatformAdapter):
         finally:
             if watch is not None:
                 watch.cancel()
+            if self.handler is not None and self.handler.cloud is not None:
+                await self.handler.cloud.close()
             await store.close()
             self._awaiting_source = False
             self._mark_disconnected()
@@ -753,10 +778,16 @@ class ServerPlatform(BasePlatformAdapter):
         """
         prompt = resolve_channel_prompt(self._extra(), str(turn.thread_id), str(turn.channel_id))
         limit = hermes_config.hook_context_limit()
-        if self.settings is None or self.settings.computer is None:
+        # What the tools of the adapter need the model to know joins the rules of every turn
+        # (27 10.6, 28 19.6).
+        parts = []
+        if self.settings is not None and self.settings.computer is not None:
+            parts.append(computer.COMPUTER_INSTRUCTIONS.strip())
+        if self.settings is not None and self.settings.cloud_state_dir is not None:
+            parts.append(cloud.CLOUD_INSTRUCTIONS.strip())
+        if not parts:
             return turn.user_side.compose(prompt or "", limit)
-        # With computer use the section of 27 10.3 joins the rules of every turn (27 10.6).
-        extra = computer.COMPUTER_INSTRUCTIONS.strip()
+        extra = "\n\n".join(parts)
         room = None if limit is None else limit - len(extra) - 2
         side = turn.user_side.compose(prompt or "", room)
         return ComposedUserSide(f"{side.instructions}\n\n{extra}", side.context)
@@ -1627,6 +1658,14 @@ class ServerPlatform(BasePlatformAdapter):
             return None
         if name == "pre_llm_call" and self.handler is not None:
             self._post(self.handler.on_turn_started, thread)
+        # Hermes put a person's follow-up into the conversation: as a row of the running turn
+        # after a tool batch, or as the message of a turn of its own (09 17.3).
+        read = {"on_steer_drained": "text", "pre_llm_call": "user_message"}.get(name)
+        if read and self.handler is not None:
+            taken = str(kwargs.get(read) or "")
+            self._post(self.handler.on_text_read, thread, taken)
+            if FOLLOWUP_NOTE in taken:
+                self._post(self.handler.on_followup_read, thread)
         if name == "pre_llm_call":
             session_id = kwargs.get("session_id")
             if session_id:
@@ -1691,8 +1730,45 @@ class ServerPlatform(BasePlatformAdapter):
         tools = handler.computer if handler is not None else None
         if handler is None or tools is None:
             return computer.NOT_OWNER_RUN
-        if str(get_session_env(_PLATFORM_VAR, "")) != self.platform_key:
+        thread = self._calling_thread(kwargs)
+        if thread is None:
             return computer.NOT_OWNER_RUN
+        bound = handler.computer_binding(thread)
+        if bound is None:
+            _LOG.info("thread %s: computer tool refused code=no_active_run", thread)
+            return computer.NOT_OWNER_RUN
+        run_id, binding = bound
+        return tools.call(run_id, binding, name, args)
+
+    def cloud_tool(self, name: str, args: Mapping[str, Any], kwargs: Mapping[str, Any]) -> str:
+        """Run a tool for cloud agents for the calling session (28 19.6), as `computer_tool`.
+
+        Args:
+            name: The tool without the Hermes prefix.
+            args: The tool's arguments.
+            kwargs: Hermes' context arguments of the call (``session_id`` among them).
+
+        Returns:
+            The text for the model.
+        """
+        handler = self.handler
+        tools = handler.cloud if handler is not None else None
+        if handler is None or tools is None:
+            return cloud.NOT_OWNER_RUN
+        thread = self._calling_thread(kwargs)
+        caller = handler.cloud_caller(thread)
+        if caller is None:
+            _LOG.info("thread %s: cloud tool refused", thread)
+            return cloud.NOT_OWNER_RUN
+        return tools.call(caller, name, args)
+
+    def _calling_thread(self, kwargs: Mapping[str, Any]) -> uuid.UUID | None:
+        """The thread whose own Hermes session makes a tool call; ``None`` for any other caller.
+
+        A subagent, a cron job and a session of another platform are such others.
+        """
+        if str(get_session_env(_PLATFORM_VAR, "")) != self.platform_key:
+            return None
         thread = _uuid_of(get_session_env(_THREAD_VAR, ""))
         session_id = str(kwargs.get("session_id") or "")
         recorded = self._sessions.get(thread) if thread is not None else None
@@ -1704,14 +1780,9 @@ class ServerPlatform(BasePlatformAdapter):
             recorded = session_id
             self._post(self._persist_session, thread)
         if thread is None or not session_id or recorded != session_id:
-            _LOG.info("thread %s: computer tool refused code=not_own_session", thread)
-            return computer.NOT_OWNER_RUN
-        bound = handler.computer_binding(thread)
-        if bound is None:
-            _LOG.info("thread %s: computer tool refused code=no_active_run", thread)
-            return computer.NOT_OWNER_RUN
-        run_id, binding = bound
-        return tools.call(run_id, binding, name, args)
+            _LOG.info("thread %s: tool call refused code=not_own_session", thread)
+            return None
+        return thread
 
     def _persist_session(self, thread: uuid.UUID) -> None:
         """Keep the thread's session across restarts (09 9.1): a new process must know it."""
@@ -1924,6 +1995,38 @@ def dispatch_computer(
     if platform is None:
         return computer.NOT_OWNER_RUN
     return platform.computer_tool(name, args, kwargs)
+
+
+def cloud_enabled(platform_key: str) -> bool:
+    """Whether the platform of the key runs with ``hermes_adapter.cloud_state_dir`` (28 19.6).
+
+    Args:
+        platform_key: `hermes_adapter.platform_key`.
+
+    Returns:
+        True while the platform is connected with its tools for cloud agents.
+    """
+    platform = _PLATFORMS.get(platform_key)
+    handler = platform.handler if platform is not None else None
+    return handler is not None and handler.cloud is not None
+
+
+def dispatch_cloud(
+    platform_key: str, name: str, args: Mapping[str, Any], kwargs: Mapping[str, Any]
+) -> str:
+    """Pass a call of a cloud tool to the platform of the key (`bothy_hermes_adapter.entry`).
+
+    Args:
+        platform_key: `hermes_adapter.platform_key`.
+        name: The tool without the Hermes prefix.
+        args: The tool's arguments.
+        kwargs: Hermes' context arguments of the call.
+
+    Returns:
+        The text for the model; a refusal while the platform is not connected.
+    """
+    platform = _PLATFORMS.get(platform_key)
+    return cloud.NOT_OWNER_RUN if platform is None else platform.cloud_tool(name, args, kwargs)
 
 
 def dispatch_hook(platform_key: str, name: str, kwargs: Mapping[str, Any]) -> Any:

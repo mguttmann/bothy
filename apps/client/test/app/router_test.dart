@@ -44,6 +44,25 @@ void main() {
       expect((parse('/hosts') as HostLocation).hostId, isNull);
     });
 
+    test('the area Cloud: sections and one session (28 21)', () {
+      for (final section in CloudSection.values) {
+        final path = CloudLocation(section).path;
+        final at = parse(path) as CloudLocation;
+        expect((at.section, at.sessionId), (section, null), reason: path);
+      }
+      final one = parse('/cloud/sessions/$message') as CloudLocation;
+      expect((one.section, one.sessionId), (CloudSection.sessions, message));
+      expect(one.path, '/cloud/sessions/$message');
+      for (final path in [
+        '/cloud/overview',
+        '/cloud/nothing',
+        '/cloud/sessions/bad',
+        '/cloud/accounts/$message',
+      ]) {
+        expect(parse(path), isA<UnknownLocation>(), reason: path);
+      }
+    });
+
     test('the run graph D14 has its path with the thread (M4-39)', () {
       final g = parse('/running/$message?t=$thread') as RunGraphLocation;
       expect(

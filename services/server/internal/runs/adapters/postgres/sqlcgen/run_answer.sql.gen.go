@@ -13,14 +13,17 @@ import (
 
 const lockRunForAnswer = `-- name: LockRunForAnswer :one
 
-SELECT id, thread_id, agent_id, state FROM runs WHERE id = $1 FOR SHARE
+SELECT id, thread_id, agent_id, state, state_reason, finished_at, (cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs WHERE id = $1 FOR SHARE
 `
 
 type LockRunForAnswerRow struct {
-	ID       pgtype.UUID
-	ThreadID pgtype.UUID
-	AgentID  pgtype.UUID
-	State    string
+	ID              pgtype.UUID
+	ThreadID        pgtype.UUID
+	AgentID         pgtype.UUID
+	State           string
+	StateReason     pgtype.Text
+	FinishedAt      pgtype.Timestamptz
+	CancelRequested bool
 }
 
 // SPDX-License-Identifier: Apache-2.0
@@ -30,7 +33,8 @@ type LockRunForAnswerRow struct {
 // (finishRun, cancelRun, the cancel timeout, the stall check) wait for the commit of the answer,
 // or the answer wait for the end and then see the end state. Only the verdict leaves the module
 // (tools/lint/sql_visibility.yaml).
-// Thread, agent and state of the named run with a shared row lock for the rest of the unit.
+// Thread, agent, state and end of the named run with a shared row lock for the rest of the unit; the
+// end is what the check of a result reads (result_of_run_id, CA-TEAM-RESULT).
 func (q *Queries) LockRunForAnswer(ctx context.Context, id pgtype.UUID) (LockRunForAnswerRow, error) {
 	row := q.db.QueryRow(ctx, lockRunForAnswer, id)
 	var i LockRunForAnswerRow
@@ -39,6 +43,9 @@ func (q *Queries) LockRunForAnswer(ctx context.Context, id pgtype.UUID) (LockRun
 		&i.ThreadID,
 		&i.AgentID,
 		&i.State,
+		&i.StateReason,
+		&i.FinishedAt,
+		&i.CancelRequested,
 	)
 	return i, err
 }

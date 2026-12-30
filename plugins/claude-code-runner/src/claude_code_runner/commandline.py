@@ -199,14 +199,15 @@ def hosted_additions(
     return [*added, "--strict-mcp-config"]
 
 
-def computer_argument(computer_mcp: Path | None) -> list[str]:
-    """``--mcp-config <file>`` of the computer MCP file, or nothing without one (27 10.1).
+def computer_argument(computer_mcp: Path | None, cloud_mcp: Path | None = None) -> list[str]:
+    """``--mcp-config`` with the per-turn MCP files, or nothing without one (27 10.1, 28 19.1).
 
     No ``--strict-mcp-config``: the host user's own MCP servers load as before. The flag takes
     several values, so every caller puts another flag after it.
 
     Args:
-        computer_mcp: The per-turn file, or ``None``.
+        computer_mcp: The per-turn file of ``bothy-computer-mcp``, or ``None``.
+        cloud_mcp: The per-turn file of ``bothy_cloud``, or ``None``.
 
     Returns:
         The arguments.
@@ -216,8 +217,11 @@ def computer_argument(computer_mcp: Path | None) -> list[str]:
         ['--mcp-config', '/s/turns/r.computer.mcp.json']
         >>> computer_argument(None)
         []
+        >>> computer_argument(Path("/s/a.json"), Path("/s/b.json"))
+        ['--mcp-config', '/s/a.json', '/s/b.json']
     """
-    return [] if computer_mcp is None else ["--mcp-config", str(computer_mcp)]
+    files = [str(path) for path in (computer_mcp, cloud_mcp) if path is not None]
+    return ["--mcp-config", *files] if files else []
 
 
 def budget_argument(value: float) -> str:
@@ -341,6 +345,8 @@ def build_argv(  # noqa: PLR0913 - every input of the command line is explicit
     plugin_dirs: Sequence[Path] = (),
     max_budget_usd: str | None = None,
     computer_mcp: Path | None = None,
+    cloud_mcp: Path | None = None,
+    cloud_settings: Path | None = None,
 ) -> list[str]:
     """Build the argument list of one turn in the order of 18.2 (and 26 5.3 for a hosted one).
 
@@ -358,6 +364,10 @@ def build_argv(  # noqa: PLR0913 - every input of the command line is explicit
         computer_mcp: The per-turn MCP file of ``bothy-computer-mcp`` (``runner.computer_use``,
             docs/spec/27-computer-use.md 10.1): ``--mcp-config`` directly after
             ``--permission-prompts none``, without ``--strict-mcp-config``, only under ``host``.
+        cloud_mcp: The per-turn MCP file of ``bothy_cloud`` (docs/spec/28-cloud-agents.md 19.1),
+            in the same ``--mcp-config`` and under the same rule.
+        cloud_settings: The settings file with the hook of 28 19.4 (``--settings``), only with
+            ``cloud_mcp``.
 
     Returns:
         The argument list.
@@ -366,7 +376,8 @@ def build_argv(  # noqa: PLR0913 - every input of the command line is explicit
         ArgumentError: An invalid model or tool, ``add_dir`` or an MCP file under ``chat``, a
             channel skill folder below ``host``, or a computer MCP file below ``host``.
     """
-    if computer_mcp is not None and tool_class != "host":  # 27 10.1: never below host
+    mcp = computer_argument(computer_mcp, cloud_mcp)
+    if mcp and (tool_class != "host" or (cloud_mcp and hosted)):  # 27 10.1, 28 19.1
         raise ArgumentError("invalid_argument")
     if not check_argument(model):
         raise ArgumentError("invalid_argument")
@@ -397,11 +408,13 @@ def build_argv(  # noqa: PLR0913 - every input of the command line is explicit
         *flags,
         "--permission-prompts",
         "none",
-        *computer_argument(computer_mcp),
+        *mcp,
         *added,
     ]
     if add_dir is not None:
         argv += ["--add-dir", str(add_dir)]
+    if cloud_settings is not None:
+        argv += ["--settings", str(cloud_settings)]
     if max_budget_usd is not None:
         argv += ["--max-budget-usd", max_budget_usd]
     argv += ["--append-system-prompt-file", str(system_prompt_file)]

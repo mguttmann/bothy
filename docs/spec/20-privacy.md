@@ -116,6 +116,8 @@ personal data, also of third parties and also special categories under Art. 9),
 | `terminal_sessions` (03, 24) | indirect | who worked when from which device on which host with which profile, duration, bytes per direction, reason for the end; never contents | `security` | after `closed_at` plus `retention.security_after_end`; on account deletion with a pseudonymous ID |
 | `computer_sessions` (03, 27) | indirect | which owner's run and agent controlled which desktop when, pauses, number of actions, the last frontmost app, reason for the end; never an image, a coordinate, typed text or a key | `security` | after `closed_at` plus `retention.security_after_end`; on account deletion with a pseudonymous ID |
 | `stats_minutes` (03, 25) | no | minute aggregates per channel, agent and code (count, sum, good events); no column for people, no contents. In channels with a single person indirectly relatable to that person (section 9) | `stats` | detaching the daily partitions after `retention.stats_minutes` |
+| `cloud_settings`, `cloud_places`, `cloud_accounts` (03, 28) | no | wishes and switches without the name of who set them, accounts with the owner's label, used percent, resets and login expiry; never an email address, a token or a login | `config` | accounts through a report of the services; of a paused one its ID and the pause stay |
+| `cloud_account_usage`, `cloud_sessions`, `cloud_log_entries`, `cloud_account_tasks`, `cloud_services` (03, 28) | no | used percent per hour; state, thread, branch and session ID of a cloud session, the wish to stop it, the answer about a message, named by a random ID, and when the owner settled its end; address of its pull request; codes of what was started, changed or stopped; what the owner wants done with an account, with the link of a sign-in only until it is used and then its hash, never the code entered there; version and warnings of a service; no title and no text | `ops` | `retention.cloud` |
 | `gateway_presence` (03) | indirect | which device of a person holds a live connection right now, the threads in focus there, idle; only the routing of notifications reads it (section 9) | `transient` | deleted when the connection ends; the rows of a node that stopped are ignored after `cluster.presence_ttl` and deleted |
 | `gateway_presence_nodes` (03) | no | the process instance of an api node and its last refresh | `transient` | deleted on the orderly shutdown of the node; the row of a node that stopped is deleted after `cluster.presence_ttl` |
 
@@ -164,7 +166,7 @@ record (template, section "Activities"):
 | `cost` | `retention.cost` | job |
 | `import` | `retention.import_after_completion` after the completion or cancellation of the import source | job `retention.import` |
 | `privacy_job` | `retention.privacy_job`; export packages `privacy.export_ttl` | job `retention.privacy_job` (finished requests, M7-06); packages through `privacy.export_expiry` |
-| `ops` | `retention.ops` | job |
+| `ops` | `retention.ops`; tables of the cloud agents `retention.cloud` | job `retention.ops` |
 | `stats` | `retention.stats_minutes` | job `stats.retention` detaches whole daily partitions; never shorter than the longest SLO period ([25-visualization.md](25-visualization.md), section 3.5) |
 
 The jobs are named `retention.<class>` as in the job catalogue ([02-architecture.md](02-architecture.md));
@@ -425,6 +427,8 @@ How it is built (M7-07, docs/decisions.d/M7-07.md D-M7-07-1 to D-M7-07-10):
 | Agent runtimes | no deletion reaches them (4.2); whoever runs the runtime is responsible for storage and periods in the runtime; list them as separate recipients in the record |
 | LLM providers | periods of the provider; example Anthropic API: inputs and outputs deleted "within 30 days", for policy violations up to 2 years (https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data, retrieved 2026-10-10 [verified]) |
 | Runner host (computer use) | screenshots and typed text in the transcript of the Claude Code session until the run ends; then the runner deletes the session's transcript and tool result files ([27-computer-use.md](27-computer-use.md) 10.5) |
+| Host of the cloud service | orders with their files, messages to cloud sessions, copies of their transcripts and results, in files of the user alone ([28-cloud-agents.md](28-cloud-agents.md) 7.1, 20.1); no deletion of the server reaches them; the service deletes an order with all of it `cloud.order_retention` after its end. What lies in the account at the provider is not deleted by it |
+| Work repository of the cloud sessions | the code of the target up to the base commit, the files of an order, results and unfinished work, in a private repository of the operator that every session of its environment can read ([28-cloud-agents.md](28-cloud-agents.md) 18); deleted in the two steps of 18.6 |
 | Push services | no contents (ADR 0031) |
 | Telemetry backends | no contents; period in the backend |
 
@@ -665,6 +669,7 @@ The additions requested during drafting are decided (integration of 2026-10-10):
 | `retention.import_after_completion` | `90d` | import state (the source and its items) after the completion or cancellation of the source |
 | `retention.privacy_job` | `1095d` | privacy requests (without export packages) |
 | `retention.ops` | `395d` | status page |
+| `retention.cloud` | `90d` | usage history, sessions and log of the cloud agents, from the hour, the last report and the time of the entry |
 | `retention.stats_minutes` | `90d` | minute aggregates of the own measurement (`stats_minutes`); at least the longest SLO period |
 | `retention.webhook_deliveries` | `30d` | delivery attempts of outgoing webhooks |
 | `retention.job_interval` | `1h` | interval of the jobs `retention.<class>`; it also bounds the time one run may take |

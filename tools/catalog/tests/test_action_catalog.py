@@ -143,6 +143,8 @@ SECTIONS = (
     "dev",
     "terminal",
 )
+# Sections added after the frozen chapter of the fixture.
+NEW_SECTIONS = ("cloud",)
 CHAPTER_BLOCKS = {
     "rate_limit_classes",
     *(f"actions.{key}" for key in SECTIONS),
@@ -228,7 +230,7 @@ def _findings_for(root: Path, rule: str) -> list[str]:
 def test_repository_catalog_loads() -> None:
     catalog = action_catalog.load_catalog(REPO / CATALOG)
     assert catalog.version == 1
-    assert catalog.sections == SECTIONS
+    assert catalog.sections == SECTIONS + NEW_SECTIONS
     assert catalog.actions_by_id["message.read"].rl_class == "rl.read"
     assert catalog.actions_by_id["grant.expire"].system
     assert catalog.events_by_type["access.changed"].audience == "self"
@@ -3464,7 +3466,7 @@ def test_rendered_generated_tables_show_the_catalogue_cell_by_cell() -> None:
     catalog = action_catalog.load_catalog(REPO / CATALOG)
     blocks = action_catalog.generated_blocks((REPO / CHAPTER).read_text(encoding="utf-8"))
     cells = action_catalog.chapter_table_cells(catalog)
-    assert set(cells) == CHAPTER_BLOCKS
+    assert set(cells) == CHAPTER_BLOCKS | {f"actions.{key}" for key in NEW_SECTIONS}
     assert _cell_mismatches(blocks, cells) == []
 
 

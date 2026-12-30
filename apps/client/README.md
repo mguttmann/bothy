@@ -77,6 +77,7 @@ SHA-256 of uploads and downloads), and for files and voice (M4-22, docs/DECISION
 | `lib/settings/` | Settings (01 5.1 D8): the sections, the personal settings of 01 11 with their defaults and the notice of a setting the instance refused, the profile (remembered for a start without network), the devices section hosting `admin_ui` and the export of the own data under Privacy (20 5.1) |
 | `lib/notifications_settings/` | D9 (M4-33): the page inside Settings > Notifications, the tree of levels with inheritance, the quiet hours editor, the effective level of 13 3.1 for display, the providers of the notification settings |
 | `lib/computer/` | computer use (CU-07, 27 11): the owner's computer sessions in memory (`computerSessionsProvider`, from `listComputerSessions` and `computer_session.changed`), the status chip of the thread with Stop (`ComputerChipSlot` under the live box), the desktop entry of a host on the phone with "Switch enablement off" (`ComputerDesktopEntry`) and the tray entry "Stop computer control" (`ComputerTray`); never an image (R-CL-18) |
+| `lib/cloud/` | the area Cloud of owners (CA-19, CA-20, 28 21): the port over the cloud operations and the one place that reads the account fields (`cloud_api.dart`), the table of the states (`cloud_states.dart`), what needs the owner (`cloud_facts.dart`), the reader while visible (`cloud_polled.dart`), the pages and the dialog "Cloud or local" of the channel and chat menus |
 | `lib/terminal/` | the terminal (M4-36): the group "Hosts" of the sidebar, the view of a host with its tabs, the ports of `terminal_ui` (WebSocket transport with DPoP `identify`, pins in `host_key_pins`, host events of the engine, the REST adapter), the table "In the terminal" and the providers |
 | `lib/menus/` | the menus of a space, a channel and a thread (M4-33): level, "Mute until", "Export history" |
 | `lib/structure/` | creating a space and a plain text channel (FEAT-SPACE-CHANNEL-CREATE, 01 6.25): the port over `createSpace` and `createChannel` (`structure_port.dart`), "Create channel..." and "Create space..." of the space menu and of the empty sidebar with their dialog (`structure_create_dialog.dart`) and the providers |
@@ -1524,7 +1525,15 @@ has the menu Open and Quit; a click on the icon opens the window. Quit closes th
 instance (sync engine and local database) and then ends the app, so the device has no gateway
 connection any more and the server creates no notification for it (13 4.6 item 3). A second start
 of the app shows the running window instead of starting a second instance. On macOS the window
-keeps the system's behaviour; there is no tray icon (docs/DECISIONS.md D-M4-30-5).
+keeps the system's behaviour; there is no tray icon (docs/DECISIONS.md D-M4-30-5), except while
+computer use is live and with the accounts in the menu bar.
+
+With "Accounts in the menu bar" (settings of the area Cloud, 28 21.9, docs/decisions.d/CA-25.md) the
+macOS app has a permanent item and hides its window on close too. `lib/cloud/cloud_bar.dart` reads
+the data and drives the item; `cloud_bar_view.dart` turns them into finished texts, and
+`cloud_bar_panel.dart` is the panel. The panel runs in a second engine (`trayPanelMain` in
+`lib/main.dart`), hosted by `TrayPanel` in `macos/Runner/AppDelegate.swift` and by
+`windows/runner/tray_panel.cpp`, and gets only strings over the channel `bothy/tray_panel`.
 
 Local notifications come only from the gateway event `notification.created` (R-PN-01), on
 Windows and on macOS while the app is connected (13 5.3): title "<Channel> · <Thread title>",

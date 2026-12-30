@@ -1,0 +1,9 @@
+button, label "Back to Me", action tap
+header, label "Projects"
+label "Default: Local"
+label "A change applies from the next new session of a chat. Work that is under way stays where it is."
+label "No project on this device yet."
+button, label "Spaces\nTab 1 of 4", action tap
+button, label "Mentions\nTab 2 of 4", action tap
+button, label "Running\nTab 3 of 4", action tap
+button, selected, label "Me\nTab 4 of 4", action tap

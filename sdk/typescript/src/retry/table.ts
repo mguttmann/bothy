@@ -36,6 +36,10 @@ export const IDEMPOTENT_EXEMPT_OPERATIONS: ReadonlyMap<string, string> =
       "POST /channels/{channel_id}/commands/{command_id}/autocomplete",
       "read_only",
     ], // autocompleteCommand
+    [
+      "POST /cloud/account-tasks/{account_task_id}/take-answer",
+      "agent_runtime",
+    ], // takeCloudAccountTaskAnswer
     ["POST /command-autocompletions/{request_id}/answer", "agent_runtime"], // answerAutocomplete
     ["POST /components/{component_id}/interactions", "client_id"], // createInteraction
     ["POST /files/{file_id}/tickets", "read_only"], // createFileTicket

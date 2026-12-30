@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Cloud service: starts and reads cloud sessions of the owner through the installed client
+# (docs/spec/28-cloud-agents.md, ADR 0080). The package is private; the classifier
+# "Private :: Do Not Upload" makes an index refuse an accidental upload. Tool versions equal
+# sdk/python/pyproject.toml.
+
+[project]
+name = "bothy-cloud-service"
+version = "0.0.0"
+description = "Cloud sessions of the owner: launch, follow-ups, free read and turn state."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+classifiers = [
+  "Private :: Do Not Upload",
+  "Programming Language :: Python :: 3",
+  "Typing :: Typed",
+]
+# Processes, terminals, JSON and signals come from the standard library.
+dependencies = []
+
+[project.scripts]
+bothy-cloud-service = "bothy_cloud_service.__main__:main"
+
+[dependency-groups]
+# Exact pins, the versions of sdk/python (one rule set for all Python of the repository).
+dev = [
+  "mypy==2.4.0",
+  "pytest==9.1.1",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.0",
+]
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bothy_cloud_service = ["py.typed"]
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["bothy_cloud_service"]
+patch = ["subprocess"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# Named value `quality.coverage.python_min_percent` (docs/spec/23-quality.md section 11);
+# tools/docs/tests/test_config_values.py holds both equal.
+fail_under = 80
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "PL", "PT", "N", "C4", "PTH", "ERA", "D"]
+ignore = [
+  "PLR2004",  # magic values in tests and rule tables are data, not logic
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Scenario tests assert one whole flow each.
+"tests/**" = ["D", "S101", "S105", "S106", "S108", "S603", "PLR0913", "PLR0915", "PLR0917", "PLC0415", "PTH109"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+mypy_path = "src"
+packages = ["bothy_cloud_service"]
+
+[tool.bandit]
+skips = []

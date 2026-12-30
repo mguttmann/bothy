@@ -19,6 +19,7 @@ var (
 	fuzzMessageMembers = map[string]bool{
 		"client_msg_id": true, "kind": true, "content_md": true, "reply_to_message_id": true, "attachment_file_ids": true,
 		"mention_ids": true, "silent": true, "clear_draft": true, "run_id": true, "components": true,
+		"result_of_run_id": true,
 	}
 	fuzzComponentMembers = map[string]bool{
 		"custom_id": true, "type": true, "definition": true, "single_use": true, "required_capability": true,

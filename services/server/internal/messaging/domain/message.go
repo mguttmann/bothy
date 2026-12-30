@@ -54,13 +54,39 @@ func CheckRunID(kind string, runID *ids.ID) error {
 	return fieldError("/run_id", FieldRunMismatch, RunMismatchDetail)
 }
 
-// CheckFirstMessageRunID refuses first_message.run_id of createThread for every principal (M2-19
-// design note 5): a thread created by the request has no run.
-func CheckFirstMessageRunID(runID *ids.ID) error {
-	if runID == nil {
-		return nil
+// CheckFirstMessageRunID refuses first_message.run_id and first_message.result_of_run_id of
+// createThread for every principal (M2-19 design note 5): a thread created by the request has no
+// run.
+func CheckFirstMessageRunID(runID, resultOf *ids.ID) error {
+	if runID != nil {
+		return fieldError("/first_message/run_id", FieldRunMismatch, RunMismatchDetail)
 	}
-	return fieldError("/first_message/run_id", FieldRunMismatch, RunMismatchDetail)
+	if resultOf != nil {
+		return fieldError("/first_message/result_of_run_id", FieldRunMismatch, ResultMismatchDetail)
+	}
+	return nil
+}
+
+// ResultMismatchDetail is the one detail of every run_mismatch of result_of_run_id, here and in the
+// check of runs, so the answers tell no run apart.
+const ResultMismatchDetail = "result_of_run_id does not name the ended run of the calling agent in this thread whose invocation token the request carries"
+
+// CheckResultOfRunID is the body rule of MessageCreate.result_of_run_id (CA-TEAM-RESULT) for a
+// principal and a message of kind: absent passes; otherwise the principal is an agent
+// (run_mismatch), the message a text without run_id (invalid). runs checks the run.
+func CheckResultOfRunID(principal string, kind Kind, runID, resultOf *ids.ID) error {
+	const pointer = "/result_of_run_id"
+	switch {
+	case resultOf == nil:
+		return nil
+	case principal != string(OriginAgent):
+		return fieldError(pointer, FieldRunMismatch, ResultMismatchDetail)
+	case runID != nil:
+		return fieldError(pointer, FieldInvalid, "result_of_run_id does not go together with run_id")
+	case kind != KindText:
+		return fieldError(pointer, FieldInvalid, "result_of_run_id needs kind text")
+	}
+	return nil
 }
 
 // Origin is messages.origin (09 section 3.2): set by the server, never by a client.

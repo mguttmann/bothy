@@ -499,7 +499,7 @@ func (k *Keys) rotatePurpose(ctx context.Context, p instance.Purpose) (int, erro
 	}
 	// Read before the lock: a run queued after this read cannot carry a token of a key whose window
 	// has already passed.
-	if pol.InUseSince, err = k.inUseSince(ctx, p, rows); err != nil {
+	if pol.InUseSince, err = k.inUseSince(ctx, p, rows, now); err != nil {
 		return 0, err
 	}
 	due := domain.DueTransitions(domainKeys(rows), pol, now)
@@ -514,13 +514,13 @@ func (k *Keys) rotatePurpose(ctx context.Context, p instance.Purpose) (int, erro
 }
 
 // inUseSince returns RotationPolicy.InUseSince of p: zero without a retiring key, for a purpose
-// whose tokens nothing presents after their expiry, and when no run is active.
-func (k *Keys) inUseSince(ctx context.Context, p instance.Purpose, rows []KeyRow) (time.Time, error) {
+// whose tokens nothing presents after their expiry, and when no run may present its token at now.
+func (k *Keys) inUseSince(ctx context.Context, p instance.Purpose, rows []KeyRow, now time.Time) (time.Time, error) {
 	retiring := slices.ContainsFunc(rows, func(r KeyRow) bool { return r.State == instance.KeyRetiring })
 	if p != instance.PurposeInvocation || !retiring || k.d.Use == nil {
 		return time.Time{}, nil
 	}
-	since, inUse, err := k.d.Use.InvocationKeyInUseSince(ctx)
+	since, inUse, err := k.d.Use.InvocationKeyInUseSince(ctx, now)
 	if err != nil || !inUse {
 		return time.Time{}, err
 	}

@@ -24,7 +24,9 @@ chapter 23, section 11.
 
 `make gates` runs in seven jobs at the same time, each with every toolchain, the Go, npm, uv and
 pub caches and the cache of the pinned binaries (the server tests as a matrix of shards, followed
-by `test (server coverage)` with Go alone); together they run every target of `make gates`
+by `test (server coverage)` with Go alone, the SDKs and plugins as a matrix of two parts), and in
+the shards of the Hermes adapter's suite with `test (Hermes adapter coverage)` after them, which
+need uv alone; together they run every target of `make gates`
 once for the components of the plan, the tests split by component
 (`tools/ci/tests/test_ci_parallel_gates.py`). `ci-ok` requires each of them (`tools/ci/ci_ok.py`).
 
@@ -38,8 +40,10 @@ once for the components of the plan, the tests split by component
 | `test (server coverage)` | `-o test coverage COMPONENTS=server AREAS=none` on the merged profiles of the shards | when the plan needs it |
 | `test (server contract)` | `contract-test COMPONENTS=server AREAS=none`, beside the shards | when the plan needs it |
 | `test (apps)` | `test coverage console-web-test COMPONENTS=apps AREAS=none` (Dart and JVM, then the console's browser adapter tests in Chrome) | when the plan needs it |
-| `test (SDKs and plugins)` | `test coverage` for the planned `sdk-python`, `sdk-typescript`, `plugins` with `AREAS=none` | when the plan needs it |
-| `test (Hermes adapter)` | `test coverage COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS=`: the adapter's suite alone | in the lane of the Hermes adapter only |
+| `test (SDKs and plugins, claude-code-runner)` | `test coverage` for the planned `sdk-python`, `sdk-typescript`, `plugins` with `AREAS=none PY_PROJECTS=plugins/claude-code-runner TS_PROJECTS=` | when the plan needs it |
+| `test (SDKs and plugins, others)` | the same targets with `SKIP_PROJECTS` naming the Claude Code runner and the Hermes adapter: every other project | when the plan needs it |
+| `test (Hermes adapter, shard I of N)` | `test COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS= PY_TEST_SHARD=I/N`, one job per shard of a matrix | when the plan needs it |
+| `test (Hermes adapter coverage)` | no make target: `tools/ci/py_shards.py merge` combines the coverage of the shards and applies the project's threshold | when the plan needs it |
 
 `AREAS=none` leaves the tools suite to `test (tools)`; only the tools tests that read component
 sources (the list `TOOLS_SOURCE_TESTS` of the `Makefile`) run in each test job as well. The
@@ -125,6 +129,21 @@ time (`tools/ci/flakes.py`), so a package that creeps towards its timeout shows 
 not as a killed binary that names whichever test ran last. The remedy: split it (`SPLITS`), make
 it faster, or refresh the durations when its shard was overloaded.
 
+The suite of the Hermes adapter runs in shards too (`tools/ci/py_shards.py`,
+docs/decisions.d/CI-TEST-SHARDS.md): every test file below `plugins/hermes-adapter/tests` is in
+exactly one shard, balanced by the durations in `tools/ci/py_test_timings.json`. The files are
+found on disk, so a new one runs without an entry anywhere (it weighs the median until the
+durations are refreshed). Each shard provisions a pinned Hermes of its own, and the fixture
+`world` checks at the end of every session that no test changed it, as `test_zz_integrity.py`
+does. A shard runs pytest without the coverage threshold. `test (Hermes adapter coverage)` checks
+that every shard ran and every test file ran in exactly one, combines the coverage data, applies
+`fail_under` of the project and writes the report for `sonar`. The plan lists
+`test-hermes-adapter` for all of them together (`FOLLOWS` in `tools/ci/ci_ok.py`), and one red or
+cancelled shard makes `ci-ok` red. Locally `make test` runs the suite in one run, and
+`make test COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS= PY_TEST_SHARD=1/3`
+one shard. To refresh the durations, run `tools/ci/py_shards.py timings` on the `junit.xml` files
+in the artifacts `py-shard-<I>` of a run.
+
 ## Jobs a change needs
 
 One plan decides which jobs a change needs: `tools/ci/components.py ci-plan`, the component map
@@ -140,17 +159,19 @@ host service).
 The lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md): when every file of a
 non-empty diff is under `plugins/hermes-adapter/` or is a Hermes ruling or minor
 (`docs/decisions.d/HERMES-*`, `docs/backlog/HERMES-*`), the plan of a pull request (stages `full`
-and `pr`) and of a build branch has the component `plugins` and the one conditional job
-`test (Hermes adapter)`: the adapter's suite with coverage for `sonar`, and the tools tests that
+and `pr`) and of a build branch has the component `plugins` and the one conditional job id
+`test-hermes-adapter`: the shards of the adapter's suite with their coverage for `sonar`, and the tools tests that
 read component sources (`TOOLS_SOURCE_TESTS` of the `Makefile`). It runs no other test job: not
 `test (SDKs and plugins)`, `test (adapters end to end)` or `test (tools)`. The gates, the deny list,
 `sonar` and `ci-ok` run as on every change. One file outside the lane, an empty diff, the merge
-queue, a push to `main`, a manual run and a release keep the plans below, which never list
-`test (Hermes adapter)` (`HERMES_ADAPTER_LANE` in `tools/ci/components.py`).
+queue, a push to `main`, a manual run and a release keep the plans below, which list
+`test-hermes-adapter` beside `test (SDKs and plugins)` (`HERMES_ADAPTER_LANE` in
+`tools/ci/components.py`).
 
 | Jobs | Run when the change touches |
 |---|---|
-| `test (server)` (all shards, `test (server coverage)` and `test (server contract)`), `test (apps)`, `test (SDKs and plugins)` | their component in the component map (`server`; `apps`; `sdk-python`, `sdk-typescript` or `plugins`) |
+| `test (server)` (all shards, `test (server coverage)` and `test (server contract)`), `test (apps)`, `test (SDKs and plugins)` (both parts) | their component in the component map (`server`; `apps`; `sdk-python`, `sdk-typescript` or `plugins`) |
+| `test (Hermes adapter)` (all shards and `test (Hermes adapter coverage)`) | the component `sdk-python` or `plugins`; the lane above |
 | `apps (macOS)`, `apps (iOS)`, `apps (iOS minimum)`, `apps (Windows)`, `apps (Android API 26)`, `apps (Android API 36)` | `apps/`, `packages/` (with the native code of the members), the root `pubspec.yaml` (Flutter pin) or `pubspec.lock`; the Android jobs only in the public phase. Other inputs of the component `apps` (`design/`, the SLO generator, `analysis_options.yaml`, `tools/arch-check/`) feed the Dart gates and committed generated files under `packages/`, which `test (apps)` checks |
 | `postgres-image (amd64)`, `postgres-image (arm64)` | what `bothy-postgres` is built and tested from: `services/server/images/bothy-postgres/`, `internal/`, `cmd/bothy-backupd/`, `migrations/`, `migrations.sha256`, `test/postgresimage/`, `go.mod`, `go.sum`, `VERSION` and `.golangci.yml` under `services/server/` |
 | `desktop trial (macOS)`, `desktop trial (Windows)` | the release steps of the desktop app (brief M7-12): `apps/distribution/`, `tools/distribution/` (but `hostdist.py` and its test), `apps/client/Makefile`, `.github/workflows/release.yml`, the branding tool and example, `apps/client/lib/app/branding.dart` (the version the app reports, which the trials check in the built app), and the runner files they package or sign (`DISTRIBUTION_FILES` in `tools/ci/components.py`); never for a shared input alone and never on `main`, because each builds the app twice on its own runner (docs/decisions.d/M7-12.md) |
@@ -159,7 +180,7 @@ queue, a push to `main`, a manual run and a release keep the plans below, which 
 | `test (adapters end to end)` | the component `sdk-python` or `plugins` (both own `services/server/`, so a server change runs it): `make adapters-e2e`, the end-to-end suites of the Hermes adapter and the Claude Code runner against the server of this tree (pytest marker `e2e`, left out of `make test`; docs/decisions.d/HERMES-E2E-REAL-SERVER.md), then `make runner-real-cli`, level one of the real-CLI suite (contract checks and background sessions of the Claude Code CLI version the runner runs with against the local stand-in for the API), free and CI only (docs/decisions.d/FIX-RUNNER-BG-NO-PROMPT.md), then `make computer-e2e` (CU-T24); a change of the computer use code of the host service, of `bothy-computer-mcp`, of the Linux test backend or of the test host image also selects the job (`COMPUTER_E2E_PREFIXES` in `tools/ci/components.py`, CU-06) |
 | `console-e2e` | the build context of the server image (`services/server/Dockerfile.dockerignore`: `api/`, `cmd/`, `internal/`, `migrations/`, `test/smoke/`, `go.mod`, `go.sum`, `VERSION` and the Dockerfile under `services/server/`; `apps/console/`, `packages/`, the root `pubspec.yaml`, `pubspec.lock` and `analysis_options.yaml`) or the Compose stack of the test (`infra/compose/compose.yaml`, `compose.smoke.yaml`, `compose.console-e2e.yaml`, `smoke.env`, `console-e2e.env` and `console-e2e/` under `infra/compose/test/`) |
 
-Every job but the desktop, phone and host trials and `test (Hermes adapter)` runs on a push to `main`, on a manual run, for an empty
+Every job but the desktop, phone and host trials runs on a push to `main`, on a manual run, for an empty
 diff and when a shared input changes. The trials run only in a pull request or merge group whose
 diff touches their files; the plan of a release tag leaves them out too, so the proof of the
 release steps is as old as the last change of these files (plan row V3-42). A shared

@@ -165,8 +165,8 @@ in DM channels.
    automatically (05, section 2.3 item 4; R-AZ-13).
 3. Agents never trigger by themselves. Their messages have `origin = 'agent'` (guard rule SR4).
 4. Agents perform no step-up actions (R-AZ-03).
-5. Agents implicitly have all scopes except `users:read` and `costs:reconcile` (05, section
-   2.6); their limit is the grants and the operator rule.
+5. Agents implicitly have all scopes except `users:read`, `costs:reconcile` and `cloud:report`
+   (05, section 2.6); their limit is the grants and the operator rule.
 6. If an agent acts within a run, the acting-for binding (SR9) applies in addition.
 
 ### 2.10 Apps
@@ -349,6 +349,24 @@ values (R-AZ-38).
 | `computer.device.disable` | switch the enablement of a host off | host | an active owner in a session | yes | no | yes | no | `rl.admin` | write | CU-04 |
 | `computer.terminate` | every end of a computer session by the server or the host | computer_session | `system` | no | no | yes | no | none | write | CU-04 |
 
+### 2.16 Cloud agents
+
+Normative together with [28-cloud-agents.md](28-cloud-agents.md), sections 16 and 17; the actions are
+in [05-actions.md](05-actions.md) 4.15.
+
+1. Switches, wishes, accounts, sessions and the log belong to the active owners of the instance, in
+   a session. There is no grant and no capability for them, and no member of a channel sees that it
+   has a switch. A personal token, an agent and an app get `403 forbidden`; for the switch of a
+   channel or thread they cannot read, they get `404`, as everybody does (R-AZ-01).
+2. A step-up is needed to switch, remove, sign in or add an account and to enter the code of a sign-in:
+   they change which login the machines use. The other actions need none: they pause, stop, limit or
+   place work, let a message be sent again, and open nothing.
+3. The agent of a run reads the place of that run (`cloud.run_place.read`), nothing else.
+4. `cloud.report.submit`, `cloud.run.read` and `cloud.account_task.take` are for an app with the granted
+   scope `cloud:report`. The scope opens no other action, and an owner cannot use the three. The code
+   of a sign-in goes only to the app that sent its link; for every other one the task is `404`. `cloud.run.read` answers `404` for
+   every run that no active owner triggered, so the app cannot tell the runs of others from none.
+
 ## 3. Principal context
 
 `authorize` receives not just an ID, but the verified context of the request. The
@@ -419,7 +437,7 @@ reveals nothing (never with `404`).
 | `run_active` | `forbidden` | model command during an active run (05 `command.invoke`); also `interaction.create` on a component without run while the card's agent has an active run in the thread, which would need a second run (R-DM-14, [09-agents.md](09-agents.md) section 11.2, M2-15); problem code `agent_invocation_denied` with `reason` |
 | `billing_mode_mismatch` | `invariant_violation` | `run.start` with a reported mode not equal to the configured mode (I3); problem code `billing_mode_mismatch` (`409`) |
 | `tool_class_mismatch` | `invariant_violation` | the adapter reports a higher tool class than the token; problem code `tool_class_mismatch` (`409`) |
-| `invocation_token_invalid` | `forbidden` | invocation token invalid, expired, not the current one, or consumed (`run.start`, `run.token.renew`); `reason` `expired`, `superseded` or `invalid` ([09-agents.md](09-agents.md), section 4.5); also every request with `Invocation-Token` (SR9), with `reason` `invalid` (token, run, agent or person wrong, or the header repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the run of the token has ended) |
+| `invocation_token_invalid` | `forbidden` | invocation token invalid, expired, not the current one, or consumed (`run.start`, `run.token.renew`); `reason` `expired`, `superseded` or `invalid` ([09-agents.md](09-agents.md), section 4.5); also every request with `Invocation-Token` (SR9), with `reason` `invalid` (token, run, agent or person wrong, or the header repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the run of the token has ended; the one exception is the result of that run, SR9) |
 | `import_not_running` | `forbidden` | `import.apply` without a running source or with a target outside its channels |
 | `malware_detected` | no `authorize` result | reason of the audit entry for `file.upload` on a malware finding ([12-files.md](12-files.md), section 5.2) |
 | `component_inactive` | `forbidden` | component used, expired or deactivated; also a component whose run has ended, and a component of an app without an active installation, without `components:write` or without `write` on the channel (M2-25). Answered `409 component_used` without the reason, which stays in the audit, so a lost race answers the same whether `authorize` or the single-use lock decided it (09 section 11.2, M2-15) |
@@ -537,7 +555,10 @@ resource is the run's thread and, for a resource of kind `run`, the resource is 
 for every other action it is true (fail closed). In delivery mode (`authorize.Delivery(ctx)`, the
 REST poll and the gateway delivery to an agent consumer) decisions and `Scope` ignore `acting_for`,
 because an agent consumer receives by its own grants (8.1 row "Agent consumers"); the filter mode
-(`authorize.Filter(ctx)`) stays bound. `Scope` with status `invalid` or `run_inactive` returns the
+(`authorize.Filter(ctx)`) stays bound. The one request that the token of an ended run opens beside
+these, `createMessage` with the result of that run (SR9), is no case of the pseudo code: the operation
+checks token, run and thread first and then asks without `acting_for`, as for a request without the
+header. `Scope` with status `invalid` or `run_inactive` returns the
 same `invocation_token_invalid` decision.
 
 While a view is stored on a console session, `access.view_as.end`, `auth.logout` and
@@ -908,9 +929,14 @@ invalid, because SR9 binds a run. An active run (`queued`, `running`, `waiting_i
 ended one answers `invocation_token_invalid` with `reason: run_inactive`, every other failure
 `reason: invalid`, also for the header sent by a principal that is not an agent. Expiry and the
 currency of the `jti` are not checked: a run outlives `agent.invocation_token_ttl` (its signing key
-stays published until it ends, [09-agents.md](09-agents.md) section 4.5), the binding
+stays published while its token or a result may still come, [09-agents.md](09-agents.md) section 4.5), the binding
 always intersects with the run's triggering person, and the token never adds a right, so a leaked or older token gives its
-holder nothing the agent token alone would not give (docs/DECISIONS.md D-M2-14-3). The exceptions
+holder nothing the agent token alone would not give (docs/DECISIONS.md D-M2-14-3). One request takes the token of an ended run: `createMessage` whose `result_of_run_id` names exactly the
+run of the token and whose thread is the thread of that run (CA-TEAM-RESULT). It is decided with the
+rights of the agent alone, like a reply in the own thread, and the message is linked to the run (03
+`run_answers`), at most 9 days after its end and never for a run that was stopped (09 4.7). So for
+that time the token of an ended run still lets its agent speak for the persons who fed the run, in
+its thread only; it is no right on any other request. The exceptions
 above hold only for the own thread and run: the resolved thread of the resource is the run's
 thread, and for a resource of kind `run` it is the run itself, so `run.finish` of an earlier run in
 the same thread is bound; `run.start` and `run.token.renew` are not bound at all, every other action
@@ -1559,6 +1585,8 @@ DM between Alex and Sam. The clock is controllable in tests.
 | AZ-M66 | Runner agent in Alex's ended run | desktop R1 enabled | `computer.open` | run `completed` | `invocation_token_invalid` `run_inactive` |
 | AZ-M67 | Owner | computer session of another owner's run | `computer.stop` | | `allow`, session ends `stopped_by_user` |
 | AZ-M68 | Runner agent in Alex's run that took a follow-up of Sam | desktop R1 enabled | `computer.open` | `run_feeders` names Sam with `followup` | `forbidden` `computer_not_owner_run`; Sam's later follow-up is not delivered and Sam's interaction is refused while a session is open; a `context` row naming Sam does not refuse |
+| AZ-M69 | Lotse with the token of an owner's ended run | thread of that run | `message.create` | `result_of_run_id` names that run | `allow` with the rights of Lotse alone, linked to the run (SR9) |
+| AZ-M70 | Lotse with the token of an owner's ended run | another thread, or the same without `result_of_run_id` | `message.create` | | `invocation_token_invalid` `run_inactive` |
 
 ### 11.2 Required tests
 
@@ -1596,6 +1624,7 @@ DM between Alex and Sam. The clock is controllable in tests.
 | R-RE-12 | Built-in agents get no permission of their own: owner actions with step-up to create, edit and re-host them, an owner-only interview, a hosted token only for the hosting runner, and SR2 for a definition with a `stdio` MCP server (2.13, addendum of 2026-11-06). | An agent with tools runs with the host user's rights, which is an owner decision today; a definition must not widen what its class allows ([26-builtin-agents.md](26-builtin-agents.md), ADR 0076). |
 | R-RE-13 | Wake-ups act with the rights of the person of their source run at each check; autonomous inputs need an owner or the channel switch, `command` needs `host` and `pr_checks` an owner, each checked again before every host execution (2.14, addendum of 2026-11-06). | A wake-up runs long after its person acted; rights checked only at creation would outlive a revocation. |
 | R-RE-14 | Computer use has no grant and no capability; SR13 allows it only in an active `host` run that an active owner started with an own message, on a desktop of that owner enabled at the machine; stop and disable are open to every owner without step-up (addendum of 2026-11-26). | OR-1 makes the owner's order the consent; a grant would give a desktop to someone the owner never asked; stopping is the safe direction. |
+| R-RE-15 | The cloud agents have no grant: owner in a session, the agent of the run for its place, and one app scope for the report. | The accounts are personal; a grant on a channel must not show what they do. |
 
 ## 13. Alignment with the core contract
 

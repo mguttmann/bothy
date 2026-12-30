@@ -144,6 +144,10 @@ func messageCmd(b rest.MessageCreate) messaging.CreateMessageCmd {
 		r := ids.ID(*b.RunId)
 		cmd.RunID = &r
 	}
+	if b.ResultOfRunId != nil {
+		r := ids.ID(*b.ResultOfRunId)
+		cmd.ResultOfRunID = &r
+	}
 	if b.MentionIds != nil {
 		cmd.MentionIDs = idList(*b.MentionIds)
 	}

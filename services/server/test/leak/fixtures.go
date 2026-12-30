@@ -3,11 +3,13 @@
 package leak
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/test/harness"
@@ -82,6 +84,10 @@ var Fixtures = map[string]ParamFixture{
 	// A privacy request of Sam about Sam (M7-06): neither Alex nor Lotse is the person or an owner
 	// (05 gdpr.request.read and gdpr.export.download: self or owner).
 	"request_id": extraFixture(func(e *Extras) string { return e.RequestID }),
+	// An account and a cloud session a service reported (28 17.1, 17.2): neither Alex nor Lotse is an
+	// owner (05 cloud.account.read, cloud.session.read).
+	"account_id":       extraFixture(func(e *Extras) string { return e.CloudAccountID }),
+	"cloud_session_id": extraFixture(func(e *Extras) string { return e.CloudSessionID }),
 }
 
 // isHuman reports whether r is one of the people of w.
@@ -115,6 +121,8 @@ type Extras struct {
 	ImportID string
 	// RequestID is a rectification request of Sam about Sam (M7-06).
 	RequestID string
+	// CloudAccountID and CloudSessionID are what PrepareCloud reports (CA-18).
+	CloudAccountID, CloudSessionID string
 }
 
 // extrasWebhookHost is the host of the webhook subscription of the Extras; the server must allow it
@@ -192,6 +200,56 @@ func PrepareExtras(tb testing.TB, w *harness.World) *Extras {
 	}}, http.StatusCreated))
 	extras.Store(w, e)
 	return e
+}
+
+// PrepareCloud reports one account and one cloud session to the server at publicURL as an app with
+// the scope cloud:report (submitCloudReport, 28 section 17.5); their ids become
+// Extras.CloudAccountID and Extras.CloudSessionID.
+func PrepareCloud(tb testing.TB, publicURL string, w *harness.World, e *Extras) {
+	tb.Helper()
+	app := createdID(tb, harness.MustDo(tb, w.Owner, harness.Request{Method: http.MethodPost, Path: "/apps", Body: map[string]any{
+		"manifest": map[string]any{
+			"schema_version": 1, "slug": "leak-cloud", "name": "Leak cloud service", "description": "Reports for the owner.",
+			"publisher": "Example Org", "version": "1.0.0", "min_api_version": "0.1",
+			"scopes": map[string]any{"required": []string{"cloud:report"}, "optional": []string{}},
+		},
+		"granted_scopes": []string{"cloud:report"}, "reason": "leak test",
+	}}, http.StatusCreated))
+	now := time.Now().UTC()
+	var token struct {
+		Secret string `json:"secret"`
+	}
+	harness.MustDo(tb, w.Owner, harness.Request{Method: http.MethodPost, Path: "/principals/" + app + "/tokens", Body: map[string]any{
+		"name": "Service", "expires_at": now.Add(24 * time.Hour).Format(time.RFC3339),
+	}}, http.StatusCreated).JSON(tb, &token)
+	account, session := ids.New().String(), ids.New().String()
+	raw, err := json.Marshal(map[string]any{
+		"accounts": []any{map[string]any{"id": account, "label": "Example account", "cloud_enabled": true, "local_login": "none",
+			"local_login_since": now.Format(time.RFC3339)}},
+		"sessions": []any{map[string]any{"id": session, "state": "working", "account_id": account, "changed_at": now.Format(time.RFC3339)}},
+	})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	rq, err := http.NewRequestWithContext(tb.Context(), http.MethodPost, publicURL+"/api/v1/cloud/reports", bytes.NewReader(raw))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	rq.Header.Set("Authorization", "Bearer "+token.Secret)
+	rq.Header.Set("Content-Type", "application/json")
+	rq.Header.Set("Idempotency-Key", ids.New().String())
+	resp, err := http.DefaultClient.Do(rq)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var answer struct {
+		Skipped []any `json:"skipped"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil || resp.StatusCode != http.StatusOK || len(answer.Skipped) != 0 {
+		tb.Fatalf("leak: submitCloudReport: %d %v %v", resp.StatusCode, answer, err)
+	}
+	e.CloudAccountID, e.CloudSessionID = account, session
 }
 
 // uploadOfSam announces an upload of Sam in Marketing/Kampagnen (G-2 gives Sam trigger and upload

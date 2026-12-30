@@ -237,6 +237,14 @@ components:
     in: [internal/stats/app, internal/stats/app/**]
   stats-adapters:
     in: [internal/stats/adapters/**]
+  cloud:
+    in: [internal/cloud]
+  cloud-domain:
+    in: [internal/cloud/domain, internal/cloud/domain/**]
+  cloud-app:
+    in: [internal/cloud/app, internal/cloud/app/**]
+  cloud-adapters:
+    in: [internal/cloud/adapters/**]
   notify:
     in: [internal/notify]
   notify-domain:
@@ -302,7 +310,7 @@ deps:
   platform-testkit:
     mayDependOn: [platform-testkit, kernel-ports]
   wire:
-    mayDependOn: [wire, instance, instance-domain, instance-app, instance-adapters, billing, billing-domain, billing-app, billing-adapters, audit, audit-domain, audit-app, audit-adapters, authz, authz-domain, authz-app, authz-adapters, identity, identity-domain, identity-app, identity-adapters, chat, chat-domain, chat-app, chat-adapters, agents, agents-domain, agents-app, agents-adapters, files, files-domain, files-app, files-adapters, messaging, messaging-domain, messaging-app, messaging-adapters, status, status-domain, status-app, status-adapters, terminal, terminal-domain, terminal-app, terminal-adapters, runs, runs-domain, runs-app, runs-adapters, search, search-domain, search-app, search-adapters, importer, importer-domain, importer-app, importer-adapters, privacy, privacy-domain, privacy-app, privacy-adapters, sync, sync-domain, sync-app, sync-adapters, stats, stats-domain, stats-app, stats-adapters, notify, notify-domain, notify-app, notify-adapters, apps, apps-domain, apps-app, apps-adapters, gateway, gateway-domain, gateway-app, gateway-adapters, platform-buildinfo, platform-config, platform-egress, platform-health, platform-httpserver, platform-jobs, platform-jsoncanon, platform-lifecycle, platform-otel, platform-pg, platform-ratelimit, platform-secrets, platform-testkit, kernel-ports, api, migrations]
+    mayDependOn: [wire, instance, instance-domain, instance-app, instance-adapters, billing, billing-domain, billing-app, billing-adapters, audit, audit-domain, audit-app, audit-adapters, authz, authz-domain, authz-app, authz-adapters, identity, identity-domain, identity-app, identity-adapters, chat, chat-domain, chat-app, chat-adapters, agents, agents-domain, agents-app, agents-adapters, files, files-domain, files-app, files-adapters, messaging, messaging-domain, messaging-app, messaging-adapters, status, status-domain, status-app, status-adapters, terminal, terminal-domain, terminal-app, terminal-adapters, runs, runs-domain, runs-app, runs-adapters, search, search-domain, search-app, search-adapters, importer, importer-domain, importer-app, importer-adapters, privacy, privacy-domain, privacy-app, privacy-adapters, sync, sync-domain, sync-app, sync-adapters, stats, stats-domain, stats-app, stats-adapters, cloud, cloud-domain, cloud-app, cloud-adapters, notify, notify-domain, notify-app, notify-adapters, apps, apps-domain, apps-app, apps-adapters, gateway, gateway-domain, gateway-app, gateway-adapters, platform-buildinfo, platform-config, platform-egress, platform-health, platform-httpserver, platform-jobs, platform-jsoncanon, platform-lifecycle, platform-otel, platform-pg, platform-ratelimit, platform-secrets, platform-testkit, kernel-ports, api, migrations]
   cmd:
     mayDependOn: [cmd, wire, platform-buildinfo, platform-config, platform-egress, platform-health, platform-httpserver, platform-jobs, platform-jsoncanon, platform-lifecycle, platform-otel, platform-pg, platform-ratelimit, platform-secrets, platform-testkit, kernel-ports, api, migrations]
     canUse: [v-yaml, v-jsonschema]
@@ -464,6 +472,15 @@ deps:
   stats-adapters:
     mayDependOn: [stats-adapters, stats, stats-app, stats-domain, kernel-ports, platform-buildinfo, platform-config, platform-egress, platform-health, platform-httpserver, platform-jobs, platform-jsoncanon, platform-lifecycle, platform-otel, platform-pg, platform-ratelimit, platform-secrets, platform-testkit, api, chat, agents, messaging, runs, billing, files, apps, notify]
     canUse: [v-otel, v-pgx]
+  cloud:
+    mayDependOn: [cloud, kernel-ports]
+  cloud-domain:
+    mayDependOn: [cloud-domain]
+  cloud-app:
+    mayDependOn: [cloud-app, cloud, cloud-domain, kernel-ports]
+  cloud-adapters:
+    mayDependOn: [cloud-adapters, cloud, cloud-app, cloud-domain, kernel-ports, platform-buildinfo, platform-config, platform-egress, platform-health, platform-httpserver, platform-jobs, platform-jsoncanon, platform-lifecycle, platform-otel, platform-pg, platform-ratelimit, platform-secrets, platform-testkit, api]
+    canUse: [v-pgx]
   notify:
     mayDependOn: [notify, kernel-ports]
   notify-domain:

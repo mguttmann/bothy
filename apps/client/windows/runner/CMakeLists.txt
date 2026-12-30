@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "main.cpp"
   "rich_clipboard.cpp"
+  "tray_panel.cpp"
   "utils.cpp"
   "webauthn_bridge.cpp"
   "win32_window.cpp"

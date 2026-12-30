@@ -346,11 +346,13 @@ func TestPost_AnsweredWritesMessage(t *testing.T) {
 	}
 }
 
-// TestPost_ReplyWithCard: a card reply keeps its components, the definition as raw JSON.
+// TestPost_ReplyWithCard: a card reply keeps its components, the definition as raw JSON, and its run members.
 func TestPost_ReplyWithCard(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, options{})
-	body := `{"client_msg_id":"` + ids.New().String() + `","kind":"card","content_md":"New ticket","components":[` +
+	run, ended := ids.New(), ids.New()
+	body := `{"client_msg_id":"` + ids.New().String() + `","kind":"card","content_md":"New ticket","run_id":"` + run.String() +
+		`","result_of_run_id":"` + ended.String() + `","components":[` +
 		`{"custom_id":"close","type":"button","definition":{"label":"Close"},"single_use":true,"restricted_to":"owner"}]}`
 	w.app.Respond(fakeapp.Response{Body: []byte(body)})
 	if out, err := w.post(t, ids.New()); err != nil || !out.Answered {
@@ -359,6 +361,10 @@ func TestPost_ReplyWithCard(t *testing.T) {
 	cmd := w.creator.Calls()[0].cmd
 	if cmd.Kind == nil || *cmd.Kind != "card" || len(cmd.Components) != 1 {
 		t.Fatal("card members lost")
+	}
+	// The create path refuses both run members for an app, so they have to reach it.
+	if cmd.RunID == nil || *cmd.RunID != run || cmd.ResultOfRunID == nil || *cmd.ResultOfRunID != ended {
+		t.Fatal("run members lost")
 	}
 	c := cmd.Components[0]
 	if c.CustomID != "close" || c.Type != "button" || string(c.Definition) != `{"label":"Close"}` || c.SingleUse == nil || !*c.SingleUse ||

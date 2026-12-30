@@ -30,6 +30,7 @@ from typing import Any
 from bothy_sdk.context import RenderedContext
 from bothy_sdk.message_format import MESSAGE_FORMAT_RULES, MESSAGE_FORMAT_TITLE
 
+from claude_code_runner.cloudorders import CLOUD_PROMPT
 from claude_code_runner.computer import computer_prompt
 
 __all__ = ["RUNNER_PROMPT", "context_items", "system_prompt", "user_line"]
@@ -54,6 +55,7 @@ def system_prompt(  # noqa: PLR0913 - the parts of the prompt, all keywords
     computer_use: bool = False,
     owner_trust: bool = False,
     computer_desktops: Sequence[Mapping[str, Any]] | None = None,
+    cloud_agents: bool = False,
 ) -> str:
     """Return the content of the system prompt file of one turn.
 
@@ -73,6 +75,8 @@ def system_prompt(  # noqa: PLR0913 - the parts of the prompt, all keywords
             keeps secrets out of replies.
         computer_desktops: The desktops the runner listed at the start of the run; with
             ``computer_use`` they end the section ``## Computer use`` (`computer_prompt`).
+        cloud_agents: The run has the tool ``bothy_cloud`` (docs/spec/28-cloud-agents.md 19): the
+            section ``## Cloud agents`` (`claude_code_runner.cloudorders.CLOUD_PROMPT`).
 
     Returns:
         The text; it never contains a context element.
@@ -86,6 +90,8 @@ def system_prompt(  # noqa: PLR0913 - the parts of the prompt, all keywords
     text += f"\n## {MESSAGE_FORMAT_TITLE}\n\n{MESSAGE_FORMAT_RULES}\n"
     if computer_use:
         text += "\n" + computer_prompt(computer_desktops)
+    if cloud_agents:
+        text += "\n" + CLOUD_PROMPT
     if channel_prompt.strip():
         text += "\n## Channel prompt\n\n" + channel_prompt.strip() + "\n"
     return text
@@ -103,16 +109,17 @@ def context_items(rendered: RenderedContext) -> list[str]:
     return [rendered.system, rendered.trigger]
 
 
-def user_line(items: Sequence[str]) -> tuple[str, str]:
+def user_line(items: Sequence[str], line_uuid: str | None = None) -> tuple[str, str]:
     """Build one stdin line of type ``user`` (M2-35 builds follow-up lines with it).
 
     Args:
         items: The text items in order.
+        line_uuid: The ``uuid`` of a line stored before; a new one without it.
 
     Returns:
         The JSON line without a line break and its ``uuid`` (to ignore the echo).
     """
-    ident = str(uuid.uuid4())
+    ident = line_uuid or str(uuid.uuid4())
     doc = {
         "type": "user",
         "uuid": ident,

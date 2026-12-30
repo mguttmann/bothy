@@ -16,7 +16,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from adapter_kit import FakeRuntime, Rig, captured_logs, card_script, rig
+from adapter_kit import FakeRuntime, Rig, captured_logs, card_script, noted, rig
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage, FakeServer
 from bothy_sdk.testing.faults import Fault
@@ -504,6 +504,31 @@ async def test_an_open_preview_of_a_run_that_did_not_complete_is_never_posted(
     assert r.fake.messages == []
 
 
+async def test_an_answer_to_a_followup_is_not_the_first_answer_of_the_request(
+    tmp_path: Path,
+) -> None:
+    """The member who asked still gets the notice when the run ends with the silent reply."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        ev = rt.events
+        ev.on_turn_started(turn.thread_id)
+        ev.on_followup_read(turn.thread_id)
+        ev.on_model_reply(turn.thread_id, 1, "Half done, @dev waits.")
+        assert not ev.on_interim(turn.thread_id, "Half done, @dev waits.", marked=True)
+        await ev.on_answer(turn.thread_id, "Half done, @dev waits.", None)
+        ev.on_model_reply(turn.thread_id, 0, SILENT_REPLY)
+        await ev.on_answer(turn.thread_id, SILENT_REPLY, None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+    answer, last = (m["content_md"] for m in r.fake.messages)
+    assert answer == "Half done, dev waits."
+    assert not is_silent_reply(last)
+    assert "@" not in last
+
+
 # ---- follow-ups ---------------------------------------------------------------------------------
 
 
@@ -542,7 +567,7 @@ async def test_member_followup_is_labelled_owner_followup_steered_as_today(
     handle = "dev" if start == "team" else "texter"
     assert rt.steered == [
         (triggered.thread_id, f"{member_label(handle)}\n\napprove the deploy", member),
-        (triggered.thread_id, "Yes, go on", owner),
+        (triggered.thread_id, noted("Yes, go on"), owner),
     ]
 
 

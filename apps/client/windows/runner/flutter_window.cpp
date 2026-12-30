@@ -14,8 +14,8 @@
 #include "webauthn_bridge.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
-                             std::optional<std::string> link)
-    : project_(project) {
+                             std::optional<std::string> link, bool hidden)
+    : project_(project), hidden_(hidden) {
   if (link) {
     pending_links_.push_back(*link);
   }
@@ -99,11 +99,12 @@ bool FlutterWindow::OnCreate() {
         webauthn_bridge::Handle(GetHandle(), call, std::move(result));
       });
   desktop_ = std::make_unique<DesktopShell>(flutter_controller_->engine()->messenger(),
-                                            GetHandle());
+                                            GetHandle(), hidden_);
+  tray_panel_ = std::make_unique<TrayPanel>(flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (!hidden_) this->Show();
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -118,6 +119,7 @@ void FlutterWindow::OnDestroy() {
   deep_links_ = nullptr;
   clipboard_ = nullptr;
   webauthn_ = nullptr;
+  tray_panel_ = nullptr;
   desktop_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
