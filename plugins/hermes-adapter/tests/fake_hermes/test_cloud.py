@@ -17,6 +17,7 @@ from uuid import UUID
 
 import pytest
 import yaml
+from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fake_cloud import FakeCloud
 from fake_hermes_kit import (
     PLATFORM_KEY,
@@ -162,6 +163,70 @@ async def test_orders_of_a_run_of_the_owner(world: HermesWorld) -> None:
         assert "The cloud session works" in results
         assert "Refused (unknown_repository)" in results
         assert len(_posted(rig)) == 1  # the stopped order leaves no second message
+
+
+# CA-T158
+async def test_a_team_run_that_a_member_started_orders_and_hands_on(world: HermesWorld) -> None:
+    """The run waits for its order, reads the result and mentions the member only then."""
+    script = [
+        ScriptTurn(tool_calls=(_use("start", **ORDER),)),
+        ScriptTurn(tool_calls=(_use("status", wait=True),), hold="ordered"),
+        ScriptTurn(tool_calls=(_use("result", order=FIRST),)),
+        ScriptTurn(text=("Reviewed. @dev please merge.",)),
+    ]
+    async with hermes_rig(
+        world,
+        script,
+        start=False,
+        tool_class="host",
+        billing_mode="personal",
+        profile=Profile(**PERSONAL),
+    ) as rig:
+        cloud = _service(rig)
+        try:
+            await _start(rig, cloud)
+            members = [
+                {
+                    "member_id": str(uuid7()),
+                    "handle": handle,
+                    "agent_id": str(agent),
+                    "home_channel_id": str(rig.fake.world.channel_id),
+                }
+                for handle, agent in (
+                    ("qa", rig.fake.world.lotse.id),
+                    ("dev", rig.fake.world.texter.id),
+                )
+            ]
+            run = await rig.fake.trigger(
+                "@qa please review the branch",
+                trigger_kind="team",
+                author="texter",
+                authority="alex",
+                team={
+                    "channel_id": str(uuid7()),
+                    "member_id": members[0]["member_id"],
+                    "handle": "qa",
+                    "source": "member",
+                    "source_handle": "dev",
+                    "addressed": True,
+                    "members": members,
+                },
+            )
+            await asyncio.to_thread(rig.model.wait_held, "ordered")
+            assert [order["run"] for order in cloud.orders] == [str(run.run_id)], _results(rig)
+            cloud.end(FIRST, report="# The finding")
+            rig.model.release("ordered")
+            await _until(rig, "the end of the run", lambda: rig.finished(run.run_id))
+            assert rig.fake.run_state(run.run_id).state == "completed", gateway_log(rig)
+        finally:
+            cloud.stop()
+        assert "In a team channel wait until every order" in json.dumps(rig.model.raw)
+        assert "# The finding" in _results(rig)
+        answers = [
+            m["content_md"] for m in rig.fake.messages if "Reviewed." in str(m["content_md"])
+        ]
+        assert answers == ["Reviewed. @dev please merge."]
+        assert _posted(rig) == []  # the run has read it
 
 
 # CA-T158

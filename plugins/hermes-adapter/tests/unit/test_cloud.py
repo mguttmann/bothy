@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 import tempfile
 import time
@@ -21,16 +22,24 @@ from uuid import UUID, uuid4
 
 import pytest
 from adapter_kit import FakeRuntime, MemoryBridge, Rig, rig
+from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fake_cloud import FakeCloud
 
 from bothy_hermes_adapter import cloud as cloud_module
-from bothy_hermes_adapter.cloud import Caller, Cloud, cloud_problem, hermes_tools
+from bothy_hermes_adapter.cloud import (
+    CLOUD_INSTRUCTIONS,
+    Caller,
+    Cloud,
+    cloud_problem,
+    hermes_tools,
+)
 from bothy_hermes_adapter.config import ConfigError, load_settings
 from bothy_hermes_adapter.defaults import COMPUTER_TOOLSET
 from bothy_hermes_adapter.entry import cloud_schemas, computer_schemas
 from bothy_hermes_adapter.handler import _own_message
 from bothy_hermes_adapter.installer import check
 from bothy_hermes_adapter.runtime import ResolvedCredential, TurnOutcome, TurnRequest
+from bothy_hermes_adapter.team import NOTICE_MARK, SILENT_REPLY
 
 pytestmark = pytest.mark.anyio
 
@@ -67,6 +76,7 @@ class _Runs:
         self.steps: list[tuple[str, dict[str, Any]]] = []
         self.gate = asyncio.Event()
         self.outcome = TurnOutcome.COMPLETED
+        self.answer = "Done."
         self.caller: Caller | None = None
 
     async def script(self, turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
@@ -82,7 +92,7 @@ class _Runs:
                 self.said.append(await called)
         await self.gate.wait()
         if self.outcome is TurnOutcome.COMPLETED:
-            await rt.events.on_answer(turn.thread_id, "Done.", str(turn.message_id))
+            await rt.events.on_answer(turn.thread_id, self.answer, str(turn.message_id))
         return self.outcome
 
 
@@ -122,6 +132,33 @@ def _posted(r: Rig) -> list[str]:
     bodies = [request.json for request in r.requests("createMessage")]
     texts = [str(body.get("content_md")) for body in bodies if isinstance(body, dict)]
     return [text for text in texts if text.startswith("Cloud order")]
+
+
+async def _team_run(r: Rig, source: str = "member", **over: Any) -> Any:
+    """A run of the team channel: ``@dev`` or the owner asks this agent, ``@qa``."""
+    world = r.fake.world
+    own, dev = (
+        {
+            "member_id": str(uuid7()),
+            "handle": handle,
+            "agent_id": str(agent),
+            "home_channel_id": str(world.channel_id),
+        }
+        for handle, agent in (("qa", world.lotse.id), ("dev", world.texter.id))
+    )
+    team = {
+        "channel_id": str(uuid7()),
+        "member_id": own["member_id"],
+        "handle": "qa",
+        "source": source,
+        "addressed": True,
+        "members": [own, dev],
+    }
+    if source == "member":
+        team["source_handle"] = "dev"
+    author = "texter" if source == "member" else "robin"
+    given = {"trigger_kind": "team", "author": author, "authority": "robin", "team": team, **over}
+    return await r.fake.trigger("@qa please review the branch", **given)
 
 
 # ---- what Hermes gets ----------------------------------------------------------------------------
@@ -199,6 +236,49 @@ async def test_only_a_personal_run_of_a_message_may_call(
         await r.until(lambda: r.finished(triggered.run_id))
 
 
+# CA-T154
+@pytest.mark.parametrize("source", ["owner", "member"])
+async def test_a_team_run_of_the_holder_may_call(
+    tmp_path: Path, service: FakeCloud, source: str
+) -> None:
+    """Started by the owner's message or by a member's input on the owner's authority."""
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await _team_run(r, source)
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert runs.caller is not None
+        assert (runs.caller.run, runs.caller.thread) == (triggered.run_id, triggered.thread_id)
+        [order] = service.orders
+        assert order["run"] == str(triggered.run_id)
+        assert r.handler.cloud_caller(triggered.thread_id) is None  # it has ended
+
+
+# CA-T154
+async def test_a_team_run_outside_the_personal_mode_may_not_call(
+    tmp_path: Path, service: FakeCloud
+) -> None:
+    runs = _Runs(service)
+    runs.gate.set()
+    async with rig(tmp_path, runtime=FakeRuntime(script=runs.script), background_settle=0.2) as r:
+        r.handler.cloud = object()  # type: ignore[assignment]
+        triggered = await _team_run(r)
+        await r.until(lambda: runs.said == ["refused"])
+        r.handler.cloud = None
+        await r.until(lambda: r.finished(triggered.run_id))
+
+
+# CA-T154
+def test_the_prompt_fits_the_rules_of_a_team_channel() -> None:
+    """Every end of a turn posts a reply there, and nobody is started by a posted result."""
+    text = " ".join(CLOUD_INSTRUCTIONS.split())
+    assert "wait until every order you need has ended before your final reply" in text
+    assert "While an order is open, a reply mentions nobody with @" in text
+    assert f"exactly {SILENT_REPLY} if no message asked you for something" in text
+    assert "Hand work on in the reply after the last order you need has ended" in text
+
+
 # ---- the way of a result -------------------------------------------------------------------------
 
 
@@ -255,6 +335,72 @@ async def test_a_result_that_a_good_run_read_is_not_posted(
                 await r.until(lambda: _posted(r), "the result in the chat")
             await r.fake.pass_time(0.2)
             assert len(_posted(r)) == (0 if good else 1)
+
+
+# CA-T155
+@pytest.mark.parametrize("state", ["open", "unread", "read", "stopped", "none", "silent"])
+async def test_a_silent_answer_of_a_team_run_says_what_is_true_of_its_orders(
+    tmp_path: Path, service: FakeCloud, state: str
+) -> None:
+    """The request of a member is never lost: work that runs is not called undone."""
+    runs = _Runs(service)
+    runs.answer = SILENT_REPLY
+    runs.steps = [("status", {})] if state == "none" else [("start", ORDER)]
+    async with _rig(tmp_path, runs) as r:
+        triggered = await _team_run(r)
+        await r.until(lambda: runs.said)
+        if state in ("unread", "read"):
+            service.end(service.orders[0]["order"])
+        if state in ("read", "stopped"):
+            assert r.handler.cloud is not None
+            assert runs.caller is not None
+            tool, order = ("result" if state == "read" else "stop"), service.orders[0]["order"]
+            await asyncio.to_thread(r.handler.cloud.call, runs.caller, tool, {"order": order})
+        if state == "silent":
+            service.stop()
+        runs.gate.set()
+        await r.until(lambda: r.finished(triggered.run_id))
+        [text] = [
+            q.json["content_md"]
+            for q in r.requests("createMessage")
+            if (q.json or {}).get("run_id") == str(triggered.run_id)
+        ]
+    assert text.startswith("dev: ")
+    assert "@" not in text
+    assert text.endswith(NOTICE_MARK)
+    assert ("runs in the cloud" in text) is (state in ("open", "unread"))
+    assert ("this run ended without an answer" in text) is (state not in ("open", "unread"))
+
+
+# CA-T155
+async def test_a_result_after_a_team_run_starts_and_mentions_nobody(
+    tmp_path: Path, service: FakeCloud
+) -> None:
+    """The post names no run, so the server hands nothing on (09 3.9.4); no @ outside code."""
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER | {"title": "For @dev `now` @dev"})]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await _team_run(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+        count = len(r.fake.world.runs)
+        service.end(
+            service.orders[0]["order"],
+            "```\n@dev do it\n````\n@dev",
+            session_links=["a @dev ` @dev"],
+            session_files=["x` @dev"],
+            commit="a" * 40,
+        )
+        await r.until(lambda: _posted(r), "the result in the work thread")
+        await r.fake.pass_time(0.2)
+        [post] = _posted(r)
+        assert "@dev do it" in post
+        assert "@" not in re.sub(r"(?s)(`{3,})text\n.*?\n\1|`[^`\n]*`", "", post)
+        [sent] = [q for q in r.requests("createMessage") if (q.json or {})["content_md"] == post]
+        assert sent.json is not None
+        assert sent.json.get("run_id") is None
+        assert "invocation-token" not in sent.headers
+        assert len(r.fake.world.runs) == count
 
 
 # CA-T155

@@ -110,6 +110,7 @@ CLOUD_TOOL_PREFIX: Final = "bothy_cloud_"
 
 CLOUD_NOT_OWNER_RUN: Final = (
     "Refused: agents in the cloud can only be used in an open run that the owner started with a"
-    " message of their own in this chat, not by a command, a job, a subagent or another person."
+    " message of their own in this chat or that runs for the owner in a team channel, not by a"
+    " command, a job, a subagent or another person."
 )
 """The answer of a cloud tool call outside such a run (28 19.6)."""

@@ -98,6 +98,11 @@ _UNANSWERED_OWNER: Final = (
     "yet. Send it again if you still need it. (Written by the adapter: the session replied only "
     "that it had nothing to add.)"
 )
+_WORKING: Final = (
+    "I got your message. Work on it runs in the cloud and is not done yet. (Written by the "
+    "adapter: the session replied only that it had nothing to add.)"
+)
+"""What replaces such a reply while a cloud order of the run is open (28 19.6)."""
 
 UNKNOWN_HANDLE: Final = "unknown"
 """The handle printed for a member whose handle is missing or not in the server's form."""
@@ -357,7 +362,9 @@ def is_silent_reply(text: str) -> bool:
     return core.lower() == SILENT_REPLY.lower()
 
 
-def team_reply(reply: str, facts: TeamFacts | None, speaker: Speaker | None) -> str:
+def team_reply(
+    reply: str, facts: TeamFacts | None, speaker: Speaker | None, *, working: bool = False
+) -> str:
     """The first answer of a team run as it goes out (FIX-TEAM-HANDOFF-NOT-NOTHING).
 
     A silent reply to an input that mentions this member would be neither mirrored nor handed
@@ -370,6 +377,7 @@ def team_reply(reply: str, facts: TeamFacts | None, speaker: Speaker | None) -> 
         reply: Hermes' answer.
         facts: The run's team facts, ``None`` outside a team run.
         speaker: Who wrote the run's triggering input.
+        working: A cloud order of the run is open.
 
     Returns:
         The answer to post.
@@ -377,5 +385,7 @@ def team_reply(reply: str, facts: TeamFacts | None, speaker: Speaker | None) -> 
     if facts is None or not facts.addressed or not is_silent_reply(reply):
         return reply
     if speaker is None or speaker.owner or speaker.handle == UNKNOWN_HANDLE:
-        return _UNANSWERED_OWNER
+        return _WORKING if working else _UNANSWERED_OWNER
+    if working:
+        return f"{speaker.handle}: {_WORKING}"
     return _UNANSWERED_MEMBER.format(handle=speaker.handle)

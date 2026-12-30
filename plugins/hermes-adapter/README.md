@@ -451,7 +451,9 @@ profile that reported `chat` before: only an owner can start its runs then.
 
 **Set it only in a profile that the owner alone uses.** The orders run on the owner's subscription.
 The profile must be in billing mode `personal`, and only a run that its holder started with a message
-of their own can call the tools. A cron job, a subagent, a skill command and a team run cannot.
+of their own, or a run of a team channel (also one that another member's input started), can call the
+tools. A cron job, a subagent and a skill command cannot. In a team channel the agent should wait
+for its orders before its final reply: a result posted after the run reaches no other member.
 
 Steps for a test profile:
 

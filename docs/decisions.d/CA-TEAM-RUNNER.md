@@ -3,8 +3,8 @@
 Rulings of the tool `bothy_cloud` in runs of a team channel
 ([28-cloud-agents.md](../spec/28-cloud-agents.md) sections 19.1, 19.2 and 19.4). They replace, for the
 Claude Code runner, the part "no team run" of D-CA-08-1 and "never in a team run" of D-CA-10-1
-([CA-08.md](CA-08.md), [CA-10.md](CA-10.md)). The rest of both rulings stays. The Hermes adapter keeps
-its rule (19.6).
+([CA-08.md](CA-08.md), [CA-10.md](CA-10.md)). The rest of both rulings stays. The Hermes adapter
+follows in [CA-TEAM-HERMES.md](CA-TEAM-HERMES.md).
 
 | No | Date | Ruling | Reason |
 |---|---|---|---|

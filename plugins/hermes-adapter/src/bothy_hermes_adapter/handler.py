@@ -193,6 +193,7 @@ from bothy_hermes_adapter.team import (
     TeamFacts,
     followup_speaker,
     input_speaker,
+    is_silent_reply,
     team_facts,
     team_lines,
     team_reply,
@@ -440,9 +441,9 @@ class HermesHandler(AgentHandler):
         # that leaves the handler ends its MCP server and request folder (`_forget`).
         self.computer: ComputerTools | None = None
         # The cloud orders of the platform (28 19.6), ``None`` without the setting, and the runs
-        # that the owner started with a message of their own.
+        # that may use them: started by their holder's own message, or runs of a team channel.
         self.cloud: Cloud | None = None
-        self._own_messages: set[UUID] = set()
+        self._cloud_runs: set[UUID] = set()
 
     async def on_ready(self) -> None:
         """The SDK's event source is ready: tell the platform (09 17.3)."""
@@ -642,8 +643,11 @@ class HermesHandler(AgentHandler):
             actual = self.actual_mode()
             return StartOptions(billing_evidence=BillingEvidence.from_dict(actual.evidence))
         ctx = await run.load_context()
-        if kind == "message" and _own_message(inv.claims, ctx.trigger_message):
-            self._own_messages.add(run.run_id)
+        # The trigger of a team run is the authority of its input (09 3.9.2), whoever wrote it.
+        if team is not None or (
+            kind == "message" and _own_message(inv.claims, ctx.trigger_message)
+        ):
+            self._cloud_runs.add(run.run_id)
         command = owner_session_command(inv.claims, ctx.trigger_message)
         if command is not None:
             # An owner's /discard, /reset, /new or /stop: sent as the command, no turn and no
@@ -857,7 +861,7 @@ class HermesHandler(AgentHandler):
         self._teams.pop(run_id, None)
         self._notices.discard(run_id)
         self._commands.pop(run_id, None)
-        self._own_messages.discard(run_id)
+        self._cloud_runs.discard(run_id)
         self._mirror_runs.discard(run_id)
 
     async def _transcribed(
@@ -1850,7 +1854,7 @@ class HermesHandler(AgentHandler):
         self._inbound.pop(turn.run_id, None)
         self._teams.pop(turn.run_id, None)
         self._notices.discard(turn.run_id)
-        self._own_messages.discard(turn.run_id)
+        self._cloud_runs.discard(turn.run_id)
         if self.cloud is not None:
             end = turn.handle.decided_end
             self.cloud.end_run(
@@ -2517,7 +2521,13 @@ class HermesHandler(AgentHandler):
         if not turn.answers and not turn.notice_input:
             # The run's first answer: a silent reply to a request that mentions this member is
             # never lost (FIX-TEAM-HANDOFF-NOT-NOTHING).
-            text = team_reply(text, turn.team, turn.speaker)
+            working = (
+                turn.team is not None
+                and self.cloud is not None
+                and is_silent_reply(text)
+                and await self.cloud.working(turn.run_id)
+            )
+            text = team_reply(text, turn.team, turn.speaker, working=working)
         with self._bound(turn):
             turn.live.answer()
             # One message, never several (M4-47): above max_message_bytes the head stays the
@@ -2882,8 +2892,10 @@ class HermesHandler(AgentHandler):
         """The open run of a thread, if its cloud tools may be used (28 19.6).
 
         Hermes calls it from its agent thread (through the platform), so it only reads. Beyond
-        `tool_allowed` the run must be one that the owner started with a message of their own on
-        their own subscription; the service asks the server once more.
+        `tool_allowed` the run must be on the owner's own subscription, whose holder alone may
+        trigger it then. It started with a message of their own, or it is a run of a team channel,
+        also one of a member's input: the server checked its authority as the person who
+        triggers it. The service asks the server once more.
 
         Args:
             thread_id: The thread of the tool call, ``None`` when it cannot be told.
@@ -2896,7 +2908,7 @@ class HermesHandler(AgentHandler):
             turn is None
             or not _open(turn)
             or turn.mode_used != "personal"
-            or turn.run_id not in self._own_messages
+            or turn.run_id not in self._cloud_runs
         ):
             return None
         heard = len(turn.steered)

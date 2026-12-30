@@ -687,11 +687,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T151 | A folder with links, hidden files, logins, keys and a packed file; the same named directly; the home of a local agent, also behind a link; too many and too large files | left out and listed; `bad_file`; only texts; `file_limit` (20.3) |
 | CA-T152 | A result with a further repository; the printed commands in real repositories | a branch of its own, the working copy untouched, the patch taken by `git am` (19.1, 18.7) |
 | CA-T153 | The tools of Hermes against those of the runner; a profile without the key | one text for both; no tool, no class `host`, no section (19.6) |
-| CA-T154 | A run of another person, an agent, an import, another billing mode, an ended run | no call reaches the service (19.6) |
-| CA-T155 | An order that ends after its run; one that was read by a run that ended well, or not; a new process in between | posted once in the thread; not posted, or posted; the same `client_msg_id` (19.6) |
+| CA-T154 | A run of another person, an agent, an import, another billing mode, also as a team run, an ended run; a team run of the holder, started by the owner's message or by a member's input | no call reaches the service; the team run of the holder orders, and the rules of the turn name the team channel (19.6) |
+| CA-T155 | An order that ends after its run; one that was read by a run that ended well, or not; a new process in between; a team run whose order and result hold an `@handle`; its silent answer with an order that is open, unread, read, stopped or missing, or a silent service | posted once in the thread; not posted, or posted; the same `client_msg_id`; the post names no run and mentions no member; the text that replaces the silent answer names cloud work only while there is some (19.6) |
 | CA-T156 | `wait`, follow-up, stop, a refused order, a person's stop of the run, no place for the record | answers at an end, also one just before it, a message or the limit; only the orders of that run are stopped; nothing is ordered without a record (19.6) |
 | CA-T157 | `check` with a service that is ready, missing, silent, blocked or full | one line with the one reason (19.6) |
-| CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; without the key as before (19.6) |
+| CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; a team run that a member started waits, reads and only then hands on; without the key as before (19.6) |
 | CA-T159 | A script with CRLF in a further repository, the main one with `text` and `eol` attributes; a rebuilt machine | the same bytes after `git am --keep-cr` and after `restore` (18.7) |
 | CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings, with capitals inside a word, state and values of Terraform, settings of rclone and WireGuard; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
 
@@ -1453,8 +1453,9 @@ this section.
   from an argument. A call is refused with one sentence unless all of this holds: Hermes' session
   is the thread's own on this platform (so no subagent, no cron job and no session of another
   platform), the run is open, its billing mode is `personal`, and its holder started it with a
-  message of their own. A run of a skill command has no such message and is refused as well, and so
-  is a team run. The service then asks the server once more (20.3).
+  message of their own or it is a run of a team channel, also one that a member's input started on
+  the owner's authority (19.1, "Team runs"). A run of a skill command has no such message and is
+  refused. The service then asks the server once more (20.3).
 - **Which repositories.** The allowed list of the service (20.7), as for the runner. The adapter has
   no list of its own. The refusal of an unknown name lists those that are allowed.
 - **Never in the way.** One request takes at most 30 seconds, one `wait` five minutes. A wait also
@@ -1466,6 +1467,13 @@ this section.
   `completed`. Every other one is posted once in the thread as a message of the agent, as in 19.2,
   as soon as no run of this kind is open there, also after a restart of the gateway or of the
   service. The message starts no run: the agent goes on when the owner writes again.
+- **In a team channel.** As in 19.2 the rules of each turn say that a reply while an order is open
+  mentions nobody. Since an open order does not hold the run here, they also say to wait for every
+  order that is needed before the final reply: a result posted later names no run, so it stands in
+  the work thread only and starts and reaches no member. The known gap of 19.2 holds here too. Where
+  the adapter replaces a silent first answer to a request, it says that work runs in the cloud when
+  the service names an order of the run that is open or whose end the run was not told. While the
+  service is silent it says as before that the run ended without an answer.
 - **Stop.** When a person stops a run, the open orders that this run gave are stopped too. Orders of
   earlier runs go on.
 - **Check.** `check` of the adapter has one line, `cloud agents: ready` or `cloud agents: not ready:`
