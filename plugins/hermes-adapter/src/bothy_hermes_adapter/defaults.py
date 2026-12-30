@@ -101,3 +101,15 @@ COMPUTER_NOT_OWNER_RUN: Final = (
 )
 """The answer of a computer tool call outside an open run of the calling thread's own Hermes
 session (the code of 27 7 with C1's sentence)."""
+
+CLOUD_TOOLSET: Final = "bothy_cloud"
+"""The Hermes toolset of the tools for cloud agents (28 19.6)."""
+
+CLOUD_TOOL_PREFIX: Final = "bothy_cloud_"
+"""Hermes tool ``bothy_cloud_<name>`` orders, follows or reads an agent in the cloud."""
+
+CLOUD_NOT_OWNER_RUN: Final = (
+    "Refused: agents in the cloud can only be used in an open run that the owner started with a"
+    " message of their own in this chat, not by a command, a job, a subagent or another person."
+)
+"""The answer of a cloud tool call outside such a run (28 19.6)."""

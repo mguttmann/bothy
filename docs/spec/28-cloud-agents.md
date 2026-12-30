@@ -1,11 +1,11 @@
 # 28 Cloud agents
 
-Status: normative, built (CA-03 to CA-06, CA-08, CA-10, CA-11, CA-17 to CA-20, CA-25). Normative for
+Status: normative, built (CA-03 to CA-06, CA-08, CA-10, CA-11, CA-17 to CA-21, CA-25). Normative for
 work that Bothy runs in a cloud session of the owner's own Claude account instead of on the host.
 Built are the client layer (5), sending (6), the transcript copy and the turn state (7), the work
 repository (18), the service around them (20), the server side, which is the switch cloud or local
 (16) and what the owner sees and wishes (17), the area Cloud of the apps (21), and the tool of
-the runner's sessions with its hook (19). Everything
+the runner's sessions with its hook and the tools of Hermes (19). Everything
 else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
@@ -14,6 +14,7 @@ else here binds the tickets of section 14. Decision:
 [CA-10](../decisions.d/CA-10.md), [CA-11](../decisions.d/CA-11.md),
 [CA-17](../decisions.d/CA-17.md), [CA-18](../decisions.d/CA-18.md),
 [CA-19](../decisions.d/CA-19.md), [CA-20](../decisions.d/CA-20.md),
+[CA-21](../decisions.d/CA-21.md),
 [CA-25](../decisions.d/CA-25.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
 [09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
 
@@ -527,6 +528,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.result_check_timeout` | Cloud service | `600s` | longest check of a fetched result, git and own work together; also of a base (18.5) |
 | `runner.cloud_state_dir` | Runner | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |
 | `runner.cloud_results_repository` | Runner | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |
+| `hermes_adapter.cloud_state_dir` | Hermes adapter | empty | state folder of the cloud service (`cloud.state_dir`), an absolute path; empty: no run has the tools and nothing of 19.6 happens |
 | `runner.cloud_guard` | Runner | `log` | stage of the hook on local agents: `log`, `prefer` or `always` (19.4) |
 | `runner.cloud_poll_interval` | Runner | `15s` | pause between two looks at the orders of a run, and at results of ended runs (19.2) |
 | `runner.cloud_service_wait` | Runner | `15m` | how long an open order keeps a run open while the service does not answer (19.2) |
@@ -678,6 +680,13 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T141 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
 | CA-T150 | Order with a further repository at a commit that was never pushed; commits, a binary file, open files and a merge there; a repeat; a rebuilt machine | laid out at its commit; one patch that `git am` takes; refused with a sentence; the same result; the patch is applied again (18.7) |
 | CA-T151 | A folder with links, hidden files, logins, keys and a packed file; the same named directly; the home of a local agent, also behind a link; too many and too large files | left out and listed; `bad_file`; only texts; `file_limit` (20.3) |
+| CA-T152 | A result with a further repository; the printed commands in real repositories | a branch of its own, the working copy untouched, the patch taken by `git am` (19.1, 18.7) |
+| CA-T153 | The tools of Hermes against those of the runner; a profile without the key | one text for both; no tool, no class `host`, no section (19.6) |
+| CA-T154 | A run of another person, an agent, an import, another billing mode, an ended run | no call reaches the service (19.6) |
+| CA-T155 | An order that ends after its run; one that was read by a run that ended well, or not; a new process in between | posted once in the thread; not posted, or posted; the same `client_msg_id` (19.6) |
+| CA-T156 | `wait`, follow-up, stop, a refused order, a person's stop of the run, no place for the record | answers at an end, a message or the limit; only the orders of that run are stopped; nothing is ordered without a record (19.6) |
+| CA-T157 | `check` with a service that is ready, missing, silent, blocked or full | one line with the one reason (19.6) |
+| CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; without the key as before (19.6) |
 
 ## 14. Tickets
 
@@ -696,6 +705,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
 | CA-19 | area Cloud in the apps: overview, sessions, the switch (21.1 to 21.3, 21.5) | built |
 | CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (21.3 to 21.7) | built |
+| CA-21 | the tools of Hermes (19.6), further repositories and folders in an order (18.7, 20.3) | built against the pinned Hermes and a fake service; no real cloud session |
 | CA-25 | the accounts in the menu bar and the notification area (21.9) | built; "Make active" is refused as long as another program on the host switches the login (20.9) |
 
 Before CA-07 no real work goes to the cloud.
@@ -1117,9 +1127,10 @@ Work of a session is restored below `repo/` and imported as objects, so a return
 `.bothy/` or `CLAUDE.md` never becomes a part of it, not even when the next order starts from that
 result; it is named for the owner (18.5).
 
-The rules tell the session three facts of its machine: Docker is installed but not started, what it
-started may have ended after a pause while its files are kept, and a change to workflow files cannot
-be pushed with its token. Such a change comes back as a patch in `bothy-workflows.patch`, which the
+The rules tell the session what was measured on its machine: how Docker is started, that what it
+started may have ended after a pause while its files are kept, what builds, molecule and packages
+need behind the network list, and how to go on after a refusal of the network. A change to workflow
+files cannot be pushed with its token. Such a change comes back as a patch in `bothy-workflows.patch`, which the
 import names for the owner.
 
 They also say that the order stays open while a command runs in the background or a wake-up is
@@ -1128,7 +1139,8 @@ allowed.
 
 The report of an order is handed over as a commit, so the rules ask for that one also when the order
 says to make no commits. The settings switch off the link to the session that the client adds to
-commit messages (`attribution.sessionUrl`), and the rules forbid it too.
+commit messages (`attribution.sessionUrl`), and the rules forbid it too. Neither is proven with a real
+session, so the import looks for such links as well (18.5).
 
 The service starts no session from a folder without the deny rules, the guard before every tool or
 the tool itself, as after an update between preparation and launch: the order is then prepared again.
@@ -1285,7 +1297,8 @@ the Bothy server for the run itself (20.3).
 - **Refused.** The answer to a refused `start_agent` names the code and the line `local: <reason>`
   that lets a local agent do the work instead (19.4).
 - **A commit is fetched, not checked out.** For a branch, `result` names the commit, the
-  `git fetch` from the local bare repository, the `git diff` for the review and the changed paths
+  `git fetch` from the local bare repository into a branch of its own (`cloud/<order>-<commit>`),
+  the `git diff` for the review, for each further repository the `git am` of its patch (18.7) and the changed paths
   that steer agents or automation (20.2). A commit that was not taken over is named as not usable.
   Nothing is fetched, checked out or run by itself.
 
@@ -1378,6 +1391,52 @@ and passes it on only for `cloud`. Otherwise it stays unacknowledged (log `follo
 The check stands in the one way every follow-up takes, but no run of this runner has such a
 session before it can work in the cloud. The runner builds no cards, so it passes no interaction on.
 A follow-up into a session on this host asks for nothing.
+
+### 19.6 The tools of Hermes
+
+With `hermes_adapter.cloud_state_dir` the Hermes adapter offers the same operations as Hermes tools
+of the toolset `bothy_cloud`. Texts, schemas, the search for an unknown outcome and the data block
+around a foreign text are one code with 19.1 (`bothy_sdk.cloud`), and so is the hand-over of a
+result (`bothy_sdk.cloud_desk`).
+
+| Hermes tool | Operation of 20.2 |
+|---|---|
+| `bothy_cloud_start` | `start_agent` |
+| `bothy_cloud_send` | `send` |
+| `bothy_cloud_status` | `status`; without an order `list`; with `wait` it answers when an open order of the thread has ended |
+| `bothy_cloud_result` | `result` |
+| `bothy_cloud_stop` | `cancel` |
+
+**Only for a profile that the owner alone uses.** The orders run on the owner's subscription, and a
+Hermes profile has one memory and one set of rights for everybody who writes to it. The setting is
+one key of one profile; without it Hermes offers none of the tools and the adapter does nothing of
+this section.
+
+- **Whose call.** Run, thread and person come from the open run of the session that calls, never
+  from an argument. A call is refused with one sentence unless all of this holds: Hermes' session
+  is the thread's own on this platform (so no subagent, no cron job and no session of another
+  platform), the run is open, its billing mode is `personal`, and its holder started it with a
+  message of their own. A run of a skill command has no such message and is refused as well, and so
+  is a team run. The service then asks the server once more (20.3).
+- **Which repositories.** The allowed list of the service (20.7), as for the runner. The adapter has
+  no list of its own. The refusal of an unknown name lists those that are allowed.
+- **Never in the way.** One request takes at most 30 seconds, one `wait` five minutes. A wait also
+  ends when the run is stopped or a person writes. A service that is missing or older is answered
+  with a sentence.
+- **The end of an order.** An open order does not hold the run, since Hermes starts no turn for it.
+  While a run is open the session waits with `bothy_cloud_status` and reads with
+  `bothy_cloud_result`. A result that a run read counts as handed over when that run ends
+  `completed`. Every other one is posted once in the thread as a message of the agent, as in 19.2,
+  as soon as no run of this kind is open there, also after a restart of the gateway or of the
+  service. The message starts no run: the agent goes on when the owner writes again.
+- **Stop.** When a person stops a run, the open orders that this run gave are stopped too. Orders of
+  earlier runs go on.
+- **Check.** `check` of the adapter has one line, `cloud agents: ready` or `cloud agents: not ready:`
+  with the first thing that is missing.
+
+The section `## Cloud agents` joins the rules of each turn (09 17.6). It says how to use the tools,
+not that they must be used; the owner says that in the profile. There is no hook as in 19.4: a local
+subagent of Hermes is never refused.
 
 ## 20. The service
 

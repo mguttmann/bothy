@@ -95,6 +95,7 @@ _OWN_KEYS: Final = (
     "hermes_adapter.computer_request_timeout",
     "hermes_adapter.computer_call_timeout",
     "hermes_adapter.computer_ca_file",
+    "hermes_adapter.cloud_state_dir",
 )
 KNOWN_KEYS: Final = frozenset((*_OWN_KEYS, *_SDK_KEYS))
 """Every dotted key the adapter reads from ``PlatformConfig.extra``."""
@@ -166,6 +167,8 @@ class AdapterSettings:
             delivery; ``None`` looks for the channel named ``Cronjobs`` (09 17.9).
         computer: The computer keys with ``hermes_adapter.computer_use`` on, else ``None``
             (27 10.6).
+        cloud_state_dir: ``hermes_adapter.cloud_state_dir``, the state folder of the local cloud
+            service; ``None`` leaves the tools for cloud agents off (28 19.6).
         sdk: The SDK settings of ``adapter.*`` and ``sdk.*``.
     """
 
@@ -190,6 +193,7 @@ class AdapterSettings:
     cron_collect: bool = True
     cron_channel: UUID | None = None
     computer: ComputerKeys | None = None
+    cloud_state_dir: Path | None = None
     sdk: SdkSettings = field(default_factory=SdkSettings)
 
 
@@ -303,6 +307,17 @@ def _computer(extra: Mapping[str, Any]) -> ComputerKeys | None:
     )
 
 
+def _cloud(extra: Mapping[str, Any]) -> Path | None:
+    """``hermes_adapter.cloud_state_dir`` (28 19.6); off without a value."""
+    key = "hermes_adapter.cloud_state_dir"
+    if extra.get(key) in (None, ""):
+        return None
+    folder = Path(_text(extra, key))
+    if not folder.is_absolute():
+        raise ConfigError(f"{key}: must be an absolute path")
+    return folder
+
+
 def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
     """Validate the adapter's keys of ``PlatformConfig.extra``.
 
@@ -383,6 +398,7 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         cron_collect=cron_collect,
         cron_channel=cron_channel,
         computer=_computer(extra),
+        cloud_state_dir=_cloud(extra),
         sdk=sdk,
     )
 

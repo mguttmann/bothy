@@ -70,6 +70,7 @@ from uuid import UUID
 import httpx
 from bothy_sdk.adapter import ActualBilling, AgentHandler, Invocation, StartOptions
 from bothy_sdk.client import Client
+from bothy_sdk.context import is_owner_trigger
 from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.api.admin import get_instance
 from bothy_sdk.generated.api.agent_runtime import (
@@ -112,6 +113,7 @@ from bothy_sdk.sources import Envelope
 
 from bothy_hermes_adapter import cards
 from bothy_hermes_adapter.actual_mode import UNKNOWN, ActualMode, determine
+from bothy_hermes_adapter.cloud import Caller, Cloud
 from bothy_hermes_adapter.computer import Binding, ComputerTools
 from bothy_hermes_adapter.config import AdapterSettings
 from bothy_hermes_adapter.context_format import (
@@ -121,7 +123,7 @@ from bothy_hermes_adapter.context_format import (
     cut_utf8,
     cut_with_note,
 )
-from bothy_hermes_adapter.defaults import COMPUTER_TOOLSET
+from bothy_hermes_adapter.defaults import CLOUD_TOOLSET, COMPUTER_TOOLSET
 from bothy_hermes_adapter.hermes_commands import (
     BUILT_IN,
     COMMAND_CLASSES,
@@ -344,6 +346,16 @@ class _Turn:
     stages_closed: bool = False
 
 
+_PERSON_STOPS: Final = ("user_cancelled", "channel_read_only")
+"""The stops of a run that a person asked for."""
+
+
+def _own_message(claims: Any, trigger: Any) -> bool:
+    """Whether the holder of the run's token wrote its triggering message (28 19.6)."""
+    author = getattr(getattr(trigger, "author", None), "id", None)
+    return is_owner_trigger(trigger) and author is not None and author == claims.sub
+
+
 def _open(turn: _Turn) -> bool:
     """Whether a run's turn is open for tool calls (R-AG-44): not dropped, waiting or ending."""
     return (
@@ -427,6 +439,10 @@ class HermesHandler(AgentHandler):
         # The computer tools of the platform (27 10.6), ``None`` with computer use off; a run
         # that leaves the handler ends its MCP server and request folder (`_forget`).
         self.computer: ComputerTools | None = None
+        # The cloud orders of the platform (28 19.6), ``None`` without the setting, and the runs
+        # that the owner started with a message of their own.
+        self.cloud: Cloud | None = None
+        self._own_messages: set[UUID] = set()
 
     async def on_ready(self) -> None:
         """The SDK's event source is ready: tell the platform (09 17.3)."""
@@ -450,6 +466,8 @@ class HermesHandler(AgentHandler):
                 # The plugin registers its computer tools always; without computer use they never
                 # show and never run, so they raise no class (27 10.6).
                 toolsets -= {COMPUTER_TOOLSET}
+            if self.settings.cloud_state_dir is None:
+                toolsets -= {CLOUD_TOOLSET}
             return classify(toolsets)
         except Exception as exc:  # an unreadable toolset list is the highest class
             _LOG.warning("toolsets not readable: %s", type(exc).__name__)
@@ -624,6 +642,8 @@ class HermesHandler(AgentHandler):
             actual = self.actual_mode()
             return StartOptions(billing_evidence=BillingEvidence.from_dict(actual.evidence))
         ctx = await run.load_context()
+        if kind == "message" and _own_message(inv.claims, ctx.trigger_message):
+            self._own_messages.add(run.run_id)
         command = owner_session_command(inv.claims, ctx.trigger_message)
         if command is not None:
             # An owner's /discard, /reset, /new or /stop: sent as the command, no turn and no
@@ -837,6 +857,7 @@ class HermesHandler(AgentHandler):
         self._teams.pop(run_id, None)
         self._notices.discard(run_id)
         self._commands.pop(run_id, None)
+        self._own_messages.discard(run_id)
         self._mirror_runs.discard(run_id)
 
     async def _transcribed(
@@ -1829,6 +1850,15 @@ class HermesHandler(AgentHandler):
         self._inbound.pop(turn.run_id, None)
         self._teams.pop(turn.run_id, None)
         self._notices.discard(turn.run_id)
+        self._own_messages.discard(turn.run_id)
+        if self.cloud is not None:
+            end = turn.handle.decided_end
+            self.cloud.end_run(
+                turn.run_id,
+                turn.thread_id,
+                completed=end is not None and end[0] == "completed",
+                stopped=turn.handle.cancel_reason in _PERSON_STOPS,
+            )
 
     def _spawn(self, coro: Any) -> None:
         task = asyncio.ensure_future(coro)
@@ -2847,6 +2877,40 @@ class HermesHandler(AgentHandler):
             return None
         handle = turn.handle
         return turn.run_id, (handle.client, handle.bound)
+
+    def cloud_caller(self, thread_id: UUID | None) -> Caller | None:
+        """The open run of a thread, if its cloud tools may be used (28 19.6).
+
+        Hermes calls it from its agent thread (through the platform), so it only reads. Beyond
+        `tool_allowed` the run must be one that the owner started with a message of their own on
+        their own subscription; the service asks the server once more.
+
+        Args:
+            thread_id: The thread of the tool call, ``None`` when it cannot be told.
+
+        Returns:
+            The run, or ``None``.
+        """
+        turn = self._turns.get(thread_id) if thread_id is not None else None
+        if (
+            turn is None
+            or not _open(turn)
+            or turn.mode_used != "personal"
+            or turn.run_id not in self._own_messages
+        ):
+            return None
+        heard = len(turn.steered)
+        return Caller(
+            turn.run_id, turn.thread_id, lambda: _open(turn) and len(turn.steered) == heard
+        )
+
+    def open_runs(self) -> set[str]:
+        """The runs whose turn this process works on.
+
+        Returns:
+            Their IDs.
+        """
+        return {str(run_id) for run_id in list(self._by_run)}
 
     # ---- for tests and the platform ----------------------------------------------------------
 
