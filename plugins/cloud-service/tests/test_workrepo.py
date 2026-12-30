@@ -836,3 +836,17 @@ def test_a_commit_that_links_its_session_is_named_and_kept(world: WorkWorld) -> 
     result = world.host.import_result(ORDER, done.commit, done.tree)
     assert isinstance(result, Imported)
     assert (result.commit, result.session_links) == (last, (last, first))
+    assert result.session_files == ()
+
+
+# CA-T143
+def test_files_that_link_their_session_are_named(world: WorkWorld) -> None:
+    """Also the report, and a file that lost the link in a later commit: it stays in the history."""
+    link = "See https://claude.ai/code/session_01Example\n"
+    machine = world.started()
+    machine.commit({"a.md": link, "b.md": "A session of claude.ai/code\n", "bothy-report.md": link})
+    machine.commit({"a.md": "Nothing.\n"})
+    done = machine.finish()
+    result = world.host.import_result(ORDER, done.commit, done.tree)
+    assert isinstance(result, Imported)
+    assert (result.session_links, result.session_files) == ((), ("a.md", "bothy-report.md"))

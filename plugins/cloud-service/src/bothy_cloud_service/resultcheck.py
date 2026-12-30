@@ -38,6 +38,8 @@ _GIT_FOLDER = re.compile(r"\.git|git~[0-9]+")
 _SESSION_LINK = re.compile(rb"(?mi)^\s*Claude-Session:|claude\.ai/code/session_")
 """What the client adds to a commit message when its setting `attribution.sessionUrl` is on."""
 
+_SESSION_URL = re.compile(rb"claude\.ai/code/session_[A-Za-z0-9]")
+
 # Paths that steer agents, hooks or automation: shown for the review, not refused.
 _REVIEW_FOLDERS = {".github", ".bothy", ".claude", ".githooks", ".husky", "hooks"}
 _REVIEW_NAMES = {
@@ -94,12 +96,14 @@ class Changes:
         review: paths of any commit since the base that steer agents, hooks or automation.
         known_secrets: secrets in changed files that the same file already held in the base.
         session_links: commits whose text links a cloud session, the newest first.
+        session_files: changed files that hold such a link in any commit since the base.
     """
 
     paths: tuple[str, ...]
     review: tuple[str, ...]
     known_secrets: tuple[Finding, ...]
     session_links: tuple[str, ...] = ()
+    session_files: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -222,11 +226,16 @@ def _check_paths(git: Git, folder: Path, base: str, commits: list[str], limits: 
     if written > limits.total_bytes:
         raise RefusedError(Refusal.TOO_LARGE, f"all new files: {written} bytes")
     _check_links(git, folder, [change for change in there if change.mode == _LINK], sizes)
-    known = _check_secrets(git, folder, there)
+    linking: set[str] = set()
+    known = _check_secrets(git, folder, there, linking)
+    linked = {change.path for change in there if change.new in linking}
     return Changes(
         paths=tuple(sorted(change.path for change in final)),
         review=tuple(sorted({change.path for change in changes if _for_review(change.path)})),
         known_secrets=known,
+        session_files=tuple(
+            sorted({_NAME if secrets_in(path.encode()) else path for path in linked})
+        ),
     )
 
 
@@ -319,9 +328,14 @@ def _check_sizes(git: Git, folder: Path, there: list[_Change], limits: Limits) -
     return sizes
 
 
-def _check_secrets(git: Git, folder: Path, there: list[_Change]) -> tuple[Finding, ...]:
-    """Refuse a secret that the same file did not hold in the base; return those it did."""
-    hits = _secrets_of(git, folder, {change.new for change in there})
+def _check_secrets(
+    git: Git, folder: Path, there: list[_Change], linking: set[str]
+) -> tuple[Finding, ...]:
+    """Refuse a secret that the same file did not hold in the base; return those it did.
+
+    The files are read only once, so the objects that link a session are added to `linking`.
+    """
+    hits = _secrets_of(git, folder, {change.new for change in there}, linking)
     suspects = [change for change in there if change.new in hits]
     olds = {change.old for change in suspects if change.before not in (_GONE, _SUBMODULE)}
     before = _secrets_of(git, folder, olds)
@@ -340,11 +354,15 @@ def _check_secrets(git: Git, folder: Path, there: list[_Change]) -> tuple[Findin
     return tuple(sorted(known))
 
 
-def _secrets_of(git: Git, folder: Path, names: set[str]) -> dict[str, dict[bytes, str]]:
-    """The secrets of each object that holds one."""
+def _secrets_of(
+    git: Git, folder: Path, names: set[str], linking: set[str] | None = None
+) -> dict[str, dict[bytes, str]]:
+    """The secrets of each object that holds one; those with a link to a session go to `linking`."""
     hits = {}
     count = 0
     for name, data in git.timed(git.contents(folder, names)):
+        if linking is not None and _SESSION_URL.search(data):
+            linking.add(name)
         if found := secrets_in(data):
             hits[name] = found
             count += len(found)

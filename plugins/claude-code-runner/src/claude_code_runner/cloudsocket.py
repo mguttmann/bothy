@@ -14,7 +14,7 @@ import os
 import socket
 import stat
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -26,6 +26,7 @@ __all__ = [
     "ask",
     "readable",
     "report_of",
+    "session_links",
     "unreported",
 ]
 
@@ -33,6 +34,7 @@ SOCKET_NAME = "service.sock"
 """The socket below ``cloud.state_dir``."""
 
 _ANSWER_BYTES = 16 << 20
+_NAMES_MOST = 20
 
 
 class SilentError(Exception):
@@ -100,6 +102,34 @@ def unreported(view: Mapping[str, Any]) -> str:
     """
     said = view.get("unreported")
     return readable(said.get("sentence"), 400) if isinstance(said, dict) else ""
+
+
+def session_links(view: Mapping[str, Any], quoted: Callable[[str], str]) -> list[str]:
+    """Return the sentences on links to the cloud session that a result would publish.
+
+    Args:
+        view: The answer of the service to ``result``.
+        quoted: How the reader marks a name that the cloud session chose.
+
+    Returns:
+        One sentence for commit messages and one for files, each only when there are some.
+    """
+    said = []
+    for member, what, way in (
+        ("session_links", "The messages of these commits", "for example with a squash merge"),
+        ("session_files", "These changed files, now or in an earlier commit,", "also in history"),
+    ):
+        found = view.get(member)
+        names = [n for n in found if isinstance(n, str)] if isinstance(found, list) else []
+        if names:
+            shown = ", ".join(quoted(readable(name, 300)) for name in names[:_NAMES_MOST])
+            more = len(names) - _NAMES_MOST
+            shown += f" and {more} more" if more > 0 else ""
+            said.append(
+                f"{what} hold a link to the cloud session, which would be published with them:"
+                f" {shown}. They were taken as they are. Take the link out before you push, {way}."
+            )
+    return said
 
 
 def readable(text: object, most: int) -> str:

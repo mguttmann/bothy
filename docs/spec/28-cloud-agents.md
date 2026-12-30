@@ -618,7 +618,8 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T118 | Version, alerts, next account and pull request to a server that knows them, to an older one, and to one that is updated or set back meanwhile | sent once per change; the older server gets a report it takes, with everything else in it |
 | CA-T119 | Task with link, code, wrong code, lost code, code for a former link, restart; a provider that fails or does no tasks | the code goes once from the server to the provider and into no file, log or report; the report itself always gets through |
 | CA-T142 | Free places: each reason against a new session, for one account and for all; a provider or a health file that does not say it | the number that the choice of an account then gives; zero without a word of the service |
-| CA-T143 | Result with a link to its session in a commit message | taken unchanged; the caller reads which commits |
+| CA-T143 | Result with a link to its session in a commit message, a changed file or the report | taken unchanged; the caller and the thread read which commits and files |
+| CA-T144 | Several hooks at once with fewer free places; a count that is locked, broken or cannot be written; a clock that ran ahead | as many refusals as places until the health file is newer; the call passes in doubt and never waits long |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
@@ -1204,7 +1205,12 @@ The free places of each account and whether an order can start come from `health
 runner has no number and no rule of its own. The service says how many new sessions the choice of an
 account would give now, so an account over its start bound, paused, with paid usage, without a
 usable login or without a readable usage has none. A service that does not say it counts as one
-without a free place: local work goes on. When
+without a free place: local work goes on.
+
+Several agents can start at the same moment, also in different runs. So a refusal in `prefer` takes a
+free place until the health file is newer than it. The hooks share these times in
+`guard-claims.json` beside `health.json`. A call that cannot get or read that file within half a
+second passes with the outcome `not_counted`. When
 no order can start, the call passes in `prefer` with the outcome `cannot_start` and the code of the
 service as `cause`. A here document is input and no command, unless a shell reads it.
 
@@ -1270,7 +1276,7 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 | `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) |
 | `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
-| `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `session_links` (commits whose text links a cloud session), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
+| `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `session_links` and `session_files` (commits and changed files that link a cloud session), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
 | `cancel` | `order` | the order; the stop is stored |
 | `pull_request` | `order`, `url` | the order; the address of the pull or merge request that the caller made of a checked result, for the owner (20.8) |
 
@@ -1483,6 +1489,7 @@ takes a result only from the line of 18.5, together with the tree that the line 
   account. The places follow the owner's wishes too; with a limit over all accounts they add up to it.
   `free` says how many more new sessions the account would get now, by the decision that places an
   order (`ports.FreePlaces`), or nothing when the provider of the accounts cannot say it.
+  With a limit over all accounts `places_left` says what is left of it.
   `starts` says why no new order would start: `blocked` for all runs (`starts_paused`,
   `no_repository`, `clock_unknown`, `day_limit`, or a refusal every run would get, such as
   `run_not_confirmed_now`), `runs` per run (`run_limit`, or the code of its last refusal). Limits and

@@ -262,7 +262,7 @@ def test_the_tools_name_the_commit_of_the_service(real: Any) -> None:
     assert not failed, text
     assert tools.call("cancel", {"order": name})[1] is False
     commit = {"commit": "a" * 40, "ref": "refs/bothy/results/x", "unreported": "workflow"}
-    commit |= {"session_links": ("b" * 40,)}
+    commit |= {"session_links": ("b" * 40,), "session_files": ("docs/a.md",)}
     _finish(real, name, "Done.", None, **commit, review=(".github/workflows/ci.yml",))
     text, failed = tools.call("result", {"order": name})
     assert not failed, text
@@ -270,6 +270,7 @@ def test_the_tools_name_the_commit_of_the_service(real: Any) -> None:
     assert ".github/workflows/ci.yml" in text
     assert "link to the cloud session" in text
     assert "b" * 40 in text
+    assert '"docs/a.md"' in text
     for said in (text, tools.call("status", {"order": name})[0]):
         assert "(workflow) that never reported" in said
 

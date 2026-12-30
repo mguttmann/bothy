@@ -254,12 +254,14 @@ class Engine:
         paused = {state.label for state in states} - self._open_labels() | self._paused_labels()
         places = self._places_left(states, running, paused)
         free = self._free(states, running, paused)
+        most = self._wishes().sessions
         return {
             "clock_trusted": self._clock.trusted(),
             "steps_running": steps,
             "failing": failing,
             "orders": dict(Counter(order.state for order in orders)),
             "places_taken": dict(running),
+            "places_left": None if most is None else max(0, most - running.total()),
             "accounts": [
                 {
                     "label": state.label,
@@ -1151,7 +1153,7 @@ class Engine:
             path.write_bytes(report)
         known = tuple(place for place in order.secrets if place[0] == "base")
         left = {"ref": got.ref, "review": got.review, "report": report is not None}
-        left |= {"session_links": got.session_links}
+        left |= {"session_links": got.session_links, "session_files": got.session_files}
         left |= {"secrets": known + _places("result", got.known_secrets)}
         return self._end(order.id, "finished", had, **left)
 

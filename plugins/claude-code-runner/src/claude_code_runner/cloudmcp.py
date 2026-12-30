@@ -29,6 +29,7 @@ from claude_code_runner.cloudsocket import (
     ask,
     readable,
     report_of,
+    session_links,
     unreported,
 )
 
@@ -346,14 +347,7 @@ class CloudTools:
                 "It changes files that steer agents, hooks or automation. Show the owner these"
                 " paths before you use the commit: " + ", ".join(paths)
             )
-        links = [readable(c, 64) for c in view.get("session_links") or [] if isinstance(c, str)]
-        if links:
-            parts.append(
-                "The messages of these commits hold a link to the cloud session, which would be"
-                f" published with them: {', '.join(links)}. They were taken as they are. Before you"
-                " push them, write messages without the link, for example with a squash merge."
-            )
-        return parts
+        return parts + session_links(view, json.dumps)
 
     # ---- the service --------------------------------------------------------------------------
 

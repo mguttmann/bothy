@@ -186,6 +186,8 @@ def test_the_health_file_says_what_the_service_does(
     starts = health["starts"]
     cause = starts["blocked"] or starts["runs"].get(RUN)
     free = sum(account["free"] for account in health["accounts"])
+    most = wishes.get("sessions")
+    assert health["places_left"] == (None if most is None else most - 2)
     assert (cause or free) == said
 
     refused = ""

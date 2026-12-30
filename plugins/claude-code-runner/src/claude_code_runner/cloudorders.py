@@ -46,6 +46,7 @@ from claude_code_runner.cloudsocket import (
     ask,
     readable,
     report_of,
+    session_links,
     unreported,
 )
 from claude_code_runner.config import RunnerConfig
@@ -306,6 +307,7 @@ def thread_message(view: Mapping[str, Any]) -> str:
     commit = readable(view.get("commit"), 64)
     if commit:
         lines.append(f"Checked commit: {_code(commit)}. Nothing was checked out or merged.")
+        lines.extend(session_links(view, lambda name: _code(name.replace("\n", " "))))
     report = report_of(view, _POST_MOST)
     text = report.text
     if text.strip():
