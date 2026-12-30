@@ -1365,14 +1365,18 @@ the Bothy server for the run itself (20.3).
   prompt says that a reply while an order is open mentions nobody, and that the result and the
   hand-over follow after the last order. Where the runner replaces a silent first reply to a request,
   it says while an order is open that work runs in the cloud, and not that the run ended.
-- **After a team run.** The result that the runner posts names no run. The server neither mirrors
-  such a message nor hands it on, whatever handle it holds, so it stands in the work thread only and
-  starts no run. **Known gap:** a run that begins a new session of the work thread with this message
-  in its context window has a text on its record that speaks for no person, so its replies, and
-  those of later runs of that session, are refused with `team_source_not_owner`. A run that resumes its session
-  does not read the agent's own messages and is not affected. Only the server can close the gap, and
-  only with a change of the REST contract
-  ([CA-TEAM-RESULT.md](../decisions.d/CA-TEAM-RESULT.md)).
+- **After a team run.** The result that the runner posts names the ended run that gave the order in
+  `result_of_run_id` and carries the invocation token of that run (09 4.7), so a later run that reads
+  it knows for whom it speaks (09 3.9.4). It is no reply: the server neither mirrors such a message nor
+  hands it on, whatever handle it holds, so it stands in the work thread only and starts no run. The
+  runner names the run only when the server lists `message.result_of_run` in the discovery and when
+  no other run wrote to the session of the order (`fed_by`, 20.2). While the server does not know
+  the end of the run yet, the result waits for at most 10 minutes. When the server refuses it with
+  the run, the same message goes out without it. A message without a run speaks for no person: a run
+  that begins a new session of the work thread with it in its context window cannot hand on
+  (`team_source_not_owner`), nor can the later runs of that session. This is left for a run that a
+  person stopped, a result later than 9 days after its run, an order that several runs wrote to, and
+  an older server or service ([CA-TEAM-RESULT.md](../decisions.d/CA-TEAM-RESULT.md)).
 
 ### 19.3 Steps
 
@@ -1477,8 +1481,8 @@ this section.
   service. The message starts no run: the agent goes on when the owner writes again.
 - **In a team channel.** As in 19.2 the rules of each turn say that a reply while an order is open
   mentions nobody. Since an open order does not hold the run here, they also say to wait for every
-  order that is needed before the final reply: a result posted later names no run, so it stands in
-  the work thread only and starts and reaches no member. The known gap of 19.2 holds here too. Where
+  order that is needed before the final reply: a result posted later is no reply, so it stands in
+  the work thread only and starts and reaches no member. For whom it speaks is as in 19.2. Where
   the adapter replaces a silent first answer to a request, it says that work runs in the cloud when
   the service names an order of the run that is open or whose end the run was not told. While the
   service is silent it says as before that the run ended without an answer.
@@ -1526,7 +1530,8 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 | `cancel` | `order` | the order; the stop is stored |
 | `pull_request` | `order`, `url` | the order; the address of the pull or merge request that the caller made of a checked result, for the owner (20.8) |
 
-An order is `order`, `run`, `thread`, `title`, `state`, `run_state`, `actor`, `sentence`, `detail`,
+An order is `order`, `run`, `fed_by` (the runs whose words its session got: the one that gave it and
+those that wrote to it; an empty name stands for a run that nobody noted), `thread`, `title`, `state`, `run_state`, `actor`, `sentence`, `detail`,
 `until`, `since` (background work that has not reported), `pull_request`, `ended`, `fetched`, `account` (label),
 `session_url`, `accepted_at`, `ended_at`, and `dropped` and `in_doubt` (keys of messages, 8). A caller
 learns of the end by `status` or `list`: `ended` and not yet `fetched`. Text, report and code of a
