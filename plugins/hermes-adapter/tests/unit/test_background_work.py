@@ -559,14 +559,27 @@ async def test_followup_during_a_working_result_turn_goes_into_it(tmp_path: Path
         followup = await r.fake.deliver_followup(triggered.run_id, "Is it done?")
         await r.until(lambda: rt.steered, "the text in the running turn")
         assert rt.steered == [(thread, noted("Is it done?"), followup)]
+        r.handler.on_text_read(thread, noted("Is it done?"))
         r.handler.on_followup_read(thread)
         r.handler.on_model_reply(thread, 1, "Not yet.")
         assert await r.handler.on_answer(thread, "Not yet.", None) is not None
-        assert r.fake.run_state(triggered.run_id).state == "running"
+        late = await r.fake.deliver_followup(triggered.run_id, "And now?")
+        await r.until(lambda: len(rt.steered) == 2, "the second text in the running turn")
         r.handler.on_turn_ended(thread)
-        rt.finish_background(thread, "proc_1")
+        # The turn ended well: what the model read is absorbed at once, although the run goes on.
+        await r.until(
+            lambda: r.fake.followup_state(triggered.run_id, followup) == "absorbed",
+            "the absorbed follow-up",
+        )
+        assert r.fake.run_state(triggered.run_id).state == "running"
+        # The later text is the message of the next turn. That one fails: nobody has answered it.
+        r.handler.on_turn_started(thread)
+        r.handler.on_text_read(thread, noted("And now?"))
+        r.handler.on_turn_ended(thread, failed=True)
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+        assert r.fake.run_state(triggered.run_id).state == "failed"
         assert r.fake.followup_state(triggered.run_id, followup) == "absorbed"
+        assert r.fake.followup_state(triggered.run_id, late) == "delivered"
     assert len(rt.turns) == 1
     assert [m["content_md"] for m in r.fake.messages] == ["Started a team.", "Not yet."]
 

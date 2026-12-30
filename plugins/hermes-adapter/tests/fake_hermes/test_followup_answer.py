@@ -107,18 +107,20 @@ async def test_a_followup_during_a_turn_hermes_started_itself_is_answered_in_it(
     world: HermesWorld, way: str
 ) -> None:
     """A finished background command makes Hermes go on by itself, and that work takes long."""
-    background = {
-        "command": "until test -e first-done; do sleep 0.1; done",
-        "background": True,
-        "notify_on_complete": True,
-    }
+
+    def background(name: str) -> dict[str, Any]:
+        command = f"until test -e {name}; do sleep 0.1; done"
+        given = {"command": command, "background": True, "notify_on_complete": True}
+        return {"name": "terminal", "arguments": given}
+
     held = "touch build-runs; until test -e build-done; do sleep 0.1; done"
     script = [
-        ScriptTurn(tool_calls=({"name": "terminal", "arguments": background},)),
+        ScriptTurn(tool_calls=(background("first-done"), background("second-done"))),
         ScriptTurn(text=("Started.",), paced=True),
         ScriptTurn(tool_calls=({"name": "terminal", "arguments": {"command": held}},)),
         ScriptTurn(text=(REPLY,), tool_calls=(TODO,), paced=True),
         ScriptTurn(text=(FINAL,), hold="final", paced=True),
+        ScriptTurn(text=("All done.",), paced=True),
     ]
     profile = Profile(
         toolsets=("todo", "terminal"),
@@ -140,9 +142,18 @@ async def test_a_followup_during_a_turn_hermes_started_itself_is_answered_in_it(
         assert _texts(rig) == ["Started.", REPLY], gateway_log(rig)
         assert not rig.finished(triggered.run_id)
         rig.model.release("final")
+        # Answered and read: absorbed at the end of that turn, while other work holds the run.
+        await _until(
+            rig,
+            lambda: rig.fake.followup_state(triggered.run_id, message) == "absorbed",
+            "the absorbed follow-up",
+        )
+        await _until(rig, lambda: len(_texts(rig)) == 3, "the final answer of the turn")
+        assert not rig.finished(triggered.run_id)
+        (work / "second-done").touch()
         await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
         assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
-        assert _texts(rig) == ["Started.", REPLY, FINAL], gateway_log(rig)
+        assert _texts(rig) == ["Started.", REPLY, FINAL, "All done."], gateway_log(rig)
 
 
 @pytest.mark.parametrize("way", ["draft", "commentary"])

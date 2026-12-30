@@ -298,6 +298,10 @@ class _Turn:
     previews: dict[str, tuple[str, str | None]] = field(default_factory=dict)
     usage: list[Usage] = field(default_factory=list)
     steered: list[UUID] = field(default_factory=list)
+    # The texts passed into a running turn that Hermes has not put into the conversation yet, and
+    # the follow-ups whose text it has: a turn that ends well absorbs only those (09 17.12).
+    passed: dict[UUID, str] = field(default_factory=dict)
+    read: set[UUID] = field(default_factory=set)
     card: OpenCard | None = None
     card_versions: dict[UUID, int] = field(default_factory=dict)
     # Open cards under the newest one, oldest first, each with its component versions: two
@@ -1246,9 +1250,17 @@ class HermesHandler(AgentHandler):
             self.cloud.answered(turn.thread_id, read)
 
     @staticmethod
-    def _absorb(turn: _Turn) -> None:
-        """Report every follow-up the run's turns took ``absorbed``; a repeat changes nothing."""
+    def _absorb(turn: _Turn, *, read_only: bool = False) -> None:
+        """Report every follow-up the run's turns took ``absorbed``; a repeat changes nothing.
+
+        Args:
+            turn: The run's turn.
+            read_only: Only those the model has read: a turn of the held run ended well, and a
+                text that came during its last reply is the message of a next turn.
+        """
         for message_id in turn.steered:
+            if read_only and message_id not in turn.read:
+                continue
             with contextlib.suppress(ValueError):
                 turn.handle.patch.followup_absorbed(message_id)
 
@@ -1334,6 +1346,7 @@ class HermesHandler(AgentHandler):
             _LOG.info("run %s: a turn Hermes started itself failed", turn.run_id)
         else:
             self._cloud_answered(turn)
+            self._absorb(turn, read_only=True)
         if turn.live is not None and not turn.ended:
             with self._bound(turn):
                 turn.live.end(failed=failed)
@@ -1711,8 +1724,8 @@ class HermesHandler(AgentHandler):
         await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
         if outcome is TurnOutcome.COMPLETED:
             self._cloud_answered(turn)
-            with contextlib.suppress(ValueError):
-                run.patch.followup_absorbed(message_id)
+            turn.read.add(message_id)
+            self._absorb(turn, read_only=True)
         else:
             turn.failed_turn = True
 
@@ -2138,7 +2151,8 @@ class HermesHandler(AgentHandler):
             # follow-on run takes the follow-up instead (09 7). A run of a session command has
             # no turn of its own to steer into (09 17.3).
             return False
-        await self.runtime.steer(turn.thread_id, _noted(turn, message, text), message.id)
+        turn.passed[message.id] = noted = _noted(turn, message, text)
+        await self.runtime.steer(turn.thread_id, noted, message.id)
         return True
 
     async def _answer_card(self, turn: _Turn, card: OpenCard, message: Message) -> None:
@@ -2562,6 +2576,8 @@ class HermesHandler(AgentHandler):
         reply = _followup_reply(turn, text)
         if reply is None and text.strip() in turn.followup_sent:
             # The final answer repeats the answer to a follow-up: the person has it already.
+            if self.cloud is not None:
+                turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
             return next((k for k, t in turn.posted.items() if t.strip() == text.strip()), None)
         # Recorded before the send: whatever the outbox does with it, a later copy from Hermes'
         # delivery ledger is the same answer (`recovered_duplicate`).
@@ -2602,7 +2618,8 @@ class HermesHandler(AgentHandler):
             return None
         key = str(entry.message_id)
         turn.answers[key] = (entry.message_id, int(entry.message_version or 1))
-        if self.cloud is not None:
+        if self.cloud is not None and reply is None:
+            # The short answer to a follow-up is not the answer to a result.
             turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
             if turn.held and not (turn.own_turns or turn.internal or turn.failed_result):
                 # Hermes sends the answer of a turn it started itself after the turn's end.
@@ -2882,6 +2899,20 @@ class HermesHandler(AgentHandler):
                 turn.followup_read = False
             elif not tool_calls and (text is None or text.strip()):
                 turn.followup_read = False  # the turn's answer answers the follow-up too
+
+    def on_text_read(self, thread_id: UUID, text: str) -> None:
+        """Hermes put a user text into the conversation: which passed follow-ups it holds.
+
+        Args:
+            thread_id: The thread of the turn.
+            text: The text; one row can hold several follow-ups.
+        """
+        turn = self._turns.get(thread_id)
+        if turn is None or turn.dropped or turn.waiting:
+            return
+        for message_id in [m for m, passed in turn.passed.items() if passed.strip() in text]:
+            del turn.passed[message_id]
+            turn.read.add(message_id)
 
     def on_followup_read(self, thread_id: UUID) -> None:
         """Hermes put a person's follow-up into the conversation (FIX-HERMES-ANSWER-FIRST).

@@ -1661,8 +1661,11 @@ class ServerPlatform(BasePlatformAdapter):
         # Hermes put a person's follow-up into the conversation: as a row of the running turn
         # after a tool batch, or as the message of a turn of its own (09 17.3).
         read = {"on_steer_drained": "text", "pre_llm_call": "user_message"}.get(name)
-        if read and self.handler is not None and FOLLOWUP_NOTE in str(kwargs.get(read)):
-            self._post(self.handler.on_followup_read, thread)
+        if read and self.handler is not None:
+            taken = str(kwargs.get(read) or "")
+            self._post(self.handler.on_text_read, thread, taken)
+            if FOLLOWUP_NOTE in taken:
+                self._post(self.handler.on_followup_read, thread)
         if name == "pre_llm_call":
             session_id = kwargs.get("session_id")
             if session_id:
