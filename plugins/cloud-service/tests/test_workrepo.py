@@ -105,6 +105,10 @@ def test_settings_deny_the_whole_server_and_wire_the_hooks(world: WorkWorld) -> 
     assert {"mcp__claude-code-remote__*", "CronCreate"} <= set(denied)
     guide = (world.prepared.folder / "CLAUDE.md").read_text(encoding="utf-8")
     assert "`CronCreate` is not allowed" in guide
+    assert "also when it says to make no commits" in guide
+    # The client would link the session in every commit message; the rules say it once more.
+    assert settings["attribution"] == {"sessionUrl": False}
+    assert "`Claude-Session:`" in guide
     commands = {
         event: entries[0]["hooks"][0]["command"].rsplit(" ", 1)[1]
         for event, entries in settings["hooks"].items()
@@ -819,3 +823,30 @@ def test_saved_work_is_named_by_save_or_a_hook() -> None:
     assert find_saved(seen, ORDER) == Finished(ORDER, "a" * 40, "b" * 40)
     seen.append(entries.stop(hookInfos=[{"output": json.dumps({"systemMessage": second})}]))
     assert find_saved(seen, ORDER) == Finished(ORDER, "c" * 40, "d" * 40)
+
+
+# CA-T143
+def test_a_commit_that_links_its_session_is_named_and_kept(world: WorkWorld) -> None:
+    machine = world.started()
+    link = "https://claude.ai/code/session_01Example"
+    first = machine.commit({"a.txt": "1\n"}, f"feat: a\n\nClaude-Session: {link}")
+    machine.commit({"a.txt": "2\n"}, "docs: the session of Claude")
+    last = machine.commit({"a.txt": "3\n"}, f"fix: a\n\nSee {link}")
+    done = machine.finish()
+    result = world.host.import_result(ORDER, done.commit, done.tree)
+    assert isinstance(result, Imported)
+    assert (result.commit, result.session_links) == (last, (last, first))
+    assert result.session_files == ()
+
+
+# CA-T143
+def test_files_that_link_their_session_are_named(world: WorkWorld) -> None:
+    """Also the report, and a file that lost the link in a later commit: it stays in the history."""
+    link = "See https://claude.ai/code/session_01Example\n"
+    machine = world.started()
+    machine.commit({"a.md": link, "b.md": "A session of claude.ai/code\n", "bothy-report.md": link})
+    machine.commit({"a.md": "Nothing.\n"})
+    done = machine.finish()
+    result = world.host.import_result(ORDER, done.commit, done.tree)
+    assert isinstance(result, Imported)
+    assert (result.session_links, result.session_files) == ((), ("a.md", "bothy-report.md"))

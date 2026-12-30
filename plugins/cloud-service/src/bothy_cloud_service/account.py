@@ -102,13 +102,23 @@ class OneAccount:
         del order
         if self._grant.account in full:
             return Wait(Hold.NO_PLACE)
-        usage = self._usage()
+        return self._closed(self._usage(), running) or self._grant
+
+    def _closed(self, usage: Usage | None, running: Mapping[str, int]) -> Wait | None:
+        """Why no new session may start on this usage."""
         if usage is None:
             return Wait(Hold.USAGE_UNKNOWN)
         wait = _hold(usage, self._headroom)
-        if wait is None and roomiest(self.state(), running, full) is None:
+        if wait is None and roomiest(self.state(), running, ()) is None:
             wait = Wait(Hold.USAGE_UNKNOWN)
-        return wait or self._grant
+        return wait
+
+    def free(self, running: Mapping[str, int], places: Mapping[str, int]) -> Mapping[str, int]:
+        """The places that are left, while `choose` would give one."""
+        last, label = self._fresh(), self._grant.account
+        if last is None or self._closed(last[1], running) is not None:
+            return {}
+        return {label: max(0, places.get(label, 0) - running.get(label, 0))}
 
     def may_send(self, grant: Grant) -> Wait | None:
         """Whether a message may go out; another account than the configured one is unknown."""

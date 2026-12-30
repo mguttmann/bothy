@@ -3,10 +3,15 @@
 
 from __future__ import annotations
 
+import fcntl
 import io
 import json
+import os
 import socket
+import subprocess
+import sys
 import time
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -55,7 +60,7 @@ def test_the_three_stages(cloud: FakeCloud, tool: str) -> None:
 def test_prefer_lets_a_call_through_while_no_place_is_free(cloud: FakeCloud) -> None:
     _order(cloud, 2)
     account = {"label": "one", "hold": None, "places": 2}
-    cloud.health(accounts=[account])
+    cloud.health(accounts=[{**account, "free": 0}])
     call = _call()
     assert decide(call, stage="prefer", state=cloud.folder, run="run") == {
         "tool": "Agent",
@@ -68,7 +73,7 @@ def test_prefer_lets_a_call_through_while_no_place_is_free(cloud: FakeCloud) -> 
     assert always is not None
     assert always["refused"]
     cloud.end(cloud.orders[0]["order"])
-    cloud.health(accounts=[account])
+    cloud.health(accounts=[{**account, "free": 1}])
     again = decide(call, stage="prefer", state=cloud.folder, run="run")
     assert again is not None
     assert again["refused"]
@@ -144,27 +149,35 @@ def test_the_reason_of_the_owner(given: dict[str, Any], reason: str | None) -> N
     assert local_reason(given) == reason
 
 
+# CA-T142
 def test_which_health_leaves_places() -> None:
     now = 1000.0
 
-    def free(accounts: list[dict[str, Any]], **members: Any) -> int:
-        given = [{"places": 5, **a} for a in accounts]
-        return free_places({"at": now, "accounts": given, **members}, [], now)
+    def free(*accounts: dict[str, Any], orders: Any = (), **members: Any) -> int:
+        return free_places({"at": now, "accounts": list(accounts), **members}, orders, now)
 
-    good, idle = (
-        {"label": "a", "hold": None, "places": 5},
-        {"label": "b", "hold": "usage_unknown"},
-    )
-    assert free([good, idle]) == 10
-    assert free([good, idle], places_taken={"a": 4, "z": 9}) == 6
-    assert free([{**good, "places": 15}, {**idle, "places": 2}], places_taken={"b": 3}) == 15
-    assert free([{**good, "places": None}]) == 0  # a service that names no places
-    assert free([{**good, "paused": True}, {"label": "c", "hold": "limit"}]) == 0
-    assert free([good], clock_trusted=False) == 0
-    assert free([good], running=False) == 0
-    assert free_places({"at": now - 120, "accounts": [good]}, [], now) == 0
-    waiting = [{"run_state": "queued", "ended": False}]
-    assert free_places({"at": now, "accounts": [good]}, waiting, now) == 4
+    good = {"label": "a", "hold": None, "places": 15, "free": 5}
+    assert free(good, {"label": "b", "free": 2}) == 7
+    assert free(good, {"label": "b", "hold": None, "places": 15, "free": 0}) == 5
+    # The service alone decides: every account full, and one that does not say what is free.
+    assert free({**good, "free": 0}, {**good, "label": "b", "free": 0}) == 0
+    for unknown in (None, True, "5", -3):
+        assert free({**good, "free": unknown}) == 0
+    assert free({k: v for k, v in good.items() if k != "free"}) == 0
+    assert free(good, clock_trusted=False) == 0
+    assert free(good, running=False) == 0
+    for old in (now - 120, float("nan"), float("inf"), float("-inf"), None):
+        assert free_places({"at": old, "accounts": [good]}, [], now) == 0
+    assert free(good, orders=[{"run_state": "queued", "ended": False}]) == 4
+    # An order that began after the file was written; the file knows of the first one.
+    began = [{"run_state": "running", "ended": False, "account": "a"}] * 3
+    assert free(good, orders=began, places_taken={"a": 1}) == 3
+    # A limit over all accounts gave its rest to one of them; an order on another uses it up too.
+    full = {**good, "label": "b", "free": 0}
+    other = [{**began[0], "account": "b"}]
+    assert free(full, good, orders=other, places_left=5) == 4
+    assert free(good, {**good, "label": "b"}, places_left=3) == 3
+    assert free(good, places_left=None) == 5
 
 
 # CA-T70
@@ -225,3 +238,81 @@ def test_a_broken_call_never_stops_the_session(
     cloud: FakeCloud, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str
 ) -> None:
     assert _main(cloud, tmp_path / "missing" / "log", text, monkeypatch) == 0
+
+
+def _hooks(cloud: FakeCloud, count: int, log: Path) -> list[int]:
+    """So many hooks at once, each a process of its own as the client starts them."""
+    words = ["--stage", "prefer", "--state", str(cloud.folder), "--log", str(log), "--run", "r"]
+    hooks = [
+        subprocess.Popen(
+            [sys.executable, "-I", "-m", "claude_code_runner.cloudguard", *words],
+            stdin=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(count)
+    ]
+    for hook in hooks:
+        assert hook.stdin is not None
+        hook.stdin.write(json.dumps(_call()).encode())
+        hook.stdin.close()
+    return sorted(hook.wait(30) for hook in hooks)
+
+
+# CA-T144
+def test_calls_at_the_same_time_share_the_free_places(cloud: FakeCloud, tmp_path: Path) -> None:
+    """A team starts its agents at once; only as many go to the cloud as it has places."""
+    account = {"label": "one", "hold": None, "places": 15, "free": 2}
+    cloud.health(accounts=[account])
+    assert _hooks(cloud, 5, tmp_path / "log") == [0, 0, 0, 2, 2]
+    lines = [json.loads(line) for line in (tmp_path / "log").read_text().splitlines()]
+    assert Counter(line["why"] for line in lines) == {"no_place": 3, "cloud_has_room": 2}
+    assert _hooks(cloud, 1, tmp_path / "log") == [0]
+    cloud.health(accounts=[account])  # newer than the refusals: it knows what came of them
+    assert _hooks(cloud, 3, tmp_path / "log") == [0, 2, 2]
+
+
+# CA-T144
+@pytest.mark.parametrize("fault", ["locked", "broken", "folder", "link", "pipe", "unwritable"])
+def test_a_count_that_cannot_be_kept_lets_the_call_pass(
+    cloud: FakeCloud, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    monkeypatch.setattr(cloudguard, "_LOCK_SECONDS", 0.1)
+    path = cloud.folder / cloudguard.CLAIMS_NAME
+
+    def note(stage: str = "prefer") -> Any:
+        return decide(_call(), stage=stage, state=cloud.folder, run="run")
+
+    held = None
+    if fault == "locked":
+        held = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(held, fcntl.LOCK_EX)
+    elif fault == "broken":
+        path.write_text("[1, ")
+    elif fault == "folder":
+        path.mkdir()
+    elif fault == "link":
+        path.symlink_to(tmp_path / "elsewhere")
+    elif fault == "pipe":
+        os.mkfifo(path)
+    else:
+        path.touch()
+        path.chmod(0o400)
+    began = time.monotonic()
+    found = note()
+    assert (found["refused"], found["why"]) == (False, "not_counted")
+    assert time.monotonic() - began < 2
+    assert note("always")["refused"]  # that stage needs no count
+    assert not (tmp_path / "elsewhere").exists()
+    if held is not None:
+        os.close(held)
+    if fault in ("locked", "broken"):  # it does not stay so
+        assert note()["refused"]
+
+
+# CA-T144
+def test_what_a_clock_that_ran_ahead_left_does_not_count(cloud: FakeCloud) -> None:
+    ahead = json.dumps([time.time() + 4000] * 9)
+    (cloud.folder / cloudguard.CLAIMS_NAME).write_text(ahead)
+    note = decide(_call(), stage="prefer", state=cloud.folder, run="run")
+    assert note is not None
+    assert note["refused"]

@@ -8,18 +8,22 @@ the service can take one more order, ``always`` refuses while the service answer
 
 A session must never starve, so the hook is the opposite of `claude_code_runner.sendguard`: every
 doubt lets the call through. A service that does not answer, a health file that is old, an error
-of the hook itself and a call from inside a subagent pass. The owner's way around it is a line
-``local: <reason>`` in the call; the reason goes into the log.
+of the hook itself and a call from inside a subagent pass. Several agents can start at the same
+moment, so the hooks share the times of the refusals that the health file cannot know of yet. The
+owner's way around it is a line ``local: <reason>`` in the call; the reason goes into the log.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import itertools
 import json
+import math
 import os
 import re
 import shlex
+import stat
 import sys
 import time
 from collections import Counter
@@ -30,6 +34,7 @@ from typing import Any
 from claude_code_runner.cloudsocket import SOCKET_NAME, RefusedError, SilentError, ask, readable
 
 __all__ = [
+    "CLAIMS_NAME",
     "MATCHER",
     "STAGES",
     "cannot_start",
@@ -47,6 +52,11 @@ MATCHER = "Agent|Task|Workflow|Bash"
 ASK_SECONDS = 2.0
 _HEALTH_AGE = 60.0
 _LOG_BYTES = 1 << 20
+
+CLAIMS_NAME = "guard-claims.json"
+"""The file beside the health file with the times of the last refusals of all hooks."""
+_LOCK_SECONDS = 0.5
+_CLAIMS_BYTES = 1 << 16
 
 _LOCAL = re.compile(r"^\s*(?:(?:#|//|\*)\s*)?local:[ \t]*(\S.*)$", re.MULTILINE | re.IGNORECASE)
 _LOCAL_COMMENT = re.compile(r"\s(?:#|//)\s*local:[ \t]*(\S.*)$", re.MULTILINE | re.IGNORECASE)
@@ -203,29 +213,85 @@ def free_places(health: Mapping[str, Any], orders: Sequence[Any], now: float) ->
         now: The Unix time.
 
     Returns:
-        The number; zero when the health file is old, says that nothing can start or names no
-        places.
+        The number; zero when the health file is old, says that nothing can start or does not say
+        what is free. Which account takes a new session is decided by the service alone.
     """
     at = health.get("at")
-    if not isinstance(at, (int, float)) or abs(now - at) > _HEALTH_AGE:
+    if not isinstance(at, (int, float)) or not math.isfinite(at) or abs(now - at) > _HEALTH_AGE:
         return 0
     if health.get("running") is False or health.get("clock_trusted") is False:
         return 0
-    accounts = [a for a in health.get("accounts") or [] if isinstance(a, Mapping)]
-    # An idle service has no fresh usage: it reads it before the next start.
-    usable = {
-        str(a.get("label")): int(a.get("places") or 0)
-        for a in accounts
-        if a.get("paused") is not True and a.get("hold") in (None, "", "usage_unknown")
-    }
     taken = health.get("places_taken")
     held: dict[str, Any] = dict(taken) if isinstance(taken, Mapping) else {}
     alive = [o for o in orders if isinstance(o, Mapping) and o.get("ended") is not True]
     waiting: int = sum(o.get("run_state") == "queued" for o in alive)
-    # The file is some seconds old, the orders are not.
     running = Counter(str(o.get("account")) for o in alive if o.get("run_state") != "queued")
-    free = sum(max(0, n - max(int(held.get(a, 0)), running[a])) for a, n in usable.items())
+    free = 0
+    for account in health.get("accounts") or []:
+        count = account.get("free") if isinstance(account, Mapping) else None
+        if type(count) is int:  # else the service cannot say it
+            label = str(account.get("label"))
+            # The file is some seconds old, the orders are not.
+            free += max(0, count - max(0, running[label] - int(held.get(label, 0))))
+    left = health.get("places_left")
+    if type(left) is int:  # a limit over all accounts, which an order on any of them uses up
+        begun = sum(max(0, n - int(held.get(label, 0))) for label, n in running.items())
+        free = min(free, max(0, left - begun))
     return free - waiting
+
+
+def _claim(state: Path, free: int, at: float) -> int | None:
+    """Note one refusal, if a place is free for it beside those that others noted.
+
+    Args:
+        state: The state folder of the service: its places are shared by all runs.
+        free: The places that are free by the health file.
+        at: The time of that file. It knows what came of older refusals.
+
+    Returns:
+        The places that were left for this call; ``None`` when nobody can tell.
+    """
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        handle = os.open(state / CLAIMS_NAME, flags, 0o600)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode) or not _locked(handle):
+            return None
+        now = time.time()
+        try:
+            known = json.loads(os.read(handle, _CLAIMS_BYTES) or b"[]")
+            claims = [float(one) for one in known if abs(now - one) <= _HEALTH_AGE]
+        except (ValueError, TypeError, RecursionError):
+            os.ftruncate(handle, 0)  # the next call counts anew
+            return None
+        left = free - sum(one >= at for one in claims)
+        if left > 0:
+            text = json.dumps([*claims, now]).encode()
+            if len(text) > _CLAIMS_BYTES:
+                return None
+            os.ftruncate(handle, 0)
+            os.pwrite(handle, text, 0)
+        return left
+    except OSError:
+        return None
+    finally:
+        os.close(handle)  # which gives the lock back, as the end of the process does
+
+
+def _locked(handle: int) -> bool:
+    """Take the lock of the file; a call waits only a moment for the others."""
+    end = time.monotonic() + _LOCK_SECONDS
+    while True:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.01)
+        else:
+            return True
 
 
 def cannot_start(health: Mapping[str, Any], run: str) -> str:
@@ -245,8 +311,8 @@ def cannot_start(health: Mapping[str, Any], run: str) -> str:
     return readable(starts.get("blocked") or own, 60)
 
 
-def _room(state: Path, run: str) -> tuple[int, str] | None:
-    """The free places and why none is of use; ``None`` when the service does not answer."""
+def _room(state: Path, run: str) -> tuple[int, str, float] | None:
+    """The free places, why none is of use and as of when; ``None`` without an answer."""
     try:
         orders = ask(state / SOCKET_NAME, {"op": "list"}, ASK_SECONDS).get("orders")
     except (SilentError, RefusedError):
@@ -254,10 +320,11 @@ def _room(state: Path, run: str) -> tuple[int, str] | None:
     try:
         health = json.loads((state / "health.json").read_text("utf-8"))
     except (OSError, ValueError):
-        return 0, ""
+        return 0, "", 0.0
     known = orders if isinstance(orders, list) else []
     health = health if isinstance(health, dict) else {}
-    return free_places(health, known, time.time()), cannot_start(health, run)
+    free = free_places(health, known, time.time())
+    return free, cannot_start(health, run), float(health["at"]) if free > 0 else 0.0
 
 
 def _is_agent(tool: object, given: Mapping[str, Any]) -> bool:
@@ -292,16 +359,29 @@ def decide(
     reason = local_reason(given)
     if reason is not None:
         return note | {"why": "local", "reason": reason}
+    return note | _judge(stage, state, run)
+
+
+def _judge(stage: str, state: Path, run: str) -> dict[str, Any]:
+    """What the service says to one more agent: the members of the log line."""
+    note: dict[str, Any] = {}
     room = _room(state, run)
     if room is None:
         return note | {"why": "service_silent"}
-    free, cause = room
+    free, cause, at = room
     note["free"] = free
     if cause:
         note["cause"] = cause
     open_way = free > 0 and not cause
     if not open_way and stage != "always":
         return note | {"why": "cannot_start" if cause else "no_place"}
+    if stage == "prefer":
+        left = _claim(state, free, at)
+        if left is None:
+            return note | {"why": "not_counted"}
+        note["free"] = max(0, left)
+        if left <= 0:
+            return note | {"why": "no_place"}
     return note | {"why": "cloud_has_room" if open_way else "always", "refused": stage != "log"}
 
 

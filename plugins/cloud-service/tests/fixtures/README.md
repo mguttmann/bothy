@@ -29,6 +29,11 @@ turn are kept.
 | `hooks.jsonl` | a refused tool, a stop hook that holds the turn up once |
 | `wakeup.jsonl` | a wake-up that the session set itself: two stops before it, its entry, the turn after it, a follow-up |
 | `moved-command.jsonl` | a follow-up that moves a running command to the background; the session finishes while it still runs |
+| `wakeup-cancelled.jsonl` | a wake-up that the session set and cancelled itself before it finished |
+| `wakeup-stopped.jsonl` | a stop while a wake-up is pending: the session cancels it and rests |
+| `taskstop.jsonl` | the answers of `TaskStop` for an unknown, an ended, a running and a stopped command |
+| `left-command.jsonl` | a result while a command runs, the message of the service, the command stopped |
+| `cron-denied.jsonl` | a session that looks for `CronCreate`, which its settings deny: the tool is missing |
 | `denied.jsonl` | a session whose own settings deny the server of the platform: its tools are missing |
 | `tools.json` | the list of tools of a session that has those of the platform, and of one whose own settings deny them; names only |
 | `push.jsonl` | the answers of GitHub and of the proxy to allowed and refused pushes |

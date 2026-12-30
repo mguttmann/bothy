@@ -894,9 +894,9 @@ changes. The runner and the service run as the same user.
 
 - **Switch on in steps.** Start with `cloud_guard = "log"` and read
   `<runner.state_dir>/cloud/guard.jsonl`: it names every local agent and why it passed. Then
-  `prefer`, and `always` only when no local agent is wanted while the service works. The places come
-  from the service (`cloud.places_per_account`). `cannot_start` with a `cause` in the log means that
-  the service could not have started an order.
+  `prefer`, and `always` only when no local agent is wanted while the service works. The service says
+  how many new sessions each account would get now; one that takes no new order has none.
+  `cannot_start` with a `cause` in the log means that the service could not have started an order.
 - **Files.** `<runner.state_dir>/turns/<run_id>.cloud.mcp.json` and `.cloud.settings.json` live as
   long as the run; `<runner.state_dir>/cloud/<thread_id>.json` as long as the service keeps an order of
   the thread. All are private to the user and hold no credential.

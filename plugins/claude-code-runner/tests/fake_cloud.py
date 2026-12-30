@@ -36,7 +36,8 @@ STATES = {
 
 _KEY = re.compile(r"[\x21-\x7e]{1,128}")
 _MENDABLE = ("bad_key", "bad_request", "bad_text", "bad_title", "bad_want", "key_conflict")
-_RESULT = {"commit": None, "unchecked_commit": None, "ref": None, "review": [], "report": None}
+_RESULT = {"commit": None, "unchecked_commit": None, "ref": None, "review": []}
+_RESULT |= {"session_links": [], "session_files": [], "report": None}
 _FINDINGS = {"explanation": "", "secrets": [], "unreported": None}
 """Members of `status` and `result` alone."""
 
@@ -105,7 +106,12 @@ class FakeCloud:
             "running": True,
             "clock_trusted": True,
             "places_taken": dict(taken),
-            "accounts": [{"label": "one", "paused": False, "hold": None, "places": 5}],
+            "accounts": [
+                {
+                    **{"label": "one", "paused": False, "hold": None, "places": 5},
+                    "free": max(0, 5 - taken["one"]),
+                }
+            ],
             "starts": {"blocked": None, "runs": dict(self._refused)},
             **members,
         }

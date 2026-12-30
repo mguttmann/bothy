@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -182,10 +183,11 @@ def test_the_health_file_says_what_the_service_does(
     service.wishes = Wishes(**wishes)
 
     health = service.engine.health() | service.desk.health()
-    starts, taken = health["starts"], health["places_taken"]
+    starts = health["starts"]
     cause = starts["blocked"] or starts["runs"].get(RUN)
-    usable = [x for x in health["accounts"] if not x["paused"] and x["hold"] is None]
-    free = sum(max(0, x["places"] - taken.get(x["label"], 0)) for x in usable)
+    free = sum(account["free"] for account in health["accounts"])
+    most = wishes.get("sessions")
+    assert health["places_left"] == (None if most is None else most - 2)
     assert (cause or free) == said
 
     refused = ""
@@ -201,3 +203,23 @@ def test_the_health_file_says_what_the_service_does(
     else:
         assert began == 0
         assert (refused or service.state(orders[-1])) == said
+
+
+# CA-T142
+def test_a_provider_that_cannot_say_what_is_free(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hook of the runner then counts nothing and lets local work go on (19.4)."""
+
+    def free(*_: object) -> dict[str, int]:
+        raise OSError("down")
+
+    def said() -> list[int | None]:
+        return [one["free"] for one in service.engine.health()["accounts"]]
+
+    assert said() == [15]
+    monkeypatch.setattr(service.accounts, "free", free, raising=False)
+    assert said() == [None]
+    before = SimpleNamespace(state=service.accounts.state)  # a provider without the call
+    monkeypatch.setattr(service.engine, "_accounts", before)
+    assert said() == [None]

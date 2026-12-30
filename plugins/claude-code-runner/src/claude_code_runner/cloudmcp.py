@@ -29,6 +29,7 @@ from claude_code_runner.cloudsocket import (
     ask,
     readable,
     report_of,
+    session_links,
     unreported,
 )
 
@@ -60,7 +61,9 @@ TOOLS: tuple[dict[str, Any], ...] = (
             " you get one line when the order has ended, so do not wait or poll. Then read the"
             " report with result. The agent sees only the text, the files and the repository at"
             " the commit base, not this conversation and nothing uncommitted. Tests and builds of"
-            " the work run there, not on this computer."
+            " the work run there, not on this computer. Every result is handed over as a commit,"
+            " the report too: do not write 'make no commits' into the text, say which files must"
+            " stay as they are."
         ),
         "inputSchema": {
             "type": "object",
@@ -83,7 +86,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
                 "want": {
                     "type": "string",
                     "enum": ["report", "branch"],
-                    "description": "report: only a text. branch: a text and a commit.",
+                    "description": (
+                        "report: only a text, which the agent commits as its report file."
+                        " branch: a text and a commit."
+                    ),
                 },
                 "files": {
                     "type": "array",
@@ -341,7 +347,7 @@ class CloudTools:
                 "It changes files that steer agents, hooks or automation. Show the owner these"
                 " paths before you use the commit: " + ", ".join(paths)
             )
-        return parts
+        return parts + session_links(view, json.dumps)
 
     # ---- the service --------------------------------------------------------------------------
 

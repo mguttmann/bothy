@@ -247,3 +247,53 @@ def test_recorded_launch(world: World, tmp_path: Path) -> None:
     world.plan(launch={"steps": steps})
     result = launch(world.settings, ORDER, tmp_path)
     assert (result.session, result.problem) == (SESSION, None)
+
+
+# CA-T111
+def test_a_wake_up_that_the_session_cancelled_holds_nothing() -> None:
+    entries = recorded("wakeup-cancelled")
+    assert len(messages(entries)) == 1
+    assert ended(entries)
+    entries = recorded("wakeup-stopped")
+    asked, stop = messages(entries)
+    rest, _ = stops(entries)
+    begin = t.last_seen(entries, asked)
+    assert begin is not None
+    assert [task.kind for task in open_tasks(entries[: rest + 1], begin)] == ["wakeup"]
+    assert t.turn_end(entries[: rest + 1], begin) is None
+    begin = t.last_seen(entries, stop)
+    assert begin is not None
+    assert open_tasks(entries, t.turn_begin(entries, begin)) == []
+    assert ended(entries)
+
+
+# CA-T111
+def test_what_the_client_says_to_a_stopped_command() -> None:
+    """No text says "not running": an ended command is as unknown as one that never was."""
+    entries = recorded("taskstop")
+    assert ended(entries)
+    said = [
+        text_of(block["content"])
+        for entry in entries
+        for block in blocks(entry, "tool_result")
+        if "task" in text_of(block["content"]) and "running in background" not in str(block)
+    ]
+    assert [text.count("No task found with ID") for text in said] == [1, 1, 0, 1]
+    entries = recorded("left-command")
+    result, wrote = (t.last_seen(entries, marker) for marker in messages(entries))
+    assert result is not None
+    assert wrote is not None
+    before = entries[:wrote]
+    [left] = open_tasks(before, t.turn_begin(before, result))
+    assert (left.kind, "b00000003" in left.ids) == ("command", True)
+    assert not ended(before)
+    assert open_tasks(entries, t.turn_begin(entries, wrote)) == []
+    assert ended(entries)
+
+
+def test_repeated_jobs_are_missing_where_the_settings_deny_them() -> None:
+    entries = recorded("cron-denied")
+    said = [text_of(b["content"]) for e in entries for b in blocks(e, "tool_result")]
+    assert "No matching deferred tools found" in said
+    assert "CronCreate" not in {b["name"] for e in entries for b in blocks(e, "tool_use")}
+    assert ended(entries)

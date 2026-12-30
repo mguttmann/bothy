@@ -345,6 +345,20 @@ def test_the_message_in_the_thread_cannot_be_left_by_its_text() -> None:
     assert "`x'@Sam' y`" in text
 
 
+# CA-T143
+def test_the_thread_names_links_to_the_session() -> None:
+    view = {"title": "t", "text": "Done.", "commit": "a" * 40}
+    assert "link to the cloud session" not in thread_message(view)
+    text = thread_message(view | {"session_links": ["b" * 40]})
+    assert "link to the cloud session" in text
+    assert "b" * 40 in text
+    names = ["bothy-report.md", "x`@Sam`\ny", *(f"f{n}" for n in range(30))]
+    text = thread_message(view | {"session_files": names})
+    assert "`bothy-report.md`" in text
+    assert "`x'@Sam' y`" in text
+    assert "and 12 more" in text
+
+
 def test_the_thread_gets_the_committed_report(tmp_path: Path) -> None:
     """The last text of the chat often only says that the work is done."""
     path = tmp_path / "report.md"

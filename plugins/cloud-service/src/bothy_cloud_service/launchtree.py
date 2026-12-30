@@ -38,7 +38,9 @@ You work on one order of the owner on a machine of the provider.
    repository (`repo/CLAUDE.md`, `repo/AGENTS.md`) before you change anything, and follow them.
 {files}3. Work and commit only in `repo/`. Do not push, open pull requests or write anywhere else.
    Do not start other sessions and add no repository.
-4. If the order asks for a report, write it to `repo/{report}` and commit it.
+   A commit message holds no `Claude-Session:` line and no link to this session.
+4. If the order asks for a report, write it to `repo/{report}` and commit it. This commit hands the
+   report over, so make it also when it says to make no commits.
 5. Leave the files in `repo/.github/workflows/` as they are: with a change there your work can be
    neither saved nor handed over. If the order needs one, commit it as a patch in
    `repo/{patch}`, in the form of `git diff`, and say so in your last answer.
@@ -101,6 +103,8 @@ def launch_files(order: dict[str, Any], text: str, rules: str) -> dict[str, byte
         rules: working rules of the operator.
     """
     settings = {
+        # Else the client links the session in commit messages, which may become public.
+        "attribution": {"sessionUrl": False},
         "permissions": {"deny": list(DENIED)},
         "hooks": {
             "SessionStart": _hook("start", 1200),
