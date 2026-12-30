@@ -125,7 +125,14 @@ from bothy_hermes_adapter.context_format import (
     cut_utf8,
     cut_with_note,
 )
-from bothy_hermes_adapter.defaults import CLOUD_TOOLSET, COMPUTER_TOOLSET, FOLLOWUP_NOTE
+from bothy_hermes_adapter.defaults import (
+    CLOUD_TOOLSET,
+    COMPUTER_TOOLSET,
+    FOLLOWUP_NOTE,
+    MESSAGE_NO_RUN,
+    MESSAGE_TOOL,
+    MESSAGE_TOOLSET,
+)
 from bothy_hermes_adapter.hermes_commands import (
     BUILT_IN,
     COMMAND_CLASSES,
@@ -206,7 +213,12 @@ __all__ = [
     "DEFAULT_CURRENCY",
     "EXTERNAL_JOB_STEP",
     "JOB_WITHOUT_RUN",
+    "MESSAGE_EMPTY",
+    "MESSAGE_FAILED",
+    "MESSAGE_REPEATED",
+    "MESSAGE_SENT",
     "TOOL_REFUSED",
+    "TOOL_UNANSWERED",
     "BusyMode",
     "HermesHandler",
     "PrepareRefused",
@@ -229,6 +241,20 @@ TOOL_REFUSED: Final = (
 )
 """The message of a tool call refused outside a run (09 17.12 point 7, R-AG-44); Hermes gives
 it to the model as the tool's error."""
+TOOL_UNANSWERED: Final = (
+    "Refused by the chat platform, nothing was done: the person who wrote to you has not received "
+    "an answer. Your thinking is not sent. Write the answer now as normal text in front of your "
+    f"next tool call (or send it with {MESSAGE_TOOL}), then repeat this call."
+)
+"""The message of a tool call refused because a person waits for an answer (09 17.5, D-HAF-6)."""
+_MAX_REFUSED: Final = 3
+"""Model replies whose tool calls are refused for one follow-up; then the gate opens."""
+MESSAGE_SENT: Final = "Sent. Go on with your work; do not repeat it in your final reply."
+MESSAGE_REPEATED: Final = "This message was sent already in this run; it was not sent again."
+MESSAGE_EMPTY: Final = "Refused: the message has no text, so nothing was sent."
+MESSAGE_FAILED: Final = (
+    "The message could not be sent. Try again, or put the text into your final reply."
+)
 _STEP_TITLE_MAX: Final = 200
 """Longest title of a background step (the length of a thread title, ``thread.title_max_chars``)."""
 _STEP_NAMES: Final = {BackgroundKind.SUBAGENT: "delegate_task", BackgroundKind.JOB: "terminal"}
@@ -248,6 +274,11 @@ JOB_WITHOUT_RUN: Final = (
 
 # The "@" of a mention by the server's rule (09 3.9.4), inside code too.
 _MENTION: Final = re.compile(r"(?<![A-Za-z0-9_@-])@(?=[A-Za-z0-9_-])")
+
+# Thinking a provider returns inside the text; Hermes removes it from what it sends.
+_THINKING: Final = re.compile(
+    r"<(think|thinking|reasoning|thought|reasoning_scratchpad)>.*?(?:</\1>|\Z)", re.I | re.S
+)
 
 
 class BusyMode:
@@ -319,6 +350,17 @@ class _Turn:
     followup_replies: list[str] = field(default_factory=list)
     followup_sent: list[str] = field(default_factory=list)
     followup_answers: int = 0
+    # The gate (D-HAF-6): the last model reply asked for tools and owes a person an answer,
+    # whether a call of it was refused, how many replies were refused for the follow-up, and
+    # whether the gate stays open for it.
+    gate: bool = False
+    gate_counted: bool = False
+    refused: int = 0
+    gate_open: bool = False
+    # Whether a person waits for the run (its message started it, or it read a person's
+    # follow-up), and the texts it sent with ``bothy_message`` (D-HAF-7).
+    person: bool = True
+    messages: set[str] = field(default_factory=set)
     upload_limit: int | None = None
     anchored: bool = True
     quotes: bool = False
@@ -488,6 +530,7 @@ class HermesHandler(AgentHandler):
                 toolsets -= {COMPUTER_TOOLSET}
             if self.settings.cloud_state_dir is None:
                 toolsets -= {CLOUD_TOOLSET}
+            toolsets -= {MESSAGE_TOOLSET}  # acts only inside the conversation, like ``clarify``
             return classify(toolsets)
         except Exception as exc:  # an unreadable toolset list is the highest class
             _LOG.warning("toolsets not readable: %s", type(exc).__name__)
@@ -831,6 +874,7 @@ class HermesHandler(AgentHandler):
             quotes=self._anchors.pop(run.run_id, False),
             team=team[0] if team is not None else None,
             speaker=team[1] if team is not None else None,
+            person=team is None or team[1].owner,
             notice_input=self._pop_notice(run.run_id),
             session_command=self._commands.pop(run.run_id, None),
             user_id=inv.claims.sub,
@@ -1349,11 +1393,13 @@ class HermesHandler(AgentHandler):
         """
         if self.runtime.turn_running(turn.thread_id) is False:
             turn.hermes_open = False
+            _close_followup(turn)
 
     def _internal_ended(self, turn: _Turn, *, failed: bool) -> None:
         """A turn Hermes started itself ended; a failed one makes the run end ``failed``."""
         turn.internal = False
         turn.hermes_open = False
+        _close_followup(turn)
         if failed:
             turn.failed_result = True
             turn.read.clear()  # what it read was not answered; a later good turn absorbs none of it
@@ -1872,6 +1918,7 @@ class HermesHandler(AgentHandler):
         self._stopping[turn.thread_id] = turn.started_wall
         try:
             turn.dropped = True
+            _close_followup(turn)
             turn.card, turn.card_versions, turn.older = None, {}, []
             if turn.live is not None:
                 turn.live.drop()
@@ -2584,12 +2631,19 @@ class HermesHandler(AgentHandler):
             return key
         return await self._post_answer(turn, text, reply_to)
 
-    async def _post_answer(self, turn: _Turn, text: str, reply_to: str | None) -> str | None:
-        """Post one answer of the run; returns its key, ``None`` when nothing was stored."""
+    async def _post_answer(
+        self, turn: _Turn, text: str, reply_to: str | None, *, aside: bool = False
+    ) -> str | None:
+        """Post one answer of the run; returns its key, ``None`` when nothing was stored.
+
+        ``aside`` is a message of the tool ``bothy_message``: it goes out as the answer to a
+        follow-up does.
+        """
         if turn.live is None:
             return None
-        reply = _followup_reply(turn, text)
-        if reply is None and text.strip() in turn.followup_sent:
+        reply = None if aside else _followup_reply(turn, text)
+        aside = aside or reply is not None
+        if not aside and text.strip() in turn.followup_sent:
             # The final answer repeats the answer to a follow-up: the person has it already.
             self._results_answered(turn)
             return next((k for k, t in turn.posted.items() if t.strip() == text.strip()), None)
@@ -2597,10 +2651,11 @@ class HermesHandler(AgentHandler):
         # delivery ledger is the same answer (`recovered_duplicate`).
         await self.store.put_answer(turn.thread_id, text)
         sent = text
-        if reply is not None:
+        if aside:
             # The answer to a follow-up: once, without a hand-over to a member it names (09
             # 3.9.4), and without the quote of the message the run started with.
-            turn.followup_replies.remove(reply)
+            if reply is not None:
+                turn.followup_replies.remove(reply)
             text = _MENTION.sub("", text.strip())
             reply_to = None
         elif len(turn.answers) == turn.followup_answers and not turn.notice_input:
@@ -2633,7 +2688,7 @@ class HermesHandler(AgentHandler):
         key = str(entry.message_id)
         turn.answers[key] = (entry.message_id, int(entry.message_version or 1))
         self._results_answered(turn)
-        if reply is not None:
+        if aside:
             turn.followup_answers += 1
             if text == sent.strip():
                 turn.followup_sent.append(text)
@@ -2903,11 +2958,16 @@ class HermesHandler(AgentHandler):
         if turn is not None and not turn.dropped and not turn.waiting:
             turn.final_reply = not tool_calls
             turn.tool_text = (text or "").strip() if tool_calls else ""
-            if turn.followup_read and turn.tool_text and not is_silent_reply(turn.tool_text):
+            said = _THINKING.sub("", turn.tool_text).strip()
+            if turn.followup_read and is_silent_reply(said):
+                turn.gate_open = True  # the model has nothing to say: today's rules hold
+            elif turn.followup_read and said:
                 turn.followup_replies.append(turn.tool_text)
                 turn.followup_read = False
             elif not tool_calls and (text is None or text.strip()):
                 turn.followup_read = False  # the turn's answer answers the follow-up too
+            turn.gate = bool(tool_calls) and turn.followup_read and not turn.gate_open
+            turn.gate_counted = False
 
     def on_text_read(self, thread_id: UUID, text: str) -> None:
         """Hermes put a user text into the conversation: which passed follow-ups it holds.
@@ -2935,7 +2995,80 @@ class HermesHandler(AgentHandler):
         """
         turn = self._turns.get(thread_id)
         if turn is not None and not turn.dropped and not turn.waiting:
-            turn.followup_read = True
+            turn.followup_read = turn.person = True
+            turn.refused, turn.gate_open = 0, False
+
+    def answer_due(self, thread_id: UUID) -> bool:
+        """Whether the last model reply owes a person an answer (D-HAF-6); changes nothing."""
+        turn = self._turns.get(thread_id)
+        return turn is not None and _open(turn) and turn.gate
+
+    def refuse_tool(self, thread_id: UUID) -> bool:
+        """Whether a tool call of the last model reply is refused, because a person waits (17.5).
+
+        The reply itself decides (`on_model_reply`): one that was written before Hermes put the
+        follow-up into the conversation is never refused. After `_MAX_REFUSED` refused replies for
+        one follow-up the gate opens, so a run never gets stuck.
+
+        Args:
+            thread_id: The thread whose own Hermes session makes the call.
+
+        Returns:
+            True when the call must not run; several calls of one reply count once.
+        """
+        turn = self._turns.get(thread_id)
+        if turn is None or not _open(turn) or not turn.gate:
+            return False
+        if not turn.gate_counted:
+            if turn.refused >= _MAX_REFUSED:
+                _LOG.warning(
+                    "run %s: a person got no answer after %s refused replies; tools run again",
+                    turn.run_id,
+                    turn.refused,
+                )
+                turn.gate, turn.gate_open = False, True
+                return False
+            turn.refused += 1
+            turn.gate_counted = True
+        return True
+
+    async def on_message(self, thread_id: UUID, text: str) -> str:
+        """Send a finished answer of the model to the person while the run goes on (D-HAF-7).
+
+        It takes the way of an answer to a follow-up: one message of the run, without mentions
+        and without a quote, and it answers a follow-up that waits. In a run that a member's
+        request started it is refused until a person writes: it mentions nobody, so the member
+        who asked would never get it (09 3.9.4).
+
+        Args:
+            thread_id: The thread whose own Hermes session makes the call.
+            text: The message.
+
+        Returns:
+            The text for the model.
+        """
+        turn = self._active(thread_id)
+        if turn is None or not turn.person:
+            return MESSAGE_NO_RUN
+        text = text.strip()
+        if not text or is_silent_reply(text):
+            return MESSAGE_EMPTY
+        if text in turn.messages:
+            return MESSAGE_REPEATED
+        turn.messages.add(text)
+        if text in turn.followup_replies:
+            turn.followup_replies.remove(text)  # the same reply says it as text too
+        waiting = turn.followup_read, turn.gate
+        turn.followup_read = turn.gate = False
+        key = None
+        try:
+            key = await self._post_answer(turn, text, None, aside=True)
+        finally:
+            if key is None:
+                turn.messages.discard(text)
+                turn.followup_read |= waiting[0]
+                turn.gate |= waiting[1]
+        return MESSAGE_FAILED if key is None else MESSAGE_SENT
 
     def on_turn_started(self, thread_id: UUID) -> None:
         """Hermes started a turn of the thread (``pre_llm_call``).
@@ -2951,7 +3084,7 @@ class HermesHandler(AgentHandler):
             return
         turn.hermes_open = True
         turn.hermes_ran = True
-        turn.followup_read = False
+        _close_followup(turn)
         turn.followup_replies.clear()
         turn.followup_sent.clear()
         if turn.own_turns == 0:
@@ -2974,6 +3107,7 @@ class HermesHandler(AgentHandler):
         if turn is None or turn.dropped or turn.waiting:
             return
         turn.hermes_open = False
+        _close_followup(turn)
         if not turn.internal and (turn.own_turns > 0 or not turn.held):
             return  # the end of a turn of the adapter: its outcome tells how it ended
         self._internal_ended(turn, failed=failed)
@@ -3066,6 +3200,12 @@ class HermesHandler(AgentHandler):
         """
         turn = self._active(thread_id)
         return turn.run_id if turn is not None else None
+
+
+def _close_followup(turn: _Turn) -> None:
+    """A Hermes turn started, ended or was stopped: no follow-up it read waits any more."""
+    turn.followup_read = turn.gate = turn.gate_open = False
+    turn.refused = 0
 
 
 def _gone(turn: _Turn) -> bool:

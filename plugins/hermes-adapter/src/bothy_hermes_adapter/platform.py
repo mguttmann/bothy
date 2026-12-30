@@ -47,7 +47,8 @@ of 17.3 to `bothy_hermes_adapter.handler.HermesHandler` on the adapter's event l
   ``pre_llm_call`` and ``on_session_end`` tell the start and end of a turn of a thread, also of
   one Hermes starts by itself with a result; the gateway's running-turn slot of the session
   (``turn_running``) tells its end also where a failed turn skips ``on_session_end``; and
-  ``pre_tool_call`` refuses every tool call of a thread without an open run. External jobs a
+  ``pre_tool_call`` refuses every tool call of a thread without an open run, and those of a model
+  reply that leaves a person without an answer (17.5). External jobs a
   tool call registered (`bothy_hermes_adapter.jobs`, 17.12 point 8) live in ``jobs`` of the state
   directory; the handler reads them with the registries and watches them for jobs without a run.
 * Session IDs and usage come from the plugin hooks ``pre_llm_call``, ``on_session_reset`` and
@@ -62,11 +63,12 @@ lives in the directory named like the platform key below the profile home (mode 
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import functools
 import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -158,9 +160,17 @@ from bothy_hermes_adapter.context_format import ComposedUserSide
 from bothy_hermes_adapter.defaults import (
     DEFAULT_MAX_MESSAGE_BYTES,
     FOLLOWUP_NOTE,
+    MESSAGE_NO_RUN,
+    MESSAGE_TOOL,
     NO_SPLIT_LENGTH,
 )
-from bothy_hermes_adapter.handler import TOOL_REFUSED, HermesHandler, stack_of
+from bothy_hermes_adapter.handler import (
+    MESSAGE_FAILED,
+    TOOL_REFUSED,
+    TOOL_UNANSWERED,
+    HermesHandler,
+    stack_of,
+)
 from bothy_hermes_adapter.heartbeat import ADAPTER_NAME, RUNTIME_NAME, HermesAdapterLoop
 from bothy_hermes_adapter.hermes_commands import declared_commands
 from bothy_hermes_adapter.installer import CONTROL_SENDER
@@ -215,6 +225,14 @@ _INTERIM: Final = "interim text is shown as the run's progress"
 # How often the adapter looks at the gateway's startup restore before it connects; the wait ends
 # at `hermes_adapter.ready_timeout` (09 17.3).
 _READY_POLL_S: Final = 0.1
+# The longest wait of a tool call for the adapter's loop (well below Hermes' 30 seconds for a
+# hook, which refuses the call), and of ``bothy_message`` for the server.
+_LOOP_SECONDS: Final = 5.0
+_MESSAGE_SECONDS: Final = 30.0
+_MESSAGE_PENDING: Final = (
+    "The server has not confirmed the message yet; the adapter goes on sending it. Do not send it "
+    "again; go on with your work."
+)
 FATAL_LOOP_FAILED: Final = "bothy_adapter_loop_failed"
 """Hermes' fatal error code of a platform whose SDK loop failed (retryable, 09 17.3)."""
 # Bytes of an approval card that are not the command: Hermes' header, fences, reason label,
@@ -1640,11 +1658,12 @@ class ServerPlatform(BasePlatformAdapter):
 
         Returns:
             For ``pre_llm_call`` of a thread with a run: the ``context`` Hermes appends to the
-            turn's user text (D-FHUSC-1); for ``pre_tool_call`` of a thread without an open run:
-            the block that refuses the call (R-AG-44); else ``None``.
+            turn's user text (D-FHUSC-1); for ``pre_tool_call`` of a thread without an open run,
+            or while a person waits for an answer: the block that refuses the call (R-AG-44,
+            D-HAF-6); else ``None``.
         """
         if name == "pre_tool_call":
-            return self._tool_gate()
+            return self._tool_gate(kwargs)
         thread = self._thread("", None)
         if thread is None:
             return None
@@ -1694,18 +1713,28 @@ class ServerPlatform(BasePlatformAdapter):
             return self._user_side_context(thread)
         return None
 
-    def _tool_gate(self) -> dict[str, str] | None:
-        """``pre_tool_call``: refuse a tool call of this platform's thread without an open run.
+    def _tool_gate(self, kwargs: Mapping[str, Any]) -> dict[str, str] | None:
+        """``pre_tool_call``: refuse a tool call without an open run, or while a person waits.
 
         Hermes calls the hook from its agent threads, for every tool call of every session of the
         profile; only a session of this platform is judged. A session of this platform whose
-        thread cannot be told is refused too (fail closed, 09 17.12 point 7).
+        thread cannot be told is refused too (fail closed, 09 17.12 point 7). While a person waits
+        for an answer (17.5, D-HAF-6) only the thread's own session is refused, never
+        ``bothy_message``.
         """
         if str(get_session_env(_PLATFORM_VAR, "")) != self.platform_key:
             return None
         thread = _uuid_of(get_session_env(_THREAD_VAR, ""))
         handler = self.handler
-        if handler is not None and handler.tool_allowed(thread):
+        if handler is not None and thread is not None and handler.tool_allowed(thread):
+            if (
+                kwargs.get("tool_name") != MESSAGE_TOOL
+                and self._ask_loop(handler.answer_due, thread)
+                and self._calling_thread(kwargs) == thread
+                and self._ask_loop(handler.refuse_tool, thread)
+            ):
+                _LOG.info("thread %s: tool call refused code=answer_due", thread)
+                return {"action": "block", "message": TOOL_UNANSWERED}
             return None
         _LOG.info("thread %s: tool call refused code=no_active_run", thread)
         return {"action": "block", "message": TOOL_REFUSED}
@@ -1761,6 +1790,55 @@ class ServerPlatform(BasePlatformAdapter):
             _LOG.info("thread %s: cloud tool refused", thread)
             return cloud.NOT_OWNER_RUN
         return tools.call(caller, name, args)
+
+    def _ask_loop(self, fn: Callable[[uuid.UUID], bool], thread: uuid.UUID) -> bool:
+        """Ask the handler on the adapter's loop, from Hermes' agent thread.
+
+        The loop takes the question after every hook that came before (`_post`), so the answer
+        knows them all. A loop that does not answer in time refuses nothing.
+        """
+        answer: concurrent.futures.Future[bool] = concurrent.futures.Future()
+
+        def ask() -> None:
+            if answer.set_running_or_notify_cancel():
+                try:
+                    answer.set_result(fn(thread))
+                except Exception as exc:  # raised again in the agent thread
+                    answer.set_exception(exc)
+
+        try:
+            self._post(ask)
+            return answer.result(_LOOP_SECONDS)
+        except Exception as exc:  # the loop is closed or busy: the tool runs as before
+            answer.cancel()
+            _LOG.warning("thread %s: gate not asked: %s", thread, type(exc).__name__)
+            return False
+
+    def message_tool(self, args: Mapping[str, Any], kwargs: Mapping[str, Any]) -> str:
+        """Run ``bothy_message`` for the calling session (17.5), as `computer_tool`.
+
+        Args:
+            args: The tool's arguments.
+            kwargs: Hermes' context arguments of the call (``session_id`` among them).
+
+        Returns:
+            The text for the model.
+        """
+        handler, loop = self.handler, self._loop
+        thread = self._calling_thread(kwargs)
+        if handler is None or loop is None or thread is None:
+            return MESSAGE_NO_RUN
+        text = args.get("text")
+        sending = asyncio.run_coroutine_threadsafe(
+            handler.on_message(thread, text if isinstance(text, str) else ""), loop
+        )
+        try:
+            return sending.result(_MESSAGE_SECONDS)
+        except Exception as exc:
+            if not sending.done():
+                return _MESSAGE_PENDING
+            _LOG.warning("thread %s: message not sent: %s", thread, type(exc).__name__)
+            return MESSAGE_FAILED
 
     def _calling_thread(self, kwargs: Mapping[str, Any]) -> uuid.UUID | None:
         """The thread whose own Hermes session makes a tool call; ``None`` for any other caller.
@@ -2027,6 +2105,38 @@ def dispatch_cloud(
     """
     platform = _PLATFORMS.get(platform_key)
     return cloud.NOT_OWNER_RUN if platform is None else platform.cloud_tool(name, args, kwargs)
+
+
+def message_enabled(platform_key: str) -> bool:
+    """Whether the platform of the key is connected, so ``bothy_message`` can send (09 17.5).
+
+    Args:
+        platform_key: `hermes_adapter.platform_key`.
+
+    Returns:
+        True in every profile while its platform is connected.
+    """
+    platform = _PLATFORMS.get(platform_key)
+    return platform is not None and platform.handler is not None
+
+
+def dispatch_message(
+    platform_key: str, name: str, args: Mapping[str, Any], kwargs: Mapping[str, Any]
+) -> str:
+    """Pass a call of ``bothy_message`` to the platform of the key (`bothy_hermes_adapter.entry`).
+
+    Args:
+        platform_key: `hermes_adapter.platform_key`.
+        name: The tool's name (there is one).
+        args: The tool's arguments.
+        kwargs: Hermes' context arguments of the call.
+
+    Returns:
+        The text for the model; a refusal while the platform is not connected.
+    """
+    del name
+    platform = _PLATFORMS.get(platform_key)
+    return MESSAGE_NO_RUN if platform is None else platform.message_tool(args, kwargs)
 
 
 def dispatch_hook(platform_key: str, name: str, kwargs: Mapping[str, Any]) -> Any:

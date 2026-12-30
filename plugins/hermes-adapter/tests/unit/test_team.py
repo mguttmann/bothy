@@ -22,7 +22,8 @@ from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage, FakeServer
 from bothy_sdk.testing.faults import Fault
 
 from bothy_hermes_adapter import stages
-from bothy_hermes_adapter.handler import PrepareRefused
+from bothy_hermes_adapter.defaults import MESSAGE_NO_RUN
+from bothy_hermes_adapter.handler import MESSAGE_SENT, PrepareRefused
 from bothy_hermes_adapter.runtime import (
     BackgroundKind,
     BackgroundTask,
@@ -527,6 +528,34 @@ async def test_an_answer_to_a_followup_is_not_the_first_answer_of_the_request(
     assert answer == "Half done, dev waits."
     assert not is_silent_reply(last)
     assert "@" not in last
+
+
+async def test_a_members_request_is_not_refused_and_has_no_person_to_send_to(
+    tmp_path: Path,
+) -> None:
+    """D-HAF-6, D-HAF-7: a message mentions nobody, so the member who asked would not get it."""
+    said: list[str] = []
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        ev = rt.events
+        ev.on_turn_started(turn.thread_id)
+        ev.on_model_reply(turn.thread_id, 1, "")
+        assert not ev.refuse_tool(turn.thread_id)
+        said.append(await ev.on_message(turn.thread_id, "Half done, @dev waits."))
+        # A person writes into the run: they get the answer.
+        ev.on_followup_read(turn.thread_id)
+        said.append(await ev.on_message(turn.thread_id, "Half done, @dev waits."))
+        ev.on_model_reply(turn.thread_id, 0, SILENT_REPLY)
+        await ev.on_answer(turn.thread_id, SILENT_REPLY, None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert said == [MESSAGE_NO_RUN, MESSAGE_SENT]
+    answer, last = (m["content_md"] for m in r.fake.messages)
+    assert answer == "Half done, dev waits."
+    assert not is_silent_reply(last)
 
 
 # ---- follow-ups ---------------------------------------------------------------------------------

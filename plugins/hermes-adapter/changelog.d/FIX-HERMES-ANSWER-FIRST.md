@@ -8,3 +8,10 @@
 - `install` sets `TERMINAL_MAX_FOREGROUND_TIMEOUT=120` in the profile's `.env`, unless the operator
   set a value: a command that asks for more than two minutes runs in the background, so a message is
   read sooner. Run `install` again and restart the gateway of an existing profile.
+- A follow-up no longer stays without an answer when the model writes the answer into its thinking only:
+  the adapter refuses its next tool calls until it has written to the person, for at most three replies.
+
+### Added
+
+- Hermes tool `bothy_message`: during a long run the agent sends a finished answer at once instead of
+  at the end of the run. Every profile has it after an update of the adapter and a restart.

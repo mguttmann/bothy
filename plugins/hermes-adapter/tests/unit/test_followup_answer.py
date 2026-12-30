@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import asyncio
+import sys
+import types
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,8 +14,22 @@ import pytest
 from adapter_kit import FakeRuntime, MemoryBridge, card_script, rig
 from bothy_sdk.ids import uuid7
 
-from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE
-from bothy_hermes_adapter.handler import HermesHandler
+from bothy_hermes_adapter.cloud import CLOUD_INSTRUCTIONS
+from bothy_hermes_adapter.defaults import (
+    FOLLOWUP_NOTE,
+    MESSAGE_NO_RUN,
+    MESSAGE_TOOL,
+    MESSAGE_TOOLSET,
+)
+from bothy_hermes_adapter.entry import make_register, message_schema
+from bothy_hermes_adapter.handler import (
+    MESSAGE_EMPTY,
+    MESSAGE_FAILED,
+    MESSAGE_REPEATED,
+    MESSAGE_SENT,
+    TOOL_UNANSWERED,
+    HermesHandler,
+)
 from bothy_hermes_adapter.installer import InstallRequest, install
 from bothy_hermes_adapter.runtime import CardKind, CardRequest, TurnOutcome, TurnRequest
 from bothy_hermes_adapter.team import member_label
@@ -259,3 +275,254 @@ async def test_the_note_of_a_followup_is_not_read_twice(tmp_path: Path) -> None:
         await asyncio.sleep(0)
 
     assert _texts(await _run(tmp_path, body)) == [REPLY]
+
+
+# ---- the gate (D-HAF-6) and bothy_message (D-HAF-7) ----------------------------------------------
+
+ANNOUNCED = "I look the numbers up and send you the summary."
+SUMMARY = "Summary: two of three builds passed."
+
+
+async def test_a_read_followup_without_a_text_refuses_the_tools_until_a_text_comes(
+    tmp_path: Path,
+) -> None:
+    """Seen in operation: the answer stood in the reasoning, the reply had tool calls only."""
+
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        thread = turn.thread_id
+        ev.on_model_reply(thread, 1, "")
+        assert not ev.refuse_tool(thread)  # nobody has written
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 1, "")
+        assert ev.answer_due(thread)
+        assert ev.refuse_tool(thread)
+        ev.on_model_reply(thread, 1, f"<think>{PROGRESS}</think>")  # thinking is no answer
+        assert ev.refuse_tool(thread)
+        ev.on_model_reply(thread, 1, REPLY)
+        assert not ev.answer_due(thread)
+        assert not ev.refuse_tool(thread)
+        assert await _send(ev, turn, REPLY, "commentary")
+        ev.on_model_reply(thread, 1, "")
+        assert not ev.refuse_tool(thread)
+
+    assert _texts(await _run(tmp_path, body)) == [REPLY]
+
+
+async def test_the_gate_opens_after_three_refused_replies(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        thread = turn.thread_id
+        for _ in range(2):  # the next follow-up is refused anew
+            caplog.clear()
+            ev.on_followup_read(thread)
+            for _ in range(3):
+                ev.on_model_reply(thread, 3, "")
+                # Several calls of one reply count once.
+                assert [ev.refuse_tool(thread) for _ in range(3)] == [True] * 3
+            assert "no answer" not in caplog.text
+            for _ in range(2):
+                ev.on_model_reply(thread, 3, "")
+                assert [ev.refuse_tool(thread) for _ in range(3)] == [False] * 3
+            assert caplog.text.count("no answer") == 1
+        # The next text is still the answer.
+        ev.on_model_reply(thread, 1, REPLY)
+        assert await _send(ev, turn, REPLY, "commentary")
+
+    assert _texts(await _run(tmp_path, body)) == [REPLY]
+
+
+async def test_a_followup_read_after_a_reply_never_refuses_the_calls_of_that_reply(
+    tmp_path: Path,
+) -> None:
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        ev.on_model_reply(turn.thread_id, 2, "")
+        assert not ev.refuse_tool(turn.thread_id)
+        ev.on_followup_read(turn.thread_id)
+        assert not ev.refuse_tool(turn.thread_id)
+        ev.on_model_reply(turn.thread_id, 1, "")
+        assert ev.refuse_tool(turn.thread_id)
+
+    await _run(tmp_path, body)
+
+
+async def test_the_silent_reply_is_not_refused(tmp_path: Path) -> None:
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        ev.on_followup_read(turn.thread_id)
+        for text in ("NOTHING_TO_ADD", ""):
+            ev.on_model_reply(turn.thread_id, 1, text)
+            assert not ev.refuse_tool(turn.thread_id)
+
+    await _run(tmp_path, body)
+
+
+@pytest.mark.parametrize("end", ["ended", "failed", "next"])
+async def test_the_gate_ends_with_its_hermes_turn(tmp_path: Path, end: str) -> None:
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        thread = turn.thread_id
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 1, "")
+        assert ev.refuse_tool(thread)
+        if end == "next":  # a turn that failed without on_session_end
+            ev.on_turn_started(thread)
+        else:
+            ev.on_turn_ended(thread, failed=end == "failed")
+        assert not ev.answer_due(thread)
+        ev.on_model_reply(thread, 1, "")
+        assert not ev.refuse_tool(thread)
+
+    await _run(tmp_path, body)
+
+
+@pytest.mark.parametrize("how", ["stopped", "failed"])
+async def test_a_stopped_or_failed_run_leaves_no_gate_for_the_next_one(
+    tmp_path: Path, how: str
+) -> None:
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        ev, thread = rt.events, turn.thread_id
+        ev.on_turn_started(thread)
+        if len(rt.turns) == 1:
+            ev.on_followup_read(thread)
+            ev.on_model_reply(thread, 1, "")
+            assert ev.refuse_tool(thread)
+            if how == "failed":
+                return TurnOutcome.FAILED
+            await rt.stop_event(thread).wait()
+            return TurnOutcome.CANCELLED
+        ev.on_model_reply(thread, 1, "")
+        seen.append(ev.refuse_tool(thread))
+        return TurnOutcome.COMPLETED
+
+    seen: list[bool] = []
+    rt = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=rt) as r:
+        first = await r.fake.trigger()
+        await r.until(lambda: rt.turns)
+        if how == "stopped":
+            await r.fake.cancel(first.run_id)
+        await r.until(lambda: r.finished(first.run_id))
+        assert not r.handler.answer_due(first.thread_id)
+        assert "no person" in await r.handler.on_message(first.thread_id, SUMMARY)
+        second = await r.fake.trigger("Again", thread_id=first.thread_id)
+        await r.until(lambda: r.finished(second.run_id))
+    assert seen == [False]
+    assert _texts(r) == []
+
+
+async def test_a_finished_answer_is_sent_during_the_run_and_once(tmp_path: Path) -> None:
+    """Seen in operation: the announced summary never came, because the run went on for hours."""
+
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        thread = turn.thread_id
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 1, ANNOUNCED)
+        assert await _send(ev, turn, ANNOUNCED, "commentary")
+        ev.on_model_reply(thread, 1, PROGRESS)
+        assert not await _send(ev, turn, PROGRESS, "commentary")
+        ev.on_model_reply(thread, 1, "")
+        assert await ev.on_message(thread, f" {SUMMARY} @dev\n") == MESSAGE_SENT
+        assert len(ev._turns[thread].answers) == 2  # there already, while the run goes on
+        assert await ev.on_message(thread, f"{SUMMARY} @dev") == MESSAGE_REPEATED
+        for empty in ("", " \n", "NOTHING_TO_ADD"):
+            assert await ev.on_message(thread, empty) == MESSAGE_EMPTY
+        # What follows is progress and the final answer, as before.
+        ev.on_model_reply(thread, 1, PROGRESS)
+        assert not await _send(ev, turn, PROGRESS, "commentary")
+        ev.on_model_reply(thread, 0, FINAL)
+        assert await _send(ev, turn, FINAL, "draft")
+
+    r = await _run(tmp_path, body)
+    assert _texts(r) == [ANNOUNCED, f"{SUMMARY} dev", FINAL]
+    assert {m["run_id"] for m in r.fake.messages} == {str(next(iter(r.fake.world.runs)))}
+    assert not r.requests("createMessage")[1].json.get("reply_to_message_id")
+
+
+async def test_the_message_tool_answers_the_followup(tmp_path: Path) -> None:
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        thread = turn.thread_id
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 2, "")
+        assert ev.refuse_tool(thread)
+        assert await ev.on_message(thread, REPLY) == MESSAGE_SENT
+        assert not ev.refuse_tool(thread)
+        ev.on_model_reply(thread, 1, PROGRESS)
+        assert not ev.refuse_tool(thread)
+        assert not await _send(ev, turn, PROGRESS, "commentary")
+        # The same words as text and as message of one reply are one message, and so is a final
+        # answer that repeats them.
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 1, SUMMARY)
+        assert await ev.on_message(thread, SUMMARY) == MESSAGE_SENT
+        assert not await _send(ev, turn, SUMMARY, "commentary")
+        ev.on_model_reply(thread, 0, SUMMARY)
+        assert await _send(ev, turn, SUMMARY, "draft")
+
+    assert _texts(await _run(tmp_path, body)) == [REPLY, SUMMARY]
+
+
+async def test_a_message_that_was_not_stored_leaves_the_followup_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        async def refused(*_: Any, **__: Any) -> None:
+            return None
+
+        ev.on_followup_read(turn.thread_id)
+        ev.on_model_reply(turn.thread_id, 1, "")
+        with monkeypatch.context() as patched:
+            patched.setattr(ev, "_post_answer", refused)
+            assert await ev.on_message(turn.thread_id, REPLY) == MESSAGE_FAILED
+        assert ev.refuse_tool(turn.thread_id)
+        assert await ev.on_message(turn.thread_id, REPLY) == MESSAGE_SENT
+
+    assert _texts(await _run(tmp_path, body)) == [REPLY]
+
+
+async def test_the_note_and_the_tool_say_how_an_answer_reaches_the_person() -> None:
+    schema = message_schema()
+    assert schema["name"] == MESSAGE_TOOL == "bothy_message"
+    assert schema["parameters"]["required"] == ["text"]
+    assert list(schema["parameters"]["properties"]) == ["text"]
+    assert "not for progress" in schema["description"]
+    for text in (FOLLOWUP_NOTE, TOOL_UNANSWERED):
+        assert "thinking is not sent" in text
+        assert "normal text" in text
+        assert MESSAGE_TOOL in text
+    assert f"send it with `{MESSAGE_TOOL}`" in " ".join(CLOUD_INSTRUCTIONS.split())
+
+
+def test_every_profile_gets_the_tool_from_the_connected_platform(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tools: dict[str, dict[str, Any]] = {}
+
+    class Ctx:
+        def register_platform(self, **_: Any) -> None: ...
+        def register_hook(self, *_: Any) -> None: ...
+        def register_tool(self, **given: Any) -> None:
+            tools[given["name"]] = given
+
+    name = "bothy_hermes_adapter.platform"
+    monkeypatch.delitem(sys.modules, name, raising=False)
+    make_register("bothy")(Ctx())
+    tool = tools[MESSAGE_TOOL]
+    assert tool["toolset"] == MESSAGE_TOOLSET
+    assert not tool["check_fn"]()
+    assert tool["handler"]({"text": REPLY}, session_id="s") == MESSAGE_NO_RUN
+    module = types.ModuleType(name)
+    module.message_enabled = lambda key: key == "bothy"  # type: ignore[attr-defined]
+    module.dispatch_message = lambda *given: given  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, name, module)
+    assert tool["check_fn"]()
+    assert tool["handler"]({"text": REPLY}, session_id="s") == (
+        "bothy",
+        MESSAGE_TOOL,
+        {"text": REPLY},
+        {"session_id": "s"},
+    )
+
+
+async def test_the_message_tool_raises_no_tool_class(tmp_path: Path) -> None:
+    rt = FakeRuntime(toolsets=frozenset({"todo", MESSAGE_TOOLSET}))
+    async with rig(tmp_path, runtime=rt) as r:
+        assert r.handler.actual_tool_class().value == "chat"

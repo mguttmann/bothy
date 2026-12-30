@@ -10,10 +10,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 from typing import Any
 
 import pytest
-from fake_hermes_kit import BoundTurn, HermesRig, HermesWorld, Profile, gateway_log, hermes_rig
+from fake_hermes_kit import (
+    PLATFORM_KEY,
+    BoundTurn,
+    HermesRig,
+    HermesWorld,
+    Profile,
+    gateway_log,
+    hermes_rig,
+)
 from hermes_harness.fake_model import ScriptTurn
 
 from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE
@@ -199,6 +208,214 @@ async def test_the_same_text_as_the_final_answer_is_posted_once(
         await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
         assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
         assert _texts(rig) == [REPLY], gateway_log(rig)
+
+
+def _results(rig: HermesRig) -> str:
+    return json.dumps(rig.model.raw)
+
+
+def _terminal(command: str) -> dict[str, Any]:
+    return {"name": "terminal", "arguments": {"command": command}}
+
+
+@pytest.mark.parametrize("ignored", [1, 4], ids=["answers", "never-answers"])
+async def test_a_reply_that_leaves_the_person_without_an_answer_runs_no_tool(
+    world: HermesWorld, ignored: int
+) -> None:
+    """Seen in operation: the reply after a follow-up had an empty text and tool calls."""
+    marks = [_terminal(f"touch call-{n}") for n in range(ignored)]
+    # Two calls in one reply count once.
+    script = [
+        ScriptTurn(tool_calls=(TODO,), hold="first"),
+        *[ScriptTurn(tool_calls=(mark, TODO)) for mark in marks],
+        ScriptTurn(text=(REPLY,), tool_calls=(_terminal("touch call-last"),), paced=True),
+        ScriptTurn(text=(FINAL,), hold="final", paced=True),
+    ]
+    profile = Profile(
+        toolsets=("todo", "terminal"),
+        config={"streaming": STREAMING["commentary"], "approvals": {"mode": "off"}},
+    )
+    async with hermes_rig(
+        world, script, profile=profile, texts=[QUESTION], tool_class="host"
+    ) as rig:
+        triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
+        await asyncio.to_thread(rig.model.wait_held, "first")
+        message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+        await _until(rig, lambda: _delivered(rig, message), "the steered follow-up")
+        rig.model.release("first")
+        await asyncio.to_thread(rig.model.wait_held, "final")
+        await _until(rig, lambda: _texts(rig), "the answer to the follow-up")
+        assert _texts(rig) == [REPLY], gateway_log(rig)
+        ran = {path.name for path in rig.homes.root.rglob("call-*")}
+        # Three replies are refused at most, and nothing of a refused call happened.
+        assert ran == ({"call-3"} if ignored == 4 else set()) | {"call-last"}, gateway_log(rig)
+        assert "has not received an answer" in _results(rig)
+        rig.model.release("final")
+        await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+        assert _texts(rig) == [REPLY, FINAL], gateway_log(rig)
+
+
+@pytest.mark.parametrize("announced", [True, False], ids=["announced", "at-once"])
+async def test_a_finished_answer_arrives_while_the_run_goes_on(
+    world: HermesWorld, announced: bool
+) -> None:
+    """Seen in operation: the announced summary never came, because the run went on for hours."""
+    summary = "Summary: two of three builds passed."
+    send = {"name": "bothy_message", "arguments": {"text": f"{summary} @dev"}}
+    script = [
+        ScriptTurn(tool_calls=(TODO,), hold="first"),
+        *[ScriptTurn(text=(REPLY,), tool_calls=(TODO,), paced=True)] * announced,
+        ScriptTurn(tool_calls=(send,)),
+        ScriptTurn(tool_calls=(send, TODO)),
+        ScriptTurn(text=(FINAL,), hold="final", paced=True),
+    ]
+    # A profile without cloud tools has the tool.
+    async with hermes_rig(world, script, texts=[QUESTION]) as rig:
+        triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
+        await asyncio.to_thread(rig.model.wait_held, "first")
+        message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+        await _until(rig, lambda: _delivered(rig, message), "the steered follow-up")
+        rig.model.release("first")
+        await asyncio.to_thread(rig.model.wait_held, "final")
+        expected = [REPLY] * announced + [f"{summary} dev"]
+        assert _texts(rig) == expected, gateway_log(rig)
+        assert not rig.finished(triggered.run_id)
+        assert "has not received an answer" not in _results(rig)
+        rig.model.release("final")
+        await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert _texts(rig) == [*expected, FINAL], gateway_log(rig)
+        assert {m["run_id"] for m in rig.fake.messages} == {str(triggered.run_id)}
+
+
+# The platform's side of the gate without a gateway: which calls it judges, and that a tool call
+# in an agent thread sees every hook that came before it although the state lives with the loop.
+_GATE_PROBE = """
+import asyncio, json, sys, threading, uuid
+from types import SimpleNamespace
+from gateway.config import Platform, PlatformConfig
+from gateway.session_context import set_session_vars
+import bothy_hermes_adapter.platform as module
+from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+T = uuid.uuid4()
+
+
+class Handler:
+    def __init__(self):
+        self.read = self.gate = False
+        self.sent = []
+
+    def tool_allowed(self, thread): return thread == T
+    def on_text_read(self, thread, text): pass
+    def on_followup_read(self, thread): self.read = True
+    def on_model_reply(self, thread, calls, text): self.gate = self.read and not text
+    def answer_due(self, thread): return self.gate
+    def refuse_tool(self, thread): return self.gate
+
+    async def on_message(self, thread, text):
+        self.sent.append([str(thread), text])
+        return "sent"
+
+
+async def main():
+    p = module.ServerPlatform(PlatformConfig(enabled=True), KEY)
+    loop = p._loop = asyncio.get_running_loop()
+    handler = p.handler = Handler()
+    p._sessions[T] = "own"
+    module._compression_tip = lambda session: session
+
+    def agent(platform, body):
+        def run():
+            set_session_vars(platform=platform, chat_id="c", thread_id=str(T))
+            return body()
+        return asyncio.wait_for(asyncio.to_thread(run), 20)
+
+    def call(session="own", name="terminal"):
+        answer = p.on_hook("pre_tool_call", {"tool_name": name, "session_id": session})
+        return bool(answer) and "has not received an answer" in answer["message"]
+
+    def reply(text):
+        said = SimpleNamespace(content=text)
+        p.on_hook("post_api_request", {"assistant_tool_call_count": 1, "assistant_message": said})
+
+    def drained():
+        p.on_hook("on_steer_drained", {"text": "und? " + FOLLOWUP_NOTE})
+
+    def race():
+        seen = []
+        for _ in range(200):
+            handler.read = handler.gate = False
+            reply("")
+            drained()          # after the reply: its calls run
+            seen.append(call())
+            reply("")          # the next reply: refused at once
+            seen.append(call())
+            reply("Here.")
+            seen.append(call())
+        return seen
+
+    out = {}
+    seen = await agent(KEY, race)
+    out["race"] = [seen[i::3] == [want] * 200 for i, want in enumerate((False, True, False))]
+
+    def judged():
+        reply("")
+        return [call(), call("subagent"), call(""), call(name="bothy_message")]
+
+    out["own"] = await agent(KEY, judged)
+    out["cron"] = await agent("cron", call)
+    out["other"] = await agent("discord", call)
+    send = lambda session: p.message_tool({"text": "x"}, {"session_id": session})
+    out["sent"] = [
+        await agent(KEY, lambda: send("own")) == "sent",
+        await agent(KEY, lambda: send("subagent")) == module.MESSAGE_NO_RUN,
+        await agent("cron", lambda: send("own")) == module.MESSAGE_NO_RUN,
+        handler.sent == [[str(T), "x"]],
+    ]
+    # A loop that does not answer opens the gate; the call never waits for ever.
+    module._LOOP_SECONDS = 0.1
+    release, blocked = threading.Event(), []
+
+    def late():
+        set_session_vars(platform=KEY, chat_id="c", thread_id=str(T))
+        blocked.append(call())
+        release.set()
+
+    threading.Thread(target=late).start()
+    release.wait(5)  # blocks the loop on purpose
+    out["blocked"] = blocked
+    print(json.dumps(out))
+
+
+asyncio.run(main())
+"""
+
+
+async def test_the_gate_judges_only_the_threads_own_session_in_the_order_of_the_hooks(
+    world: HermesWorld,
+) -> None:
+    async with hermes_rig(world, [], start=False) as rig:
+        done = await asyncio.to_thread(
+            subprocess.run,
+            [str(world.python), "-c", _GATE_PROBE, PLATFORM_KEY],
+            env=rig.env,
+            cwd=rig.homes.work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout.strip().splitlines()[-1]) == {
+        "race": [True, True, True],
+        "own": [True, False, False, False],
+        "cron": False,
+        "other": False,
+        "sent": [True, True, True, True],
+        "blocked": [False],
+    }
 
 
 async def test_a_command_asking_for_ten_minutes_runs_in_the_background(world: HermesWorld) -> None:

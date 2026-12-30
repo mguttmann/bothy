@@ -562,6 +562,10 @@ follow-up the adapter does not steer gets a log line with the reason. Behind a p
 the adapter puts a note for the model: answer in one to three sentences before the next tool call.
 The first text the model then writes is a message of the thread while the run goes on; it mentions
 nobody (an `@` is removed), and later text in front of tool calls is progress in the live box again.
+When the model calls tools without such a text, the hook `pre_tool_call` refuses them and asks for the
+answer; after three refused replies the tools run again and the log has a warning. An answer that
+takes work comes as soon as it is ready: every profile has the Hermes tool `bothy_message`, with which
+the model sends a message of the run at once (not for progress, no mentions, the same text once).
 The note is never in the message people see. Sent as the answer to an
 open question, a message with files answers it with their paths; one with a voice message only
 releases the card and is left to the follow-on run.

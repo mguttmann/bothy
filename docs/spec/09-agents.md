@@ -3052,7 +3052,8 @@ newer release is tagged (D-HERMES-V1-1).
 | Interaction (`interaction.created`) | the SDK resumes the run with the interaction's token; the adapter passes the callback ID to the Hermes resolver exactly once per prompt (a stored record of resolved IDs, so a redelivery resolves nothing) and answers with `interaction.respond` (`acknowledged`, the chosen label as `response.text`; `rejected` with the reason when Hermes' clarify or approval no longer waits, D-HAM-2, D-FWW-3). No `component.update` after an interaction: the server disables the other single-use components of the card in the same transaction (11.3). Every card is a message `kind = card` of the run with `single_use` components, followed by `run.await_input` with the question's first line as status line. The SDK ends a resumed run `completed`, without usage, as soon as the adapter's handler of the answer (an interaction or a follow-up, 17.5) returns while the run neither ended nor waits; that handler therefore returns only after the run's own `run.finish` went out or the run waits for its next card, so the title, `costs` and the hold of 17.12 are those of the run's own end (addendum of 2026-11-11, AUD-HA1/1) |
 | `on_processing_start(event)` | no operation (the start is already `run.start`) |
 | Plugin hooks `pre_llm_call` and `on_session_end` | the start and the end of a turn of the thread, also of a turn Hermes starts by itself (17.12); `pre_llm_call` also answers with the turn's user side (17.6) |
-| Plugin hook `pre_tool_call` | refuses every tool call of a session of the platform whose thread has no open run of the adapter, and of a session whose thread cannot be told, with a message that names the reason (17.12, R-AG-44) |
+| Plugin hook `pre_tool_call` | refuses every tool call of a session of the platform whose thread has no open run of the adapter, and of a session whose thread cannot be told, with a message that names the reason (17.12, R-AG-44); also the calls of a model reply that leaves a person without an answer (17.5) |
+| Tool `bothy_message` | sends a finished answer to the person as a message of the run while the run goes on (17.5) |
 | Plugin hooks of other platforms | `pre_llm_call`, `post_llm_call`, `post_tool_call` and `on_session_end` of a session of a platform `hermes_adapter.mirror_platforms` lists go to the session mirror (17.13, R-AG-57); without a mirror nothing happens |
 | `on_processing_complete(event, outcome)` | `run.finish` with `completed`, `failed` or `cancelled`, `costs`. The token counts come from the usage summary of Hermes' plugin hook `post_api_request`; its `cache_write_by_ttl` gives the cache writes with 1 hour (`tokens_cache_write_1h`), a summary without it counts as 5 minutes (10 12.3, addendum of 2026-12-22, FIX-HERMES-CACHE-WRITE-1H). Measured: after `/stop` comes `ProcessingOutcome.CANCELLED` |
 | `get_chat_info(chat_id)` | the thread from the ID alone, without a server call: `name` and `chat_id` are the ID, `type` is `thread` (as built; Hermes' base class asks only for `name` and `type`) |
@@ -3206,6 +3207,20 @@ unless a value is there, and Hermes starts a command that asks for more seconds 
 process with a completion notice, which the run holds (17.12). Not bounded by it: a command
 without a timeout and one wait for a process (`TERMINAL_TIMEOUT`, default 180 seconds each),
 `execute_code` (`code_execution.timeout`, default 300 seconds) and other blocking tools.
+
+The answer is not left to the model alone (D-HAF-6). When a model reply after such a follow-up has
+tool calls and no text, `pre_tool_call` refuses the calls and tells the model that the person has no
+answer yet and that its thinking is not sent. A reply with a text runs its tools. Only the thread's own
+session is refused, never a subagent, and never the tool `bothy_message`. A reply with only
+`NOTHING_TO_ADD` is not refused. After three refused replies for one follow-up the tools run again and
+the adapter logs a warning. The end of the turn, its failure and a stop end the refusals.
+
+A finished answer does not wait for the end of the run (D-HAF-7). The Hermes tool `bothy_message` with the
+parameter `text` sends it at once, as the answer above: a message of the run without a quote and
+without mentions, the same text once per run. It answers a waiting follow-up. Every profile has it.
+It is refused without an open run of the calling session, for an empty text, and in a run that a team
+member's request started as long as no person has written into it, because a message that mentions
+nobody never reaches that member (3.9.4).
 
 The answer to an open card (a follow-up to a run in `waiting_input`, section 7 and 11.6; addendum
 of 2026-11-11, AUD-HA1/2): a clarify gets the text; an approval is denied and a slash
@@ -3619,7 +3634,8 @@ name. Reason: fail closed; a too high report only blocks starts whose token carr
 Computer use (addendum of 2026-12-02, CU-09, [27-computer-use.md](27-computer-use.md) 10.6): the
 plugin registers the toolset `bothy_computer` with the computer tools of 27 7. It counts like any
 other unknown toolset (`host`) only with `hermes_adapter.computer_use`; without it Hermes never
-offers its tools and the adapter leaves it out of the class.
+offers its tools and the adapter leaves it out of the class. The toolset `bothy_message` (17.5) acts
+only inside the conversation and never counts.
 
 ### 17.12 Background work
 
@@ -3697,7 +3713,8 @@ work of the runner (18.5) for Hermes:
    refuse the model call itself; the turn can call no tool (no delegation, no scheduled job, no
    terminal), and its text is posted as a report without a run (17.3). The late result of a
    delegation a stop interrupted starts no turn since `v1.0.5`: Hermes records it with the
-   delivery `dropped` (upstream `32609941d7`, D-HERMES-V1-9).
+   delivery `dropped` (upstream `32609941d7`, D-HERMES-V1-9). In an open run the same hook refuses
+   the calls of a reply that leaves a person without an answer (17.5).
 8. External jobs (addendum of 2026-11-07, FIX-hermes-external-jobs,
    docs/decisions.d/FIX-hermes-external-jobs.md): a process a tool call started outside Hermes'
    registries (a script that detaches its supervisor into a new session) registers itself
@@ -3910,8 +3927,8 @@ serves `team` runs by the contract of 3.9.9:
   answer to its run only with that run's token (3.9.4), so only such an answer hands work on. The
   registry files of external jobs and stages are local and send nothing; a job no open run covers
   is posted without a run (17.12 point 8) and hands nothing on.
-- **Answers to a follow-up** (17.5, FIX-HERMES-ANSWER-FIRST) are messages of the run before its
-  final answer. The adapter removes the `@` of their mentions, so they hand nothing on, and none of
+- **Answers to a follow-up** (17.5, FIX-HERMES-ANSWER-FIRST), also those sent with
+  `bothy_message`, are messages of the run before its final answer. The adapter removes the `@` of their mentions, so they hand nothing on, and none of
   them counts as the run's first answer for the silent reply above.
 - **Handover.** The adapter posts the final answer once, as Hermes finished it, and never edits
   it afterwards, because the server hands on only an unedited answer (3.9.4); the server reads the
