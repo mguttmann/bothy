@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 import time
 from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Mapping
@@ -145,6 +146,15 @@ class Caller(NamedTuple):
     """Whether a wait may go on: the run is open and nobody wrote since the call."""
 
 
+class _News(NamedTuple):
+    """What a run knows of its orders."""
+
+    sent: set[str]
+    """Orders it wrote to; those it gave carry its ID."""
+    told: set[str]
+    """Orders whose end it has seen."""
+
+
 class Cloud:
     """The cloud orders of one connected platform.
 
@@ -171,6 +181,9 @@ class Cloud:
         self.desk = Desk(folder, self._socket, _DESK_SECONDS)
         self._calls: Counter[str] = Counter()
         """Calls under way by run: until they are over, their run counts as open."""
+        self._counting = threading.Lock()
+        self._news: dict[str, _News] = {}
+        """What each run was told about its orders, for its waits."""
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
@@ -186,7 +199,8 @@ class Cloud:
             await asyncio.wait({task})
 
     def _active(self) -> set[str]:
-        return {*self._open_runs(), *self._calls}
+        with self._counting:
+            return {*self._open_runs(), *self._calls}
 
     # ---- a call, in Hermes' agent thread --------------------------------------------------------
 
@@ -203,18 +217,25 @@ class Cloud:
         """
         if name not in _NAMES:
             return "This tool does not exist."
+        # Counted here and not in the loop: a call that gives up waiting for the loop would else
+        # be counted after it has left, and its run would count as open for ever.
+        with self._counting:
+            self._calls[str(caller.run)] += 1
         try:
-            self._in_loop(self._enter(caller))
-        except (OSError, TimeoutError) as error:
-            _LOG.warning("run %s: cloud tool not started: %s", caller.run, type(error).__name__)
-            return "The adapter cannot keep its record of cloud orders, so nothing was sent."
-        try:
+            try:
+                self._in_loop(self._enter(caller))
+            except (OSError, TimeoutError) as error:
+                _LOG.warning("run %s: cloud tool not started: %s", caller.run, type(error).__name__)
+                return "The adapter cannot keep its record of cloud orders, so nothing was sent."
             return self._carry_out(caller, _NAMES[name], dict(given))
         finally:
             self._loop.call_soon_threadsafe(self._leave, str(caller.run))
 
     def _carry_out(self, caller: Caller, tool: str, given: dict[str, Any]) -> str:
+        news = self._news.setdefault(str(caller.run), _News(set(), set()))
+
         def note(view: Mapping[str, Any]) -> None:
+            news.told.add(str(view.get("order")))
             self._in_loop(self._read(caller, view))
 
         tools = CloudTools(
@@ -228,9 +249,12 @@ class Cloud:
         )
         if tool == "status":
             if given.pop("wait", None) is True:
-                self._wait(caller, given.get("order"))
+                self._wait(caller, given.get("order"), news)
             if given.get("order") is None:
                 tool, given = "list", {k: v for k, v in given.items() if v is not None}
+        elif tool == "send":
+            news.sent.add(str(given.get("order")))
+            news.told.discard(str(given.get("order")))
         try:
             text, failed = tools.call(tool, given)
         except (OSError, TimeoutError):  # the note of a result that was read
@@ -238,32 +262,42 @@ class Cloud:
         _LOG.info("run %s: cloud tool %s failed=%s", caller.run, tool, failed)
         return f"Error: {text}" if failed else text
 
-    def _wait(self, caller: Caller, order: object) -> None:
-        """Return when an order that is open now has ended, or after `_WAIT_SECONDS`."""
+    def _wait(self, caller: Caller, order: object, news: _News) -> None:
+        """Return when an order has ended, or after `_WAIT_SECONDS`.
+
+        An end since the last call counts too, once: it is one the run ordered or wrote to.
+        """
         end = time.monotonic() + _WAIT_SECONDS
         first: set[str] | None = None
         while True:
             try:
-                now = self._open_orders(caller)
+                views = self._views(caller)
             except (SilentError, RefusedError):
                 return  # the answer to the call says so
+            now = {name for name, view in views.items() if view.get("ended") is not True}
+            ends = {
+                name
+                for name, view in views.items()
+                if name not in now and (view.get("run") == str(caller.run) or name in news.sent)
+            }
             if order is not None:
                 now &= {str(order)}
+                ends &= {str(order)}
             first = now if first is None else first
-            if not now or first - now or time.monotonic() >= end:
+            if not now or first - now or ends - news.told or time.monotonic() >= end:
+                news.told.update(ends)  # the answer that follows names them
                 return
             time.sleep(_LOOK_SECONDS)
             if not caller.stay():
                 return
 
-    def _open_orders(self, caller: Caller) -> set[str]:
+    def _views(self, caller: Caller) -> dict[str, Mapping[str, Any]]:
+        """The orders of the thread by their ID."""
         orders = ask(self._socket, {"op": "list"}, _ANSWER_SECONDS).get("orders")
         return {
-            str(view.get("order"))
+            str(view.get("order")): view
             for view in (orders if isinstance(orders, list) else [])
-            if isinstance(view, dict)
-            and view.get("thread") == str(caller.thread)
-            and view.get("ended") is not True
+            if isinstance(view, dict) and view.get("thread") == str(caller.thread)
         }
 
     def _in_loop(self, work: Any) -> None:
@@ -281,13 +315,14 @@ class Cloud:
             except OSError:
                 book.runs.remove(run)
                 raise
-        self._calls[run] += 1
 
     def _leave(self, run: str) -> None:
-        self._calls[run] -= 1
-        if self._calls[run] <= 0:
+        with self._counting:
+            self._calls[run] -= 1
+            if self._calls[run] > 0:
+                return
             del self._calls[run]
-            self.desk.wake.set()
+        self.desk.wake.set()
 
     async def _read(self, caller: Caller, view: Mapping[str, Any]) -> None:
         """The run has the result: with its good end nothing is left to post."""
@@ -306,6 +341,7 @@ class Cloud:
             stopped: A person stopped it: the orders it gave are stopped too.
         """
         run, book = str(run_id), self.desk.book(thread_id)
+        self._news.pop(run, None)
         if run not in book.runs:
             return
         if stopped:

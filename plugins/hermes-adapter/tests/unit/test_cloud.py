@@ -351,6 +351,69 @@ async def test_status_waits_for_the_end_of_an_order(
 
 
 # CA-T156
+async def test_status_tells_an_end_that_came_just_before_the_wait(
+    desk: tuple[Cloud, Caller], service: FakeCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cloud_module, "_LOOK_SECONDS", 0.02)
+    tools, caller = desk
+    earlier = caller._replace(run=uuid4())
+    await _call(tools, earlier, "start", **ORDER | {"title": "Earlier"})
+    for title in ("One", "Two", "Three"):
+        await _call(tools, caller, "start", **ORDER | {"title": title})
+    old, one, two, _ = (order["order"] for order in service.orders)
+
+    async def returns() -> bool:
+        quiet = [True]
+        asking = caller._replace(stay=lambda: quiet[0])
+        waiting = asyncio.ensure_future(_call(tools, asking, "status", wait=True))
+        done, _ = await asyncio.wait({waiting}, timeout=0.3)
+        quiet[0] = False
+        await waiting
+        return bool(done)
+
+    service.end(old)
+    assert not await returns()  # the run did not order it, and its end was posted
+    service.end(one)
+    assert await returns()
+    assert not await returns()  # it was told
+    service.end(two)
+    await _call(tools, caller, "result", order=two)
+    assert not await returns()  # it was read
+    await _call(tools, caller, "send", order=old, text="Also the docs.")
+    service.end(old)
+    assert await returns()
+
+
+# CA-T156
+async def test_a_call_that_the_loop_kept_waiting_does_not_hold_the_results(
+    tmp_path: Path, service: FakeCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    posts: list[str] = []
+
+    async def post(where: UUID, text: str, ident: UUID) -> str:
+        posts.append(text)
+        return "sent"
+
+    caller = Caller(uuid4(), uuid4(), lambda: True)
+    service.threads = lambda run: str(caller.thread)
+    active = {str(caller.run)}
+    loop = asyncio.get_running_loop()
+    tools = Cloud(service.folder, tmp_path / "cloud", loop, lambda: active, post)
+    await _call(tools, caller, "start", **ORDER)
+    monkeypatch.setattr(cloud_module, "_LOOP_SECONDS", 0.1)
+    late = asyncio.ensure_future(_call(tools, caller, "status"))
+    await asyncio.sleep(0)
+    time.sleep(0.5)  # the loop stands still
+    assert "nothing was sent" in await late
+    service.end(service.orders[0]["order"])
+    active.clear()
+    tools.end_run(caller.run, caller.thread, completed=True, stopped=False)
+    for _ in range(3):
+        await tools.desk.deliver(tools._active, post)
+    assert len(posts) == 1
+
+
+# CA-T156
 async def test_follow_up_stop_and_a_refused_order(
     desk: tuple[Cloud, Caller], service: FakeCloud
 ) -> None:

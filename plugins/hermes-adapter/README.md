@@ -446,7 +446,8 @@ its `cloud.state_dir`) the agent can order work in cloud sessions of the owner, 
 subagents: `bothy_cloud_start`, `_send`, `_status`, `_result` and `_stop`
 (docs/spec/28-cloud-agents.md 19.6). An order names a repository of the service's configuration at a
 branch or commit, up to three further repositories, and files or folders to send along. Without the
-key nothing changes for a profile.
+key nothing changes for a profile. With it the adapter reports the tool class `host`, also for a
+profile that reported `chat` before: only an owner can start its runs then.
 
 **Set it only in a profile that the owner alone uses.** The orders run on the owner's subscription.
 The profile must be in billing mode `personal`, and only a run that its holder started with a message
