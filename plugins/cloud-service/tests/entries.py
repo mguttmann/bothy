@@ -2,7 +2,8 @@
 """Constructed transcript entries.
 
 None of these is a recording of client 2.1.358. Their members and nesting follow section 7 of
-docs/spec/28-cloud-agents.md; every ID, text and time is invented. CA-07 records real ones.
+docs/spec/28-cloud-agents.md; every ID, text and time is invented. Recorded ones are in
+fixtures/recorded/.
 """
 
 from __future__ import annotations

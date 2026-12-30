@@ -67,14 +67,14 @@ reset and login expiry of an account, nothing else of it.
   any version. The version is pinned and an unknown form ends the step.
 - Bad, because a session can work on after a stop.
 - Bad, because the first message is visible in the host's process list.
-- Neutral, because the rules rest on constructed fixtures until the live proof CA-07; before it no
-  real work goes to the cloud.
+- Neutral, because three live proofs (CA-07) showed the rules with client 2.1.358; what they did not
+  show, such as an account at its limit, rests on constructed fixtures (28 section 14).
 
 ### Confirmation
 
 Tests CA-T01 to CA-T18, CA-T91 and CA-T92 of 28 section 13, a test that every state of 28 section 10 has an actor and
-a sentence, a test that the defaults of the code are those of 28 section 12, and the live proof
-CA-07.
+a sentence, a test that the defaults of the code are those of 28 section 12, and the live
+proofs CA-07.
 
 ## Pros and Cons of the Options
 

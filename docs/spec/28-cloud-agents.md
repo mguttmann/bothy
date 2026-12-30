@@ -76,8 +76,8 @@ Each step is on disk before it is taken.
 ## 5. The client
 
 The facts of this section were read from the client's help text and program text, version 2.1.358,
-or measured with it or an earlier one. The first part of the live proof CA-07 recorded the launch,
-follow-ups, background work and stop hooks with 2.1.358 (2026-12-29); the tests use these
+or measured with it or an earlier one. The live proofs CA-07 recorded the launch, follow-ups,
+background work and stop hooks with 2.1.358 (2026-12-29); the tests use these
 recordings. What is not recorded yet, for example a compaction or a second page, is tested against
 constructed entries that say so.
 
@@ -268,7 +268,8 @@ counts.
 
 A turn that stopped **at a usage limit** is its own case: the last answer is an `assistant` entry
 with `isApiErrorMessage: true` and `error: rate_limit`, and nothing behind it wants another one. The
-form comes from the program text of the client and is not recorded yet (CA-07). What happens then:
+form comes from the program text of the client: no account reached a limit in the live proofs (14).
+What happens then:
 20.4.
 
 A refused model without a stop summary reads as "working". The limits of the order end such a run
@@ -424,7 +425,8 @@ may be added without both.
 | `platform_tools` | `failed` | `owner` | The session had tools that can start other sessions, so it was stopped. Look at your sessions on claude.ai, then order again. |
 | `out_of_time` | `failed` | `owner` | The order took too long and was stopped. Decide whether to go on. |
 
-`machine_lost` is not recognised yet: no transcript of a lost machine was seen (CA-07). With
+`machine_lost` is not recognised yet: no transcript of a lost machine was seen, in the live proofs
+(14) neither. With
 `unknown_dialog` the drawn screen lies in the folder of the order and not in the log, because it may
 name the account.
 
@@ -444,7 +446,7 @@ that this version of Bothy does not know. It is not in the table, because no ser
 | A page or file steers the session | it holds no login of the owner and no access to the host; what it can read in its environment can leak |
 | Text of a transcript steers Bothy | entries decide only where a message stands and whether a turn is over; no text is run or trusted as the owner's word |
 | Transcript copies hold the content of the work | files of the user alone, on the host; periods in [20](20-privacy.md) 4.7 |
-| The client changes | its version is pinned per release of the cloud service and checked by a live smoke test (CA-07); an unknown form ends a step instead of being guessed |
+| The client changes | its version is pinned per release of the cloud service and checked by a live proof (14); an unknown form ends a step instead of being guessed |
 | Two processes write one conversation | one service per user holds the lock (CA-06); the layer of CA-04 relies on it |
 
 ## 12. Configuration values of this chapter
@@ -688,9 +690,9 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-04 | sending, reading, transcript copy, turn state | built |
 | CA-05 | launch folder, work repository, import of results | built |
 | CA-06 | service: orders, limits, loop, socket (20) | built, joined with CA-05 |
-| CA-07 | live proof with recorded screens and transcripts | open |
-| CA-08 | tool of the runner's sessions, check of a run through the server (20.3), result back into the run (19.1 to 19.3), place of a run and of its follow-ups (19.5) | built against fakes; a turn of the runner in the cloud is not part of it |
-| CA-10 | hook on local agents (19.4) | built, not tried with a real client |
+| CA-07 | live proof with recorded screens and transcripts | done: three live proofs with client 2.1.358 (2026-12-29 and 2026-12-30) |
+| CA-08 | tool of the runner's sessions, check of a run through the server (20.3), result back into the run (19.1 to 19.3), place of a run and of its follow-ups (19.5) | built; the tool and the prompt tried in real local sessions, the runner around them against fakes; a turn of the runner in the cloud is not part of it |
+| CA-10 | hook on local agents (19.4) | built; tried with a real client at the stages `log` and `prefer`, not at `always` |
 | CA-11 | account tasks, alerts, version and pull request in the report of the service (20.5, 20.8) | built against fakes and the real server; no real sign-in |
 | CA-17 | the switch cloud or local (16) | built |
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
@@ -698,7 +700,12 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (21.3 to 21.7) | built |
 | CA-25 | the accounts in the menu bar and the notification area (21.9) | built; "Make active" is refused as long as another program on the host switches the login (20.9) |
 
-Before CA-07 no real work goes to the cloud.
+The first live proof tried the client layer alone, the second and the third the whole service: in the
+third 34 orders ran in 34 sessions, and two hard ends of the service lost and doubled nothing. **What
+no live proof showed**, so that it rests on constructed data: an account at its limit and an order
+that waits for the reset, a refusal for lack of room, a lost machine, the stop of a session that has
+tools of the platform, a failure of the login during a launch, and a real sign-in through the
+service.
 
 ## 15. Decisions of this chapter
 
@@ -1445,7 +1452,8 @@ environment.
   together**: their number is that of the accounts times their places, 75 with five accounts of 15
   and 150 with ten. Only the owner can set one (20.8). When the cloud itself refuses a session for lack of room, the
   order waits for a place again (R-CA-33); the account then counts as full until one of its sessions
-  ends or a growing pause is over. The wording of that refusal is not recorded yet (CA-07).
+  ends or a growing pause is over. The wording of that refusal is
+  constructed: with up to 20 sessions of one account the cloud refused none (14).
 - **Failures.** A failure belongs to its order: the order is tried again after a pause that grows to
   `cloud.retry_max`, and the others go on. The usage of an account is read once per round of
   placing. A deletion is a step of its own order. Stored messages or a transcript copy that cannot be
@@ -1549,8 +1557,8 @@ launch for a growing pause.
 The provider in the product serves one configured account. It reads the usage with the
 control request `get_usage` (no model turn) and accepts `rate_limits` only with `five_hour`, `seven_day` and `extra_usage.is_enabled`.
 Everything else, and every reading older than `cloud.usage_max_age`, counts as unknown: no start, no
-message. The form of that answer is not recorded yet (CA-07). An interface that keeps accounts back
-for something else answers `choose` with the reason `reserved` and the time from which it may be over;
+message. The live proofs read that form with client 2.1.358; the tests use a constructed one. An interface
+that keeps accounts back for something else answers `choose` with the reason `reserved` and the time from which it may be over;
 new orders then wait with `waiting_account`, and sessions that run on such an account go on. While one step reads the usage, others
 do not wait for it, and a reading that failed or holds the account is not repeated for 15 seconds.
 Without orders it reads again after half of `cloud.usage_max_age`, so the owner always sees a usage.

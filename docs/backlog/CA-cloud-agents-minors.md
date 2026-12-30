@@ -4,8 +4,7 @@ Collected points without a fix from the reviews of `plugins/cloud-service`; the 
 reads and takes them along.
 
 - A message that is lost on its way to an idle session always needs the owner, because no turn ends
-  there any more. The recordings of CA-07 may show an entry that proves it sooner.
-- Whether the machine keeps running while an agent works is to be measured in CA-07.
+  there any more. The live proofs showed no entry that proves it sooner.
 - Every read fetches the whole transcript with a new client, and each step loads the whole copy, about
   2.7 times the size of the file in memory, in up to `cloud.workers` steps at once.
 - A provider of accounts that starts clients on its own, for example to sign in, is not counted in
@@ -29,15 +28,14 @@ reads and takes them along.
 - How long a session that idled for hours or days takes to show a message is not measured (ten
   minutes: 4 seconds).
 - A result that is "not in this copy" may keep the `uuid` of its entry; a later full entry is then
-  ignored. CA-07 looks whether that happens.
-- A session that plans its own wake-up is not seen as open work, so its turn ends too early.
+  ignored. The live proofs did not look whether that happens.
 - A message can be left in `sending` when the operating system refuses to start the process.
 - After a clock that jumped ahead is believed again, running orders have lost that much of their
   time, and the day limit has moved on.
 - The reset that the limit entry of a transcript names in its text is not read; the time comes from
   the account interface only.
 - Whether `limit_entry` meets the real entry, and whether a session goes on by itself after a reset, is
-  to be recorded in CA-07.
+  not known: no account reached a limit in the live proofs.
 - A `choose` of the account interface that hangs holds up the placing of all orders; the interface
   asks its implementer for a limit.
 - A stop that arrives while a sending is already under way does not take that message back.

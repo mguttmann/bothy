@@ -3,8 +3,8 @@
 
 Everything here is CONSTRUCTED. The argument forms, the control request and the shape of the
 entries follow what docs/spec/28-cloud-agents.md section 5 says about the client; none of it is a
-recording of client 2.1.358 or of any other version. The live proof (CA-07) replaces the
-constructed screens and transcripts by recorded ones.
+recording of client 2.1.358 or of any other version. Recordings of the
+live proofs (CA-07) are in fixtures/recorded/.
 
     fake_client.py <world folder> <arguments of the client>
 

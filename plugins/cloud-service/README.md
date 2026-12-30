@@ -1,7 +1,8 @@
 # Cloud service
 
-Status: built (CA-03 to CA-06, CA-08), planned (CA-07). The program starts, but it refuses every
-order until `run_check` is configured. Contract:
+Status: built (CA-03 to CA-06, CA-08, CA-11) and tried in three live proofs with client
+2.1.358 (CA-07; what they did not show stands in 28 section 14). It refuses every order until
+`run_check` is configured. Contract:
 [28-cloud-agents.md](../../docs/spec/28-cloud-agents.md); reasons:
 [ADR 0080](../../docs/adr/0080-cloud-sessions-through-a-local-cloud-service.md).
 

@@ -2,7 +2,8 @@
 """Send, read, repeat and turn state of one conversation, against the fake client.
 
 All transcripts here are constructed (entries.py, fake_client.py) and not recorded with client
-2.1.358; the live proof (CA-07) repeats the crash and the compaction against the real service.
+2.1.358; recordings are in test_recorded.py. The live proofs (CA-07) repeated the crash, not the
+compaction, against the real service.
 """
 
 from __future__ import annotations

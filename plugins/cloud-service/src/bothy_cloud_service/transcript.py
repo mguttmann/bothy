@@ -130,7 +130,7 @@ def turn_end(
 def limit_entry(entries: Sequence[Entry], start: int) -> Entry | None:
     """The client's word on a usage limit, if that is the last answer and nothing wants another.
 
-    The form is constructed after the program text of the client; CA-07 records a real one.
+    The form is constructed after the program text of the client; no live proof met a limit.
     """
     for entry in reversed(entries[start + 1 :]):
         if entry.get("type") == "assistant" and not entry.get("isSidechain"):

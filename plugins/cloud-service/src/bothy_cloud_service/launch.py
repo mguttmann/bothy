@@ -52,8 +52,8 @@ _DIALOG = ("entertoconfirm", "entertocontinue", "esctocancel", "(y/n)", "[y/n]")
 _TRUST = "yes,itrustthisfolder"
 # How the client closes that dialog.
 _TRUST_END = "entertoconfirm\u00b7esctocancel"
-# How the cloud may say that the account has no room for one more session. The wording is not
-# recorded yet (CA-07); a text that is not matched ends as a failed launch.
+# How the cloud may say that the account has no room for one more session. The wording is
+# constructed, no live proof met such a refusal; a text that is not matched ends as a failed launch.
 _NO_PLACE = re.compile(
     r"toomany(?:active|concurrent|cloud|running|open|parallel)*sessions"
     r"|(?:concurrent|active|cloud|parallel|running)sessions?limit|sessionlimit"

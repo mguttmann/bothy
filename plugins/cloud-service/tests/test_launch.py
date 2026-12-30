@@ -206,7 +206,7 @@ def test_a_title_alone_names_no_session(world: World, tmp_path: Path) -> None:
     ],
 )
 def test_no_room_in_the_cloud_is_a_reason_to_wait(world: World, tmp_path: Path, text: str) -> None:
-    """The wording is constructed; the real one is recorded with CA-07."""
+    """The wording is constructed; no live proof met such a refusal."""
     world.plan(launch={"steps": [{"draw": text}], "end": "exit"})
     result = launch(world.settings, ORDER, tmp_path)
     assert result.problem is LaunchProblem.NO_PLACE
