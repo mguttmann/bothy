@@ -16,7 +16,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from adapter_kit import FakeRuntime, Rig, rig
+from adapter_kit import FakeRuntime, Rig, noted, rig
 from bothy_sdk.testing._fake_tokens import Issuer
 
 from bothy_hermes_adapter.runtime import (
@@ -298,11 +298,11 @@ async def test_followup_while_held_is_a_turn_of_its_own(tmp_path: Path) -> None:
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
     second = rt.turns[1]
-    assert (second.user_text, second.message_id) == ("How far is the team?", followup)
+    assert (second.user_text, second.message_id) == (noted("How far is the team?"), followup)
     assert second.run_id == triggered.run_id
     assert [(m["content_md"], m["run_id"]) for m in r.fake.messages] == [
         ("Started a team.", str(triggered.run_id)),
-        ("About: How far is the team?", str(triggered.run_id)),
+        (f"About: {noted('How far is the team?')}", str(triggered.run_id)),
     ]
     assert r.fake.run_state(triggered.run_id).state == "completed"
 
@@ -328,7 +328,7 @@ async def test_voice_followup_while_held_gets_no_turn_of_its_own(tmp_path: Path)
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
         assert r.fake.followup_state(triggered.run_id, voice) == "queued"
-    assert [t.user_text for t in rt.turns[1:]] == ["How far is the team?"]
+    assert [t.user_text for t in rt.turns[1:]] == [noted("How far is the team?")]
 
 
 async def test_image_followup_while_held_is_a_turn_of_its_own_with_the_image(
@@ -352,7 +352,7 @@ async def test_image_followup_while_held_is_a_turn_of_its_own_with_the_image(
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
     second = rt.turns[1]
-    assert (second.user_text, second.message_id) == ("Is it this?", followup)
+    assert (second.user_text, second.message_id) == (noted("Is it this?"), followup)
     assert [m.media_type for m in second.media] == ["image/jpeg"]
     assert rt.steered == []
 
@@ -516,10 +516,10 @@ async def test_followup_after_the_answer_gets_a_turn_while_the_run_holds(tmp_pat
         )
         rt.finish_background(triggered.thread_id, "deleg_1")
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
-    assert rt.turns[1].user_text == "Also count the ducks."
+    assert rt.turns[1].user_text == noted("Also count the ducks.")
     assert [m["content_md"] for m in r.fake.messages] == [
         "Started a team.",
-        "About: Also count the ducks.",
+        f"About: {noted('Also count the ducks.')}",
     ]
 
 
@@ -578,7 +578,7 @@ async def test_followup_during_the_result_turn_waits_and_the_run_ends(tmp_path: 
     assert [m["content_md"] for m in r.fake.messages] == [
         "Started a team.",
         "The team counted seven boats.",
-        "About: Is it done?",
+        f"About: {noted('Is it done?')}",
     ]
 
 

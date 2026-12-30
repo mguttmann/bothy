@@ -154,7 +154,11 @@ from bothy_hermes_adapter.config import (
     load_token,
 )
 from bothy_hermes_adapter.context_format import ComposedUserSide
-from bothy_hermes_adapter.defaults import DEFAULT_MAX_MESSAGE_BYTES, NO_SPLIT_LENGTH
+from bothy_hermes_adapter.defaults import (
+    DEFAULT_MAX_MESSAGE_BYTES,
+    FOLLOWUP_NOTE,
+    NO_SPLIT_LENGTH,
+)
 from bothy_hermes_adapter.handler import TOOL_REFUSED, HermesHandler, stack_of
 from bothy_hermes_adapter.heartbeat import ADAPTER_NAME, RUNTIME_NAME, HermesAdapterLoop
 from bothy_hermes_adapter.hermes_commands import declared_commands
@@ -1655,6 +1659,11 @@ class ServerPlatform(BasePlatformAdapter):
             return None
         if name == "pre_llm_call" and self.handler is not None:
             self._post(self.handler.on_turn_started, thread)
+        # Hermes put a person's follow-up into the conversation: as a row of the running turn
+        # after a tool batch, or as the message of a turn of its own (09 17.3).
+        read = {"on_steer_drained": "text", "pre_llm_call": "user_message"}.get(name)
+        if read and self.handler is not None and FOLLOWUP_NOTE in str(kwargs.get(read)):
+            self._post(self.handler.on_followup_read, thread)
         if name == "pre_llm_call":
             session_id = kwargs.get("session_id")
             if session_id:

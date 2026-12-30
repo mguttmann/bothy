@@ -70,6 +70,7 @@ HOOKS: Final = (
     "pre_tool_call",
     "post_llm_call",
     "post_tool_call",
+    "on_steer_drained",
 )
 """The Hermes plugin hooks the platform and the session mirror listen to."""
 

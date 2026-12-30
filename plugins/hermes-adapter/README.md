@@ -122,6 +122,13 @@ gateway of the profile afterwards: a running gateway keeps the modules it loaded
 module it had not loaded yet (the session mirror, at its first hook) from the new directory.
 `install` refuses an `http` server URL off the loopback host, as the SDK's client does.
 
+`install` also sets `TERMINAL_MAX_FOREGROUND_TIMEOUT=120` in the profile's `.env`, unless a value is
+there. Hermes reads a person's follow-up only between two tool calls, so a command that asks for more
+than that many seconds runs in the background and its completion comes back as a turn of the same
+run. Hermes reads the variable at its start. A command without a timeout and a wait for a
+background process still block up to `TERMINAL_TIMEOUT` (Hermes' default: 180 seconds), and
+`execute_code` up to `code_execution.timeout` (300 seconds).
+
 ## Checking an install
 
 `python -m bothy_hermes_adapter check --profile-home <home>`, with the same Python and
@@ -549,7 +556,11 @@ hint how to open it (Hermes steers text only); while the run holds background wo
 of its own with the files as media. A voice message, and a file still not ready after the wait,
 is left to the server's follow-on run, which takes the whole message as its triggering message
 and transcribes its audio as above; a text sent with it is steered at once with a note. Every
-follow-up the adapter does not steer gets a log line with the reason. Sent as the answer to an
+follow-up the adapter does not steer gets a log line with the reason. Behind a person's follow-up
+the adapter puts a note for the model: answer in one to three sentences before the next tool call.
+The first text the model then writes is a message of the thread while the run goes on; it mentions
+nobody (an `@` is removed), and later text in front of tool calls is progress in the live box again.
+The note is never in the message people see. Sent as the answer to an
 open question, a message with files answers it with their paths; one with a voice message only
 releases the card and is left to the follow-on run.
 

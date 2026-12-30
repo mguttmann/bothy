@@ -1,0 +1,9 @@
+### Fixed
+
+- A person who writes while Hermes works now gets a short answer as a message of the thread while
+  the run goes on. The adapter asks the model to answer a follow-up before its next tool call and
+  posts that one reply; other text in front of tool calls stays progress in the live box. The
+  answer mentions nobody, so it hands no work to a team member.
+- `install` sets `TERMINAL_MAX_FOREGROUND_TIMEOUT=120` in the profile's `.env`, unless the operator
+  set a value: a command that asks for more than two minutes runs in the background, so a message is
+  read sooner. Run `install` again and restart the gateway of an existing profile.

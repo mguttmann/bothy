@@ -16,7 +16,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from adapter_kit import FakeRuntime, Rig, captured_logs, card_script, rig
+from adapter_kit import FakeRuntime, Rig, captured_logs, card_script, noted, rig
 from bothy_sdk.auth import Secret
 from bothy_sdk.ids import uuid7
 from bothy_sdk.inbox import EntryState
@@ -671,7 +671,7 @@ async def test_followup_steer_queue_and_waiting_input(tmp_path: Path) -> None:
             message = await r.fake.deliver_followup(triggered.run_id, "one more thing")
             if mode == "steer":
                 await r.until(lambda: rt.steered)
-                assert rt.steered == [(triggered.thread_id, "one more thing", message)]
+                assert rt.steered == [(triggered.thread_id, noted("one more thing"), message)]
             else:
                 await r.until(lambda: r.source.envelopes("agent.followup"))
                 await r.fake.pass_time(0.5)
@@ -1272,7 +1272,7 @@ async def test_followup_answers_each_card_kind(tmp_path: Path, busy: str) -> Non
         steered = [text for _, text, _ in rt.steered]
         taken = busy == "steer" or kind is CardKind.CLARIFY
         assert steered == (
-            ["b.txt please"] if busy == "steer" and kind is not CardKind.CLARIFY else []
+            [noted("b.txt please")] if busy == "steer" and kind is not CardKind.CLARIFY else []
         )
         assert state == ("absorbed" if taken else "queued"), kind
 
@@ -1525,7 +1525,7 @@ async def test_followup_after_interim_commentary_is_steered(tmp_path: Path) -> N
         await r.until(lambda: rt.steered, "the follow-up to be steered")
         rt.stop_event(triggered.thread_id).set()
         await r.until(lambda: r.finished(triggered.run_id))
-    assert [text for _, text, _ in rt.steered] == ["one more thing"]
+    assert [text for _, text, _ in rt.steered] == [noted("one more thing")]
 
 
 def _expired_clarify_script(request: CardRequest, seen: list[Rig], notice: str) -> Any:

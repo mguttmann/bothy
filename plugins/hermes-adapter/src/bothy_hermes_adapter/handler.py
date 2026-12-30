@@ -58,6 +58,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 import traceback
 import unicodedata
@@ -124,7 +125,7 @@ from bothy_hermes_adapter.context_format import (
     cut_utf8,
     cut_with_note,
 )
-from bothy_hermes_adapter.defaults import CLOUD_TOOLSET, COMPUTER_TOOLSET
+from bothy_hermes_adapter.defaults import CLOUD_TOOLSET, COMPUTER_TOOLSET, FOLLOWUP_NOTE
 from bothy_hermes_adapter.hermes_commands import (
     BUILT_IN,
     COMMAND_CLASSES,
@@ -245,6 +246,10 @@ JOB_WITHOUT_RUN: Final = (
 """The message that shows a live registered job no open run covers (09 17.12 point 8)."""
 
 
+# The "@" of a mention by the server's rule (09 3.9.4), inside code too.
+_MENTION: Final = re.compile(r"(?<![A-Za-z0-9_@-])@(?=[A-Za-z0-9_-])")
+
+
 class BusyMode:
     """The values of Hermes's ``busy_input_mode`` (09 17.5)."""
 
@@ -303,6 +308,13 @@ class _Turn:
     # The text of the last model reply when it asked for tools: a send of it is progress
     # (D-ADAPTER-INTERIM-1); empty after a reply without tool calls or with an unknown text.
     tool_text: str = ""
+    # A person's follow-up was read and no reply had a text since; the texts of the replies that
+    # answer one and were not sent yet; those sent in this Hermes turn; how many of ``answers``
+    # are such texts (FIX-HERMES-ANSWER-FIRST).
+    followup_read: bool = False
+    followup_replies: list[str] = field(default_factory=list)
+    followup_sent: list[str] = field(default_factory=list)
+    followup_answers: int = 0
     upload_limit: int | None = None
     anchored: bool = True
     quotes: bool = False
@@ -1672,8 +1684,10 @@ class HermesHandler(AgentHandler):
             user_id=user_id,
             user_name=user_name,
             message_id=message_id,
-            user_text=_said(
-                turn, message, _content(message) if content is None else content.turn_text
+            user_text=_noted(
+                turn,
+                message,
+                _said(turn, message, _content(message) if content is None else content.turn_text),
             ),
             user_side=turn.built.user_side,
             context_taken=True,
@@ -1974,7 +1988,7 @@ class HermesHandler(AgentHandler):
         text = _said(
             turn, message, content.steer_text if content is not None else _content(message)
         )
-        if await self._into_turn(turn, text, message_id):
+        if await self._into_turn(turn, text, message):
             if content is not None and content.later is not None:
                 # Steered without a file that may still come: the follow-on run brings it all.
                 _LOG.info(
@@ -2082,14 +2096,14 @@ class HermesHandler(AgentHandler):
             worth=bool(person or media or final_notes),
         )
 
-    async def _into_turn(self, turn: _Turn, text: str, message_id: UUID) -> bool:
+    async def _into_turn(self, turn: _Turn, text: str, message: Message) -> bool:
         """Pass a person's text into the running turn: the one place that may (09 7, 17.5).
 
         Only at ``steer`` and only while the turn runs and its last model reply called a tool: at
         ``queue``, after a reply without tool calls (the answer) and after the end Hermes would
         start a new turn with the text, which no run covers. Hermes reports the reply before it
         drains its last steer; a message before a tool call (sent the same way as the answer)
-        leaves the turn open.
+        leaves the turn open. A person's text carries the note that asks for an answer first.
 
         Returns:
             Whether the text was passed.
@@ -2106,7 +2120,7 @@ class HermesHandler(AgentHandler):
             # follow-on run takes the follow-up instead (09 7). A run of a session command has
             # no turn of its own to steer into (09 17.3).
             return False
-        await self.runtime.steer(turn.thread_id, text, message_id)
+        await self.runtime.steer(turn.thread_id, _noted(turn, message, text), message.id)
         return True
 
     async def _answer_card(self, turn: _Turn, card: OpenCard, message: Message) -> None:
@@ -2140,7 +2154,7 @@ class HermesHandler(AgentHandler):
                 # Hermes no longer waits: its clarify expired and the turn went on (D-HAM-2).
                 await self._notice(turn, cards.CLARIFY_EXPIRED_TYPED)
         else:
-            taken = whole and await self._into_turn(turn, text, message.id)
+            taken = whole and await self._into_turn(turn, text, message)
             await self.runtime.answer_card(card, text)
         if taken:
             with contextlib.suppress(ValueError):
@@ -2476,7 +2490,8 @@ class HermesHandler(AgentHandler):
         is text of the last model reply, which asked for tools. Any other unmarked send is the
         answer, also the error or limit text the gateway sends when a model request fails: such
         a turn returns without ``on_session_end`` (``hermes_open`` stays set), before or after a
-        tool round, and its text is no model reply.
+        tool round, and its text is no model reply. The reply that answers a person's follow-up
+        is no progress, marked or not: it is sent as a message (`on_followup_read`).
 
         Returns:
             True when the send is progress (marked, or text of the open loop's last model reply
@@ -2485,8 +2500,9 @@ class HermesHandler(AgentHandler):
         turn = self._active(thread_id)
         if turn is None:
             return marked
-        body = text.strip()
-        if not marked and not (turn.hermes_open and body and body in turn.tool_text):
+        if _followup_reply(turn, text) is not None:
+            return False
+        if not marked and not self._progress(turn, text):
             return False
         if turn.live is not None and text.strip():
             self._touch(turn)
@@ -2525,11 +2541,21 @@ class HermesHandler(AgentHandler):
         """Post one answer of the run; returns its key, ``None`` when nothing was stored."""
         if turn.live is None:
             return None
+        reply = _followup_reply(turn, text)
+        if reply is None and text.strip() in turn.followup_sent:
+            # The final answer repeats the answer to a follow-up: the person has it already.
+            return next((k for k, t in turn.posted.items() if t.strip() == text.strip()), None)
         # Recorded before the send: whatever the outbox does with it, a later copy from Hermes'
         # delivery ledger is the same answer (`recovered_duplicate`).
         await self.store.put_answer(turn.thread_id, text)
         sent = text
-        if not turn.answers and not turn.notice_input:
+        if reply is not None:
+            # The answer to a follow-up: once, without a hand-over to a member it names (09
+            # 3.9.4), and without the quote of the message the run started with.
+            turn.followup_replies.remove(reply)
+            text = _MENTION.sub("", text.strip())
+            reply_to = None
+        elif len(turn.answers) == turn.followup_answers and not turn.notice_input:
             # The run's first answer: a silent reply to a request that mentions this member is
             # never lost (FIX-TEAM-HANDOFF-NOT-NOTHING).
             working = (
@@ -2560,6 +2586,10 @@ class HermesHandler(AgentHandler):
         turn.answers[key] = (entry.message_id, int(entry.message_version or 1))
         if self.cloud is not None:
             turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
+        if reply is not None:
+            turn.followup_answers += 1
+            if text == sent.strip():
+                turn.followup_sent.append(text)
         # Hermes' own text: a later edit to the same text (the silent reply a notice replaced)
         # is never sent, so it never turns the notice back into silence.
         turn.posted[key] = sent
@@ -2660,6 +2690,8 @@ class HermesHandler(AgentHandler):
     def _progress(turn: _Turn, text: str) -> bool:
         """Whether a text is the open loop's text in front of a tool call (as `on_interim`)."""
         body = text.strip()
+        if _followup_reply(turn, text) is not None:
+            return False
         return bool(turn.hermes_open and body and body in turn.tool_text)
 
     async def _flush_edits(
@@ -2824,6 +2856,25 @@ class HermesHandler(AgentHandler):
         if turn is not None and not turn.dropped and not turn.waiting:
             turn.final_reply = not tool_calls
             turn.tool_text = (text or "").strip() if tool_calls else ""
+            if turn.followup_read and turn.tool_text and not is_silent_reply(turn.tool_text):
+                turn.followup_replies.append(turn.tool_text)
+                turn.followup_read = False
+            elif not tool_calls and (text is None or text.strip()):
+                turn.followup_read = False  # the turn's answer answers the follow-up too
+
+    def on_followup_read(self, thread_id: UUID) -> None:
+        """Hermes put a person's follow-up into the conversation (FIX-HERMES-ANSWER-FIRST).
+
+        The next model reply with a text answers it: in front of a tool call that text becomes a
+        message of the run instead of progress, once. A reply that was being written when the
+        follow-up came is reported before Hermes takes the follow-up, so it stays progress.
+
+        Args:
+            thread_id: The thread of the turn.
+        """
+        turn = self._turns.get(thread_id)
+        if turn is not None and not turn.dropped and not turn.waiting:
+            turn.followup_read = True
 
     def on_turn_started(self, thread_id: UUID) -> None:
         """Hermes started a turn of the thread (``pre_llm_call``).
@@ -2839,6 +2890,9 @@ class HermesHandler(AgentHandler):
             return
         turn.hermes_open = True
         turn.hermes_ran = True
+        turn.followup_read = False
+        turn.followup_replies.clear()
+        turn.followup_sent.clear()
         if turn.own_turns == 0:
             turn.internal = True
         self._touch(turn)
@@ -3050,6 +3104,17 @@ def _said(turn: _Turn, message: Message, text: str) -> str:
     """A follow-up's text for Hermes: a member's request behind its label (09 3.9.9)."""
     speaker = _speaker(turn, message)
     return _labelled(speaker.label if speaker is not None else None, text)
+
+
+def _noted(turn: _Turn, message: Message, text: str) -> str:
+    """A person's follow-up with the adapter's note behind it; a member's request as it is."""
+    return text if _speaker(turn, message) is not None else f"{text}\n\n{FOLLOWUP_NOTE}"
+
+
+def _followup_reply(turn: _Turn, text: str) -> str | None:
+    """The unsent reply to a person's follow-up a sent text belongs to, if any."""
+    body = text.strip()
+    return next((r for r in turn.followup_replies if body and body in r), None)
 
 
 def _with_team(built: BuiltContext, facts: TeamFacts, speaker: Speaker) -> BuiltContext:

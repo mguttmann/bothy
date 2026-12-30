@@ -58,6 +58,14 @@ DEFAULT_FOLLOWUP_FILE_WAIT: Final = 120.0
 """Default of `hermes_adapter.followup_file_wait` in seconds: the longest wait for the server's
 check of a follow-up's attachments before it is steered into the running turn (09 17.5)."""
 
+FOLLOWUP_NOTE: Final = (
+    "[Note from the chat adapter, not from the person: before your next tool call, answer the "
+    "message above in one to three sentences. That text is posted to them at once; an @ in it "
+    "addresses nobody. Then go on with your work, unless the message says otherwise.]"
+)
+"""The note behind a person's follow-up in the text Hermes gets (09 17.5). Its presence in what
+Hermes put into the conversation tells that the model reads the follow-up (09 17.3)."""
+
 DEFAULT_READY_TIMEOUT: Final = 300.0
 """Default of `hermes_adapter.ready_timeout` in seconds: the longest wait for the gateway's
 startup restore before the adapter connects to the server; past it the connect fails with a
