@@ -439,9 +439,9 @@ func TestRetention_DPT06(t *testing.T) {
 	// The periods of the keys end long ago (the server's clock stays, so the sessions of the
 	// test stay valid): privacy.audit_ip_key_retention has passed for every key.
 	w.exec(`UPDATE audit_ip_keys SET valid_from = valid_from - interval '400 days', valid_until = valid_until - interval '400 days'`)
-	if n := w.run(retention.ClassAudit, w.clk.Now()); n < keys {
-		t.Fatalf("the audit job removed or destroyed %d rows, want at least the %d keys", n, keys)
-	}
+	// Without its count: the server runs the same job once at its start and may have destroyed the
+	// keys a moment before.
+	w.run(retention.ClassAudit, w.clk.Now())
 	if n := w.count(`SELECT count(*)::int FROM audit_ip_keys WHERE key_ciphertext IS NULL AND destroyed_at IS NOT NULL`); n != keys {
 		t.Fatalf("destroyed keys %d of %d; the rows must stay", n, keys)
 	}
