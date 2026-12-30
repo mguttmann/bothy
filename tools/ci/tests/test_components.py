@@ -292,7 +292,8 @@ PLATFORM = DESKTOP | ANDROID
 CONSOLE = {"console-e2e"}
 # The real-server tests of the Python SDK build the server of this tree (M2-29), and so do the
 # end-to-end suites of the Python adapters (HERMES-E2E-REAL-SERVER).
-SDK = {"test-sdk-plugins", "test-adapters-e2e"}
+# test (SDKs and plugins) leaves the suite of the Hermes adapter to its shards beside it.
+SDK = {"test-sdk-plugins", "test-hermes-adapter", "test-adapters-e2e"}
 TRIALS = {"desktop-trial-macos", "desktop-trial-windows"}
 # The platform trials of the host packages follow the host service and its release steps (M7-23).
 HOST_TRIALS = {"host-trial-macos", "host-trial-windows"}
@@ -301,10 +302,8 @@ MOBILE = {"mobile-trial-ios", "mobile-trial-android"}
 # The tools tests run in every plan but the lane of the Hermes adapter, which runs only the
 # adapter's suite (docs/decisions.d/HERMES-FAST-UPDATE-CI.md).
 TOOLS = {"test-tools"}
-HERMES = {"test-hermes-adapter"}
-# Every job a full run starts: the distribution trials only follow their own files (M7-12), the
-# job of the adapter lane only its lane.
-EVERY_JOB = set(components.CONDITIONAL_JOBS) - TRIALS - HOST_TRIALS - MOBILE - HERMES
+# Every job a full run starts: the distribution trials only follow their own files (M7-12).
+EVERY_JOB = set(components.CONDITIONAL_JOBS) - TRIALS - HOST_TRIALS - MOBILE
 
 
 @pytest.mark.parametrize(
@@ -544,7 +543,7 @@ def test_cli_ci_plan_from_a_diff(
     assert components.main(["ci-plan", "--base", base, "--head", head, "--public", "true"]) == 0
     assert (
         capsys.readouterr().out == "components=plugins sdk-python server\n"
-        "jobs=test-adapters-e2e test-sdk-plugins test-server test-tools\n"
+        "jobs=test-adapters-e2e test-hermes-adapter test-sdk-plugins test-server test-tools\n"
     )
 
 
@@ -982,16 +981,24 @@ def test_a_mixed_pull_request_with_a_native_folder_leaves_the_lane() -> None:
 def test_the_lane_needs_a_diff() -> None:
     for stage in ("full", "pr"):
         plan = components.ci_plan(files=[], public=True, stage=stage)
-        assert "test-hermes-adapter" not in plan.jobs
-        assert "test-tools" in plan.jobs
+        assert {"test-hermes-adapter", "test-sdk-plugins", "test-tools"} <= set(plan.jobs)
 
 
 @pytest.mark.parametrize("selected", ["all", "plugins"])
 def test_a_run_without_a_diff_never_takes_the_lane(selected: str) -> None:
-    # A push to main, a manual run, a release (--components) run test (SDKs and plugins).
+    # A push to main, a manual run, a release (--components) run test (SDKs and plugins) too.
     plan = components.ci_plan(selected=[selected], public=True)
-    assert "test-hermes-adapter" not in plan.jobs
-    assert {"test-sdk-plugins", "test-tools"} <= set(plan.jobs)
+    assert {"test-hermes-adapter", "test-sdk-plugins", "test-tools"} <= set(plan.jobs)
+
+
+@pytest.mark.parametrize(
+    ("selected", "listed"), [("sdk-python", True), ("plugins", True), ("sdk-typescript", False)]
+)
+def test_the_adapter_suite_follows_the_python_projects(selected: str, listed: bool) -> None:
+    # `make test` runs the Python projects for sdk-python and plugins (PY_ON of the Makefile).
+    plan = components.ci_plan(selected=[selected], public=True)
+    assert ("test-hermes-adapter" in plan.jobs) is listed
+    assert "test-sdk-plugins" in plan.jobs
 
 
 def test_the_merge_queue_never_takes_the_lane() -> None:
@@ -1007,7 +1014,8 @@ def test_cli_ci_plan_of_the_lane(capsys: pytest.CaptureFixture[str]) -> None:
         assert capsys.readouterr().out == "components=plugins\njobs=test-hermes-adapter\n"
     assert components.main(["ci-plan", "--components", "plugins", "--public", "true"]) == 0
     assert capsys.readouterr().out == (
-        "components=plugins\njobs=test-adapters-e2e test-sdk-plugins test-tools\n"
+        "components=plugins\n"
+        "jobs=test-adapters-e2e test-hermes-adapter test-sdk-plugins test-tools\n"
     )
 
 

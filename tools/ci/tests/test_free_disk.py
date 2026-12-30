@@ -26,7 +26,15 @@ SCRIPT = REPO / "tools" / "ci" / "free_disk.sh"
 STEP_NAME = "Free disk space"
 # Per workflow, the Linux jobs that only plan, scan or report: short, no toolchains, no builds.
 LIGHT_JOBS = {
-    "ci.yml": {"plan", "denylist", "denylist-fork", "ci-ok", "test-server-coverage", "sonar"},
+    "ci.yml": {
+        "plan",
+        "denylist",
+        "denylist-fork",
+        "ci-ok",
+        "test-server-coverage",
+        "test-hermes-adapter-coverage",
+        "sonar",
+    },
 }
 # Actions after which a job needs the runner's Android SDK.
 ANDROID_USERS = ("setup-android", "setup-java", "flutter-action", "android-emulator-runner")

@@ -80,19 +80,23 @@ def test_a_skipped_job_passes_only_when_the_plan_left_it_out(
 @pytest.mark.parametrize("green", [GREEN, GREEN_BUILD])
 def test_a_follower_is_needed_exactly_when_the_plan_needs_its_job(green: dict[str, str]) -> None:
     """test-server-coverage merges the shards of test-server and test-server-contract runs the
-    contract tests beside them: the plan decides all of them together."""
+    contract tests beside them, test-hermes-adapter-coverage merges the shards of
+    test-hermes-adapter: the plan decides each group together."""
     assert ci_ok.FOLLOWS == {
         "test-server-coverage": "test-server",
         "test-server-contract": "test-server",
+        "test-hermes-adapter-coverage": "test-hermes-adapter",
     }
-    for job in ci_ok.FOLLOWS:
-        every = {**green, "test-server": "skipped", **dict.fromkeys(ci_ok.FOLLOWS, "skipped")}
-        assert ci_ok.check_needs(every, ALL - {"test-server"}) == []
+    for job, planned in ci_ok.FOLLOWS.items():
+        group = [planned, *(j for j, p in ci_ok.FOLLOWS.items() if p == planned)]
+        assert (
+            ci_ok.check_needs({**green, **dict.fromkeys(group, "skipped")}, ALL - {planned}) == []
+        )
         alone = {**green, job: "skipped"}
         assert ci_ok.check_needs(alone, ALL) == [f"{job}: skipped, but the plan needs it"]
         for result in ("failure", "cancelled"):
             ran = {**green, job: result}
-            assert ci_ok.check_needs(ran, ALL - {"test-server"}) == [f"{job}: {result}"]
+            assert ci_ok.check_needs(ran, ALL - {planned}) == [f"{job}: {result}"]
         missing = {k: v for k, v in green.items() if k != job}
         assert ci_ok.check_needs(missing, ALL) == [f"{job}: missing"]
     # A failed shard skips the merge; both fail the run.
@@ -234,11 +238,17 @@ def test_a_lane_run_passes_without_the_tools_tests(stage: str, green: dict[str, 
         broken = {**results, "test-hermes-adapter": result}
         want = "skipped, but the plan needs it" if result == "skipped" else result
         assert ci_ok.check_needs(broken, needed) == [f"test-hermes-adapter: {want}"]
-    # A failed adapter suite skips sonar, which fails through that job alone.
-    failed = {**results, "test-hermes-adapter": "failure", "sonar": "skipped"}
-    assert ci_ok.check_needs(failed, needed, sonar_expected=True) == [
-        "test-hermes-adapter: failure"
-    ]
+        # The merge of the shards' coverage is needed with them.
+        broken = {**results, "test-hermes-adapter-coverage": result}
+        assert ci_ok.check_needs(broken, needed) == [f"test-hermes-adapter-coverage: {want}"]
+    # One red shard makes the matrix red and skips the merge and sonar.
+    for result in ("failure", "cancelled"):
+        skipped = dict.fromkeys(("test-hermes-adapter-coverage", "sonar"), "skipped")
+        failed = {**results, "test-hermes-adapter": result, **skipped}
+        assert ci_ok.check_needs(failed, needed, sonar_expected=True) == [
+            f"test-hermes-adapter: {result}",
+            "test-hermes-adapter-coverage: skipped, but the plan needs it",
+        ]
 
 
 @pytest.mark.parametrize(
@@ -255,7 +265,6 @@ def test_a_lane_run_passes_without_the_tools_tests(stage: str, green: dict[str, 
 def test_a_run_outside_the_lane_needs_the_tools_tests(files: list[str], stage: str) -> None:
     plan = components.ci_plan(files=files, public=True, stage=stage)
     assert "test-tools" in plan.jobs
-    assert "test-hermes-adapter" not in plan.jobs
     needed = ci_ok.parse_jobs(" ".join(plan.jobs))
     results = _ran(plan, GREEN)
     assert ci_ok.check_needs(results, needed) == []
@@ -264,7 +273,7 @@ def test_a_run_outside_the_lane_needs_the_tools_tests(files: list[str], stage: s
 
 
 def test_sonar_waits_for_the_adapter_lane() -> None:
-    assert "test-hermes-adapter" in ci_ok.SONAR_NEEDS
+    assert {"test-hermes-adapter", "test-hermes-adapter-coverage"} <= ci_ok.SONAR_NEEDS
 
 
 @pytest.mark.parametrize("job", ["plan", *sorted(components.CONDITIONAL_JOBS)])
