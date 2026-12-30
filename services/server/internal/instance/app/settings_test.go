@@ -254,7 +254,7 @@ func TestAdmin_DiscoveryAndInfo(t *testing.T) {
 	if !d.SetupRequired || d.SpecVersion != "1.2.3" || !d.LocalPasswordEnabled || d.LogoURL != "" || d.AccentColor != "spruce" {
 		t.Errorf("discovery %+v", d)
 	}
-	if d.Providers[0].ID != sso || len(d.Features) != 0 || d.Features == nil {
+	if d.Providers[0].ID != sso || !slices.Equal(d.Features, domain.DiscoveryFeatures()) {
 		t.Errorf("providers %+v features %v", d.Providers, d.Features)
 	}
 	want := []instance.ClientVersion{{Platform: "ios", MinVersion: "1.2.0"}, {Platform: "windows", MinVersion: domain.NoMinVersion, RecommendedVersion: "2.0.0"}}

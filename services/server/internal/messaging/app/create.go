@@ -41,6 +41,9 @@ type prepared struct {
 	// runID is the run_id of an agent's answer (M2-19 design note 3); it goes into MessagePosted
 	// only, never into the row or the hash (design note 6).
 	runID *ids.ID
+	// resultOf is the result_of_run_id of an agent's message and endedRun the run of its token
+	// (endedRunOf); both go into MessagePosted only, like runID.
+	resultOf, endedRun *ids.ID
 	// attachmentIDs are the files of attachment_file_ids in request order (M3-07); pointer is the
 	// JSON pointer of that list in the request body, which a refusal of files names.
 	attachmentIDs []ids.ID
@@ -52,6 +55,12 @@ type prepared struct {
 // A concurrent identical request that committed first rolls this unit back with its thread
 // number, and a second unit answers like a repetition.
 func (s *Service) Create(ctx context.Context, a actor.Actor, cmd messaging.CreateMessageCmd) (messaging.Created, error) {
+	ended := endedRunOf(a, cmd)
+	if ended != nil {
+		// The one request the token of an ended run opens (07 SR9): the agent writes it with its own
+		// rights, as without the header.
+		a.ActingFor = actor.ActingFor{}
+	}
 	ctx, err := withCaller(ctx, a)
 	if err != nil {
 		return messaging.Created{}, err
@@ -64,6 +73,7 @@ func (s *Service) Create(ctx context.Context, a actor.Actor, cmd messaging.Creat
 	if err != nil {
 		return messaging.Created{}, err
 	}
+	p.endedRun = ended
 	var out messaging.Created
 	err = s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		var err error
@@ -78,6 +88,18 @@ func (s *Service) Create(ctx context.Context, a actor.Actor, cmd messaging.Creat
 	}
 	out.Message, err = s.reread(ctx, a, out.Message.ID, out.Message.Attachments)
 	return out, err
+}
+
+// endedRunOf returns the run whose result cmd brings (result_of_run_id, CA-TEAM-RESULT) when the
+// request carries the invocation token of exactly that run, the run has ended and lies in the thread
+// of the message; nil otherwise. With any other token of an ended run authorize refuses the request
+// as before (07 SR9, run_inactive).
+func endedRunOf(a actor.Actor, cmd messaging.CreateMessageCmd) *ids.ID {
+	af := a.ActingFor
+	if cmd.ResultOfRunID == nil || af.Status != actor.ActingForRunInactive || af.RunID != *cmd.ResultOfRunID || af.ThreadID != cmd.ThreadID {
+		return nil
+	}
+	return &af.RunID
 }
 
 // withAttachments reports whether a request with the files list asks for attachments: a list
@@ -175,7 +197,7 @@ func (s *Service) prepare(ctx context.Context, a actor.Actor, cmd messaging.Crea
 		return prepared{}, err
 	}
 	p := prepared{clientMsgID: cmd.ClientMsgID, origin: origin, kind: domain.Kind(kind), content: content, silent: cmd.Silent, clearDraft: cmd.ClearDraft,
-		runID: cmd.RunID, attachmentIDs: slices.Clone(cmd.AttachmentIDs), pointer: pointer}
+		runID: cmd.RunID, resultOf: cmd.ResultOfRunID, attachmentIDs: slices.Clone(cmd.AttachmentIDs), pointer: pointer}
 	// SkipMentions leaves handles empty, so send resolves and stores no mention (R-EX-09).
 	if !cmd.SkipMentions {
 		p.handles = domain.ScanMentions(content)
@@ -219,6 +241,9 @@ func kindOf(a actor.Actor, cmd messaging.CreateMessageCmd) (string, bool, error)
 	}
 	isCard, err := cardRules(a, kind, cmd)
 	if err != nil {
+		return "", false, err
+	}
+	if err := domain.CheckResultOfRunID(string(a.Kind), domain.Kind(kind), cmd.RunID, cmd.ResultOfRunID); err != nil {
 		return "", false, err
 	}
 	return kind, isCard, domain.CheckRunID(string(a.Kind), cmd.RunID)
@@ -362,6 +387,8 @@ func (s *Service) send(ctx context.Context, a actor.Actor, p prepared, info chat
 		r := *p.runID
 		posted.RunID = &r
 	}
+	// runs checks the run of a result in the same way and links the message to it.
+	posted.ResultOfRunID, posted.EndedRunID = p.resultOf, p.endedRun
 	if err := s.announce(ctx, a, info, line, m, posted); err != nil {
 		return messaging.Created{}, err
 	}

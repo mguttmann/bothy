@@ -11882,7 +11882,7 @@ type Discovery struct {
 	AuthProviders []AuthProviderInfo `json:"auth_providers"`
 	Branding      PublicBranding     `json:"branding"`
 
-	// Features Feature keys this server implements beyond the base contract of its spec version.
+	// Features Feature keys this server implements beyond the base contract of its spec version: `message.result_of_run` (it accepts `MessageCreate.result_of_run_id`).
 	Features *[]string   `json:"features,omitempty"`
 	Gateway  GatewayInfo `json:"gateway"`
 
@@ -15429,6 +15429,9 @@ type MessageCreate struct {
 
 	// ReplyToMessageId UUIDv7 (RFC 9562), lowercase canonical form.
 	ReplyToMessageId *Uuid `json:"reply_to_message_id,omitempty"`
+
+	// ResultOfRunId Agents only; the ended run whose result this message brings later, for example the report of a cloud order (28 19.2). The request carries the invocation token of exactly this run in `Invocation-Token`; it is the only request the token of an ended run opens (07 SR9). The run belongs to the calling agent, lies in this thread, ended at most 9 days ago, and nobody and no rule stopped it (09 4.7). The message then speaks for the persons who fed that run (09 3.9.4), but it is no reply: it is neither mirrored nor handed on and starts nothing. Not together with `run_id`, only for `kind = text` (`400 validation_failed` with `errors[].code` `invalid`). A person or app, a request without the token of this run, an unknown run, a run of another thread or of another agent answer alike `400 validation_failed` with `errors[].code` `run_mismatch`; an own run that is still active, ended too long ago or was stopped answers `409 conflict` with `reason` `run_result_refused`; the token of another ended run answers `403 invocation_token_invalid`. Never stored on the message and not part of the canonical request of `client_msg_id`, so a client that was refused sends the same message again without it. A server that accepts it names `message.result_of_run` in `Discovery.features`.
+	ResultOfRunId *Uuid `json:"result_of_run_id,omitempty"`
 
 	// RunId Agents only; the run this message belongs to. It must name an active run (`queued`, `running`, `waiting_input`) of the calling agent in this thread. Never stored on the message (`Message.run_id` stays absent). A person or app, an unknown run, a run of another thread or of another agent answer alike `400 validation_failed` with `errors[].code` `run_mismatch`; an ended own run answers `409 conflict` with `reason` `run_not_active`. With `kind = card` it also binds the components of the card to this run (`Component.run_id`, 09 11.4) and is part of the canonical request of `client_msg_id` (`bothy-msg-v2`); for every other kind it is not (09 4.7).
 	RunId  *Uuid `json:"run_id,omitempty"`

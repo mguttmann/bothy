@@ -20,7 +20,7 @@ part 'discovery.g.dart';
 /// * [setupRequired] - True until the first owner exists (08, 4); every other operation answers `503 setup_required` until then.
 /// * [apiVersions]
 /// * [specVersion] - SemVer of openapi.yaml served by this instance.
-/// * [features] - Feature keys this server implements beyond the base contract of its spec version.
+/// * [features] - Feature keys this server implements beyond the base contract of its spec version: `message.result_of_run` (it accepts `MessageCreate.result_of_run_id`).
 /// * [gateway]
 /// * [branding]
 /// * [authProviders]
@@ -45,7 +45,7 @@ abstract class Discovery implements Built<Discovery, DiscoveryBuilder> {
   @BuiltValueField(wireName: r'spec_version')
   String get specVersion;
 
-  /// Feature keys this server implements beyond the base contract of its spec version.
+  /// Feature keys this server implements beyond the base contract of its spec version: `message.result_of_run` (it accepts `MessageCreate.result_of_run_id`).
   @BuiltValueField(wireName: r'features')
   BuiltList<String>? get features;
 

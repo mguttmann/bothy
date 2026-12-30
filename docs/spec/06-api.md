@@ -221,7 +221,8 @@ actions (R-AZ-03).
    token gives `403 invocation_token_invalid` with `reason: invalid` on every action, a valid token
    of an ended run `reason: run_inactive`, except on `run.start` (also `resumeRun`) and
    `run.token.renew`, which answer a valid token exactly as without the header, also when its run
-   has ended. With a bound token every other action is decided
+   has ended, and except on `createMessage` whose `result_of_run_id` names that run and whose thread is
+   its thread (09 4.7). With a bound token every other action is decided
    on the intersection of the agent's rights and the current rights of the person who triggered the
    run: a target invisible only by the intersection answers `404` like an unknown ID, a requirement
    that fails only by it `403 forbidden` with `reason: acting_for_insufficient`, and every list,
@@ -291,7 +292,7 @@ all texts of the YAML files (R-API-15); every response component names its statu
 | `feature_disabled` | 403 | The feature is switched off (for example personal tokens). | Do not retry. |
 | `agent_invocation_denied` | 403 | `agent.invoke` denies; `reason` for example `billing_mode_personal_not_holder`, `project_not_ready`. | Show the reason; do not retry. |
 | `terminal_denied` | 403 | The `terminal` capability exists, but a guard rule or limit blocks; `reason` is `not_host_assignee`, `server_host_owner_only`, `i6_holder_only`, `no_session_user` (no own session user on the host, SR12), `owner_account_owner_only` (the own session user is the owner account of the host and the caller is no active owner, SR12 with ADR 0073), `session_limit` or `profile_unknown` (24 section 13). | Show the reason; do not retry. |
-| `invocation_token_invalid` | 403 | The invocation token is not accepted by `startRun`, `resumeRun` or `renewInvocationToken`; `reason` is `expired` (valid and current, only `exp` passed), `superseded` (valid, but no longer current: a newer delivery or renewal replaced its `jti`, or a start consumed it while the run waits for input) or `invalid` (signature, `kid`, `typ`, audience or run wrong). Also every request with the header `Invocation-Token` (07 guard rule SR9): `reason` is `invalid` (signature, audience, run, agent or triggering person wrong, or the header is repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the token is valid, but its run has ended). | `expired`: renew the token (`renewInvocationToken`) and start again. `superseded`: start nothing, keep the run; start with the newer token of the redelivery or, for a waiting run, of the answer. `invalid`: start nothing and report the run as `failed` with `invalid_invocation_token`; on any other request with `Invocation-Token`, stop using the token, the request is refused. `run_inactive`: the run has ended; end the work on it. |
+| `invocation_token_invalid` | 403 | The invocation token is not accepted by `startRun`, `resumeRun` or `renewInvocationToken`; `reason` is `expired` (valid and current, only `exp` passed), `superseded` (valid, but no longer current: a newer delivery or renewal replaced its `jti`, or a start consumed it while the run waits for input) or `invalid` (signature, `kid`, `typ`, audience or run wrong). Also every request with the header `Invocation-Token` (07 guard rule SR9): `reason` is `invalid` (signature, audience, run, agent or triggering person wrong, or the header is repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the token is valid, but its run has ended; only `createMessage` with the `result_of_run_id` of that run takes it, 09 4.7). | `expired`: renew the token (`renewInvocationToken`) and start again. `superseded`: start nothing, keep the run; start with the newer token of the redelivery or, for a waiting run, of the answer. `invalid`: start nothing and report the run as `failed` with `invalid_invocation_token`; on any other request with `Invocation-Token`, stop using the token, the request is refused. `run_inactive`: the run has ended; end the work on it. |
 | `not_found` | 404 | The resource does not exist or is not visible; both answer the same (R-AZ-01). | Mark the outbox entry as failed. |
 | `method_not_allowed` | 405 | The method is not defined on this path. | Programming error. |
 | `conflict` | 409 | The state prevents the change (for example a name is taken); `reason` names the cause where one is defined (for example `undo_window_passed`, `main_thread`, `dm_channel`, `project_folder_refused` and `space_deleted` of deleting, 07 section 4.5a). | Reload the state; a person decides. |
@@ -694,7 +695,8 @@ request per subscription. Delivery, retry, verification at the receiver and inco
    `api_versions`, `spec_version` and `features`.
    As built, before the first release: the version is not raised per change. openapi.yaml stays at
    `0.2.0` and asyncapi.yaml at `0.1.1` while operations and schemas are added, `features` of the
-   discovery is empty and every event payload has `schema_version` 1 (item 2). So `spec_version`,
+   discovery holds only `message.result_of_run` (the server takes `result_of_run_id` of `MessageCreate`,
+   CA-TEAM-RESULT; a client sends the member only to a server that names it) and every event payload has `schema_version` 1 (item 2). So `spec_version`,
    the `min_api_version` of an app manifest ([11-extensions.md](11-extensions.md) 3.1) and
    `schema_version` tell no two development states of a server apart: the version check of the
    console and the check of `min_api_version` at an app installation compare values that are equal

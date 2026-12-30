@@ -505,7 +505,8 @@ every interaction with its components, the person of every delivery into it (4.2
 command and a wake input) and the writer of every message its run context gave it, of any origin
 and author and in the trigger, thread and channel window alike: the authority of a team input,
 the author of a person's message, the whole record of the run an agent's message answers (03
-`run_answers`, the member's own answers included; none for a run without its trigger row), and
+`run_answers`, the member's own answers included; none for a run without its trigger row), the same
+for the result of an ended run that names it in `result_of_run_id` (4.7, CA-TEAM-RESULT), and
 none for every other message, such as an agent's message written outside a run of its thread or
 without the token of the run it names (the member's own note written in a run elsewhere
 included), an agent's message of any kind edited after it was written (the edit is bound to no
@@ -858,8 +859,9 @@ keys of the purpose `invocation` in the states `next`, `active` and `retiring`, 
    and is published for at least `agent.jwks_max_age` before it becomes `active`. That way
    every adapter knows it before the first token.
 2. The old key goes to `retiring` and stays published until
-   `agent.invocation_token_ttl` plus `auth.clock_leeway` have passed and no active run (`queued`,
-   `running`, `waiting_input`) is left that was queued before that; then `retired`. A run
+   `agent.invocation_token_ttl` plus `auth.clock_leeway` have passed and no run is left that was
+   queued before that and is active (`queued`, `running`, `waiting_input`) or ended at most 9 days
+   ago, so that its result can still come (4.7, CA-TEAM-RESULT); then `retired`. A run
    presents the token it started with on every request until its end, far beyond the expiry
    (07 SR9), so a key that went earlier would refuse every request of a long run (addendum of
    2026-12-28, FIX-long-run-token-key). The server does not know the tolerance of the adapter;
@@ -999,6 +1001,7 @@ triggering person ([07-permissions.md](07-permissions.md), SR9; [06-api.md](06-a
 | Acknowledge follow-up | `run.update` on `/followups/<message_id>/state` | state only forward | `delivered`, then `absorbed` |
 | Finish run | `run.finish` | same end state repeated = `200` | Body: `state`, `reason`, `summary` (cut to `run.summary_max_chars`, 5.3), `costs` (4.10) |
 | Send reply | `message.create` | `client_msg_id` | `origin = agent`; the adapter stores the ID before sending. Optional `run_id`, only for an active run (`queued`, `running`, `waiting_input`) of the agent itself in the target thread; otherwise `400 validation_failed` with `errors[].code` `run_mismatch` (also for a person or app, an unknown run, a run of another thread or agent, one body for all), or for an own ended run `409 conflict` with `reason` `run_not_active`. `run_id` is checked, not stored, and not part of the canonical request of `client_msg_id`. The adapter sends its replies before `run.finish` (04 16.5); a reply refused after the end of the run it sends again without `run_id`, with the same `client_msg_id` (M2-19). |
+| Post the result of an ended run | `message.create` | `client_msg_id` | The result of a cloud order that ended after its run ([28-cloud-agents.md](28-cloud-agents.md) 19.2; [CA-TEAM-RESULT.md](../decisions.d/CA-TEAM-RESULT.md)). `result_of_run_id` names the run, and the request carries the invocation token of exactly that run (07 SR9). Only an agent, only `kind = text`, not together with `run_id` (`errors[].code` `invalid`). The run belongs to the agent and lies in the target thread (`400 validation_failed` with `run_mismatch`, one body for a missing token, a person or app, an unknown run and one of another thread or agent), and it ended at most 9 days ago, `completed`, or `failed` or `cancelled` with `interrupted`, `stale`, `runtime_error`, `adapter_error`, `runtime_not_authenticated`, `usage_limited` or `adapter_stopped`, without a stored cancel request; otherwise, and for an active run, `409 conflict` with `reason` `run_result_refused`. The message is linked to the run (03 `run_answers`) and is no reply: it is neither mirrored nor handed on and starts nothing. The member is checked, not stored, and not part of the canonical request of `client_msg_id`, so the adapter sends a refused result again without it and without the token. |
 | Send file | `file.upload`, then `message.create` | upload session, `client_msg_id` | needs `+upload` and the feature `files_out` |
 | Question, approval | `message.create` with `kind = card` and components | `client_msg_id` | then `run.finish` with `waiting_input` (section 11) |
 | Change components | `component.update` | `version` | only own messages |

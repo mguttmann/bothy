@@ -21,6 +21,34 @@ const (
 	reasonRunNotActive = "run_not_active"
 )
 
+// The answers of a refused result_of_run_id (CA-TEAM-RESULT); resultMismatchDetail equals
+// messaging/domain.ResultMismatchDetail.
+const (
+	resultMismatchPointer = "/result_of_run_id"
+	resultMismatchDetail  = "result_of_run_id does not name the ended run of the calling agent in this thread whose invocation token the request carries"
+	reasonResultRefused   = "run_result_refused"
+)
+
+// checkResult checks the ended run whose result an agent's message brings (result_of_run_id) inside
+// the unit of work of the message, like checkAnswer: the run row under a shared lock, then
+// lifecycle.ResultVerdict. Errors: 400 validation_failed on /result_of_run_id with run_mismatch, 409
+// conflict with reason run_result_refused; the error of the repository otherwise.
+func (s *runLifecycle) checkResult(ctx context.Context, ev messaging.MessagePosted) error {
+	run, found, err := s.d.Repo.LockRunForAnswer(ctx, *ev.ResultOfRunID)
+	if err != nil {
+		return err
+	}
+	switch err := lifecycle.ResultVerdict(run, found, ev.AuthorID, ev.ThreadID, ev.EndedRunID, s.now()); {
+	case err == nil:
+		return nil
+	case errors.Is(err, lifecycle.ErrResultRefused):
+		return errs.New(errs.CodeConflict, "the run of result_of_run_id is active, was stopped or ended too long ago").WithReason(reasonResultRefused)
+	default:
+		return errs.New(errs.CodeValidationFailed, resultMismatchDetail).
+			WithFields(errs.FieldError{Pointer: resultMismatchPointer, Code: runMismatchCode, Detail: resultMismatchDetail})
+	}
+}
+
 // checkAnswer checks the run an agent's message names in run_id (M2-19) inside the
 // unit of work of the message: the run row under a shared lock (LockRunForAnswer),
 // then lifecycle.AnswerVerdict. It changes nothing on the run and writes no audit entry; the

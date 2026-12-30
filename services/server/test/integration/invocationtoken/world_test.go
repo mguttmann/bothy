@@ -193,10 +193,10 @@ func (x *world) process() *proc {
 	return &proc{keys: keys, tokens: r.Invocations}
 }
 
-// endRun ends the run of the world, so no active run presents a token any more.
-func (x *world) endRun() {
+// endRun ends the run of the world at the given time, so no active run presents a token any more.
+func (x *world) endRun(at time.Time) {
 	x.t.Helper()
-	x.w.SQL(`UPDATE runs SET state = 'completed', finished_at = $2 WHERE id = $1`, x.run.String(), x.w.Clock.Now())
+	x.w.SQL(`UPDATE runs SET state = 'completed', finished_at = $2 WHERE id = $1`, x.run.String(), at)
 }
 
 // grant is the grant of a delivery of the run to Lotse.

@@ -437,7 +437,7 @@ reveals nothing (never with `404`).
 | `run_active` | `forbidden` | model command during an active run (05 `command.invoke`); also `interaction.create` on a component without run while the card's agent has an active run in the thread, which would need a second run (R-DM-14, [09-agents.md](09-agents.md) section 11.2, M2-15); problem code `agent_invocation_denied` with `reason` |
 | `billing_mode_mismatch` | `invariant_violation` | `run.start` with a reported mode not equal to the configured mode (I3); problem code `billing_mode_mismatch` (`409`) |
 | `tool_class_mismatch` | `invariant_violation` | the adapter reports a higher tool class than the token; problem code `tool_class_mismatch` (`409`) |
-| `invocation_token_invalid` | `forbidden` | invocation token invalid, expired, not the current one, or consumed (`run.start`, `run.token.renew`); `reason` `expired`, `superseded` or `invalid` ([09-agents.md](09-agents.md), section 4.5); also every request with `Invocation-Token` (SR9), with `reason` `invalid` (token, run, agent or person wrong, or the header repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the run of the token has ended) |
+| `invocation_token_invalid` | `forbidden` | invocation token invalid, expired, not the current one, or consumed (`run.start`, `run.token.renew`); `reason` `expired`, `superseded` or `invalid` ([09-agents.md](09-agents.md), section 4.5); also every request with `Invocation-Token` (SR9), with `reason` `invalid` (token, run, agent or person wrong, or the header repeated, empty or sent by a principal that is not an agent) or `run_inactive` (the run of the token has ended; the one exception is the result of that run, SR9) |
 | `import_not_running` | `forbidden` | `import.apply` without a running source or with a target outside its channels |
 | `malware_detected` | no `authorize` result | reason of the audit entry for `file.upload` on a malware finding ([12-files.md](12-files.md), section 5.2) |
 | `component_inactive` | `forbidden` | component used, expired or deactivated; also a component whose run has ended, and a component of an app without an active installation, without `components:write` or without `write` on the channel (M2-25). Answered `409 component_used` without the reason, which stays in the audit, so a lost race answers the same whether `authorize` or the single-use lock decided it (09 section 11.2, M2-15) |
@@ -555,7 +555,10 @@ resource is the run's thread and, for a resource of kind `run`, the resource is 
 for every other action it is true (fail closed). In delivery mode (`authorize.Delivery(ctx)`, the
 REST poll and the gateway delivery to an agent consumer) decisions and `Scope` ignore `acting_for`,
 because an agent consumer receives by its own grants (8.1 row "Agent consumers"); the filter mode
-(`authorize.Filter(ctx)`) stays bound. `Scope` with status `invalid` or `run_inactive` returns the
+(`authorize.Filter(ctx)`) stays bound. The one request that the token of an ended run opens beside
+these, `createMessage` with the result of that run (SR9), is no case of the pseudo code: the operation
+checks token, run and thread first and then asks without `acting_for`, as for a request without the
+header. `Scope` with status `invalid` or `run_inactive` returns the
 same `invocation_token_invalid` decision.
 
 While a view is stored on a console session, `access.view_as.end`, `auth.logout` and
@@ -928,7 +931,12 @@ ended one answers `invocation_token_invalid` with `reason: run_inactive`, every 
 currency of the `jti` are not checked: a run outlives `agent.invocation_token_ttl` (its signing key
 stays published until it ends, [09-agents.md](09-agents.md) section 4.5), the binding
 always intersects with the run's triggering person, and the token never adds a right, so a leaked or older token gives its
-holder nothing the agent token alone would not give (docs/DECISIONS.md D-M2-14-3). The exceptions
+holder nothing the agent token alone would not give (docs/DECISIONS.md D-M2-14-3). One request takes the token of an ended run: `createMessage` whose `result_of_run_id` names exactly the
+run of the token and whose thread is the thread of that run (CA-TEAM-RESULT). It is decided with the
+rights of the agent alone, like a reply in the own thread, and the message is linked to the run (03
+`run_answers`), at most 9 days after its end and never for a run that was stopped (09 4.7). So for
+that time the token of an ended run still lets its agent speak for the persons who fed the run, in
+its thread only; it is no right on any other request. The exceptions
 above hold only for the own thread and run: the resolved thread of the resource is the run's
 thread, and for a resource of kind `run` it is the run itself, so `run.finish` of an earlier run in
 the same thread is bound; `run.start` and `run.token.renew` are not bound at all, every other action
@@ -1577,6 +1585,8 @@ DM between Alex and Sam. The clock is controllable in tests.
 | AZ-M66 | Runner agent in Alex's ended run | desktop R1 enabled | `computer.open` | run `completed` | `invocation_token_invalid` `run_inactive` |
 | AZ-M67 | Owner | computer session of another owner's run | `computer.stop` | | `allow`, session ends `stopped_by_user` |
 | AZ-M68 | Runner agent in Alex's run that took a follow-up of Sam | desktop R1 enabled | `computer.open` | `run_feeders` names Sam with `followup` | `forbidden` `computer_not_owner_run`; Sam's later follow-up is not delivered and Sam's interaction is refused while a session is open; a `context` row naming Sam does not refuse |
+| AZ-M69 | Lotse with the token of an owner's ended run | thread of that run | `message.create` | `result_of_run_id` names that run | `allow` with the rights of Lotse alone, linked to the run (SR9) |
+| AZ-M70 | Lotse with the token of an owner's ended run | another thread, or the same without `result_of_run_id` | `message.create` | | `invocation_token_invalid` `run_inactive` |
 
 ### 11.2 Required tests
 

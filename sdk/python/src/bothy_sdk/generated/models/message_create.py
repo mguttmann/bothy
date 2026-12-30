@@ -45,6 +45,7 @@ class MessageCreate:
         silent (bool | Unset):
         clear_draft (bool | Unset):
         run_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
+        result_of_run_id (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
         components (list[ComponentCreate] | Unset): Requires `kind = card`, and `kind = card` requires at least one
             component; at most `component.max_per_message`. Agents and apps send cards (people get `invalid`). An app needs
             `write` and `messages:write` as for every message; without `components:write` its components stay inactive, and
@@ -62,6 +63,7 @@ class MessageCreate:
     silent: bool | Unset = UNSET
     clear_draft: bool | Unset = UNSET
     run_id: UUID | Unset = UNSET
+    result_of_run_id: UUID | Unset = UNSET
     components: list[ComponentCreate] | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
@@ -99,6 +101,10 @@ class MessageCreate:
         if not isinstance(self.run_id, Unset):
             run_id = str(self.run_id)
 
+        result_of_run_id: str | Unset = UNSET
+        if not isinstance(self.result_of_run_id, Unset):
+            result_of_run_id = str(self.result_of_run_id)
+
         components: list[dict[str, Any]] | Unset = UNSET
         if not isinstance(self.components, Unset):
             components = []
@@ -129,6 +135,8 @@ class MessageCreate:
             field_dict["clear_draft"] = clear_draft
         if run_id is not UNSET:
             field_dict["run_id"] = run_id
+        if result_of_run_id is not UNSET:
+            field_dict["result_of_run_id"] = result_of_run_id
         if components is not UNSET:
             field_dict["components"] = components
 
@@ -186,6 +194,13 @@ class MessageCreate:
         else:
             run_id = UUID(_run_id)
 
+        _result_of_run_id = d.pop("result_of_run_id", UNSET)
+        result_of_run_id: UUID | Unset
+        if isinstance(_result_of_run_id, Unset):
+            result_of_run_id = UNSET
+        else:
+            result_of_run_id = UUID(_result_of_run_id)
+
         _components = d.pop("components", UNSET)
         components: list[ComponentCreate] | Unset = UNSET
         if _components is not UNSET:
@@ -205,6 +220,7 @@ class MessageCreate:
             silent=silent,
             clear_draft=clear_draft,
             run_id=run_id,
+            result_of_run_id=result_of_run_id,
             components=components,
         )
 

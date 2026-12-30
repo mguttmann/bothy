@@ -37,8 +37,8 @@ func TestDiscoveryConstants(t *testing.T) {
 	if got := domain.APIVersions(); !reflect.DeepEqual(got, []string{"v1"}) {
 		t.Errorf("APIVersions() = %v", got)
 	}
-	if got := domain.DiscoveryFeatures(); got == nil || len(got) != 0 {
-		t.Errorf("DiscoveryFeatures() = %#v, want empty", got)
+	if got := domain.DiscoveryFeatures(); !reflect.DeepEqual(got, []string{"message.result_of_run"}) {
+		t.Errorf("DiscoveryFeatures() = %#v, want message.result_of_run", got)
 	}
 	for _, p := range []string{domain.GatewayURL, domain.JWKSURI, domain.WebhookKeysURI, domain.LogoURL} {
 		if !strings.HasPrefix(p, "/api/v1/") {

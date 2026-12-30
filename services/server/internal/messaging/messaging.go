@@ -102,6 +102,13 @@ type MessagePosted struct {
 	// bound token and for a message the server writes itself. runs links an agent's answer to the
 	// run of RunID only when both name the same run (03 run_answers, 09 3.9.4).
 	ActingRunID *ids.ID
+	// ResultOfRunID is the ended run whose result this message of an agent brings (result_of_run_id
+	// of the request, CA-TEAM-RESULT); nil otherwise. runs checks it before the commit and links the
+	// message to the run. The message is no reply: RunID is nil with it.
+	ResultOfRunID *ids.ID
+	// EndedRunID is the run of the invocation token of that request when the token names exactly
+	// ResultOfRunID and that run has ended; nil otherwise.
+	EndedRunID *ids.ID
 	// MentionedIDs are the resolved mentions, sorted, without duplicates.
 	MentionedIDs []ids.ID
 	// Silent suppresses notifications.
@@ -253,6 +260,10 @@ type CreateMessageCmd struct {
 	// components bind to this run (M2-15, message_components.run_id) and the card's request hash
 	// carries it (bothy-msg-v2); a text answer's hash does not.
 	RunID *ids.ID
+	// ResultOfRunID is result_of_run_id (CA-TEAM-RESULT): the ended run whose result an agent posts
+	// with the invocation token of that run; nil when absent. Checked by runs, never stored on the
+	// message and not part of the request hash.
+	ResultOfRunID *ids.ID
 	// MentionIDs is the optional check of the resolved set; nil when absent.
 	MentionIDs []ids.ID
 	Silent     bool

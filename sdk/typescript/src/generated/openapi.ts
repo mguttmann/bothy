@@ -7338,7 +7338,7 @@ export interface components {
              * @example 1.0.0
              */
             spec_version: string;
-            /** @description Feature keys this server implements beyond the base contract of its spec version. */
+            /** @description Feature keys this server implements beyond the base contract of its spec version: `message.result_of_run` (it accepts `MessageCreate.result_of_run_id`). */
             features?: string[];
             gateway: components["schemas"]["GatewayInfo"];
             branding: components["schemas"]["PublicBranding"];
@@ -8936,6 +8936,8 @@ export interface components {
             clear_draft?: boolean;
             /** @description Agents only; the run this message belongs to. It must name an active run (`queued`, `running`, `waiting_input`) of the calling agent in this thread. Never stored on the message (`Message.run_id` stays absent). A person or app, an unknown run, a run of another thread or of another agent answer alike `400 validation_failed` with `errors[].code` `run_mismatch`; an ended own run answers `409 conflict` with `reason` `run_not_active`. With `kind = card` it also binds the components of the card to this run (`Component.run_id`, 09 11.4) and is part of the canonical request of `client_msg_id` (`bothy-msg-v2`); for every other kind it is not (09 4.7). */
             run_id?: components["schemas"]["Uuid"];
+            /** @description Agents only; the ended run whose result this message brings later, for example the report of a cloud order (28 19.2). The request carries the invocation token of exactly this run in `Invocation-Token`; it is the only request the token of an ended run opens (07 SR9). The run belongs to the calling agent, lies in this thread, ended at most 9 days ago, and nobody and no rule stopped it (09 4.7). The message then speaks for the persons who fed that run (09 3.9.4), but it is no reply: it is neither mirrored nor handed on and starts nothing. Not together with `run_id`, only for `kind = text` (`400 validation_failed` with `errors[].code` `invalid`). A person or app, a request without the token of this run, an unknown run, a run of another thread or of another agent answer alike `400 validation_failed` with `errors[].code` `run_mismatch`; an own run that is still active, ended too long ago or was stopped answers `409 conflict` with `reason` `run_result_refused`; the token of another ended run answers `403 invocation_token_invalid`. Never stored on the message and not part of the canonical request of `client_msg_id`, so a client that was refused sends the same message again without it. A server that accepts it names `message.result_of_run` in `Discovery.features`. */
+            result_of_run_id?: components["schemas"]["Uuid"];
             /** @description Requires `kind = card`, and `kind = card` requires at least one component; at most `component.max_per_message`. Agents and apps send cards (people get `invalid`). An app needs `write` and `messages:write` as for every message; without `components:write` its components stay inactive, and a use answers `409 component_used`. The whole `message.created` payload of the card must fit `sync.event_payload_max_bytes`, else `too_long` on `/components`. An agent whose owner switched `supports_components` off gets `403 feature_disabled` (09, 2.2 and 11.1); the switch does not apply to apps. */
             components?: components["schemas"]["ComponentCreate"][];
         };

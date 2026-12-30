@@ -976,7 +976,8 @@ The server side of [09-agents.md](../../../../docs/spec/09-agents.md) 3.9; rulin
   `Context` the writers of its messages of every origin and author, an agent's message through
   the record of the run it answers (`recordContextFeeders`, `token.ContextFeeders`, the link
   `run_answers` that `answer` writes in the acceptance only for a request with the invocation
-  token of the named run, migration 00109); `ownerRun` takes the reply's run from that link and
+  token of the named run, migration 00109, and that the acceptance writes for the result of an ended
+  run after `checkResult`, `lifecycle.ResultVerdict`, CA-TEAM-RESULT); `ownerRun` takes the reply's run from that link and
   reads only this record
   (`Repository.Feeders`, `adapters/postgres/feeders.go` with `queries/run_feeders.sql`).
 

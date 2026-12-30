@@ -76,6 +76,35 @@ func TestOnMessagePosted_AnswerBranch(t *testing.T) {
 			t.Fatalf("the live box anchor the server wrote is not linked: %v %v", got, ok)
 		}
 	})
+	t.Run("a result is linked to its ended run and its refusals store nothing", func(t *testing.T) {
+		// CA-TEAM-RESULT: result_of_run_id with the token of exactly that ended run (EndedRunID).
+		t.Parallel()
+		w := newWorld(t)
+		done := w.putRun(w.thread, w.lotse, lifecycle.StateCompleted)
+		active := w.putRun(w.main, w.lotse, lifecycle.StateRunning)
+		w.repo.runs[0].FinishedAt = w.clk.Now()
+		result := func(thread, run ids.ID, token *ids.ID) messaging.MessagePosted {
+			ev := w.answerOf(thread, nil)
+			ev.ResultOfRunID, ev.EndedRunID = &run, token
+			return ev
+		}
+		ev := result(w.thread, done, &done)
+		w.mustPost(ev)
+		if got := w.repo.answers[ev.MessageID]; got != done || len(w.j.list()) != 0 {
+			t.Fatalf("linked to %v, calls %v", got, w.j.whats())
+		}
+		e, ok := errs.As(w.post(result(w.thread, done, nil)))
+		if !ok || e.Code != errs.CodeValidationFailed || len(e.Fields) != 1 || e.Fields[0].Pointer != "/result_of_run_id" || e.Fields[0].Code != "run_mismatch" {
+			t.Fatalf("no token: %+v", e)
+		}
+		e, ok = errs.As(w.post(result(w.main, active, nil)))
+		if !ok || e.Code != errs.CodeConflict || e.Reason != "run_result_refused" {
+			t.Fatalf("active run: %+v", e)
+		}
+		if len(w.repo.answers) != 1 {
+			t.Fatalf("a refused result was linked: %v", w.repo.answers)
+		}
+	})
 	t.Run("mismatch is validation_failed on /run_id", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)

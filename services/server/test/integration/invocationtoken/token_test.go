@@ -22,6 +22,7 @@ import (
 	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
@@ -146,7 +147,8 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 	clk := x.w.Clock
 	k := x.cfg.Keys
 	tick := x.cfg.CheckInterval
-	x.endRun() // tokens alone; TestAG22_RotationKeepsTheKeyOfAnActiveRun covers an active run
+	// Tokens alone; TestAG22_RotationKeepsTheKeyOfAnActiveRun covers a run that still presents one.
+	x.endRun(clk.Now().Add(-lifecycle.ResultMaxAge))
 	if k.CacheTTL >= k.JWKSMaxAge || x.tok.TTL+x.tok.ClockLeeway >= k.JWKSMaxAge || k.JWKSMaxAge >= k.InvocationRotation || tick >= x.tok.TTL {
 		t.Fatalf("the test values break the order of the brief: %+v %+v %v", k, x.tok, tick)
 	}
@@ -273,7 +275,8 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 
 // TestAG22_RotationKeepsTheKeyOfAnActiveRun is AG-22 for a run that outlives a scheduled rotation: the
 // run presents the token it started with on every request (07 SR9), far past the token's expiry, so
-// the key that signed it verifies in both processes until the run ended; then it retires.
+// the key that signed it verifies in both processes until the run ended and its result is no longer
+// accepted; then it retires.
 func TestAG22_RotationKeepsTheKeyOfAnActiveRun(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"queued", "running", "waiting_input"} {
@@ -323,11 +326,16 @@ func TestAG22_RotationKeepsTheKeyOfAnActiveRun(t *testing.T) {
 					t.Errorf("process %s resolves the token of the active run as %s", name, got)
 				}
 			}
-			x.endRun()
+			x.endRun(x.w.Clock.Now())
 			if got := resolve(x.a); got != token.ActingForRunInactive {
 				t.Errorf("the token of the ended run resolves as %s", got)
 			}
-			rotate(x.cfg.CheckInterval)
+			// Its result may still come with the token (CA-TEAM-RESULT), so the key stays for that time.
+			rotate(lifecycle.ResultMaxAge - x.cfg.CheckInterval)
+			if stateOf() != "retiring" {
+				t.Errorf("the key is %s while the result of the ended run may still come", stateOf())
+			}
+			rotate(2 * x.cfg.CheckInterval)
 			if stateOf() != "retired" {
 				t.Errorf("the key of the ended run is %s", stateOf())
 			}

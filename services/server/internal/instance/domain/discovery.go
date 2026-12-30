@@ -38,10 +38,13 @@ func DiscoveryLogoURL(logo ids.ID) string {
 const NoMinVersion = "0.0.0"
 
 // discoveryFeatures are the feature keys this server implements beyond the base contract of its
-// spec version (06 section 13 item 1). None exists yet. A capability enters here when a client
+// spec version (06 section 13 item 1). A capability enters here when a client
 // must detect it at run time because servers of the same spec version may lack it; the key is
 // lower case with dots (for example "search.semantic"), and the entry names its ticket.
-var discoveryFeatures = []string{}
+var discoveryFeatures = []string{
+	// MessageCreate.result_of_run_id (CA-TEAM-RESULT).
+	"message.result_of_run",
+}
 
 // DiscoveryFeatures returns the feature list of discovery; a fresh, non-nil slice.
 func DiscoveryFeatures() []string { return append([]string{}, discoveryFeatures...) }

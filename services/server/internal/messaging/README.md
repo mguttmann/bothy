@@ -273,7 +273,9 @@ thread kind and sequence, author and origin, `AuthorDeviceID` (people only), the
 the sorted mentions, `Silent`, `ClearDraft`, `CreatedThread`, `ReopenedThread` and
 `HasAttachments` (M3-07: runs holds the agent invocation while an attachment is not final),
 `RunID` and `ActingRunID` (the run of the request's bound `Invocation-Token`, 07 SR9; runs links
-an agent's answer to its run only when both name the same run, 03 `run_answers`), never content.
+an agent's answer to its run only when both name the same run, 03 `run_answers`), `ResultOfRunID` and
+`EndedRunID` (the ended run whose result an agent posts and the run of the token it sent with it,
+CA-TEAM-RESULT; runs checks and links them, and `RunID` stays nil), never content.
 `Kind` is `text`, `system` or `run` (the anchor). sync subscribes since M1-61 (it deletes the
 author's draft for `ClearDraft`, so `draft.deleted` follows `message.created`); runs since M2-05
 (the acceptance); notify in M3.

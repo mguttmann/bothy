@@ -160,8 +160,8 @@ passed: `auth.access_token_ttl` + `auth.clock_leeway` (`access_token`),
 `auth.clock_leeway` (`webhook_out`, every attempt signs anew), `terminal.session_token_ttl` +
 `auth.clock_leeway` (`terminal`), zero for `audit_checkpoint` (old checkpoints verify through
 `Verify` in any state). A retiring `invocation` key also waits for the runs that present a token of
-it: it stays while an active run is left that was queued before the end of the window (port
-`KeyUse`, 09 section 4.5).
+it: it stays while a run is left that was queued before the end of the window and is active, or ended so
+recently that its result is still accepted (port `KeyUse`, 09 section 4.5, CA-TEAM-RESULT).
 
 **Transitions** (pure functions in `domain`, applied in `app`):
 
@@ -169,7 +169,7 @@ it: it stays while an active run is left that was queued before the end of the w
 |---|---|---|
 | announce | `invocation` and `access_token` only: no `next`, `active.created_at + interval <= t` (`signing_key.invocation_rotation_interval`, `signing_key.access_token_rotation_interval`) | new `next` |
 | promote | `next.created_at + agent.jwks_max_age <= t` | old `active` to `retiring` with `not_after = t`, `next` to `active` |
-| retire | `retiring` with `not_after + window <= t`; `invocation` only when no active run was queued before `not_after + window` | `retired`, file deleted after the commit |
+| retire | `retiring` with `not_after + window <= t`; `invocation` only when no run that may still present its token was queued before `not_after + window` | `retired`, file deleted after the commit |
 | `Rotate` with `mode = scheduled` | owner request | returns the pending `next` or announces one; the job promotes it |
 | `Rotate` with `mode = emergency` | owner request | every `next`, `active` and `retiring` key `retired` at once, a fresh key `active` |
 | `EnsureActive` | start of every role, later `bothy setup bootstrap-owner` (M1-37) | an `active` key for every purpose without one; keys whose private file is missing are retired first (`LostTransitions`); a key store with none of the unretired keys is refused unless `signing_key.accept_lost_keys` is set |
