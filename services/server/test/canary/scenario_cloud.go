@@ -98,7 +98,7 @@ func (sc *Scenario) asService(token, method, path string, body any, want int) ha
 	}
 	r := sc.raw(method, path, header("Authorization", "Bearer "+token, "Idempotency-Key", newID()), raw, "cloud service")
 	if r.Status != want {
-		sc.T.Errorf("the service: %s %s: %d %s, want %d", method, routeOf(method, path), r.Status, clip(r.Body), want)
+		sc.T.Errorf("the service: %s %q: %d %q, want %d", method, routeOf(method, path), r.Status, clip(r.Body), want)
 	}
 	return r
 }

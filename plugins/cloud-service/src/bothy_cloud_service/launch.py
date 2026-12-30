@@ -45,7 +45,7 @@ _RESUME = re.compile(rf"--teleport\s*({SESSION_ID.pattern})(?=[^0-9A-Za-z])")
 # Control sequences of a terminal: CSI, OSC, character sets, single functions.
 _CONTROL = re.compile(
     rb"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]"
-    rb"|\x1b[0-Z\\^-~]"
+    rb"|\x1b[0-9:;<=>?@A-Z\\^-~]"
 )
 # Marks of a dialog, compared without spaces and case: the client draws spaces as cursor moves.
 _DIALOG = ("entertoconfirm", "entertocontinue", "esctocancel", "(y/n)", "[y/n]")
