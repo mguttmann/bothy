@@ -537,10 +537,9 @@ domain; elsewhere a hint names the web console) and links a further login servic
 asks for the step-up the server requires ([08-identity.md](08-identity.md) 2.5, 3.3; design note
 [sign-in-methods.md](../design/sign-in-methods.md)). The phone has the same section. Under "Privacy" the
 person requests the export of their own data, reads where the request stands and saves the
-archive of a completed one, both with step-up ([20-privacy.md](20-privacy.md) 5.1); a phone has
-no dialog to save a file, so it shows the state and names the desktop app for the download. A
-setting the instance refused to store shows above every section with the reason, "Send again"
-and "Discard"; discarding shows the stored value again
+archive of a completed one, both with step-up ([20-privacy.md](20-privacy.md) 5.1), on the
+phone as well. A setting the instance refused to store shows above every section with the reason,
+"Send again" and "Discard"; discarding shows the stored value again
 ([04-sync-protocol.md](04-sync-protocol.md) 13.2 item 5).
 
 ```text

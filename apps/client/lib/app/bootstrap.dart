@@ -364,12 +364,14 @@ final class AppPorts {
 /// Sharing from other apps: the Share Extension of iOS and macOS sends by itself, the app
 /// keeps its child session, settings and recent targets and takes its inbox over
 /// ([AppleShare]); Android hands shares to the app's sheet ([AndroidShare], brief M5-06).
+/// A test names the [platform] whose runner it stands in for.
 AppPorts productionPorts({
   BuildBranding branding = BuildBranding.fromEnvironment,
   AndroidRunnerInfo? android,
   String? iosDeviceName,
   bool windowsHello = false,
   DiagnosticLog? diagnostics,
+  @visibleForTesting AppPlatform? platform,
 }) {
   final log = diagnostics ?? MemoryDiagnosticLog();
   final lifecycle = FlutterAppLifecycle();
@@ -378,15 +380,17 @@ AppPorts productionPorts({
       systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
     ),
   );
-  final platform = Platform.isIOS
+  platform ??= Platform.isIOS
       ? AppPlatform.ios
       : Platform.isAndroid
       ? AppPlatform.android
       : Platform.isWindows
       ? AppPlatform.windows
       : AppPlatform.macos;
-  final ios = Platform.isIOS ? IosPlatformApi() : null;
-  final androidApi = Platform.isAndroid ? AndroidPlatformApi() : null;
+  final ios = platform == AppPlatform.ios ? IosPlatformApi() : null;
+  final androidApi = platform == AppPlatform.android
+      ? AndroidPlatformApi()
+      : null;
   final phone = ios != null || androidApi != null;
   final phoneFiles = phone
       ? PhoneFiles(

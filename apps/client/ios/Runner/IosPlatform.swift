@@ -311,6 +311,7 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
   // MARK: Files for other apps (docs/decisions.d/FIX-PHONE-SAVE-AS.md)
 
   private var fileDialog: FileDialog?
+  private weak var lastFileDialog: UIViewController?
 
   /// Stores a copy of the file at a path where the person chooses.
   func saveFile(path: String) async throws {
@@ -325,29 +326,45 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
   }
 
   /// Presents what [make] builds above the shown view controller and waits for its end; a second
-  /// dialog while one is open ends with `cancelled`.
+  /// dialog while one is open ends with `cancelled`. UIKit refuses to present above a view
+  /// controller that is being dismissed, so a running dismissal ends first, also the one of the
+  /// dialog before, which may still be about to start.
   private func runFileDialog(
     _ make: @escaping @MainActor (FileDialog, UIViewController) -> UIViewController
   ) async throws {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-      Task { @MainActor in
-        guard self.fileDialog == nil else {
+      Task { @MainActor [self] in
+        guard fileDialog == nil else {
           continuation.resume(throwing: failure("cancelled"))
           return
         }
-        guard var presenter = keyWindow().rootViewController else {
-          continuation.resume(throwing: failure("unavailable"))
-          return
-        }
-        while let shown = presenter.presentedViewController, !shown.isBeingDismissed {
-          presenter = shown
-        }
+        // From here on only the dialog resumes the continuation, exactly once.
         let dialog = FileDialog { [weak self] result in
           self?.fileDialog = nil
           continuation.resume(with: result)
         }
-        self.fileDialog = dialog
-        presenter.present(make(dialog, presenter), animated: true)
+        fileDialog = dialog
+        guard var presenter = keyWindow().rootViewController else {
+          dialog.finish(.failure(failure("unavailable")))
+          return
+        }
+        var waits = 0
+        while let shown = presenter.presentedViewController {
+          if !shown.isBeingDismissed && shown !== lastFileDialog {
+            presenter = shown
+          } else if waits < 60 {
+            waits += 1
+            try? await Task.sleep(nanoseconds: 50_000_000)
+          } else {
+            break
+          }
+        }
+        let controller = make(dialog, presenter)
+        lastFileDialog = controller
+        presenter.present(controller, animated: true)
+        if controller.presentingViewController == nil {
+          dialog.finish(.failure(failure("failed")))
+        }
       }
     }
   }
@@ -500,7 +517,7 @@ private final class FileDialog: NSObject, UIDocumentPickerDelegate,
     self.done = done
   }
 
-  private func finish(_ result: Result<Void, Error>) {
+  func finish(_ result: Result<Void, Error>) {
     guard !ended else { return }
     ended = true
     done(result)
