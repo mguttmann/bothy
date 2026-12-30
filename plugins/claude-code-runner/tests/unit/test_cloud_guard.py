@@ -143,10 +143,21 @@ def test_which_shell_lines_start_an_agent(command: str, agent: bool) -> None:
         ({"command": "claude -p x  # local: probe"}, "probe"),
         ({"prompt": "local:"}, None),
         ({"prompt": "the local: part"}, None),
+        ({"prompt": "Look.\r\n\r\n \t * \tlocal: a list"}, "a list"),
+        ({"prompt": "#\n\nlocal: below"}, "below"),
     ],
 )
 def test_the_reason_of_the_owner(given: dict[str, Any], reason: str | None) -> None:
     assert local_reason(given) == reason
+
+
+# CA-T147
+@pytest.mark.parametrize("blank", ["\n", " ", " \n", "#\n", " #", "\r\n"])
+def test_many_blanks_take_no_time(blank: str) -> None:
+    started = time.process_time()
+    assert local_reason({"prompt": blank * 20000 + "x"}) is None
+    assert local_reason({"prompt": blank * 20000 + "\nlocal: here"}) == "here"
+    assert time.process_time() - started < 1.0
 
 
 # CA-T142

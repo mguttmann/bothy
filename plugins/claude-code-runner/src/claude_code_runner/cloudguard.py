@@ -60,7 +60,10 @@ _CLAIM_SECONDS = 30.0
 """A refusal counts at least so long: the session still has to write and place its order."""
 _CLAIMS_BYTES = 1 << 16
 
-_LOCAL = re.compile(r"^\s*(?:(?:#|//|\*)\s*)?local:[ \t]*(\S.*)$", re.MULTILINE | re.IGNORECASE)
+# The blanks of one line only: over several lines every line start would read all of them again.
+_LOCAL = re.compile(
+    r"^[^\S\n]*(?:(?:#|//|\*)[^\S\n]*)?local:[ \t]*(\S.*)$", re.MULTILINE | re.IGNORECASE
+)
 _LOCAL_COMMENT = re.compile(r"\s(?:#|//)\s*local:[ \t]*(\S.*)$", re.MULTILINE | re.IGNORECASE)
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.DOTALL)
 _WRAPPERS = frozenset(

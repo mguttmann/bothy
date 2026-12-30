@@ -629,6 +629,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T144 | Several hooks at once with fewer free places; a count that is locked, broken or cannot be written; a clock that ran ahead | as many refusals as places until the health file is newer and 30 seconds are over; the call passes in doubt and never waits long |
 | CA-T145 | Secret in each member of each operation, in a file and in its name; in the title, in a follow-up, in one to an ended order; a start on another account and the own messages of the service | refused with member and kind; the value in no file, log or message; the next request of the run is taken; only checked texts go out |
 | CA-T146 | Refusal of a secret through the tool of the runner's sessions, for an order and for a follow-up | the session reads code, member, kind and what to do, not the value; nothing is stored |
+| CA-T147 | Hook: a prompt of 20,000 empty lines, with and without a `local:` line behind them | the same answer as for a short one, in well under a second |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api`, a tool class below `host`, a team run | no tool, no hook |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
