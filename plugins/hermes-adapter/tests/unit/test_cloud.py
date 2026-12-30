@@ -440,7 +440,7 @@ async def test_what_an_answered_turn_read_is_settled_although_the_run_goes_on(
 
 
 # CA-T161
-@pytest.mark.parametrize("how", ["answer_first", "end_first", "failed", "followup"])
+@pytest.mark.parametrize("how", ["answer_first", "end_first", "failed", "followup", "repeated"])
 async def test_what_a_turn_of_hermes_itself_read_and_answered_is_settled(
     tmp_path: Path, service: FakeCloud, how: str
 ) -> None:
@@ -467,14 +467,18 @@ async def test_what_a_turn_of_hermes_itself_read_and_answered_is_settled(
             cloud.call, runs.caller, "result", {"order": service.orders[0]["order"]}
         )
         [mark] = cloud.desk.book(thread).marks.values()
-        if how == "followup":  # the short answer to a person is no answer to the result
+        if how in (
+            "followup",
+            "repeated",
+        ):  # the short answer to a person is no answer to the result
             r.handler.on_followup_read(thread)
             r.handler.on_model_reply(thread, 1, "Still working.")
             await r.handler.on_answer(thread, "Still working.", None)
-        if how in ("end_first", "followup"):
+        if how in ("end_first", "followup", "repeated"):
             r.handler.on_turn_ended(thread)
             assert not mark.done  # read, and nobody was told yet
-        await r.handler.on_answer(thread, "One broken link.", None)
+        final = "Still working." if how == "repeated" else "One broken link."
+        await r.handler.on_answer(thread, final, None)  # a repeated text is not posted again
         if how in ("answer_first", "failed"):
             assert not mark.done  # the turn may still fail
             r.handler.on_turn_ended(thread, failed=how == "failed")

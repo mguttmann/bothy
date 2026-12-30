@@ -1243,6 +1243,18 @@ class HermesHandler(AgentHandler):
             return
         await handle.finish("failed", reason="runtime_error", metrics=metrics, costs=costs)
 
+    def _results_answered(self, turn: _Turn) -> None:
+        """The person has a turn's answer: it covers every result the run has read so far.
+
+        They are handed over when the turn ends normally; Hermes sends the answer of a turn it
+        started itself after that end, then at once.
+        """
+        if self.cloud is None:
+            return
+        turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
+        if turn.held and not (turn.own_turns or turn.internal or turn.failed_result):
+            self._cloud_answered(turn)
+
     def _cloud_answered(self, turn: _Turn) -> None:
         """A turn ended normally: what it read before its answer is handed over (28 19.6)."""
         read, turn.cloud_read = turn.cloud_read, []
@@ -1343,6 +1355,7 @@ class HermesHandler(AgentHandler):
         turn.hermes_open = False
         if failed:
             turn.failed_result = True
+            turn.read.clear()  # what it read was not answered; a later good turn absorbs none of it
             _LOG.info("run %s: a turn Hermes started itself failed", turn.run_id)
         else:
             self._cloud_answered(turn)
@@ -2576,8 +2589,7 @@ class HermesHandler(AgentHandler):
         reply = _followup_reply(turn, text)
         if reply is None and text.strip() in turn.followup_sent:
             # The final answer repeats the answer to a follow-up: the person has it already.
-            if self.cloud is not None:
-                turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
+            self._results_answered(turn)
             return next((k for k, t in turn.posted.items() if t.strip() == text.strip()), None)
         # Recorded before the send: whatever the outbox does with it, a later copy from Hermes'
         # delivery ledger is the same answer (`recovered_duplicate`).
@@ -2618,12 +2630,8 @@ class HermesHandler(AgentHandler):
             return None
         key = str(entry.message_id)
         turn.answers[key] = (entry.message_id, int(entry.message_version or 1))
-        if self.cloud is not None and reply is None:
-            # The short answer to a follow-up is not the answer to a result.
-            turn.cloud_read = self.cloud.read_by(turn.run_id, turn.thread_id)
-            if turn.held and not (turn.own_turns or turn.internal or turn.failed_result):
-                # Hermes sends the answer of a turn it started itself after the turn's end.
-                self._cloud_answered(turn)
+        if reply is None:  # the short answer to a follow-up is not the answer to a result
+            self._results_answered(turn)
         if reply is not None:
             turn.followup_answers += 1
             if text == sent.strip():

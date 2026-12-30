@@ -576,6 +576,8 @@ async def test_followup_during_a_working_result_turn_goes_into_it(tmp_path: Path
         r.handler.on_turn_started(thread)
         r.handler.on_text_read(thread, noted("And now?"))
         r.handler.on_turn_ended(thread, failed=True)
+        r.handler.on_turn_started(thread)  # another command ended; that turn answers only for it
+        r.handler.on_turn_ended(thread)
         await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
         assert r.fake.run_state(triggered.run_id).state == "failed"
         assert r.fake.followup_state(triggered.run_id, followup) == "absorbed"
