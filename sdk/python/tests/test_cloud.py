@@ -6,6 +6,7 @@ The Claude Code runner and the Hermes adapter share both; their own tests cover 
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import shutil
 import socketserver
@@ -230,6 +231,23 @@ async def test_what_a_good_run_read_is_not_posted(cloud: FakeCloud, tmp_path: Pa
         book.settle(RUN, completed=completed)
         await desk.deliver(set, posts)
         assert len(posts.sent) == count
+
+
+@pytest.mark.anyio
+async def test_the_desk_ends_when_it_is_cancelled_as_it_wakes(
+    cloud: FakeCloud, tmp_path: Path
+) -> None:
+    """A run that ends sets `wake`, and the program may stop at that very moment."""
+    desk = _desk(cloud, tmp_path)  # without a folder a look asks nothing
+    desk.interval = 60.0
+    task = asyncio.ensure_future(desk.run(set, Posts()))
+    await asyncio.sleep(0.05)
+    desk.wake.set()
+    await asyncio.sleep(0)
+    task.cancel()
+    done, _ = await asyncio.wait({task}, timeout=5)
+    task.cancel()
+    assert done
 
 
 @pytest.mark.anyio

@@ -432,7 +432,9 @@ class CloudWatch:
                 self._asked = self._clock()
                 _warn("cloud_look_failed", error=type(error).__name__, **self.ids)
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._kick.wait(), self.config.cloud_poll_interval)
+                # Not `wait_for`: in Python 3.11 it loses a cancel that comes with the kick.
+                async with asyncio.timeout(self.config.cloud_poll_interval):
+                    await self._kick.wait()
 
     async def _hand_over(self, view: Mapping[str, Any], read: Collection[str]) -> bool:
         """Tell the session of an ended order once; True while that is not settled.

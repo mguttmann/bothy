@@ -361,4 +361,6 @@ class Desk:
             except Exception as error:  # the next look tries again
                 self.warn("cloud_delivery_failed", error=type(error).__name__)
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self.wake.wait(), self.interval)
+                # Not `wait_for`: in Python 3.11 it loses a cancel that comes with the wake-up.
+                async with asyncio.timeout(self.interval):
+                    await self.wake.wait()
