@@ -230,10 +230,14 @@ async def test_a_team_run_that_a_member_started_orders_and_hands_on(world: Herme
 
 
 # CA-T161
+@pytest.mark.parametrize("asked", [False, True], ids=["plain", "asked"])
 async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
-    world: HermesWorld,
+    world: HermesWorld, asked: bool
 ) -> None:
-    """The turn for a finished process reads and answers; other work holds the run (09 17.12)."""
+    """The turn for a finished process reads and answers; other work holds the run (09 17.12).
+
+    ``asked``: a person writes during that turn, and its last reply repeats the short answer.
+    """
 
     def command(text: str) -> dict[str, Any]:
         given = {"command": text, "background": True, "notify_on_complete": True}
@@ -248,7 +252,8 @@ async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
             )
         ),
         ScriptTurn(text=("Ordered.",)),
-        ScriptTurn(tool_calls=(_use("result", order=FIRST),)),
+        ScriptTurn(tool_calls=(_use("result", order=FIRST),), hold="read" if asked else None),
+        *[ScriptTurn(text=("One broken link.",), tool_calls=(_use("status"),))] * asked,
         ScriptTurn(text=("One broken link.",)),
         *[ScriptTurn(text=("Later.",))] * 4,
     ]
@@ -273,6 +278,15 @@ async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
             cloud.end(FIRST, report="# The finding")
             for folder in (rig.homes.home, rig.homes.work):
                 (folder / "one-done").touch()
+            if asked:
+                await asyncio.to_thread(rig.model.wait_held, "read")
+                message = await rig.fake.deliver_followup(run.run_id, "And?")
+                await _until(
+                    rig,
+                    "the steered follow-up",
+                    lambda: rig.fake.followup_state(run.run_id, message) == "delivered",
+                )
+                rig.model.release("read")
             await _until(
                 rig,
                 "the second answer",

@@ -440,7 +440,7 @@ async def test_what_an_answered_turn_read_is_settled_although_the_run_goes_on(
 
 
 # CA-T161
-@pytest.mark.parametrize("how", ["answer_first", "end_first", "failed", "followup", "repeated"])
+@pytest.mark.parametrize("how", ["answer_first", "end_first", "failed", "followup"])
 async def test_what_a_turn_of_hermes_itself_read_and_answered_is_settled(
     tmp_path: Path, service: FakeCloud, how: str
 ) -> None:
@@ -467,21 +467,24 @@ async def test_what_a_turn_of_hermes_itself_read_and_answered_is_settled(
             cloud.call, runs.caller, "result", {"order": service.orders[0]["order"]}
         )
         [mark] = cloud.desk.book(thread).marks.values()
-        if how in (
-            "followup",
-            "repeated",
-        ):  # the short answer to a person is no answer to the result
+        if how == "followup":  # the last reply repeats the short answer: Hermes sends no more
             r.handler.on_followup_read(thread)
-            r.handler.on_model_reply(thread, 1, "Still working.")
-            await r.handler.on_answer(thread, "Still working.", None)
-        if how in ("end_first", "followup", "repeated"):
+            r.handler.on_model_reply(thread, 1, "One broken link.")
+            await r.handler.on_answer(thread, "One broken link.", None)
+            r.handler.on_model_reply(thread, 0, "One broken link.")
+        elif how == "end_first":
             r.handler.on_turn_ended(thread)
             assert not mark.done  # read, and nobody was told yet
-        final = "Still working." if how == "repeated" else "One broken link."
-        await r.handler.on_answer(thread, final, None)  # a repeated text is not posted again
-        if how in ("answer_first", "failed"):
+            await r.handler.on_answer(thread, "One broken link.", None)
+        else:
+            await r.handler.on_answer(thread, "One broken link.", None)
+        if how != "end_first":
             assert not mark.done  # the turn may still fail
             r.handler.on_turn_ended(thread, failed=how == "failed")
+        if how == "failed":
+            await r.handler.on_answer(thread, "HTTP 400", None)  # Hermes' error text
+            r.handler.on_turn_started(thread)
+            r.handler.on_turn_ended(thread)  # a good turn that says nothing
         assert mark.done is (how != "failed")
         r.runtime.finish_background(thread, "proc_1")
         await r.until(lambda: r.finished(triggered.run_id))
