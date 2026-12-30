@@ -42,7 +42,8 @@ class Limits:
     order_text_max_bytes: int = 32768
     report_max_bytes: int = 1048576
     file_max_bytes: int = 99614720
-    order_max_files: int = 20
+    order_max_files: int = 200
+    order_files_max_bytes: int = 268435456
     launch_attempts: int = 2
     start_headroom: float = 10.0
     usage_max_age: float = 600.0

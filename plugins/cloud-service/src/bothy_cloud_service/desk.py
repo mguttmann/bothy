@@ -9,10 +9,8 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
-import os
 import re
 import shutil
-import stat
 from collections import Counter
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -21,6 +19,7 @@ from typing import Any
 from bothy_cloud_service import process
 from bothy_cloud_service.config import ServiceConfig
 from bothy_cloud_service.hostclock import HostClock
+from bothy_cloud_service.inputfiles import InputError, InputLimits, copy_inputs
 from bothy_cloud_service.journal import note
 from bothy_cloud_service.orders import DAY, NEW_WORK, FollowUp, Order, Orders, Phase
 from bothy_cloud_service.ports import Refused, RunCheck
@@ -30,7 +29,6 @@ from bothy_cloud_service.wishes import Wishes
 __all__ = ["Desk", "RequestRefusedError"]
 
 _KEY = re.compile(r"[\x21-\x7e]{1,128}")
-_FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
 _BASE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._/-]{0,199}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _REQUEST = re.compile(
@@ -38,6 +36,7 @@ _REQUEST = re.compile(
     r"/(?:pull|merge_requests)/[0-9]{1,9}"
 )
 _LISTED = 200
+_OTHERS_MOST = 3
 _MAY_RUN = (
     "The session started something in the background ({}) that has not reported and may still "
     "run. Wait for it, or send a message to go on without it."
@@ -55,8 +54,8 @@ _REFUSED_FOR = 600.0
 """Seconds for which the health file names the refusal of a start."""
 _MENDABLE = frozenset(
     {
-        *("bad_base", "bad_file", "bad_key", "bad_request", "bad_text", "bad_title", "bad_want"),
-        *("file_limit", "key_conflict", "unknown_base"),
+        *("bad_base", "bad_file", "bad_key", "bad_other", "bad_request", "bad_text", "bad_title"),
+        *("bad_want", "file_limit", "key_conflict", "other_limit", "unknown_base"),
     }
 )
 """Refusals that another request of the same run can avoid; they say nothing about the next one."""
@@ -177,6 +176,7 @@ class Desk:
         want: str,
         title: str,
         files: list[str] | None = None,
+        others: list[dict[str, str]] | None = None,
         _parent: str | None = None,
     ) -> dict[str, Any]:
         """Take an order. The same key of the same run gives the same order again."""
@@ -186,18 +186,21 @@ class Desk:
         if not isinstance(asked[-1], list) or not all(isinstance(name, str) for name in asked[-1]):
             raise _bad_request()
         self._check_key(key)
-        digest = hashlib.sha256(json.dumps(asked).encode()).hexdigest()
+        # Without others the digest is the one of an order that an older service took.
+        ordered = [*asked, others] if others else asked
+        digest = hashlib.sha256(json.dumps(ordered).encode()).hexdigest()
         for known in self._orders.all():
             if (known.run, known.key) == (run, key):
                 return self._again(known, digest)
         self._check_text(text)
-        self._check_order(repository, base, want, title)
+        self._check_order(want, title)
         depth = self._depth(_parent)
         if not self._clock.trusted():
             raise RequestRefusedError("clock_unknown", STATES["clock_unknown"].sentence)
         self._check_limits(self._orders.all(), run)
         thread = self._confirm(run)
-        commit = _commit_of(self._config.repositories[repository], base)
+        commit = self._commit(repository, base)
+        further = self._others(others or [], repository)
         folder = self._orders.new_folder()
         try:
             names = self._copy(asked[-1], folder / "files")
@@ -214,6 +217,7 @@ class Desk:
                 repository=repository,
                 base=commit,
                 files=names,
+                others=further,
                 depth=depth,
                 accepted_at=now,
                 changed_at=now,
@@ -446,11 +450,8 @@ class Desk:
         if not text.strip() or "\0" in text or not 0 < size <= most:
             raise RequestRefusedError("bad_text", f"A text has 1 to {most} bytes and no NUL.")
 
-    def _check_order(self, repository: str, base: str, want: str, title: str) -> None:
-        if repository not in self._config.repositories:
-            raise RequestRefusedError("unknown_repository", "This repository is not configured.")
-        if not _BASE.fullmatch(base):
-            raise RequestRefusedError("bad_base", "The base is no branch and no commit.")
+    @staticmethod
+    def _check_order(want: str, title: str) -> None:
         if want not in ("report", "branch"):
             raise RequestRefusedError("bad_want", "An order wants a report or a branch.")
         if not title.strip() or len(title) > 120 or title[0] == "-" or not title.isprintable():
@@ -468,37 +469,41 @@ class Desk:
             raise RequestRefusedError("key_conflict", "This key was used for another message.")
         return known is not None
 
+    def _others(self, given: object, main: str) -> tuple[tuple[str, str], ...]:
+        """The further repositories of an order, each with the commit its base names now."""
+        if not isinstance(given, list) or not all(isinstance(one, dict) for one in given):
+            raise _bad_request()
+        if len(given) > _OTHERS_MOST:
+            most = f"An order has at most {_OTHERS_MOST} further repositories."
+            raise RequestRefusedError("other_limit", most)
+        found: dict[str, str] = {}
+        for one in given:
+            name, base = one.get("repository"), one.get("base")
+            if set(one) != {"repository", "base"} or not isinstance(name, str):
+                raise _bad_request()
+            if name == main or name in found:
+                raise RequestRefusedError("bad_other", "A repository stands twice in the order.")
+            found[name] = self._commit(name, base)
+        return tuple(found.items())
+
+    def _commit(self, repository: str, base: object) -> str:
+        """The commit that `base` names in a repository of the configuration."""
+        if repository not in self._config.repositories:
+            known = ", ".join(sorted(self._config.repositories)) or "none"
+            text = f"This repository is not configured. Configured are: {known}."
+            raise RequestRefusedError("unknown_repository", text)
+        if not isinstance(base, str) or not _BASE.fullmatch(base):
+            raise RequestRefusedError("bad_base", "The base is no branch and no commit.")
+        return _commit_of(self._config.repositories[repository], base)
+
     def _copy(self, paths: list[str], folder: Path) -> tuple[str, ...]:
         """Copy the files of an order, because the originals may change before the launch."""
-        most = self._config.limits.order_max_files
-        if len(paths) > most:
-            raise RequestRefusedError("file_limit", f"An order has at most {most} files.")
-        names = [Path(path).name for path in paths]
-        if len({name.casefold() for name in names}) != len(names):
-            raise RequestRefusedError("bad_file", "Two files have the same name.")
-        folder.mkdir(mode=0o700)
-        for path, name in zip(paths, names, strict=True):
-            if not _FILE.fullmatch(name) or not Path(path).is_absolute():
-                raise RequestRefusedError("bad_file", "A file name or path is not usable.")
-            self._copy_one(path, folder / name)
-        return tuple(names)
-
-    def _copy_one(self, path: str, to: Path) -> None:
-        most = self._config.limits.file_max_bytes
+        most = self._config.limits
+        limits = InputLimits(most.order_max_files, most.file_max_bytes, most.order_files_max_bytes)
         try:
-            # Without waiting: a pipe with nobody at its other end would block the open.
-            source = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
-        except (OSError, ValueError):
-            raise RequestRefusedError("bad_file", "A file cannot be read.") from None
-        with source, os.fdopen(os.open(to, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as target:
-            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
-                raise RequestRefusedError("bad_file", "A path is not a regular file.")
-            size = 0
-            while data := source.read(1 << 20):
-                size += len(data)
-                if size > most:
-                    raise RequestRefusedError("file_limit", f"A file has at most {most} bytes.")
-                target.write(data)
+            return copy_inputs(paths, folder, limits)
+        except InputError as error:
+            raise RequestRefusedError(error.code, str(error)) from None
 
     # ---- answers ------------------------------------------------------------------------------
 
@@ -520,6 +525,7 @@ class Desk:
         return {
             "explanation": order.explanation,
             "secrets": secrets,
+            "others": [{"repository": name, "base": base} for name, base in order.others],
             "unreported": unreported,
         }
 

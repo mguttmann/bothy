@@ -86,6 +86,7 @@ class Order:
         repository: name of the target repository.
         base: commit the work starts from.
         files: names of its files, in the folder `files`.
+        others: further repositories: name and the commit each is laid out at.
         depth: 1 for an order of a run, one more for an order of an order.
         accepted_at: Unix time.
         resumed_at: Unix time of the message with which the present work began, 0 for the order.
@@ -166,6 +167,7 @@ class Order:
     depth: int
     accepted_at: float
     changed_at: float
+    others: tuple[tuple[str, str], ...] = ()
     phase: Phase = Phase.WAITING
     phase_at: float = 0.0
     state: str = "waiting_place"
@@ -265,7 +267,9 @@ def _loaded(data: dict[str, Any]) -> Order:
     messages = tuple(FollowUp(**message) for message in data["messages"])
     secrets = tuple(tuple(place) for place in data["secrets"])
     more = {"phase": Phase(data["phase"]), "messages": messages, "secrets": secrets}
-    more |= {name: tuple(tuple(x) for x in data.get(name, ())) for name in ("owed", "log")}
+    more |= {
+        name: tuple(tuple(x) for x in data.get(name, ())) for name in ("owed", "log", "others")
+    }
     lists = {name: tuple(data[name]) for name in ("files", "review", "in_doubt")}
     # Not in the files of an older service.
     lists |= {name: tuple(data.get(name, ())) for name in ("session_links", "session_files")}

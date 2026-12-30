@@ -14,7 +14,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-__all__ = ["DENIED", "PATCH_FILE", "REPORT_FILE", "is_guarded", "launch_files"]
+__all__ = [
+    "DENIED",
+    "OTHERS_FOLDER",
+    "PATCH_FILE",
+    "REPORT_FILE",
+    "is_guarded",
+    "launch_files",
+]
 
 DENIED = ("mcp__claude-code-remote", "mcp__claude-code-remote__*", "CronCreate")
 """Every tool of the provider's server that starts, changes or messages other sessions, and the one
@@ -26,6 +33,9 @@ REPORT_FILE = "bothy-report.md"
 PATCH_FILE = "bothy-workflows.patch"
 """Where a session commits a change to workflow files, which its token may not push."""
 
+OTHERS_FOLDER = "bothy-others"
+"""Where the tool of the session puts one patch per further repository; it has the name too."""
+
 _TOOL = Path(__file__).with_name("_session_order.py")
 
 _RULES = """\
@@ -36,7 +46,8 @@ You work on one order of the owner on a machine of the provider.
 1. Read `.bothy/order.md` first: it is the order.
 2. The code is in `repo/`, checked out at the base commit `{base}`. Read the rules of that
    repository (`repo/CLAUDE.md`, `repo/AGENTS.md`) before you change anything, and follow them.
-{files}3. Work and commit only in `repo/`. Do not push, open pull requests or write anywhere else.
+{files}{others}3. Work and commit only in `repo/`{also}.
+   Do not push, open pull requests or write anywhere else.
    Do not start other sessions and add no repository.
    A commit message holds no `Claude-Session:` line and no link to this session.
 4. If the order asks for a report, write it to `repo/{report}` and commit it. This commit hands the
@@ -66,6 +77,14 @@ You work on one order of the owner on a machine of the provider.
 # Working rules
 
 {rules}
+"""
+
+
+_OTHERS = """\
+   Further repositories lie in {listed}, each at its commit; read their rules too. Commit what
+   you change there as well, in a straight line without merges. Step 7 then puts all your commits
+   of each one into a patch file in `repo/{folder}/`; do not write that file yourself. Only `repo/`
+   is saved when you end a turn without finishing, so finish when the work there matters.
 """
 
 
@@ -113,10 +132,17 @@ def launch_files(order: dict[str, Any], text: str, rules: str) -> dict[str, byte
         },
     }
     files = "   Files that belong to the order are in `input/`.\n" if order["input"] else ""
+    others = also = ""
+    if names := [other["name"] for other in order.get("others", ())]:
+        listed = ", ".join(f"`others/{name}/`" for name in names)
+        others = _OTHERS.format(listed=listed, folder=OTHERS_FOLDER)
+        also = f" and {listed}"
     guide = _RULES.format(
         order=order["order"],
         base=order["base"],
         files=files,
+        others=others,
+        also=also,
         report=REPORT_FILE,
         patch=PATCH_FILE,
         rules=rules.strip(),
@@ -128,5 +154,5 @@ def launch_files(order: dict[str, Any], text: str, rules: str) -> dict[str, byte
         ".bothy/order.md": (text.strip() + "\n").encode(),
         ".bothy/order.py": _TOOL.read_bytes(),
         # What appears on the machine is not part of this tree.
-        ".gitignore": b"/repo/\n/input/\n/.bothy/state*\n__pycache__/\n",
+        ".gitignore": b"/repo/\n/others/\n/input/\n/.bothy/state*\n__pycache__/\n",
     }

@@ -50,7 +50,13 @@ from bothy_cloud_service.ports import (
 from bothy_cloud_service.settings import CLOCK_SKEW
 from bothy_cloud_service.store import StoreError, write_private
 from bothy_cloud_service.wishes import Wishes
-from bothy_cloud_service.workrepo import Finding, SecretFoundError, UnusableBaseError, WorkRepoError
+from bothy_cloud_service.workrepo import (
+    Finding,
+    Other,
+    SecretFoundError,
+    UnusableBaseError,
+    WorkRepoError,
+)
 
 __all__ = ["ASK_FOR_RESULT", "GO_ON", "RESTORE", "STOP", "WRAP_UP", "Engine"]
 
@@ -507,10 +513,14 @@ class Engine:
         files = self._orders.folder(order.id) / "files"
         source = self._config.repositories.get(order.repository)
         try:
-            if source is None:
+            others = tuple(
+                Other(name, str(self._config.repositories.get(name) or ""), commit)
+                for name, commit in order.others
+            )
+            if source is None or not all(other.source for other in others):
                 raise ValueError("the repository is no longer configured")
             prepared = self._work.prepare(
-                WorkOrder(order.id, order.text, str(source)),
+                WorkOrder(order.id, order.text, str(source), others),
                 order.base,
                 {name: files / name for name in order.files},
             )

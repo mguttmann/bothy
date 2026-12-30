@@ -51,6 +51,7 @@ __all__ = [
     "Finding",
     "Finished",
     "Imported",
+    "Other",
     "Prepared",
     "Refusal",
     "Refused",
@@ -67,7 +68,9 @@ __all__ = [
 
 _ORDER = re.compile(r"[0-9a-z][0-9a-z-]{6,62}[0-9a-z]")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-_FILE = re.compile(r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}")
+_PART = r"[0-9A-Za-z_][0-9A-Za-z._ -]{0,120}"
+_FILE = re.compile(rf"{_PART}(?:/{_PART})*")
+_NAME = re.compile(r"[0-9a-z][0-9a-z._-]{0,62}")
 _IMPORT = ".import-"
 _SCANS_KEPT = 100
 # One fixed author and time: the same order then always gives the same commits.
@@ -142,6 +145,15 @@ class WorkRepoSettings:
 
 
 @dataclass(frozen=True)
+class Other:
+    """A further repository of an order: its name, where it is, and the commit to lay out."""
+
+    name: str
+    source: str
+    commit: str
+
+
+@dataclass(frozen=True)
 class WorkOrder:
     """What one session shall do.
 
@@ -149,11 +161,13 @@ class WorkOrder:
         id: 8 to 64 lower case letters, digits and dashes, unique for ever.
         text: the order, as long as needed.
         source: path or address of the target repository that holds the base commit.
+        others: further repositories. What a session changes there comes back as patch files.
     """
 
     id: str
     text: str
     source: str
+    others: tuple[Other, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -282,10 +296,14 @@ class WorkRepository:
             WorkRepoError: git failed, a file is too large, or the ID belongs to other content.
         """
         folder = self._place(order.id)
-        if not _COMMIT.fullmatch(base):
+        commits = [base, *(other.commit for other in order.others)]
+        if not all(_COMMIT.fullmatch(commit) for commit in commits):
             raise ValueError("the base is not a full commit ID")
         if not order.text.strip():
             raise ValueError("the order has no text")
+        folders = [other.name for other in order.others]
+        if len(set(folders)) != len(folders) or not all(map(_NAME.fullmatch, folders)):
+            raise ValueError("a further repository has no usable name or stands twice")
         names = [name.casefold() for name in files]
         if len(set(names)) != len(names) or not all(_FILE.fullmatch(name) for name in files):
             raise ValueError("a file name of the order is not usable or stands twice")
@@ -308,6 +326,7 @@ class WorkRepository:
         self._call(self._bare, "fetch", "--quiet", "--no-tags", order.source, f"+{base}:{own}/base")
         found = self._scan(base)
         branches = [Branch(f"base/{order.id}", base)]
+        described_input: dict[str, object] | None = None
         if files:
             contents = {name: path.read_bytes() for name, path in files.items()}
             commit = self._commit(folder / "input", contents, f"input of {order.id}")
@@ -316,11 +335,21 @@ class WorkRepository:
             )
             shutil.rmtree(folder / "input")
             branches.append(Branch(f"input/{order.id}", commit))
+            described_input = {"commit": commit, "names": sorted(files)}
+        for other in order.others:
+            place = f"+{other.commit}:{own}/other/{other.name}"
+            self._call(self._bare, "fetch", "--quiet", "--no-tags", other.source, place)
+            found += tuple(
+                replace(finding, path=f"others/{other.name}/{finding.path}")
+                for finding in self._scan(other.commit)
+            )
+            branches.append(Branch(f"other/{order.id}/{other.name}", other.commit))
         described = {
             "order": order.id,
             "work_url": self._settings.session_url,
             "base": base,
-            "input": {"commit": branches[1].commit, "names": sorted(files)} if files else None,
+            "input": described_input,
+            "others": [{"name": other.name, "base": other.commit} for other in order.others],
             "stop_check_interval": self._settings.stop_check_interval,
             "file_max_bytes": self._settings.file_max_bytes,
         }
@@ -452,7 +481,8 @@ class WorkRepository:
 
         Args:
             order: ID of the order.
-            work: False once the order has ended: base and input branch and the launch folder.
+            work: False once the order has ended: what the host pushed for it but the stop branch,
+                and the launch folder.
                 True once its results are no longer needed: also its work branches, its stop
                 branch, the checked results and its record.
 
@@ -461,7 +491,8 @@ class WorkRepository:
         """
         folder = self._place(order)
         heads, own = "refs/heads", f"refs/bothy/orders/{order}"
-        self._delete(self._listed(f"{heads}/base/{order}", f"{heads}/input/{order}"))
+        pushed = (f"{heads}/base/{order}", f"{heads}/input/{order}", f"{heads}/other/{order}/")
+        self._delete(self._listed(*pushed))
         self._forget(f"{own}/input")
         if (folder / "launch").exists():
             shutil.rmtree(folder / "launch")
@@ -602,6 +633,7 @@ def _refuse_secret(place: str, data: bytes) -> None:
 def _digest(order: WorkOrder, base: str, files: Mapping[str, Path]) -> str:
     """What makes two orders the same: their text, their base and the content of their files."""
     parts = [order.id, order.text, base]
+    parts += [part for other in order.others for part in ("other", other.name, other.commit)]
     for name in sorted(files):
         with files[name].open("rb") as data:
             parts += [name, hashlib.file_digest(data, "sha256").hexdigest()]

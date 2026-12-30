@@ -33,6 +33,7 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 PLATFORM_SERVER = re.compile(r"mcp__claude[-_]code[-_]remote", re.IGNORECASE)
 UNFINISHED = "bothy: unfinished work"
 AUTHOR, EMAIL = "Cloud session", "cloud-session@example.com"
+OTHERS = "bothy-others"
 NETWORK_TIMEOUT = 600
 CHECK_TIMEOUT = 20
 LISTED = 20
@@ -56,6 +57,7 @@ class Order:
         self.url: str = order["work_url"]
         self.base: str = order["base"]
         self.input: dict[str, Any] | None = order["input"]
+        self.others: list[dict[str, str]] = order.get("others", [])
         self.interval: float = order["stop_check_interval"]
         self.file_max: int = order["file_max_bytes"]
         self.work = f"refs/heads/work/{self.id}"
@@ -107,6 +109,7 @@ class Order:
         network: bool = False,
         timeout: int = NETWORK_TIMEOUT,
         index: Path | None = None,
+        folder: Path | None = None,
     ) -> subprocess.CompletedProcess[bytes]:
         # The code of the target may bring hooks; none of them runs with the token.
         fixed = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
@@ -116,7 +119,7 @@ class Order:
         try:
             return subprocess.run(  # noqa: S603  # nosec B603 B607 - argument list, no shell
                 ["git", *fixed, *arguments],  # noqa: S607 - git of the machine
-                cwd=self.repo,
+                cwd=folder or self.repo,
                 env=environment,
                 capture_output=True,
                 timeout=timeout,
@@ -125,9 +128,15 @@ class Order:
         except subprocess.TimeoutExpired:
             raise Problem(f"git {arguments[0]} did not end within {timeout} s.") from None
 
-    def git(self, *arguments: str, network: bool = False, index: Path | None = None) -> str:
+    def git(
+        self,
+        *arguments: str,
+        network: bool = False,
+        index: Path | None = None,
+        folder: Path | None = None,
+    ) -> str:
         """Return the output of a git call that must succeed."""
-        ended = self._run(*arguments, network=network, index=index)
+        ended = self._run(*arguments, network=network, index=index, folder=folder)
         if ended.returncode != 0:
             said = ended.stderr.decode("utf-8", "replace").strip()[-300:]
             raise Problem(f"git {arguments[0]} failed: {said}")
@@ -200,6 +209,8 @@ class Order:
         if self.git("rev-parse", "FETCH_HEAD") != self.base:
             raise Problem("The base branch of the order is not the ordered commit.")
         self.git("checkout", "--quiet", "--force", "-B", "work", self.base)
+        for other in self.others:
+            self._lay_out_other(other["name"], other["base"])
         if self.input is None:
             return
         source = f"refs/heads/input/{self.id}"
@@ -210,7 +221,72 @@ class Order:
         folder.mkdir(exist_ok=True)
         for name in self.input["names"]:
             blob = self._run("cat-file", "blob", f"{self.input['commit']}:{name}")
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
             (folder / name).write_bytes(blob.stdout)
+
+    def _lay_out_other(self, name: str, base: str) -> None:
+        """Check out a further repository beside the main one."""
+        folder = self.root / "others" / name
+        folder.mkdir(parents=True, exist_ok=True)
+        self.git("init", "--quiet", "--initial-branch=work", ".", folder=folder)
+        self.git("config", "user.name", AUTHOR, folder=folder)
+        self.git("config", "user.email", EMAIL, folder=folder)
+        ref = f"refs/heads/other/{self.id}/{name}"
+        self.git("fetch", "--quiet", "--no-tags", self.url, ref, network=True, folder=folder)
+        if self.git("rev-parse", "FETCH_HEAD", folder=folder) != base:
+            raise Problem(f"The branch of the repository {name} is not the ordered commit.")
+        self.git("checkout", "--quiet", "--force", "-B", "work", base, folder=folder)
+
+    def _patch_others(self) -> None:
+        """Put the commits in the further repositories into the result, one patch file for each.
+
+        A repository without a commit since its base keeps the patch that is there already.
+        """
+        for other in self.others:
+            name, base = other["name"], other["base"]
+            folder = self.root / "others" / name
+            if self.git("status", "--porcelain", folder=folder):
+                raise Problem(f"Commit or remove the open files in others/{name} first.")
+            if self.git("rev-parse", "HEAD", folder=folder) == base:
+                continue
+            behind = self._run("merge-base", "--is-ancestor", base, "HEAD", folder=folder)
+            merges = self.git("rev-list", "--merges", f"{base}..HEAD", folder=folder)
+            if behind.returncode != 0 or merges:
+                raise Problem(f"The commits in others/{name} must follow {base} without a merge.")
+            # The settings of the machine must not change the form that `git am` reads.
+            form = ("diff.noprefix=false", "diff.mnemonicPrefix=false", "format.attach=false")
+            settings = [word for value in form for word in ("-c", value)]
+            made = self._run(
+                *(*settings, "format-patch", "--stdout", "--no-signature", "--binary"),
+                *("--no-ext-diff", f"{base}..HEAD"),
+                folder=folder,
+            )
+            if made.returncode != 0 or not made.stdout:
+                raise Problem(f"The commits in others/{name} give no patch.")
+            path = self.repo / OTHERS / f"{name}.patch"
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(made.stdout)
+            self.git("add", "--force", "--", f"{OTHERS}/{name}.patch")
+        if self._run("diff", "--cached", "--quiet").returncode != 0:
+            self.git("commit", "--quiet", "--no-verify", "-m", "Changes in further repositories")
+
+    def _reapply_others(self) -> str:
+        """Bring back what a restored result holds of the further repositories.
+
+        Returns:
+            A sentence for each patch that did not apply, else empty.
+        """
+        said = ""
+        for other in self.others:
+            patch = self.repo / OTHERS / f"{other['name']}.patch"
+            folder = self.root / "others" / other["name"]
+            at = self.git("rev-parse", "HEAD", folder=folder)
+            if patch.is_file() and at == other["base"]:
+                self._run("am", "--abort", folder=folder)  # a restore that was cut off
+                if self._run("am", "--quiet", "--keep-cr", str(patch), folder=folder).returncode:
+                    self._run("am", "--abort", folder=folder)
+                    said += f" {OTHERS}/{other['name']}.patch did not apply; do it by hand."
+        return said
 
     def lost_work(self) -> str:
         """What a rebuilt machine finds of the work before it, without trusting any of it.
@@ -255,8 +331,9 @@ class Order:
         self.git("checkout", "--quiet", "--force", "-B", "work", commit)
         if self.git("show", "--no-patch", "--format=%s", commit) == UNFINISHED:
             self.git("reset", "--quiet", "HEAD~1")
+        said = self._reapply_others()
         self.note(rebuilt=False, restoring=None)
-        return f"Restored {commit}."
+        return f"Restored {commit}.{said}"
 
     # brake
 
@@ -347,6 +424,7 @@ class Order:
         left = self.git("status", "--porcelain")
         if left:
             raise Problem(f"Commit or remove these files first, then finish again:\n{left[:2000]}")
+        self._patch_others()
         head = self.git("rev-parse", "HEAD")
         if head == self.base:
             raise Problem("There is no commit since the base. Commit the result first.")

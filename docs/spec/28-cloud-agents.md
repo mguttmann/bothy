@@ -476,7 +476,8 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.order_stop_after` | Cloud service | `14400s` | then the order is stopped with a notice; also the longest time for preparing, launching and importing |
 | `cloud.order_text_max_bytes` | Cloud service | `32768` | longest text of an order and of a follow-up |
 | `cloud.report_max_bytes` | Cloud service | `1048576` | largest report |
-| `cloud.order_max_files` | Cloud service | `20` | most files of an order |
+| `cloud.order_max_files` | Cloud service | `200` | most files of an order, those in its folders included |
+| `cloud.order_files_max_bytes` | Cloud service | `268435456` | all files of an order together |
 | `cloud.launch_attempts` | Cloud service | `2` | launches of one order; a refusal for lack of room does not count |
 | `cloud.start_headroom` | Cloud service | `10` | percent that must be free in both windows for a new session |
 | `cloud.usage_max_age` | Cloud service | `600s` | oldest reading of the usage that allows a paid turn |
@@ -675,6 +676,8 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T139 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
 | CA-T140 | App: every alert of 20.9 and an unknown one, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
 | CA-T141 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
+| CA-T150 | Order with a further repository at a commit that was never pushed; commits, a binary file, open files and a merge there; a repeat; a rebuilt machine | laid out at its commit; one patch that `git am` takes; refused with a sentence; the same result; the patch is applied again (18.7) |
+| CA-T151 | A folder with links, hidden files, logins, keys and a packed file; the same named directly; the home of a local agent, also behind a link; too many and too large files | left out and listed; `bad_file`; only texts; `file_limit` (20.3) |
 
 ## 14. Tickets
 
@@ -1062,6 +1065,7 @@ each, because every session can read all of its work repository.
 |---|---|---|
 | `base/<order>` | host | the commit the work starts from, with its history |
 | `input/<order>` | host | the files of the order |
+| `other/<order>/<name>` | host | the ordered commit of a further repository, with its history (18.7) |
 | `stop/<order>` | host | nothing; that it exists is the stop |
 | `work/<order>/claim` | session | the claim (18.4) |
 | `work/<order>/wip/<commit>` | session | unfinished work |
@@ -1218,11 +1222,30 @@ a result. Unless the session's own transcript names it, any session could have w
 
 ### 18.6 Clean-up
 
-When an order ends, its `base/` and `input/` branches and its launch folder are deleted. Its `work/`
-and `stop/` branches, the imported results and the record of the order go when they are no longer
-needed, which is `cloud.order_retention` after the end (20.1). A machine that is rebuilt after the
-first step can go on only once the branches were pushed again, which a follow-up does (20.6).
-Whether the hosting service still hands out a deleted commit by its ID is not known.
+When an order ends, its `base/`, `input/` and `other/` branches and its launch folder are deleted.
+Its `work/` and `stop/` branches, the imported results and the record of the order go when they are
+no longer needed, which is `cloud.order_retention` after the end (20.1). A machine that is rebuilt
+after the first step can go on only once the branches were pushed again, which a follow-up does
+(20.6). Whether the hosting service still hands out a deleted commit by its ID is not known.
+
+### 18.7 Further repositories
+
+An order has one main repository and at most three further ones (`others`, 20.2), each at its own
+commit. They are fetched, scanned and pushed like the base, and the session finds each one in
+`others/<name>/` beside `repo/`. A finding of the scan has that folder in front of its path.
+
+A session may commit there as well. `finish` puts all commits of a further repository since its base
+into one file `bothy-others/<name>.patch` of the main repository, in the form that `git am` reads,
+and commits it with the result. So there is still **one** commit to check and to take over, and the
+patch files are among the paths named for the owner (18.5). `finish` refuses open files, a history
+that does not follow the base, and a merge, which such a file cannot hold.
+
+What this does not do:
+
+- Only `repo/` is saved at the end of a turn. Commits in a further repository are lost with the
+  machine until the session has finished once. After that, `restore` applies the patch again.
+- The search for secrets reads a patch as text. It cannot see into the packed form of a binary file.
+- Nothing is applied on the host. The caller does that on a branch of his choice.
 
 ## 19. The tool of the runner's sessions
 
@@ -1383,8 +1406,8 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 
 | `op` | Members | Answer |
 |---|---|---|
-| `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths) | the order at once |
-| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) |
+| `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once |
+| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) and `others` (the further repositories with their commits) |
 | `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `session_links` and `session_files` (commits and changed files that link a cloud session), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
@@ -1422,7 +1445,18 @@ environment.
    orders without end. The refusal `run_limit` tells the session so, and that the next message of the
    owner begins a new run; the owner reads it once per run in the log (20.8).
 4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
-   order is taken, since both may change before the launch.
+   order is taken, since both may change before the launch. The same holds for `others`. A commit
+   that was never pushed is fine, as long as the configured local repository holds it.
+5. **Repositories of the configuration.** Every other name is refused with `unknown_repository`, and
+   the sentence names those that are allowed.
+6. **No login and no packed file among the files.** A path can name a file or a whole folder, which
+   goes along under its own name. These never go: private keys, `.env` files, files whose name says
+   login, token or secret, everything below folders such as `.ssh`, below `.hermes` everything but
+   plain texts, and packed files and bundles, since nobody can look for secrets in them. Named
+   directly, such a file refuses the order (`bad_file`). In a folder it is left out, like links and
+   hidden files, and the session reads the list in `input/left-out.txt`; `.git` is left out without
+   a word. Links are never followed. The content is searched for secrets before anything is
+   published (18), and one finding ends the order as `not_prepared`.
 
 ### 20.4 Loop, places and time
 

@@ -1165,7 +1165,8 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.order_stop_after` |  | Cloud service |  | `14400s` | then the order is stopped with a notice; also the longest time for preparing, launching and importing |  |
 | `cloud.order_text_max_bytes` |  | Cloud service |  | `32768` | longest text of an order and of a follow-up |  |
 | `cloud.report_max_bytes` |  | Cloud service |  | `1048576` | largest report |  |
-| `cloud.order_max_files` |  | Cloud service |  | `20` | most files of an order |  |
+| `cloud.order_max_files` |  | Cloud service |  | `200` | most files of an order, those in its folders included |  |
+| `cloud.order_files_max_bytes` |  | Cloud service |  | `268435456` | all files of an order together |  |
 | `cloud.launch_attempts` |  | Cloud service |  | `2` | launches of one order; a refusal for lack of room does not count |  |
 | `cloud.start_headroom` |  | Cloud service |  | `10` | percent that must be free in both windows for a new session |  |
 | `cloud.usage_max_age` |  | Cloud service |  | `600s` | oldest reading of the usage that allows a paid turn |  |
