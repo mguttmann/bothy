@@ -261,11 +261,13 @@ def test_another_user_gets_no_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server, "peer_uid", lambda _: os.getuid() + 1)
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="bcs-") as folder:
         path = Path(folder) / "s"
+        requests: list[Any] = []  # `answer` catches what the handler raises, so it records
 
-        def never(_: Any) -> dict[str, Any]:
-            raise AssertionError
+        def record(request: Any) -> dict[str, Any]:
+            requests.append(request)
+            return {}
 
-        made = server.SocketServer(path, never)
+        made = server.SocketServer(path, record)
         ours, theirs = socket.socketpair()
         with made, ours, theirs:
             theirs.sendall(b'{"op": "list"}\n')
@@ -274,6 +276,7 @@ def test_another_user_gets_no_answer(monkeypatch: pytest.MonkeyPatch) -> None:
             # The request stays unread. Linux then resets the connection, macOS ends it.
             with contextlib.suppress(ConnectionResetError):
                 assert theirs.recv(10) == b""
+        assert requests == []
 
 
 def test_an_error_inside_does_not_show_its_text() -> None:

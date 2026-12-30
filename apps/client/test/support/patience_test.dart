@@ -19,6 +19,7 @@ const List<String> _helpers = [
   'test/support/column_host.dart',
   'test/support/ready.dart',
   'test/support/fake_instance.dart',
+  'test/support/phone_me.dart',
   'integration_test/support/test_app.dart',
   'integration_test/phone/support/phone_flow.dart',
   'integration_test/share/support/share_flow.dart',

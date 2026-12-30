@@ -12,8 +12,11 @@ import 'until.dart';
 /// Emergency come only after `getMe`, so it scrolls down until the row is built, then makes
 /// it visible; fails after [timeout].
 ///
-/// "Cloud" comes last, after `getMe` and `getCloudSettings`, and pushes the entries below it
-/// down. So it is brought into view first: after that [key] stays where it was shown.
+/// "Cloud" comes only after `getMe` and `getCloudSettings` and pushes the entries below it down,
+/// so it is brought into view first. "Built-in agents", between "Cloud" and "Emergency", comes
+/// after requests of its own and can be later still; this does not wait for it. So an entry
+/// below it is sure to stay where it was shown only if the server of the test has neither a
+/// runner that hosts agents nor a built-in agent.
 Future<void> showPhoneMeEntry(
   WidgetTester tester,
   String key, {
