@@ -392,9 +392,12 @@ def _judge(stage: str, state: Path, run: str) -> dict[str, Any]:
 
 
 def _write(path: Path, line: Mapping[str, Any]) -> None:
-    """Append one line; a full file becomes ``<name>.1``."""
-    if path.exists() and path.stat().st_size > _LOG_BYTES:
-        path.replace(path.with_name(path.name + ".1"))
+    """Append one line; a full file becomes ``<name>.1``.
+
+    The path stands in the hook command the runner writes, never in what a model says (NOSONAR).
+    """
+    if path.exists() and path.stat().st_size > _LOG_BYTES:  # NOSONAR
+        path.replace(path.with_name(path.name + ".1"))  # NOSONAR
     handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
     try:
         os.write(handle, json.dumps(dict(line)).encode() + b"\n")

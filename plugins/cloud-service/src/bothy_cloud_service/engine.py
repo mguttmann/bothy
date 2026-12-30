@@ -1349,7 +1349,7 @@ def _step_of(phase: Phase, due: float | None) -> _Step:
         return _Step.LAUNCH
     if phase is not Phase.OPEN:
         return _Step.LONG
-    return _Step.WOKEN if due == 0.0 else _Step.LOOK
+    return _Step.WOKEN if due is not None and due <= 0.0 else _Step.LOOK
 
 
 def _is_over(turn: TurnReading) -> bool:

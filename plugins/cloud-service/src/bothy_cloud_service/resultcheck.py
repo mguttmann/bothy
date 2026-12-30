@@ -35,7 +35,7 @@ _NAME = "a file name"
 # What file systems of other machines read as `.git`.
 _GIT_FOLDER = re.compile(r"\.git|git~[0-9]+")
 
-_SESSION_LINK = re.compile(rb"(?mi)^\s*Claude-Session:|claude\.ai/code/session_")
+_SESSION_LINK = re.compile(rb"(?mi)(?:^\s*Claude-Session:)|(?:claude\.ai/code/session_)")
 """What the client adds to a commit message when its setting `attribution.sessionUrl` is on."""
 
 _SESSION_URL = re.compile(rb"claude\.ai/code/session_[A-Za-z0-9]")
