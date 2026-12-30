@@ -37,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -65,6 +66,7 @@ from checks import (
     problem_codes,
     problem_format,
 )
+from hypothesis.strategies._internal.strategies import SampledFromStrategy
 from operations import (
     HTTP_METHODS,
     enabled_operations,
@@ -528,13 +530,18 @@ class _OwnerMachine(SCHEMAS["owner"].as_state_machine()):  # type: ignore[misc]
 STATEFUL_FAILURES: list[str] = []
 
 
-def test_stateful() -> None:
+def test_stateful(monkeypatch: pytest.MonkeyPatch) -> None:
     """The stateful phase: sequences over the links Schemathesis infers, every check per step.
 
     The server keeps the state of earlier scenarios, so Hypothesis may find a replay that draws
     differently (``Flaky``); like the Schemathesis engine, that ends the phase without a failure
     unless a check failed before it.
+
+    Hypothesis looks at the first 10 000 rules for one that may run now. The inferred links are more
+    than that, and the operations a scenario can begin with come last, so without this every
+    scenario is discarded (``Unsatisfiable``).
     """
+    monkeypatch.setattr(SampledFromStrategy, "_MAX_FILTER_CALLS", sys.maxsize)
     settings = hypothesis.settings(
         max_examples=MAX_EXAMPLES,
         database=None,
