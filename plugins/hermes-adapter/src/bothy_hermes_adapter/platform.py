@@ -166,6 +166,7 @@ from bothy_hermes_adapter.defaults import (
 )
 from bothy_hermes_adapter.handler import (
     MESSAGE_FAILED,
+    MESSAGE_PENDING,
     TOOL_REFUSED,
     TOOL_UNANSWERED,
     HermesHandler,
@@ -226,13 +227,14 @@ _INTERIM: Final = "interim text is shown as the run's progress"
 # at `hermes_adapter.ready_timeout` (09 17.3).
 _READY_POLL_S: Final = 0.1
 # The longest wait of a tool call for the adapter's loop (well below Hermes' 30 seconds for a
-# hook, which refuses the call), and of ``bothy_message`` for the server.
+# hook, which refuses the call), also while an answer is on its way to the server (longer than
+# the handler waits for it), and of ``bothy_message`` for the server.
 _LOOP_SECONDS: Final = 5.0
+_REFUSAL_SECONDS: Final = 15.0
 _MESSAGE_SECONDS: Final = 30.0
-_MESSAGE_PENDING: Final = (
-    "The server has not confirmed the message yet; the adapter goes on sending it. Do not send it "
-    "again; go on with your work."
-)
+# Tools a person's follow-up never holds up: the answer itself, and the bridge tools with which the
+# model finds it when Hermes defers it (``tools.tool_search``).
+_UNGATED: Final = frozenset({MESSAGE_TOOL, "tool_search", "tool_describe"})
 FATAL_LOOP_FAILED: Final = "bothy_adapter_loop_failed"
 """Hermes' fatal error code of a platform whose SDK loop failed (retryable, 09 17.3)."""
 # Bytes of an approval card that are not the command: Hermes' header, fences, reason label,
@@ -273,6 +275,20 @@ def _stored_session(session_id: str, *, title_only: bool) -> tuple[bool, str | N
         return False, None
     title = record.title
     return True, str(title) if title else None
+
+
+def _shown(content: str) -> str:
+    """A model reply as Hermes shows it to a person (its ``_interim_assistant_visible_text``).
+
+    Without thinking and recalled memory, and empty for a compaction summary the model repeats,
+    which Hermes discards. The handler posts this text itself (D-HAF-2).
+    """
+    strip = _hi.resolve_optional("agent.agent_runtime_helpers:strip_think_blocks")
+    fence = _hi.resolve_optional("agent.memory_context:fence_recalled_context")
+    frames = _hi.resolve_optional("agent.stream_delivery:ECHOED_FRAMES")
+    text = strip(None, content).strip() if strip is not None else content.strip()
+    text = fence(text) if fence is not None else text
+    return "" if frames and text.startswith(tuple(frames)) else str(text)
 
 
 def _compression_tip(session_id: str) -> str | None:
@@ -1704,7 +1720,9 @@ class ServerPlatform(BasePlatformAdapter):
             count = kwargs.get("assistant_tool_call_count")
             calls = count if isinstance(count, int) and not isinstance(count, bool) else None
             content = getattr(kwargs.get("assistant_message"), "content", None)
-            text = content if isinstance(content, str) else None
+            text = _shown(content) if isinstance(content, str) else None
+            if not calls and kwargs.get("finish_reason") in ("length", "incomplete"):
+                text = None  # a piece: Hermes lets the model go on and sends the whole text
             self._post(self.handler.on_model_reply, thread, calls, text)
             usage = _usage(kwargs)
             if usage is not None:
@@ -1719,8 +1737,8 @@ class ServerPlatform(BasePlatformAdapter):
         Hermes calls the hook from its agent threads, for every tool call of every session of the
         profile; only a session of this platform is judged. A session of this platform whose
         thread cannot be told is refused too (fail closed, 09 17.12 point 7). While a person waits
-        for an answer (17.5, D-HAF-6) only the thread's own session is refused, never
-        ``bothy_message``.
+        for an answer (17.5, D-HAF-6) only the thread's own session is refused, never a
+        tool of `_UNGATED`.
         """
         if str(get_session_env(_PLATFORM_VAR, "")) != self.platform_key:
             return None
@@ -1728,10 +1746,10 @@ class ServerPlatform(BasePlatformAdapter):
         handler = self.handler
         if handler is not None and thread is not None and handler.tool_allowed(thread):
             if (
-                kwargs.get("tool_name") != MESSAGE_TOOL
+                kwargs.get("tool_name") not in _UNGATED
                 and self._ask_loop(handler.answer_due, thread)
                 and self._calling_thread(kwargs) == thread
-                and self._ask_loop(handler.refuse_tool, thread)
+                and self._refused(handler, thread)
             ):
                 _LOG.info("thread %s: tool call refused code=answer_due", thread)
                 return {"action": "block", "message": TOOL_UNANSWERED}
@@ -1814,6 +1832,19 @@ class ServerPlatform(BasePlatformAdapter):
             _LOG.warning("thread %s: gate not asked: %s", thread, type(exc).__name__)
             return False
 
+    def _refused(self, handler: HermesHandler, thread: uuid.UUID) -> bool:
+        """`HermesHandler.refuse_tool` from Hermes' agent thread, as `_ask_loop`."""
+        loop = self._loop
+        if loop is None:
+            return False
+        asked = asyncio.run_coroutine_threadsafe(handler.refuse_tool(thread), loop)
+        try:
+            return asked.result(_REFUSAL_SECONDS)
+        except Exception as exc:
+            asked.cancel()
+            _LOG.warning("thread %s: gate not asked: %s", thread, type(exc).__name__)
+            return False
+
     def message_tool(self, args: Mapping[str, Any], kwargs: Mapping[str, Any]) -> str:
         """Run ``bothy_message`` for the calling session (17.5), as `computer_tool`.
 
@@ -1836,7 +1867,7 @@ class ServerPlatform(BasePlatformAdapter):
             return sending.result(_MESSAGE_SECONDS)
         except Exception as exc:
             if not sending.done():
-                return _MESSAGE_PENDING
+                return MESSAGE_PENDING
             _LOG.warning("thread %s: message not sent: %s", thread, type(exc).__name__)
             return MESSAGE_FAILED
 

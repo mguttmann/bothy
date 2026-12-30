@@ -200,6 +200,11 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("agent.skill_commands:get_skill_commands"),
     _i("agent.skill_commands:build_skill_invocation_message"),
     _i("agent.skill_utils:get_disabled_skill_names"),
+    # How Hermes shows a model reply (an answer to a follow-up, D-HAF-2); without them the handler
+    # removes the usual thinking tags.
+    _i("agent.agent_runtime_helpers:strip_think_blocks", required=False),
+    _i("agent.memory_context:fence_recalled_context", required=False),
+    _i("agent.stream_delivery:ECHOED_FRAMES", required=False),
     # Attributes the platform reads through the accessors below and checks at connect
     # (`connect_missing`).
     _i("gateway.run:GatewayRunner._startup_restore_in_progress"),

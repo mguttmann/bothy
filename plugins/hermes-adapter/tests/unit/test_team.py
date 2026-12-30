@@ -515,8 +515,7 @@ async def test_an_answer_to_a_followup_is_not_the_first_answer_of_the_request(
         ev.on_turn_started(turn.thread_id)
         ev.on_followup_read(turn.thread_id)
         ev.on_model_reply(turn.thread_id, 1, "Half done, @dev waits.")
-        assert not ev.on_interim(turn.thread_id, "Half done, @dev waits.", marked=True)
-        await ev.on_answer(turn.thread_id, "Half done, @dev waits.", None)
+        assert ev.on_interim(turn.thread_id, "Half done, @dev waits.", marked=True)
         ev.on_model_reply(turn.thread_id, 0, SILENT_REPLY)
         await ev.on_answer(turn.thread_id, SILENT_REPLY, None)
         return TurnOutcome.COMPLETED
@@ -540,7 +539,7 @@ async def test_a_members_request_is_not_refused_and_has_no_person_to_send_to(
         ev = rt.events
         ev.on_turn_started(turn.thread_id)
         ev.on_model_reply(turn.thread_id, 1, "")
-        assert not ev.refuse_tool(turn.thread_id)
+        assert not await ev.refuse_tool(turn.thread_id)
         said.append(await ev.on_message(turn.thread_id, "Half done, @dev waits."))
         # A person writes into the run: they get the answer.
         ev.on_followup_read(turn.thread_id)

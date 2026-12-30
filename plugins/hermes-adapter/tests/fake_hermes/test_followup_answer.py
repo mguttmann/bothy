@@ -25,7 +25,7 @@ from fake_hermes_kit import (
 )
 from hermes_harness.fake_model import ScriptTurn
 
-from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE
+from bothy_hermes_adapter.defaults import FOLLOWUP_NOTE, MESSAGE_TOOL
 
 pytestmark = pytest.mark.anyio
 
@@ -288,6 +288,119 @@ async def test_a_finished_answer_arrives_while_the_run_goes_on(
         assert {m["run_id"] for m in rig.fake.messages} == {str(triggered.run_id)}
 
 
+def _message(text: str) -> dict[str, Any]:
+    return {"name": "bothy_message", "arguments": {"text": text}}
+
+
+STALLED = "The build is at step three. I'll now check the log."
+_FIRST = ScriptTurn(tool_calls=(TODO,), hold="first")
+_LAST = ScriptTurn(text=(FINAL,), hold="final", paced=True)
+_ENDS = ScriptTurn(text=(REPLY,), hold="final", paced=True)
+_WORKS = ScriptTurn(tool_calls=(TODO,))
+_SAYS = ScriptTurn(text=(REPLY,), tool_calls=(TODO,), paced=True)
+_THINKS = "Step three.\n<think>hm</think>\nNothing failed."
+_SLEEP = _terminal("sleep 2; echo ok")
+
+
+def _both(*calls: dict[str, Any]) -> ScriptTurn:
+    return ScriptTurn(text=(REPLY,), tool_calls=calls, paced=True)
+
+
+# What the model writes, and what the person has before the final answer.
+RECEIVED: dict[str, tuple[list[ScriptTurn], list[str]]] = {
+    "goes-on": (
+        [_FIRST, ScriptTurn(text=(STALLED,), paced=True), _WORKS, _LAST],
+        [STALLED],
+    ),
+    "thinking-inside": (
+        [_FIRST, ScriptTurn(text=(_THINKS,), tool_calls=(TODO,), paced=True), _LAST],
+        ["Step three.\n\nNothing failed."],
+    ),
+    "said-before": ([_SAYS, _FIRST, _SAYS, _LAST], [REPLY]),
+    "two-questions": (
+        [
+            _FIRST,
+            ScriptTurn(text=(REPLY,), tool_calls=(TODO,), hold="second", paced=True),
+            _SAYS,
+            _LAST,
+        ],
+        [REPLY, REPLY],
+    ),
+    "final-said-before": ([_SAYS, _FIRST, _ENDS], []),
+    "two-questions-final": (
+        [
+            _FIRST,
+            ScriptTurn(text=(REPLY,), tool_calls=(TODO,), hold="second", paced=True),
+            _ENDS,
+        ],
+        [REPLY],
+    ),
+    "tool-last": ([_FIRST, _both(_SLEEP, _message(REPLY)), _LAST], [REPLY]),
+    "tool-first": ([_FIRST, _both(_message(REPLY), _SLEEP), _LAST], [REPLY]),
+}
+
+
+@pytest.mark.parametrize("case", list(RECEIVED))
+@pytest.mark.parametrize("way", list(STREAMING))
+async def test_the_person_has_the_answer_whatever_hermes_does_with_the_text(
+    world: HermesWorld, way: str, case: str
+) -> None:
+    """Hermes goes on after a text, cuts it, or does not send it a second time (D-HAF-2)."""
+    script, received = RECEIVED[case]
+    profile = Profile(
+        toolsets=("todo", "terminal"),
+        config={"streaming": STREAMING[way], "approvals": {"mode": "off"}},
+    )
+    async with hermes_rig(
+        world, list(script), profile=profile, texts=[QUESTION], tool_class="host"
+    ) as rig:
+        triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
+        for latch in ("first", "second")[: 1 + case.startswith("two-questions")]:
+            await asyncio.to_thread(rig.model.wait_held, latch)
+            message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+            await _until(rig, lambda m=message: _delivered(rig, m), "the steered follow-up")
+            rig.model.release(latch)
+        await asyncio.to_thread(rig.model.wait_held, "final")
+        # The run still works: the thread as the person sees it now.
+        assert _texts(rig) == received, gateway_log(rig)
+        assert "has not received an answer" not in _results(rig)
+        rig.model.release("final")
+        await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+        assert _texts(rig) == [*received, *script[-1].text], gateway_log(rig)
+        assert not rig.requests("updateMessage")
+
+
+async def test_a_deferred_message_tool_answers_the_followup(world: HermesWorld) -> None:
+    """With tool search the model reaches ``bothy_message`` through Hermes' bridge tools."""
+    script = [
+        _FIRST,
+        ScriptTurn(tool_calls=({"name": "tool_search", "arguments": {"queries": ["message"]}},)),
+        ScriptTurn(tool_calls=({"name": "tool_describe", "arguments": {"names": [MESSAGE_TOOL]}},)),
+        ScriptTurn(tool_calls=({"name": "tool_call", "arguments": {"calls": [_message(REPLY)]}},)),
+        _WORKS,
+        _LAST,
+    ]
+    profile = Profile(
+        config={
+            "streaming": STREAMING["commentary"],
+            "tools": {"tool_search": {"enabled": "auto", "defer": []}},
+        }
+    )
+    async with hermes_rig(world, script, profile=profile, texts=[QUESTION]) as rig:
+        triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
+        await asyncio.to_thread(rig.model.wait_held, "first")
+        message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+        await _until(rig, lambda: _delivered(rig, message), "the steered follow-up")
+        rig.model.release("first")
+        await asyncio.to_thread(rig.model.wait_held, "final")
+        assert _texts(rig) == [REPLY], gateway_log(rig)
+        assert "has not received an answer" not in _results(rig), _results(rig)
+        rig.model.release("final")
+        await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert _texts(rig) == [REPLY, FINAL], gateway_log(rig)
+
+
 # The platform's side of the gate without a gateway: which calls it judges, and that a tool call
 # in an agent thread sees every hook that came before it although the state lives with the loop.
 _GATE_PROBE = """
@@ -313,7 +426,7 @@ class Handler:
     def on_followup_read(self, thread): self.read = True
     def on_model_reply(self, thread, calls, text): self.gate = self.read and not text
     def answer_due(self, thread): return self.gate
-    def refuse_tool(self, thread): return self.gate
+    async def refuse_tool(self, thread): return self.gate
 
     async def on_message(self, thread, text):
         self.sent.append([str(thread), text])
@@ -363,7 +476,8 @@ async def main():
 
     def judged():
         reply("")
-        return [call(), call("subagent"), call(""), call(name="bothy_message")]
+        free = ("bothy_message", "tool_search", "tool_describe")
+        return [call(), call("subagent"), call(""), *[call(name=name) for name in free]]
 
     out["own"] = await agent(KEY, judged)
     out["cron"] = await agent("cron", call)
@@ -410,7 +524,7 @@ async def test_the_gate_judges_only_the_threads_own_session_in_the_order_of_the_
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout.strip().splitlines()[-1]) == {
         "race": [True, True, True],
-        "own": [True, False, False, False],
+        "own": [True, False, False, False, False, False],
         "cron": False,
         "other": False,
         "sent": [True, True, True, True],
