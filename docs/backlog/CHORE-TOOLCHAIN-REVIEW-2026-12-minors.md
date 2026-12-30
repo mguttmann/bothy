@@ -19,10 +19,13 @@ Changes of their own:
 - `@sonar/scan` 5.0.1 to 5.1.0 with axios 1.22.0 to 1.23.0: Dependabot has proposed an update of
   both; the overrides of axios and node-forge stay needed.
 
-Minor and major versions without an advisory:
+- ktlint 1.8.0 to 2.0.0 (major): fixes GHSA-x7q5-2w27-9h7m (medium), which needs the option
+  `--baseline`; `make lint` does not use it.
 
-- Release binaries: golangci-lint 2.16.0, ktlint 2.0.0, lychee 0.25.0, osv-scanner 2.8.1,
-  shellcheck 0.12.0, sqlc 1.32.0, syft 1.58.0.
+Minor and major versions without an advisory for the pin:
+
+- Release binaries: golangci-lint 2.16.0, lychee 0.25.0, osv-scanner 2.8.1, shellcheck 0.12.0,
+  sqlc 1.32.0, syft 1.58.0.
 - Python: uv 0.14.0, pyyaml 6.0.5, ruff 0.17.8, mypy 2.5.0, playwright 1.66.1 (with its image),
   pytest 9.2.0, coverage 7.18.1, schemathesis 4.36.5, cryptography 51.0.1, markdown-it-py 4.4.0,
   pre-commit 4.7.0, check-jsonschema 0.40.0, zizmor 1.33.1, mkdocs-material 9.8.3,
@@ -35,3 +38,21 @@ Minor and major versions without an advisory:
 - Actions: setup-node 7.2.0, setup-go 7.1.0, setup-uv 10.4.2, sbom-action 0.24.4,
   login-action 4.8.0, setup-java 6.3.0, gradle/actions 6.5.0, codeql-action 4.39.7,
   scorecard-action 2.6.0, upload-pages-artifact 5.0.1.
+
+Search for tests with a fixed date (CTR/7), run on 2026-12-30 with the clock set to 2027-04-01. No
+test is known to fail on a day that is not a due date. A search of the tracked tests, fixtures and
+CI files for days from 2026-12-30 to 2027-12-31 found none in the parts below that is compared with
+the real clock, but these parts gave no valid result with the later clock:
+
+- Golden tests: they failed on the macOS host, and the comparison with a run at the real clock is
+  missing.
+- Client integration tests `sidebar_sync`, `sidebar_threads`, `sidebar_keyboard`,
+  `switcher_mentions_running`, `terminal_fake`, `viz/live`, `desktop_suite` and
+  `device_keys_windows`, and the browser tests of the console.
+- Server packages `test/smoke`, `test/status`, `test/textextract`, `test/uploads`, `test/voice`,
+  `test/image`, `test/postgresimage`, `test/edge`, `test/scan`, `test/terminal` and the generators
+  under `tools/`.
+- Tests that compare the process clock with another one (a container, the file system, a child
+  process, the start time of a process): S3 adapters, `pgtest`, `test/guide`, `test/harness`,
+  `test/reconcile`, the crash and handover scenarios of `claude-code-runner`, the live tests of
+  `jira-app` and `github-app`, and the parts of `hermes-adapter` that start a gateway.
