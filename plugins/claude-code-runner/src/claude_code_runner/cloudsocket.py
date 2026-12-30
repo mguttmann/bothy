@@ -33,7 +33,7 @@ def _load() -> None:
 
 _load()
 
-from bothy_sdk.cloud import (  # noqa: E402
+from bothy_sdk.cloud import (  # noqa: E402 - only after `_load`
     SOCKET_NAME,
     TOOLS,
     CloudTools,

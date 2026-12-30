@@ -279,7 +279,7 @@ async def test_a_restart_in_between_loses_and_repeats_nothing(
     await asyncio.to_thread(first.call, Caller(run, thread, lambda: True), "start", ORDER)
     service.end(service.orders[0]["order"])
     second = process(set())  # its runs have ended with the first
-    with pytest.raises(OSError):  # noqa: PT011
+    with pytest.raises(OSError):  # noqa: PT011 - the text is that of the system
         await second.desk.deliver(set, post)
     third = process(set())
     for _ in range(3):
