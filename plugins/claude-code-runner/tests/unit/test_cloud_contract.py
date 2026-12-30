@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The tools against the real desk and socket of ``plugins/cloud-service`` (28 20.2, 19.1).
 
-`fake_cloud.FakeCloud` plays the service everywhere else; here both get the same requests and must
-give the same answers, so that no scenario passes on something only the fake does.
+`bothy_sdk.testing.fake_cloud.FakeCloud` plays the service everywhere else; here both get the same
+requests and must give the same answers, so that no scenario passes on something only the fake does.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fake_cloud import STATES, FakeCloud
+from bothy_sdk.testing.fake_cloud import STATES, FakeCloud
 from scenarios import conftest as scenarios
 
 from claude_code_runner.cloudguard import cannot_start, free_places
@@ -55,7 +55,10 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     state = short_dir / "s"
     state.mkdir(mode=0o700)
     config = parts["config"].ServiceConfig(
-        client=Path("/nonexistent"), state_dir=state, model="m", repositories={"website": source}
+        client=Path("/nonexistent"),
+        state_dir=state,
+        model="m",
+        repositories={"website": source, "server": source},
     )
     clock = SimpleNamespace(now=lambda: 1_800_000_000.0, trusted=lambda: True, steady=lambda: 100.0)
     orders = parts["orders"].Orders(state / "orders", clock.now)
@@ -150,7 +153,8 @@ def test_the_fake_answers_like_the_service(real: Any, short_dir: Path) -> None:
         assert plain[0] == plain[1], request
         return theirs
 
-    start = {"op": "start_agent", "run": "run-1", "key": "k", **ORDER}
+    others = [{"repository": "server", "base": "main"}]
+    start = {"op": "start_agent", "run": "run-1", "key": "k", **ORDER, "others": others}
     both(**start | {"run": "run-2"})
     both(**start | {"title": " "})
     both(**start | {"want": "all"})
@@ -172,6 +176,7 @@ def test_the_fake_answers_like_the_service(real: Any, short_dir: Path) -> None:
     )
     both(**start)
     both(**start | {"text": "Something else."})
+    both(**start | {"others": []})
     both(op="status", order="ORDER")
     both(op="status", order="x")
     both(op="list")
@@ -228,7 +233,7 @@ def _plain(value: Any) -> Any:
         return [_plain(item) for item in value]
     if not isinstance(value, dict):
         return value
-    varied = ("order", "session_url", "accepted_at", "ended_at", "report")
+    varied = ("order", "session_url", "accepted_at", "ended_at", "report", "base")
     return {k: bool(v) if k in varied else _plain(v) for k, v in value.items()}
 
 
@@ -302,8 +307,9 @@ def test_the_tool_says_that_a_report_is_a_commit() -> None:
     """An order that forbids every commit could not hand its report over."""
     [start] = [tool for tool in TOOLS if tool["name"] == "start_agent"]
     want = start["inputSchema"]["properties"]["want"]["description"]
-    for text in (start["description"], want, CLOUD_PROMPT):
+    task = start["inputSchema"]["properties"]["text"]["description"]
+    for text in (task, want, CLOUD_PROMPT):
         assert "commit" in text
         assert "report" in text
-    assert "make no commits" in start["description"]
+    assert "make no commits" in task
     assert "make no commits" in CLOUD_PROMPT

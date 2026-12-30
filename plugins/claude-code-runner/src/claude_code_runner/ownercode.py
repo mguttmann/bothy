@@ -39,6 +39,8 @@ import secrets
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from bothy_sdk.context import is_owner_trigger
+
 _MODES = ("bypass", "prompting")
 
 __all__ = [
@@ -244,21 +246,6 @@ def _flat(content: object) -> str:
             if isinstance(item, Mapping) and isinstance(item.get("text"), str)
         )
     return ""
-
-
-def is_owner_trigger(trigger: Any) -> bool:
-    """Whether a run's triggering message (``RunContextMessage``) is a person's own message.
-
-    Only then does the run have an owner whose follow-ups can be marked: a human member (the
-    principal kind ``user``) with the context role ``user``, written by a person (origin
-    ``human``).
-    """
-    author = getattr(trigger, "author", None)
-    return (
-        _value(getattr(author, "kind", None)) == "user"
-        and _value(getattr(trigger, "role", None)) == "user"
-        and _value(getattr(trigger, "origin", None)) == "human"
-    )
 
 
 def is_owner_followup(message: Any, trigger: Any) -> bool:

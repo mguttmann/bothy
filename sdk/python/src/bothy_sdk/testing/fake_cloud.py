@@ -2,9 +2,9 @@
 """A fake of the local cloud service: its socket, its orders and its health file.
 
 It answers like ``plugins/cloud-service`` (docs/spec/28-cloud-agents.md 20.2 and 20.3):
-``tests/unit/test_cloud_contract.py`` sends both the same requests and compares every answer. No
-cloud session exists: an order works as soon as its answer is out, and a test ends it with
-`FakeCloud.end`.
+``tests/unit/test_cloud_contract.py`` of the Claude Code runner sends both the same requests and
+compares every answer. No cloud session exists: an order works as soon as its answer is out, and a
+test ends it with `FakeCloud.end`.
 """
 
 from __future__ import annotations
@@ -36,9 +36,9 @@ STATES = {
 
 _KEY = re.compile(r"[\x21-\x7e]{1,128}")
 _MENDABLE = ("bad_key", "bad_request", "bad_text", "bad_title", "bad_want", "key_conflict")
-_RESULT = {"commit": None, "unchecked_commit": None, "ref": None, "review": []}
+_RESULT: dict[str, Any] = {"commit": None, "unchecked_commit": None, "ref": None, "review": []}
 _RESULT |= {"session_links": [], "session_files": [], "report": None}
-_FINDINGS = {"explanation": "", "secrets": [], "unreported": None}
+_FINDINGS: dict[str, Any] = {"explanation": "", "secrets": [], "unreported": None, "others": []}
 """Members of `status` and `result` alone."""
 
 
@@ -51,6 +51,7 @@ class FakeCloud:
     """One service on ``<folder>/service.sock``."""
 
     def __init__(self, folder: Path, threads: Callable[[str], str | None]) -> None:
+        """Serve ``<folder>/service.sock`` from `start` on; `threads` says whose a run is."""
         self.folder = folder
         self.threads = threads
         """The thread of a run of the owner, ``None`` for a run the server does not confirm."""
@@ -69,6 +70,7 @@ class FakeCloud:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     def start(self) -> FakeCloud:
+        """Listen, and write a health file with room for new orders."""
         fake = self
 
         class Link(socketserver.StreamRequestHandler):
@@ -91,6 +93,7 @@ class FakeCloud:
         return self
 
     def stop(self) -> None:
+        """Go away, as a service that was stopped."""
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
@@ -120,6 +123,7 @@ class FakeCloud:
     # ---- what a test does -----------------------------------------------------------------------
 
     def view(self, order: str) -> dict[str, Any]:
+        """The order with everything the service keeps of it."""
         return next(o for o in self.orders if o["order"] == order)
 
     def end(
@@ -137,11 +141,13 @@ class FakeCloud:
                 found["report"] = str(path)
 
     def asked(self, op: str) -> list[dict[str, Any]]:
+        """The requests with this operation, oldest first."""
         return [r for r in self.seen if r["op"] == op]
 
     # ---- the socket ----------------------------------------------------------------------------
 
     def answer(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Answer one request as the service does."""
         self.seen.append(dict(request))
         given = dict(request)
         name = given.pop("op")
@@ -160,7 +166,7 @@ class FakeCloud:
                 self.health(**self._health)
             return {"ok": False, "error": {"code": error.args[0], "message": "No."}}
 
-    def op_start_agent(
+    def op_start_agent(  # noqa: PLR0913 - the members of the request
         self,
         *,
         run: str,
@@ -171,10 +177,12 @@ class FakeCloud:
         want: str,
         title: str,
         files: list[str] | None = None,
+        others: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
+        """Take an order; it works from the next look on."""
         if not _KEY.fullmatch(key):
             raise _RefusedError("bad_key")
-        content = (text, repository, base, want, title, files or [])
+        content = (text, repository, base, want, title, files or [], others or [])
         if (run, key) in self.keys:
             order, known = self.keys[run, key]
             if known != content:
@@ -213,6 +221,7 @@ class FakeCloud:
             "text": "",
             **_RESULT,
             **_FINDINGS,
+            "others": [dict(other) for other in others or []],
         }
         self._enter(found, "waiting_place")
         self.orders.append(found)
@@ -222,15 +231,17 @@ class FakeCloud:
         return shown
 
     def op_status(self, *, order: str) -> dict[str, Any]:
+        """One order with the end of its last text."""
         found = self._get(order)
         said = {name: found[name] for name in _FINDINGS}
         return self._shown(found) | said | {"text": found["text"][-2000:]}
 
     def op_list(self, *, run: str | None = None) -> dict[str, Any]:
+        """The orders, newest first."""
         shown = [self._shown(o) for o in self.orders if run in (None, o["run"])]
         return {"orders": shown[::-1][:200]}
 
-    def op_send(
+    def op_send(  # noqa: PLR0913 - the members of the request
         self,
         *,
         order: str,
@@ -240,6 +251,7 @@ class FakeCloud:
         message: str = "",
         answer: str = "",
     ) -> dict[str, Any]:
+        """Take a follow-up; an ended order works again."""
         found = self._get(order)
         if message or answer:
             if answer not in ("repeat", "drop") or text or key:
@@ -267,6 +279,7 @@ class FakeCloud:
         return shown
 
     def op_result(self, *, order: str) -> dict[str, Any]:
+        """What an ended order left."""
         found = self._get(order)
         if not found["ended"]:
             raise _RefusedError("not_finished")
@@ -278,6 +291,7 @@ class FakeCloud:
         return self._shown(found) | left
 
     def op_cancel(self, *, order: str) -> dict[str, Any]:
+        """Stop an order; the answer still shows it stopping."""
         found = self._get(order)
         if not found["ended"]:
             self._enter(found, "stopping")

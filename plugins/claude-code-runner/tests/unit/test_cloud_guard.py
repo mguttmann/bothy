@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fake_cloud import FakeCloud
+from bothy_sdk.testing.fake_cloud import FakeCloud
 from scenarios import conftest as scenarios
 
 from claude_code_runner import cloudguard

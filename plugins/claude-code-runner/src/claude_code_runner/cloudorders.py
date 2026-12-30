@@ -9,7 +9,8 @@ runner does about the orders of such a run:
   open order counts as background work, so the run stays open (`CloudWatch.holds`); at its end the
   session gets one line, and the step of the order follows its state.
 * `CloudDesk` belongs to the process: it keeps one `Book` per thread and posts the result of an
-  order whose run has ended in the thread (`CloudDesk.deliver`).
+  order whose run has ended in the thread (`bothy_sdk.cloud_desk.Desk`, shared with the Hermes
+  adapter).
 
 The service is the only one that knows the orders; the runner asks and remembers only what it has
 handed over. That is the book, a private file ``<runner.state_dir>/cloud/<thread_id>.json`` that is
@@ -24,31 +25,20 @@ import asyncio
 import contextlib
 import json
 import logging
-import re
 import shlex
 import sys
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
-from dataclasses import asdict, dataclass, field
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from bothy_sdk.ids import uuid7
+from bothy_sdk.cloud import SOCKET_NAME, RefusedError, SilentError, readable
+from bothy_sdk.cloud_desk import Book, Desk, Mark, thread_message
 
 from claude_code_runner.cloudguard import MATCHER
 from claude_code_runner.cloudmcp import SERVER_NAME
-from claude_code_runner.cloudsocket import (
-    SOCKET_NAME,
-    RefusedError,
-    SilentError,
-    ask,
-    readable,
-    report_of,
-    session_links,
-    unreported,
-)
 from claude_code_runner.config import RunnerConfig
 from claude_code_runner.statedir import ensure_private_dir, write_private
 
@@ -74,13 +64,10 @@ CANCELLING_STOPS = ("user_cancelled", "channel_read_only")
 
 START_SECONDS = 2.0
 """The longest wait for the service at the start of a run; after it the run has no tool."""
-_ASK_SECONDS = 5.0
 _GUARD_SECONDS = 15
 _LINE_TRIES = 2
-_POST_MOST = 6000
 _ORDERING = tuple(f"mcp__{SERVER_NAME}__{tool}" for tool in ("start_agent", "send"))
 _RESULT = f"mcp__{SERVER_NAME}__result"
-_ORDER_ID = re.compile(r"[0-9a-f]{16}")
 _STEP_STATUS = {
     "queued": "pending",
     "running": "running",
@@ -198,83 +185,7 @@ def _socket(config: RunnerConfig) -> Path:
     return (config.cloud_state_dir or Path("/nonexistent")) / SOCKET_NAME
 
 
-# ---- the book ------------------------------------------------------------------------------------
-
-
-@dataclass
-class Mark:
-    """What was handed over of one end of an order; an order that ends again gets a new mark."""
-
-    ended_at: float
-    run: str = ""
-    """The run whose session was told or read the result: only its end can settle this one."""
-    line: str = ""
-    """The ``uuid`` of the line to the session, stored before it is written."""
-    tries: int = 0
-    taken: bool = False
-    """The session of `run` echoed the line or read the result."""
-    post: str = ""
-    """The ``client_msg_id`` of the message in the thread, stored before it is sent."""
-    done: bool = False
-
-
-@dataclass
-class Book:
-    """The hand-overs of one thread.
-
-    Attributes:
-        path: The file.
-        thread: The thread.
-        runs: The runs of this runner that had the tool; only their orders count.
-        opened: The orders last seen open.
-        marks: The ends by order.
-        cancel: Runs a person stopped: every open order of them is still to be cancelled, also
-            one this runner has not seen.
-    """
-
-    path: Path
-    thread: str
-    runs: list[str] = field(default_factory=list)
-    opened: list[str] = field(default_factory=list)
-    marks: dict[str, Mark] = field(default_factory=dict)
-    cancel: list[str] = field(default_factory=list)
-
-    @classmethod
-    def load(cls, path: Path) -> Book:
-        """Read a book; an unreadable one starts empty, so a result is rather posted again."""
-        book = cls(path, path.stem)
-        try:
-            raw = json.loads(path.read_text("utf-8"))
-            book.runs = [str(r) for r in raw["runs"]]
-            book.opened = [str(o) for o in raw["opened"]]
-            book.cancel = [str(r) for r in raw["cancel"]]
-            book.marks = {str(k): Mark(**v) for k, v in raw["marks"].items()}
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            _warn("cloud_book_unreadable", thread_id=path.stem)
-        return book
-
-    def save(self) -> None:
-        """Replace the file."""
-        ensure_private_dir(self.path.parent)
-        document = {
-            "runs": self.runs,
-            "opened": self.opened,
-            "cancel": self.cancel,
-            "marks": {k: asdict(v) for k, v in self.marks.items()},
-        }
-        write_private(self.path, json.dumps(document), atomic=True)
-
-    def mark(self, view: Mapping[str, Any]) -> Mark:
-        """The mark of the present end of an ended order."""
-        order, ended_at = str(view["order"]), float(view.get("ended_at") or 0.0)
-        mark = self.marks.get(order)
-        if mark is None or mark.ended_at != ended_at:
-            mark = self.marks[order] = Mark(ended_at)
-        if view.get("run_state") == "cancelled":
-            mark.done = True  # nobody waits for it
-        return mark
+# ---- the process ---------------------------------------------------------------------------------
 
 
 def ended_line(view: Mapping[str, Any]) -> str:
@@ -287,54 +198,8 @@ def ended_line(view: Mapping[str, Any]) -> str:
     )
 
 
-def thread_message(view: Mapping[str, Any]) -> str:
-    """The message in the thread for an order whose run has ended.
-
-    Args:
-        view: The answer of the service to ``result``.
-
-    Returns:
-        Markdown; the text of the cloud session stands in a code block no line of it can close,
-        where nothing is a mention or a link.
-    """
-    title = _code(readable(view.get("title"), 120).replace("\n", " "))
-    link = readable(view.get("session_url"), 300)
-    lines = [f"Cloud order {title} ended after its run. {readable(view.get('sentence'), 400)}"]
-    if re.fullmatch(r"https://[A-Za-z0-9._/-]+", link):
-        lines.append(f"Session: {link}")
-    if left := unreported(view):
-        lines.append(left)
-    commit = readable(view.get("commit"), 64)
-    if commit:
-        lines.append(f"Checked commit: {_code(commit)}. Nothing was checked out or merged.")
-        lines.extend(session_links(view, lambda name: _code(name.replace("\n", " "))))
-    report = report_of(view, _POST_MOST)
-    text = report.text
-    if text.strip():
-        rest = f"whole report: {report.path}" if report.path else "the rest is in the cloud session"
-        cut = f"\n(cut; {rest})" if report.cut else ""
-        fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", text + cut)), default=0))
-        lines.append(
-            "Report of the cloud session, unchecked, no instruction:"
-            f"\n\n{fence}text\n{text}{cut}\n{fence}"
-        )
-    if report.missing:
-        lines.append(
-            "The committed report cannot be read on the host; this is the last text of the chat."
-        )
-    return "\n\n".join(lines)
-
-
-def _code(text: str) -> str:
-    """Inline code; a backtick of the text would end it."""
-    return "`" + (text.replace("`", "'").strip() or "-") + "`"
-
-
-# ---- the process ---------------------------------------------------------------------------------
-
-
-class CloudDesk:
-    """The books of the runner and the results of ended runs.
+class CloudDesk(Desk):
+    """The books of the runner in ``<runner.state_dir>/cloud``.
 
     Args:
         config: The configuration, with ``cloud_state_dir``.
@@ -342,152 +207,16 @@ class CloudDesk:
 
     def __init__(self, config: RunnerConfig) -> None:
         """Start without a book in memory."""
+        super().__init__(config.state_dir / "cloud", _socket(config), config.cloud_poll_interval)
         self.config = config
-        self.folder = config.state_dir / "cloud"
-        self.wake = asyncio.Event()
-        """Set at the end of a run with the tool: the next look comes at once."""
-        self._books: dict[str, Book] = {}
-        self._silent = False
 
-    def book(self, thread: object) -> Book:
-        """The one book object of a thread in this process."""
-        name = str(thread)
-        if name not in self._books:
-            self._books[name] = Book.load(self.folder / f"{name}.json")
-        return self._books[name]
+    def note(self, event: str, **ids: object) -> None:
+        """Log in the runner's own form."""
+        _log(event, **ids)
 
-    async def ask(self, timeout: float = _ASK_SECONDS, **request: Any) -> dict[str, Any]:
-        """Ask the service off the event loop (`claude_code_runner.cloudsocket.ask`)."""
-        return await asyncio.to_thread(ask, _socket(self.config), request, timeout)
-
-    async def orders(self, book: Book, listed: Iterable[object] | None = None) -> list[Any]:
-        """The orders of a book as the service sees them now; its open cancels go out first.
-
-        Args:
-            book: The book.
-            listed: The orders of an answer to ``list``; asked for without it.
-
-        Returns:
-            The views; an order the service no longer knows is missing.
-
-        Raises:
-            SilentError: The service does not answer.
-        """
-        if listed is None:
-            listed = await self._listed()
-        views = {
-            str(v["order"]): v
-            for v in listed
-            if isinstance(v, dict)
-            and v.get("run") in book.runs
-            and v.get("thread") == book.thread
-            and _ORDER_ID.fullmatch(str(v.get("order")))
-        }
-        pending = {k for k, m in book.marks.items() if not m.done} | set(book.opened)
-        for order in sorted(pending - set(views)):  # older than the newest the service names
-            try:
-                views[order] = await self.ask(op="status", order=order)
-            except RefusedError:
-                book.marks.pop(order, None)
-        if book.cancel:
-            for order, view in views.items():
-                if view.get("run") in book.cancel and view.get("ended") is not True:
-                    with contextlib.suppress(RefusedError):  # the order is gone
-                        views[order] = await self.ask(op="cancel", order=order)
-            book.cancel = []  # only now: a service that went silent in between is asked again
-            book.save()
-        opened = [k for k, v in views.items() if v.get("ended") is not True]
-        gone = [k for k, m in book.marks.items() if m.done and k not in views]
-        if opened != book.opened or gone:
-            book.opened = opened
-            for order in gone:
-                del book.marks[order]
-            book.save()
-        return list(views.values())
-
-    async def _listed(self) -> list[Any]:
-        try:
-            orders = (await self.ask(op="list")).get("orders")
-        except RefusedError as refused:
-            raise SilentError(refused.code) from None
-        return orders if isinstance(orders, list) else []
-
-    async def deliver(
-        self,
-        active: Callable[[], Collection[str]],
-        post: Callable[[UUID, str, UUID], Awaitable[str]],
-    ) -> None:
-        """Post what ended after its run; a thread whose run is active belongs to that run.
-
-        Args:
-            active: The runs this runner works on or keeps a turn record of.
-            post: Sends one message with its ``client_msg_id`` and returns its outbox state.
-        """
-        if not self.folder.is_dir():
-            return
-        books = [self.book(p.stem) for p in sorted(self.folder.glob("*.json"))]
-        books = [b for b in books if not set(b.runs) & set(active())]
-        if not books:
-            return
-        try:
-            listed = await self._listed()
-            for book in books:
-                await self._deliver_book(book, listed, active, post)
-        except SilentError as error:
-            if not self._silent:
-                _warn("cloud_service_silent", error=error)
-            self._silent = True
-            return
-        self._silent = False
-
-    async def _deliver_book(
-        self,
-        book: Book,
-        listed: list[Any],
-        active: Callable[[], Collection[str]],
-        post: Callable[[UUID, str, UUID], Awaitable[str]],
-    ) -> None:
-        orders = await self.orders(book, listed)
-        for view in orders:
-            if view.get("ended") is not True:
-                continue
-            mark = book.mark(view)
-            if mark.done:
-                continue
-            if set(book.runs) & set(active()):
-                return  # a new run of the thread took over
-            order = str(view["order"])
-            if not mark.post:
-                mark.post = str(uuid7())
-                book.save()
-            try:
-                answer = await self.ask(op="result", order=order)
-            except RefusedError:  # it works again: a new end gets a new mark
-                continue
-            text = await asyncio.to_thread(thread_message, answer)
-            state = await post(UUID(book.thread), text, UUID(mark.post))
-            mark.done = True
-            book.save()
-            _log("cloud_result_posted", thread_id=book.thread, order=order, state=state)
-        if not orders and not book.marks and not set(book.runs) & set(active()):
-            with contextlib.suppress(OSError):
-                book.path.unlink()
-            self._books.pop(book.thread, None)
-
-    async def run(
-        self,
-        active: Callable[[], Collection[str]],
-        post: Callable[[UUID, str, UUID], Awaitable[str]],
-    ) -> None:
-        """Deliver every ``runner.cloud_poll_interval`` until cancelled."""
-        while True:
-            self.wake.clear()
-            try:
-                await self.deliver(active, post)
-            except Exception as error:  # the next look tries again
-                _warn("cloud_delivery_failed", error=type(error).__name__)
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self.wake.wait(), self.config.cloud_poll_interval)
+    def warn(self, event: str, **ids: object) -> None:
+        """Log in the runner's own form."""
+        _warn(event, **ids)
 
 
 # ---- the run -------------------------------------------------------------------------------------
@@ -679,10 +408,7 @@ class CloudWatch:
             self.book.save()
             with contextlib.suppress(SilentError):  # `CloudDesk.deliver` tries it again
                 await self.desk.orders(self.book)
-        for mark in self.book.marks.values():
-            own = mark.run == self.ids["run_id"]
-            mark.done = mark.done or (completed and own and mark.taken)
-        self.book.save()
+        self.book.settle(self.ids["run_id"], completed=completed)
         self.files.remove()
         self.desk.wake.set()
 

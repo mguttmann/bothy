@@ -682,6 +682,8 @@ class RunHandle:
         token_jti: The ``jti`` of the token the run started or resumed with (``None`` before).
         outbox: The outbox for replies (`bothy_sdk.outbox.Outbox`).
         cancelled: Set when the run was cancelled or ended on the server.
+        cancel_reason: The reason of a requested stop, such as ``user_cancelled``; ``None`` when
+            nobody asked for one.
         finished: True once `finish` ran; False again when the server did not store the end
             (see `finish_pending`).
         waiting: True while the run waits for input.
@@ -704,6 +706,7 @@ class RunHandle:
         self.token_jti: str | None = None
         self.outbox = outbox
         self.cancelled = asyncio.Event()
+        self.cancel_reason: str | None = None
         self.finished = False
         self.waiting = False
         self._settings = settings
