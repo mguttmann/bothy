@@ -454,17 +454,19 @@ of their own can call the tools. A cron job, a subagent, a skill command and a t
 
 Steps for a test profile:
 
-1. Install this version of the adapter into the profile (`ops/install-profile`, or "Installation"
-   above). Settings made by hand stay.
+1. Stop the gateway of the profile and install this version of the adapter (`ops/install-profile`).
+   Settings made by hand stay.
 2. In `gateway.platforms.<platform key>.extra` set `hermes_adapter.cloud_state_dir`. The gateway must
    run as the user of the service, since the socket is open to that user alone.
-3. Run `check`. It must print `cloud agents: ready`; otherwise it names what is missing.
-4. Restart the gateway of the profile.
+3. Run `check` (see "Checking an install"). It must print `cloud agents: ready`; otherwise it names
+   what is missing.
+4. Start the gateway.
 5. In a chat, ask for a small report on a repository of the service. The agent names the order; the
    report comes as an answer, or as a message `Cloud order ... ended` when the run ended first.
 
-To take it back, remove the key and restart the gateway. Orders that are open go on in the service;
-their results are then not posted.
+To take it back, remove the key and restart the gateway. Do it also before a rollback to a version
+without these tools: that one refuses a key it does not know, and the profile would not connect.
+Orders that are open go on in the service; their results are then not posted.
 
 The adapter adds a section on how to use the tools to each turn. That development work has to go
 there is the owner's rule; a text for the profile (Hermes' `SOUL.md`, or a channel prompt):

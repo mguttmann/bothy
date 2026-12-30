@@ -147,7 +147,8 @@ def session_links(view: Mapping[str, Any], quoted: Callable[[str], str]) -> list
             shown += f" and {more} more" if more > 0 else ""
             said.append(
                 f"{what} hold a link to the cloud session (Claude-Session), which would be"
-                f" published with them: {shown}. They were taken as they are. Take the link out before you push, {way}."
+                f" published with them: {shown}. They were taken as they are. Take the link out"
+                f" before you push, {way}."
             )
     return said
 
@@ -643,7 +644,14 @@ def _line(view: Mapping[str, Any]) -> str:
 
 
 def _data(text: str, view: Mapping[str, Any]) -> str:
-    """A data block whose boundary the text cannot know."""
+    """A data block whose boundary the text cannot know.
+
+    Example:
+        >>> print(_data("A report", {"order": "a1"}))  # doctest: +ELLIPSIS
+        <<<DATA ... source=cloud_session id=a1>>>
+        A report
+        <<<END DATA ...>>>
+    """
     mark = secrets.token_hex(12)
     order = readable(view.get("order"), 40)
     return f"<<<DATA {mark} source=cloud_session id={order}>>>\n{text}\n<<<END DATA {mark}>>>"
