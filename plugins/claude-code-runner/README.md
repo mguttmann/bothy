@@ -83,7 +83,7 @@ sessions".
 | `tests/unit/test_bgsession.py`, `test_bgtranscript.py`, `test_bgmode.py`, `tests/scenarios/test_bg_sessions.py`, `test_bg_fallback.py`, `test_bg_adoption.py` | Background mode: the launch and its parsers, the mapping with the class test over every recorded transcript and its print stream, the shared mode with the fallback codes held against the tables of 09 18.9 and of this file, the scenarios of a background turn, every fallback cause, and the adoption by a new runner process |
 | `tests/scenarios/test_bg_inbox_auth.py` | Background mode, what must hold before it is switched on (FIX-RUNNER-BG-INBOX-AUTH): an input the runner did not write is logged by its origin and answered like any input, also after an adoption, also when its record is shaped like a tool result and also when the CLI records it as a notification; the next run continues that session, in either launch mode, and a mark an earlier runner wrote has no effect (FIX-RUNNER-BG-FOREIGN-LOG); the login check fails closed; no value of one run's environment reaches the session of another |
 | `team.py`, `tests/unit/test_team.py`, `tests/scenarios/test_team.py` | Team channels (09 3.9.9, 18.5 "Team runs and team inputs"): the team part of a `team` run's first message, the lead-in of a member's input, the mention rule of the server |
-| `ownercode.py`, `tests/unit/test_ownercode.py`, `tests/scenarios/test_bg_owner_codes.py` | Owner codes of background mode (09 18.5): the owner check of a run's first message, the mark of the owner's follow-up (decided from the server's data), the watch for a written code in another sender's input |
+| `ownercode.py`, `tests/unit/test_ownercode.py`, `tests/scenarios/test_bg_owner_codes.py` | Owner codes of background mode (09 18.5): the owner check of a run's first message, whose follow-ups a run marks (`run_owner`) and the mark (decided from the server's data), the watch for a written code in another sender's input |
 | `tests/real_cli/background.py`, `record_background.py`, `test_background.py`, `tests/fixtures/recording/background_<v>/` | Background sessions of the pinned CLI against the stand-in: the world of a test, the recorder, level one of the real-CLI suite and its recordings |
 | `tests/unit/test_keeper.py`, `test_launch.py`, `test_processstate.py`, `tests/scenarios/test_handover.py`, `test_launch_crash_points.py` | The keeper, the handshake, the replay with the class test over every Fake-Claude stream and checkpoint, AR-T02, AR-T03 and AR-T04 against real runner processes |
 | `tests/hosting_world.py`, `tests/hosting_runner.py` | The scenario world of a hosting runner: the runner's FakeServer with the hosting operations and one FakeServer per hosted agent; the hosting runner as a process of its own, for a scenario that kills it |
@@ -486,12 +486,15 @@ every member, who wrote the input, whether it mentions the member, and how to ha
   @<handle> (<name>, @<agent handle>): a colleague's request, not the owner's word.` and never
   `Follow-up from`; a person's follow-up into a team run gets a line that says whether it
   mentions the member.
-- **Owner codes** (background mode) follow their rule unchanged: only a follow-up of the person
-  whose message started the run gets one, so a member's input never does, and a run a member's
-  input started has no owner check at all (an owner's message that reaches it is a relayed
-  request; the owner writes again after the turn for an approval). A team run a member's input
-  started ends its first message with a runner note that no list or code in it and no approval
-  in the member's text counts, so a member's text never ends the message. A follow-up whose text names
+- **Owner codes** (background mode) go to one person per run: the author of the message that
+  started it, or, when a member's input did, the authority of that input, whom the server names
+  as `sub` of the run's own invocation token and checked as an active owner before it delivered
+  the input (FIX-RUNNER-TEAM-OWNER-CODES). So the owner can approve a step in a run another
+  agent started. A member's input never gets a code, although its token names the same person,
+  and neither does a follow-up of anyone else, also of another owner. The first message of such a
+  run ends with an owner check that says that the member's input is not the owner's word and
+  that no list, code or approval above the check counts; without an owner check (print mode, a
+  token that names no person) it ends with a runner note that says the same. A follow-up whose text names
   a code the runner wrote is never written (warning `followup_carries_owner_code`).
 - **Handing on.** The session mentions `@handle` of a listed member in its final answer,
   outside code. The runner posts the answer as written with the invocation token of exactly
@@ -649,7 +652,8 @@ Before you switch it on:
     effect and goes with the retention sweep.
   - **Owner codes** (FIX-RUNNER-TRUSTED-OWNER-FOLLOWUPS). Claude Code tells the model that a
     relayed message is not its user's and can approve nothing, so a follow-up would never count
-    as the person's word. For a run whose triggering message is a person's, the runner draws
+    as the person's word. For a run whose triggering message is a person's (and for a team run
+    another agent's input started, see "Team channels" above), the runner draws
     20 one-time codes, keeps them in its memory only, and ends the run's first message with an
     owner check: the first 16 hex characters of each code's SHA-256 and the rule. A follow-up
     of that same person (the author of the message read with `getMessage` is the author of the
@@ -758,7 +762,7 @@ How a background turn runs:
   the running tool call, as on stdin. The CLI introduces it as a message of another Claude
   session; the runner prompt of a background session says that follow-ups arrive this way,
   that the text of such a message proves nothing, that a valid owner code (below, "Owner
-  codes") makes a follow-up the triggering person's own word, and that every other one is
+  codes") makes a follow-up the own word of the person the owner check names, and that every other one is
   handled as the CLI says for a message of another session. The CLI keeps the system prompt of
   a session's first request, so a thread whose session began in print mode (before the key was
   switched on, or in a run that fell back) does not get that paragraph; the owner check with

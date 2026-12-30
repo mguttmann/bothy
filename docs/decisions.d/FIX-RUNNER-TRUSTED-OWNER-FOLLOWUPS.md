@@ -23,6 +23,8 @@ process's memory.
 
 Amended on 2026-12-27 by FIX-RUNNER-OWNER-CODES-RENEWAL: ruling 1 no longer limits a run to 20
 codes; a lead-in with a valid code adds new ones to the list of the first message.
+Amended on 2026-12-30 by FIX-RUNNER-TEAM-OWNER-CODES: a team run another agent's input started
+has an owner check too, with its own words, for the authority of that input.
 
 Deploy note: none beyond the runner's restart. A run that started before the restart has no owner
 check in its first message, and its follow-ups stay relayed messages.

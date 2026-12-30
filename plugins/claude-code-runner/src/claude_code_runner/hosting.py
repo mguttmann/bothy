@@ -869,7 +869,7 @@ class HostedHandler(AgentHandler):
         while self.renewing:
             await self._ctx.clock.sleep(self._ctx.poll_interval)
         payload = inv.payload
-        state = RunState(run.run_id, payload.thread_id, payload.channel_id)
+        state = RunState(run.run_id, payload.thread_id, payload.channel_id, claims=inv.claims)
         self._runs[run.run_id] = state
         ids = {"run_id": run.run_id, "agent_id": self.agent_id, "thread_id": state.thread_id}
         if str(payload.trigger_kind) not in ACCEPTED_TRIGGER_KINDS:

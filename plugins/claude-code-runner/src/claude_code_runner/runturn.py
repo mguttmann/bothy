@@ -99,6 +99,7 @@ from bothy_sdk.generated.models import (
     TranscriptSubmit,
 )
 from bothy_sdk.generated.types import Unset
+from bothy_sdk.invocation import InvocationClaims
 from bothy_sdk.long_answers import split_for_limit
 from bothy_sdk.outbox import OutboxState
 from bothy_sdk.runs import RunHandle, is_run_ended
@@ -198,7 +199,14 @@ from claude_code_runner.ledger import TurnLedger, is_success
 from claude_code_runner.livebox import LiveBox
 from claude_code_runner.livecost import LiveCost, load_prices
 from claude_code_runner.locks import LockTimeout, SlotPool, acquire, release
-from claude_code_runner.ownercode import OwnerCodes, OwnerLines, is_owner_followup, is_owner_trigger
+from claude_code_runner.ownercode import (
+    OwnerCodes,
+    OwnerLines,
+    RunOwner,
+    is_owner_followup,
+    is_owner_trigger,
+    run_owner,
+)
 from claude_code_runner.processstate import Decision, ProcessState, replayed_lines
 from claude_code_runner.prompt import context_items, system_prompt, user_line
 from claude_code_runner.recovery import (
@@ -419,6 +427,8 @@ class RunState:
         notice: The live box status line once per run (skipped channel skills, 26 5.9).
         team_run: The run's trigger kind is ``team`` (09 3.9.9).
         team: The payload's team facts of a ``team`` run, if the server sent them.
+        claims: The verified claims of the run's own invocation token; ``None`` for a run this
+            runner did not prepare.
     """
 
     run_id: UUID
@@ -451,6 +461,7 @@ class RunState:
     notice: str | None = None
     team_run: bool = False
     team: AgentTeamFacts | None = None
+    claims: InvocationClaims | None = None
 
     def close(self) -> None:
         """Release the slot and the locks (locks in reverse order)."""
@@ -714,8 +725,10 @@ class RunTurn:
         self._bg_rest: list[tuple[str, bytes]] = []
         self._bg_cause: str | None = None
         self.owner_codes: OwnerCodes | None = None
-        """The owner codes of a background run whose trigger is a person's message (18.5), in
-        memory only: an adopter has none and marks no follow-up."""
+        """The owner codes of a background run with an owner (18.5), in memory only: an adopter
+        has none and marks no follow-up."""
+        self.owner: RunOwner | None = None
+        """The one person whose follow-ups get them (`run_owner`), decided when the turn opens."""
         self.owner_lines = OwnerLines()
         """The owner codes written so far and the marked lines, to judge what a session took;
         the turn record keeps the codes, never a text."""
@@ -775,11 +788,13 @@ class RunTurn:
         if self.state.team_run:
             # Before the trigger part: who wrote it and what the team is (09 3.9.9).
             items.insert(1, team_part(context.trigger_message, self.state.team))
-        if self._background() and is_owner_trigger(context.trigger_message):
+        if self._background():
+            self.owner = run_owner(context.trigger_message, self.state.claims)
+        if self.owner is not None:
             # The owner check ends the first message of every run, so it also reaches a
             # session a later run continues, whose system prompt stays the first one (18.5).
             self.owner_codes = OwnerCodes()
-            items.append(self.owner_codes.check_text())
+            items.append(self.owner_codes.check_text(member_started=self.owner.member_started))
         elif self.state.team_run and is_member_input(context.trigger_message):
             # Without an owner check the member's text would end the message (18.5).
             items.append(NO_OWNER_CHECK)
@@ -2472,12 +2487,11 @@ class RunTurn:
         The mark is an owner code and the new codes the lead-in adds (`OwnerCodes.mark`).
 
         Whose follow-up it is comes from the server's data (the author of the message read with
-        ``getMessage`` and of the run's triggering message), never from a text (18.5).
+        ``getMessage``, compared with the run's owner), never from a text or its token (18.5).
         """
-        context = self.state.context
-        if not isinstance(process, BgSession) or self.owner_codes is None or context is None:
+        if not isinstance(process, BgSession) or self.owner_codes is None:
             return None
-        if not is_owner_followup(message, context.trigger_message):
+        if not is_owner_followup(message, self.owner):
             return None
         mark = self.owner_codes.mark(line_uuid)
         if mark is None:
