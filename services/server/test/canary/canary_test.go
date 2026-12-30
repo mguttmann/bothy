@@ -267,6 +267,7 @@ func runScenario(t *testing.T) *scenarioResult {
 	sc.push()
 	sc.apps()
 	sc.appWay(fake)
+	sc.cloud()
 	sc.incomingWebhooks()
 	sc.hosts()
 	sc.terminalSessions()
