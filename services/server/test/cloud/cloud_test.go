@@ -1539,4 +1539,5 @@ func (e *env) keyed(token, key, method, path string, body any) harness.Response 
 	return harness.Response{Status: resp.StatusCode, Header: resp.Header, Body: raw}
 }
 
-func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+// stamp writes a time as the server does: milliseconds without zeros at the end.
+func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.999Z") }
