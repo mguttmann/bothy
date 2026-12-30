@@ -61,7 +61,7 @@ def test_changes_in_a_further_repository_come_with_the_way_to_use_them(cloud: Fa
     assert fetch in text
     assert f"git diff HEAD...{branch}" in text
     show = "git --git-dir=/srv/results.git show refs/bothy/results/x:bothy-others/server.patch"
-    assert f"server (base {'c' * 40}): {show} | git am" in text
+    assert f"server (base {'c' * 40}): {show} | git am --keep-cr" in text
 
 
 # CA-T152
@@ -87,7 +87,7 @@ def test_the_way_to_use_a_result_works_with_git(cloud: FakeCloud, tmp_path: Path
     sh(tmp_path, "git init -q --bare results.git; git clone -q main work; git clone -q other o2")
     sh(
         tmp_path / "o2",
-        "echo two > a; git commit -qam two; git format-patch --stdout HEAD~1 > ../p",
+        "printf 'two\\r\\n' > a; git commit -qam two; git format-patch --stdout HEAD~1 > ../p",
     )
     sh(
         tmp_path / "work",

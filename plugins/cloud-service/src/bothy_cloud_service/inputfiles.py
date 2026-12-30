@@ -28,12 +28,23 @@ _SEEN = 20000
 _NAMED = 200
 
 _PACKED = (".7z", ".bundle", ".bz2", ".gz", ".jar", ".rar", ".tgz", ".xz", ".zip", ".zst")
-_KEYS = (".jks", ".kdbx", ".key", ".keystore", ".p12", ".pem", ".pfx", ".ppk", ".env")
-_LOGIN = re.compile(
-    r"\.?(auth|credentials?|secrets?|tokens?)(\.(json|ya?ml|toml|ini|cfg|conf|txt|db))?"
-    r"|\.(env|netrc|npmrc|pypirc|pgpass|git-credentials)(\..*)?"
-    r"|env|netrc|id_(rsa|dsa|ecdsa|ed25519)(_sk)?(\..*)?"
+_COPY = re.compile(
+    r"(~|[. _-](bak|backup|copy|old|orig|save|saved)([ ._-]?[0-9][0-9 ._-]*)?|\.[0-9]+)$"
 )
+"""What a second copy of a file adds to its name; the name before it says what the file is."""
+_MATERIAL = re.compile(
+    r"\.(adoc|bash|bat|c|cc|cjs|cpp|cs|css|dart|diff|ex|exs|fish|gif|go|graphql|h|hpp|html|java"
+    r"|jpe?g|js|jsx|kt|kts|lua|m|md|mdx|mjs|mm|patch|pdf|php|pl|png|proto|ps1|py|pyi|r|rb|rs|rst"
+    r"|scala|scss|sh|sql|svelte|svg|swift|tex|tf|ts|tsx|vue|webp|zsh)$"
+)
+"""Source code, documents and pictures: a word in their names says only what they are about."""
+_LOGIN = re.compile(
+    r"\.(env|jks|kdbx|key|keystore|keytab|ovpn|p12|p8|pem|pfx|ppk)(\.|$)"
+    r"|(^|[^a-z0-9])(auth|oauth2?|creds?|env|envrc)([^a-z]|$)"
+    r"|credential|secret(?!ar)|token(?!i)|passw|passphrase|api[ ._-]?key|kube[ ._-]?config"
+    r"|netrc|npmrc|pypirc|pgpass|id_(rsa|dsa|ecdsa|ed25519)"
+)
+"""Endings of keys, also in front of another ending, and words that mean a login."""
 _PRIVATE = {".aws", ".azure", ".docker", ".gnupg", ".kube", ".ssh", "keychains"}
 _AGENT = ".hermes"
 """Home of a local agent: its settings, stores and logs hold logins, so only texts may go."""
@@ -61,11 +72,14 @@ class InputLimits:
 def why_not(path: Path) -> str:
     """Say why the file `path` never goes along, empty when it may.
 
-    Judged by its name and by where it lies, also behind links in the folders above it.
+    Judged by its name and by where it lies, also behind links in the folders above it. The kind
+    of the file goes first: `auth.py` is code, `auth.json` is a login.
     """
-    name = path.name.casefold()
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", path.name).casefold()
+    while (shorter := _COPY.sub("", name)) != name and shorter:
+        name = shorter
     folders = {part.casefold() for part in (*path.parts[:-1], *path.resolve().parts[:-1])}
-    if _LOGIN.fullmatch(name) or name.endswith(_KEYS) or folders & _PRIVATE:
+    if folders & _PRIVATE or (_LOGIN.search(name) and not _MATERIAL.search(name)):
         return "a login or a key"
     if _AGENT in folders and not name.endswith(_AGENT_TEXTS):
         return "from the home of a local agent, of which only texts go"

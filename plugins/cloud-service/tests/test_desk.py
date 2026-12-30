@@ -279,6 +279,50 @@ def test_a_folder_goes_along_without_logins(service: Service, tmp_path: Path) ->
         assert refused(service, service.start, files=[str(skill / name)]) == "bad_file"
 
 
+_LOGINS = """
+secrets.production.yaml db_credentials.json client_secret.json api_token.txt env.production
+settings.env.local kubeconfig server.pem.old auth.json.bak auth.json.bak-20261201
+credentials.json.bak prod.env.json kubeconfig-prod.yaml clientSecret.json authToken.json
+oauth2.json db-password.txt api_key.txt apikeys.json tokens id_ed25519-server my_id_rsa.old
+server.key.production AuthKey.p8 credentials.csv terraform-creds.json npmrc.old auth.json~
+secrets.zip.bak token.1
+"""
+LOGINS = _LOGINS.split()
+_MATERIAL = """
+token_test.go auth.py auth.py.bak secret_store.dart credentials.ts env.sh auth.md
+token-rules.md.old auth-flow.png fix-auth.diff secrets.tf author.txt authority.json
+environment.yaml tokenizer.json keyboard.json monkey.txt config.yaml secretary.txt envelope.json
+report.pdf
+"""
+MATERIAL = _MATERIAL.split()
+
+
+# CA-T160
+@pytest.mark.parametrize("above", ["", "auth"])
+def test_the_name_and_the_kind_of_a_file_decide(
+    service: Service, tmp_path: Path, above: str
+) -> None:
+    top = tmp_path / "part"
+    folder = top / above
+    folder.mkdir(parents=True)
+    for name in (*LOGINS, *MATERIAL):
+        (folder / name).write_text("text")
+    order = service.order(service.start(files=[str(top)]))
+    inner = f"part/{above}/" if above else "part/"
+    assert set(order.files) == {*(inner + name for name in MATERIAL), "left-out.txt"}
+    left = (service.orders.folder(order.id) / "files" / "left-out.txt").read_text()
+    assert [name for name in LOGINS if f"{inner}{name} (" not in left] == []
+
+
+# CA-T160
+@pytest.mark.parametrize("name", LOGINS)
+def test_a_login_that_is_named_refuses_the_order(
+    service: Service, tmp_path: Path, name: str
+) -> None:
+    (tmp_path / name).write_text("text")
+    assert refused(service, service.start, files=[str(tmp_path / name)]) == "bad_file"
+
+
 # CA-T151
 @pytest.mark.parametrize("home", [".hermes", ".ssh", ".aws"])
 def test_the_home_of_an_agent_gives_texts_only(service: Service, tmp_path: Path, home: str) -> None:

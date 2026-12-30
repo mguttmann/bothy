@@ -598,7 +598,9 @@ class CloudTools:
         for other in others:
             name, base = readable(other.get("repository"), 100), readable(other.get("base"), 64)
             file = shlex.quote(f"{ref}:{_PATCHES}/{name}.patch")
-            lines.append(f"  {name} (base {base}): git --git-dir={where} show {file} | git am")
+            lines.append(
+                f"  {name} (base {base}): git --git-dir={where} show {file} | git am --keep-cr"
+            )
         return ["\n".join(lines)]
 
     # ---- the service --------------------------------------------------------------------------

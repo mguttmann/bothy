@@ -684,9 +684,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T153 | The tools of Hermes against those of the runner; a profile without the key | one text for both; no tool, no class `host`, no section (19.6) |
 | CA-T154 | A run of another person, an agent, an import, another billing mode, an ended run | no call reaches the service (19.6) |
 | CA-T155 | An order that ends after its run; one that was read by a run that ended well, or not; a new process in between | posted once in the thread; not posted, or posted; the same `client_msg_id` (19.6) |
-| CA-T156 | `wait`, follow-up, stop, a refused order, a person's stop of the run, no place for the record | answers at an end, a message or the limit; only the orders of that run are stopped; nothing is ordered without a record (19.6) |
+| CA-T156 | `wait`, follow-up, stop, a refused order, a person's stop of the run, no place for the record | answers at an end, also one just before it, a message or the limit; only the orders of that run are stopped; nothing is ordered without a record (19.6) |
 | CA-T157 | `check` with a service that is ready, missing, silent, blocked or full | one line with the one reason (19.6) |
 | CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; without the key as before (19.6) |
+| CA-T159 | A script with CRLF in a further repository, the main one with `text` and `eol` attributes; a rebuilt machine | the same bytes after `git am --keep-cr` and after `restore` (18.7) |
+| CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
 
 ## 14. Tickets
 
@@ -1249,7 +1251,9 @@ commit. They are fetched, scanned and pushed like the base, and the session find
 A session may commit there as well. `finish` puts all commits of a further repository since its base
 into one file `bothy-others/<name>.patch` of the main repository, in the form that `git am` reads,
 and commits it with the result. So there is still **one** commit to check and to take over, and the
-patch files are among the paths named for the owner (18.5). `finish` refuses open files, a history
+patch files are among the paths named for the owner (18.5). The attributes of the main repository
+do not touch these files: they keep the line ends of the further one, and `git am` needs
+`--keep-cr`, as `result` prints it. `finish` refuses open files, a history
 that does not follow the base, and a merge, which such a file cannot hold.
 
 What this does not do:
@@ -1403,7 +1407,7 @@ result (`bothy_sdk.cloud_desk`).
 |---|---|
 | `bothy_cloud_start` | `start_agent` |
 | `bothy_cloud_send` | `send` |
-| `bothy_cloud_status` | `status`; without an order `list`; with `wait` it answers when an open order of the thread has ended |
+| `bothy_cloud_status` | `status`; without an order `list`; with `wait` it answers when an open order of the thread has ended, or at once when one that this run gave or wrote to has ended without being told |
 | `bothy_cloud_result` | `result` |
 | `bothy_cloud_stop` | `cancel` |
 
@@ -1509,9 +1513,21 @@ environment.
 5. **Repositories of the configuration.** Every other name is refused with `unknown_repository`, and
    the sentence names those that are allowed.
 6. **No login and no packed file among the files.** A path can name a file or a whole folder, which
-   goes along under its own name. These never go: private keys, `.env` files, files whose name says
-   login, token or secret, everything below folders such as `.ssh`, below `.hermes` everything but
-   plain texts, and packed files and bundles, since nobody can look for secrets in them. Named
+   goes along under its own name. These never go: logins and keys, everything below folders such as
+   `.ssh`, below `.hermes` everything but plain texts, and packed files and bundles, since nobody
+   can look for secrets in them. Whether a file is a login or a key says its name, in this order:
+   - What a second copy adds is taken off: `~`, a number, `.bak`, `.old`, `.orig`, `.save`, `.copy`
+     and `.backup`, also with a date.
+   - Source code, documents and pictures may go, by their ending: `auth.py`, `token_test.go`,
+     `secrets.tf`, `auth.md`. A word in such a name says what the file is about.
+   - Of all other files, also data, settings, plain text and names without an ending, those stay
+     that have the ending of a key anywhere (`server.key.production`), one of the words `auth`,
+     `oauth`, `creds` or `env`, or anywhere in the name `credential`, `secret`, `token`, `passw`,
+     `passphrase`, `api key`, `kubeconfig`, `netrc`, `npmrc`, `pypirc`, `pgpass` or `id_rsa` and its
+     kind. So `client_secret.json` and `settings.env.local` stay, and `environment.yaml` goes. A
+     harmless file may stay as well; it is in the list.
+
+   Of a repository only commits go (18), never open files, so this rule is not needed there. Named
    directly, such a file refuses the order (`bad_file`). In a folder it is left out, like links and
    hidden files, and the session reads the list in `input/left-out.txt`; `.git` is left out without
    a word. Links are never followed. The content is searched for secrets before anything is

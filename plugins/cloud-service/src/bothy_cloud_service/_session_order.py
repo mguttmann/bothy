@@ -237,11 +237,26 @@ class Order:
             raise Problem(f"The branch of the repository {name} is not the ordered commit.")
         self.git("checkout", "--quiet", "--force", "-B", "work", base, folder=folder)
 
+    def _keep_patches_as_they_are(self) -> None:
+        """Tell git to convert nothing in the patch files, whatever the repository says of files.
+
+        A patch holds the line ends of the further repository. The attributes of this one, such as
+        `* text=auto eol=lf`, would change them on the way in, or out again after a restore.
+        """
+        path = self.repo / self.git("rev-parse", "--git-path", "info/attributes")
+        line = f"/{OTHERS}/*.patch -text -filter -ident -working-tree-encoding\n"
+        held = path.read_text("utf-8", "surrogateescape") if path.exists() else ""
+        if not held.endswith(line):  # the last line that fits a file decides
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(f"{held}\n{line}", "utf-8", "surrogateescape")
+
     def _patch_others(self) -> None:
         """Put the commits in the further repositories into the result, one patch file for each.
 
         A repository without a commit since its base keeps the patch that is there already.
         """
+        if self.others:
+            self._keep_patches_as_they_are()
         for other in self.others:
             name, base = other["name"], other["base"]
             folder = self.root / "others" / name
@@ -328,6 +343,8 @@ class Order:
         # What a restore that was cut off left behind is not work of the session.
         self.note(restoring=commit)
         (self.repo / ".git" / "index.lock").unlink(missing_ok=True)
+        if self.others:
+            self._keep_patches_as_they_are()
         self.git("checkout", "--quiet", "--force", "-B", "work", commit)
         if self.git("show", "--no-patch", "--format=%s", commit) == UNFINISHED:
             self.git("reset", "--quiet", "HEAD~1")

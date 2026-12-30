@@ -525,6 +525,37 @@ def test_a_change_in_a_further_repository_comes_back_as_a_patch(world: WorkWorld
     assert not any(name.startswith("other/") for name in world.branches())
 
 
+# CA-T159
+@pytest.mark.parametrize("rule", ["", "* text=auto eol=lf", "* text eol=lf", "* text eol=crlf"])
+def test_a_patch_keeps_the_line_ends_of_the_further_repository(world: WorkWorld, rule: str) -> None:
+    source, base = with_other(world)
+    machine = world.started()
+    (machine.root / "repo" / ".gitattributes").write_text(rule + "\n", encoding="utf-8")
+    git(machine.root / "repo", "add", "--all")
+    git(machine.root / "repo", "commit", "--quiet", "-m", "attributes")
+    other = machine.root / "others" / "infra"
+    text = b"one\r\ntwo\nthree\r\n"
+    (other / "run.ps1").write_bytes(text)
+    git(other, "add", "--all")
+    git(other, "commit", "--quiet", "-m", "script")
+    said = machine.finish()
+    assert machine.finish() == said
+    assert git(machine.root / "repo", "status", "--porcelain") == ""
+    result = world.host.import_result(world.prepared.order, said.commit, said.tree)
+    assert isinstance(result, Imported)
+    patch = world.host.read_file(said.commit, "bothy-others/infra.patch", 1 << 20)
+    assert patch is not None
+    (world.folder / "infra.patch").write_bytes(patch)
+    git(source, "switch", "--quiet", "-c", "cloud", base)
+    git(source, "am", "--quiet", "--keep-cr", str(world.folder / "infra.patch"))
+    assert (source / "run.ps1").read_bytes() == text
+    rebuilt = world.machine("rebuilt")
+    rebuilt.run("start")
+    assert rebuilt.run("restore", said.commit) == (0, f"Restored {said.commit}.\n")
+    assert (rebuilt.root / "others" / "infra" / "run.ps1").read_bytes() == text
+    assert git(rebuilt.root / "repo", "status", "--porcelain") == ""
+
+
 def test_a_rebuilt_machine_gets_the_patch_back(world: WorkWorld) -> None:
     _, base = with_other(world)
     machine = world.started()
