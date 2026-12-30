@@ -514,6 +514,7 @@ class Desk:
         try:
             return copy_inputs(paths, folder, limits)
         except InputError as error:
+            _refuse_secrets("The name of a file", _texts_in(str(error)))
             raise RequestRefusedError(error.code, str(error)) from None
 
     # ---- answers ------------------------------------------------------------------------------

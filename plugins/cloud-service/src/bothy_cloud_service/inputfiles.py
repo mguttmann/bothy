@@ -5,7 +5,7 @@ They are copied when the order is taken, because the originals may change before
 login or a key never goes along, whatever the caller names: a file named by its path is refused
 then, and in a folder it is left out like links, hidden files and packed files. What was left out
 stands in `LEFT_OUT`, which the session reads beside the files. The content is looked at for secrets
-later, before anything is published (`workrepo`).
+by the desk, and once more before anything is published (`workrepo`).
 """
 
 from __future__ import annotations
@@ -39,12 +39,15 @@ _MATERIAL = re.compile(
 )
 """Source code, documents and pictures: a word in their names says only what they are about."""
 _LOGIN = re.compile(
-    r"\.(env|jks|kdbx|key|keystore|keytab|ovpn|p12|p8|pem|pfx|ppk)(\.|$)"
-    r"|(^|[^a-z0-9])(auth|oauth2?|creds?|env|envrc)([^a-z]|$)"
+    r"\.(env|jks|kdbx|key|keystore|keytab|ovpn|p12|p8|pem|pfx|ppk|tfstate)(\.|$)"
+    r"|(^|[^a-z0-9])(auth|oauth2?|cookies?|creds?|dotenv|env|envrc|login|pwd)([^a-z]|$)"
+    r"|(^|[^a-z0-9])(rclone|wg[0-9]*|wireguard)([^a-z].*)?\.conf(\.|$)"
     r"|credential|secret(?!ar)|token(?!i)|passw|passphrase|api[ ._-]?key|kube[ ._-]?config"
     r"|netrc|npmrc|pypirc|pgpass|id_(rsa|dsa|ecdsa|ed25519)"
 )
-"""Endings of keys, also in front of another ending, and words that mean a login."""
+"""Endings of keys, also in front of another ending, and words that mean a login.
+
+The state of Terraform and the settings of rclone and WireGuard hold keys as plain text."""
 _PRIVATE = {".aws", ".azure", ".docker", ".gnupg", ".kube", ".ssh", "keychains"}
 _AGENT = ".hermes"
 """Home of a local agent: its settings, stores and logs hold logins, so only texts may go."""
@@ -75,17 +78,24 @@ def why_not(path: Path) -> str:
     Judged by its name and by where it lies, also behind links in the folders above it. The kind
     of the file goes first: `auth.py` is code, `auth.json` is a login.
     """
-    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", path.name).casefold()
-    while (shorter := _COPY.sub("", name)) != name and shorter:
-        name = shorter
+    name = _without_copy(path.name.casefold())
+    # `clientAuth` holds a word only when divided, `PassWord` only when not.
+    divided = _without_copy(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", path.name).casefold())
+    login = any(_LOGIN.search(each) for each in (name, divided))
     folders = {part.casefold() for part in (*path.parts[:-1], *path.resolve().parts[:-1])}
-    if folders & _PRIVATE or (_LOGIN.search(name) and not _MATERIAL.search(name)):
+    if folders & _PRIVATE or (login and not _MATERIAL.search(name)):
         return "a login or a key"
     if _AGENT in folders and not name.endswith(_AGENT_TEXTS):
         return "from the home of a local agent, of which only texts go"
     if name.endswith(_PACKED):
         return "packed, so nobody can look for secrets in it"
     return ""
+
+
+def _without_copy(name: str) -> str:
+    while (shorter := _COPY.sub("", name)) != name and shorter:
+        name = shorter
+    return name
 
 
 def copy_inputs(paths: list[str], folder: Path, limits: InputLimits) -> tuple[str, ...]:

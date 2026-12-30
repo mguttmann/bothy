@@ -209,6 +209,33 @@ def test_a_secret_in_an_order_is_refused(service: Service, tmp_path: Path) -> No
     assert service.desk.health() == {"starts": {"blocked": None, "runs": {}}}
 
 
+def test_a_secret_in_a_folder_or_a_further_repository_is_refused(
+    service: Service, tmp_path: Path
+) -> None:
+    folder = tmp_path / "part"
+    (folder / "inner").mkdir(parents=True)
+    (folder / "GUIDE.md").write_text("plain")
+    (folder / "inner" / "code.py").write_text(f"KEY = '{FAKE}'\n")
+    words = refused_secret(service, service.start, files=[str(folder)])
+    assert "The file 'part/inner/code.py'" in words
+    (folder / "inner" / "code.py").write_text("KEY = None\n")
+    # Kept and left out names go along, the second in the list of what was left out.
+    for name in (f"{FAKE}.md", f"{FAKE}.zip"):
+        (folder / "inner" / name).write_text("plain")
+        refused_secret(service, service.start, files=[str(folder)])
+        (folder / "inner" / name).unlink()
+    shut = folder / FAKE
+    shut.mkdir(mode=0o000)
+    refused_secret(service, service.start, files=[str(folder)])
+    shut.rmdir()
+    for other in ({"repository": FAKE, "base": "main"}, {"repository": "example", "base": FAKE}):
+        assert "'others'" in refused_secret(service, service.start, others=[other])
+    assert service.order(service.start(files=[str(folder)])).files == (
+        "part/GUIDE.md",
+        "part/inner/code.py",
+    )
+
+
 def test_a_secret_in_a_follow_up_is_refused(service: Service) -> None:
     service.cloud.reply = works
     open_order = service.start()
@@ -388,13 +415,16 @@ credentials.json.bak prod.env.json kubeconfig-prod.yaml clientSecret.json authTo
 oauth2.json db-password.txt api_key.txt apikeys.json tokens id_ed25519-server my_id_rsa.old
 server.key.production AuthKey.p8 credentials.csv terraform-creds.json npmrc.old auth.json~
 secrets.zip.bak token.1
+terraform.tfstate terraform.tfstate.backup prod.tfstate.1699000000.backup cookies.txt
+site_cookies.json login.json pwd.txt dotenv dotenv.txt rclone.conf wg0.conf wg0.conf.bak
+wg-home.conf wireguard.conf PassWord.txt myPassWord.json
 """
 LOGINS = _LOGINS.split()
 _MATERIAL = """
 token_test.go auth.py auth.py.bak secret_store.dart credentials.ts env.sh auth.md
 token-rules.md.old auth-flow.png fix-auth.diff secrets.tf author.txt authority.json
 environment.yaml tokenizer.json keyboard.json monkey.txt config.yaml secretary.txt envelope.json
-report.pdf
+report.pdf main.tf versions.tf.json blogins.json login.py cookies.md nginx.conf
 """
 MATERIAL = _MATERIAL.split()
 

@@ -632,7 +632,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T142 | Free places: each reason against a new session, for one account and for all; a provider or a health file that does not say it | the number that the choice of an account then gives; zero without a word of the service |
 | CA-T143 | Result with a link to its session in a commit message, a changed file or the report | taken unchanged; the caller and the thread read which commits and files |
 | CA-T144 | Several hooks at once with fewer free places; a count that is locked, broken or cannot be written; a clock that ran ahead | as many refusals as places until the health file is newer and 30 seconds are over; the call passes in doubt and never waits long |
-| CA-T145 | Secret in each member of each operation, in a file and in its name; in the title, in a follow-up, in one to an ended order; a start on another account and the own messages of the service | refused with member and kind; the value in no file, log or message; the next request of the run is taken; only checked texts go out |
+| CA-T145 | Secret in each member of each operation, in a file and in its name; in the title, in a follow-up, in one to an ended order; in a folder, in a name left out of it, in a further repository; a start on another account and the own messages of the service | refused with member and kind; the value in no file, log or message; the next request of the run is taken; only checked texts go out |
 | CA-T146 | Refusal of a secret through the tool of the runner's sessions, for an order and for a follow-up | the session reads code, member, kind and what to do, not the value; nothing is stored |
 | CA-T147 | Hook: a prompt of 20,000 empty lines, with and without a `local:` line behind them | the same answer as for a short one, in well under a second |
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
@@ -693,7 +693,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T157 | `check` with a service that is ready, missing, silent, blocked or full | one line with the one reason (19.6) |
 | CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; without the key as before (19.6) |
 | CA-T159 | A script with CRLF in a further repository, the main one with `text` and `eol` attributes; a rebuilt machine | the same bytes after `git am --keep-cr` and after `restore` (18.7) |
-| CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
+| CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings, with capitals inside a word, state of Terraform, settings of rclone and WireGuard; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
 
 ## 14. Tickets
 
@@ -1533,11 +1533,14 @@ environment.
    - Source code, documents and pictures may go, by their ending: `auth.py`, `token_test.go`,
      `secrets.tf`, `auth.md`. A word in such a name says what the file is about.
    - Of all other files, also data, settings, plain text and names without an ending, those stay
-     that have the ending of a key anywhere (`server.key.production`), one of the words `auth`,
-     `oauth`, `creds` or `env`, or anywhere in the name `credential`, `secret`, `token`, `passw`,
-     `passphrase`, `api key`, `kubeconfig`, `netrc`, `npmrc`, `pypirc`, `pgpass` or `id_rsa` and its
+     that have the ending of a key or of a Terraform state anywhere (`server.key.production`,
+     `terraform.tfstate.backup`), one of the words `auth`, `oauth`, `cookies`, `creds`, `dotenv`,
+     `env`, `login` or `pwd`, that are settings of rclone or WireGuard (`rclone.conf`, `wg0.conf`),
+     or that have anywhere in the name `credential`, `secret`, `token`, `passw`, `passphrase`,
+     `api key`, `kubeconfig`, `netrc`, `npmrc`, `pypirc`, `pgpass` or `id_rsa` and its
      kind. So `client_secret.json` and `settings.env.local` stay, and `environment.yaml` goes. A
-     harmless file may stay as well; it is in the list.
+     harmless file may stay as well; it is in the list. Capitals divide words or not:
+     `clientAuth.json` and `PassWord.txt` both stay.
 
    Of a repository only commits go (18), never open files, so this rule is not needed there. Named
    directly, such a file refuses the order (`bad_file`). In a folder it is left out, like links and
