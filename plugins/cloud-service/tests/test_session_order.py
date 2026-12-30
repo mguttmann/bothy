@@ -14,7 +14,14 @@ import pytest
 from workrepo_world import ORDER, Machine, WorkWorld, git, transcript
 
 from bothy_cloud_service import _session_order
-from bothy_cloud_service.workrepo import Finished, Imported, WorkOrder, find_result, find_saved
+from bothy_cloud_service.workrepo import (
+    Finished,
+    Imported,
+    Other,
+    WorkOrder,
+    find_result,
+    find_saved,
+)
 
 KIT = Path(__file__).resolve().parents[1] / "environment"
 
@@ -464,3 +471,125 @@ def test_the_hooks_run_as_the_client_starts_them(world: WorkWorld) -> None:
         )
         assert ended.stderr == ""
         assert ("holds the order" in ended.stdout) is (event == "SessionStart")
+
+
+# CA-T150: further repositories
+
+
+def second(world: WorkWorld) -> tuple[Path, str]:
+    """Another repository with a commit on a branch that was never pushed."""
+    folder = world.folder / "second"
+    git(world.folder, "init", "--quiet", "--initial-branch=main", str(folder))
+    (folder / "infra.txt").write_text("one\n", encoding="utf-8")
+    git(folder, "add", "--all")
+    git(folder, "commit", "--quiet", "-m", "infra")
+    return folder, git(folder, "rev-parse", "HEAD")
+
+
+def with_other(world: WorkWorld, order: str = "order-0002") -> tuple[Path, str]:
+    source, base = second(world)
+    work = WorkOrder(order, "Both.", str(world.target), (Other("infra", str(source), base),))
+    world.prepared = world.host.prepare(work, world.base, {})
+    world.host.publish(world.prepared)
+    return source, base
+
+
+def test_a_change_in_a_further_repository_comes_back_as_a_patch(world: WorkWorld) -> None:
+    source, base = with_other(world)
+    assert f"other/{world.prepared.order}/infra" in world.branches()
+    assert "`others/infra/`" in (world.prepared.folder / "CLAUDE.md").read_text(encoding="utf-8")
+    machine = world.started()
+    other = machine.root / "others" / "infra"
+    assert git(other, "rev-parse", "HEAD") == base
+    (other / "infra.txt").write_text("two\n", encoding="utf-8")
+    code, out = machine.run("finish")
+    assert code == 1
+    assert "others/infra" in out
+    git(other, "commit", "--quiet", "--all", "-m", "second")
+    (other / "data.bin").write_bytes(b"\0\r\n" * 9)
+    git(other, "add", "--all")
+    git(other, "commit", "--quiet", "-m", "third")
+    said = machine.finish()
+    assert machine.finish() == said  # a repeat makes no new commit
+    result = world.host.import_result(world.prepared.order, said.commit, said.tree)
+    assert isinstance(result, Imported)
+    assert result.review == ("bothy-others/infra.patch",)
+    patch = world.host.read_file(said.commit, "bothy-others/infra.patch", 1 << 20)
+    assert patch is not None
+    (world.folder / "infra.patch").write_bytes(patch)
+    git(source, "switch", "--quiet", "-c", "cloud", base)
+    git(source, "am", "--quiet", "--keep-cr", str(world.folder / "infra.patch"))
+    assert git(source, "log", "--format=%s").splitlines() == ["third", "second", "infra"]
+    assert (source / "data.bin").read_bytes() == b"\0\r\n" * 9
+    world.host.cleanup(world.prepared.order)
+    assert not any(name.startswith("other/") for name in world.branches())
+
+
+# CA-T159
+@pytest.mark.parametrize("rule", ["", "* text=auto eol=lf", "* text eol=lf", "* text eol=crlf"])
+def test_a_patch_keeps_the_line_ends_of_the_further_repository(world: WorkWorld, rule: str) -> None:
+    source, base = with_other(world)
+    machine = world.started()
+    (machine.root / "repo" / ".gitattributes").write_text(rule + "\n", encoding="utf-8")
+    git(machine.root / "repo", "add", "--all")
+    git(machine.root / "repo", "commit", "--quiet", "-m", "attributes")
+    other = machine.root / "others" / "infra"
+    text = b"one\r\ntwo\nthree\r\n"
+    (other / "run.ps1").write_bytes(text)
+    git(other, "add", "--all")
+    git(other, "commit", "--quiet", "-m", "script")
+    said = machine.finish()
+    assert machine.finish() == said
+    assert git(machine.root / "repo", "status", "--porcelain") == ""
+    result = world.host.import_result(world.prepared.order, said.commit, said.tree)
+    assert isinstance(result, Imported)
+    patch = world.host.read_file(said.commit, "bothy-others/infra.patch", 1 << 20)
+    assert patch is not None
+    (world.folder / "infra.patch").write_bytes(patch)
+    git(source, "switch", "--quiet", "-c", "cloud", base)
+    git(source, "am", "--quiet", "--keep-cr", str(world.folder / "infra.patch"))
+    assert (source / "run.ps1").read_bytes() == text
+    rebuilt = world.machine("rebuilt")
+    rebuilt.run("start")
+    assert rebuilt.run("restore", said.commit) == (0, f"Restored {said.commit}.\n")
+    assert (rebuilt.root / "others" / "infra" / "run.ps1").read_bytes() == text
+    assert git(rebuilt.root / "repo", "status", "--porcelain") == ""
+
+
+def test_a_rebuilt_machine_gets_the_patch_back(world: WorkWorld) -> None:
+    _, base = with_other(world)
+    machine = world.started()
+    other = machine.root / "others" / "infra"
+    (other / "infra.txt").write_text("two\n", encoding="utf-8")
+    git(other, "commit", "--quiet", "--all", "-m", "second")
+    said = machine.finish()
+    rebuilt = world.machine("rebuilt")
+    rebuilt.run("start")
+    code, out = rebuilt.run("restore", said.commit)
+    assert (code, out) == (0, f"Restored {said.commit}.\n")
+    other = rebuilt.root / "others" / "infra"
+    assert git(other, "log", "--format=%s").splitlines() == ["second", "infra"]
+    assert git(other, "rev-parse", "HEAD~1") == base
+
+
+def test_a_merge_in_a_further_repository_is_no_patch(world: WorkWorld) -> None:
+    _, base = with_other(world)
+    machine = world.started()
+    other = machine.root / "others" / "infra"
+    git(other, "commit", "--quiet", "--allow-empty", "-m", "a")
+    git(other, "switch", "--quiet", "-c", "side", base)
+    git(other, "commit", "--quiet", "--allow-empty", "-m", "b")
+    git(other, "merge", "--quiet", "--no-edit", "work")
+    code, out = machine.run("finish")
+    assert code == 1
+    assert "without a merge" in out
+
+
+def test_files_in_folders_are_laid_out(world: WorkWorld) -> None:
+    file = world.folder / "a.md"
+    file.write_text("read me", encoding="utf-8")
+    order = WorkOrder("order-0002", "Read.", str(world.target))
+    world.prepared = world.host.prepare(order, world.base, {"skill/notes/a.md": file})
+    world.host.publish(world.prepared)
+    machine = world.started()
+    assert (machine.root / "input/skill/notes/a.md").read_text(encoding="utf-8") == "read me"

@@ -16,6 +16,18 @@ SECRETS = [
     ("GitHub token", "github_pat_" + LONG),
     ("GitLab token", "glpat-" + LONG),
     ("Anthropic credential", "sk-ant-" + "api03-" + LONG),
+    *(("OpenAI key", f"sk-{kind}-" + LONG) for kind in ("proj", "svcacct", "admin")),
+    ("OpenAI key", "sk-" + LONG[:20] + "T3Blbk" + "FJ" + LONG[:20]),
+    ("Hugging Face token", "hf_" + "aBcD" * 8 + "xY"),
+    ("Google OAuth secret", "GOCSPX-" + LONG[:28]),
+    ("Slack token", "xapp-1-" + LONG),
+    ("Docker token", "dckr_" + "pat_" + LONG[:27]),
+    ("DigitalOcean token", "dop_v1_" + "a1" * 32),
+    ("SendGrid key", "SG." + LONG[:22] + "." + LONG[:43]),
+    ("PyPI token", "pypi-" + "AgEI" + LONG),
+    ("Tailscale key", "tskey-" + "auth-" + LONG),
+    ("Atlassian token", "ATATT3" + LONG),
+    ("Azure storage key", "AccountKey=" + ("a1B2" * 22)[:86] + "=="),
     ("AWS access key", "AKIA" + "ABCDEFGH23456789"),
     ("AWS access key", "ASIA" + "ABCDEFGH23456789"),
     ("Google API key", "AIza" + LONG[:35]),
@@ -48,6 +60,9 @@ def test_examples_of_a_token_of_bothy_are_none() -> None:
 
 def test_plain_text_holds_none() -> None:
     assert secrets_in(b"npm_config bothy_cloud_service ghp_short PRIVATE KEY xox AIza") == {}
+    assert (
+        secrets_in(b"task-project-of-the-week-is-very-long sk-proj-short PASSWORD=changeme") == {}
+    )
 
 
 @pytest.mark.parametrize(
@@ -55,10 +70,14 @@ def test_plain_text_holds_none() -> None:
     [
         *("a", "-", "A", "-----BEGIN ", "-----BEGIN A ", "gh" + "p_", "github_pat_", "glpat-"),
         *("sk-ant-", "AKIA", "AIza", "xoxb-", "sk_live_", "npm_", "bothy_pat_"),
+        *("sk-", "sk-proj-", "hf_", "GOCSPX-", "xapp-", "dckr_pat_", "dop_v1_", "SG.", "pypi-AgEI"),
+        *("tskey-", "tskey-a-", "ATATT3", "AccountKey="),
     ],
 )
 def test_a_long_line_is_read_once(piece: str) -> None:
     tail = b" PRIVATE KEY ghp_ glpat- sk-ant- AKIA AIza xox k_live_ npm_ bothy_"
+    tail += b" sk-proj- T3BlbkFJ hf_ GOCSPX- xapp- dckr_ dop_v1_ SG. pypi-AgEI"
+    tail += b" tskey- ATATT3 AccountKey="
     line = piece.encode() * (400000 // len(piece)) + tail
     started = time.process_time()
     secrets_in(line)

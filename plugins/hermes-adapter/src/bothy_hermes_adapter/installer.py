@@ -61,6 +61,7 @@ from bothy_sdk.auth import FileDpopKey, require_safe_url
 
 from bothy_hermes_adapter import __version__
 from bothy_hermes_adapter.actual_mode import ActualMode, determine
+from bothy_hermes_adapter.cloud import cloud_problem
 from bothy_hermes_adapter.config import ConfigError, load_settings, load_token, platform_extra
 from bothy_hermes_adapter.runtime import ResolvedCredential
 
@@ -845,6 +846,18 @@ def connect_problems(
     return problems
 
 
+def _cloud_state(config: Mapping[str, Any], key: str, mode: str | None) -> list[str]:
+    """One line on the tools for cloud agents, only when they are set up (28 19.6)."""
+    try:
+        folder = load_settings(platform_extra(config, key)).cloud_state_dir
+    except ConfigError:
+        return []  # `connect_problems` names it
+    if folder is None:
+        return []
+    problem = cloud_problem(folder, mode)
+    return [f"cloud agents: not ready: {problem}" if problem else "cloud agents: ready"]
+
+
 def check(
     bridge: ProfileBridge,
     available: Callable[[str], bool] = _importable,
@@ -866,6 +879,7 @@ def check(
     """
     config = bridge.read_config()
     key = _installed_key(config)
+    actual, lines = _prediction(bridge)
     state = []
     if key is not None:
         plugins = config.get("plugins") if isinstance(config.get("plugins"), Mapping) else {}
@@ -874,5 +888,5 @@ def check(
         problems = adapter_problems(bridge.home / "plugins" / key, enabled, available)
         state = [f"{ADAPTER_NOT_LOADABLE}: {'; '.join(problems)}" if problems else ADAPTER_LOADABLE]
         state += [f"{CHECK_PROBLEM}: {text}" for text in connect_problems(config, key, version)]
-    _, lines = _prediction(bridge)
+        state += _cloud_state(config, key, actual.mode)
     return ["check", *_summary(bridge, config, key), *state, *lines]

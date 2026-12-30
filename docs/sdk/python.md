@@ -131,6 +131,10 @@ keep the gateway on that route as well, name the server's host in `NO_PROXY`.
 
 ::: bothy_sdk.computer
 
+::: bothy_sdk.cloud
+
+::: bothy_sdk.cloud_desk
+
 ::: bothy_sdk.agent_interview
 
 ::: bothy_sdk.outbox
@@ -165,6 +169,8 @@ keep the gateway on that route as well, name the server's host in `NO_PROXY`.
 ::: bothy_sdk.testing.demo_agent
 
 ::: bothy_sdk.testing.control
+
+::: bothy_sdk.testing.fake_cloud
 
 ::: bothy_sdk.testing.token_faults
 

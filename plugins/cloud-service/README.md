@@ -24,7 +24,8 @@ folder of its own, never in the everyday one.
 | `background` | which background work is still open (7.3) |
 | `platform_tools` | whether the session has the tools of the platform (7.4) |
 | `conversation` | all of it for one session |
-| `workrepo` | the work repository: launch folder, import of results, stop, clean-up (18) |
+| `workrepo` | the work repository: launch folder, further repositories, import of results, stop, clean-up (18) |
+| `inputfiles` | the files and folders of an order: what goes along and what never does (20.3) |
 | `launchtree`, `_session_order` | the files a session starts from, and the tool that runs there (18.3, 18.4) |
 | `handover` | which commit a session's own transcript names (18.5) |
 | `resultcheck`, `treecount`, `secretscan`, `gitrun` | what a returned commit may hold, how many paths it has, known forms of secrets, and git without settings of the user (18.5) |

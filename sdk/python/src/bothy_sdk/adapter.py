@@ -1613,7 +1613,7 @@ class Adapter:
             return  # a second request for the same run changes nothing
         raw = getattr(payload, "reason", None)
         reason = getattr(raw, "value", raw) or "user_cancelled"
-        state.cancel_reason = str(reason)
+        state.cancel_reason = state.handle.cancel_reason = str(reason)
         state.handle.cancelled.set()
         if state.handle.token_jti is None:
             # Not started: never start it, and finish it cancelled with the request's reason

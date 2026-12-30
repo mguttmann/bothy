@@ -15,7 +15,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from bothy_cloud_service.gitrun import Git, GitError, OutputError, TimeUpError
-from bothy_cloud_service.launchtree import PATCH_FILE
+from bothy_cloud_service.launchtree import OTHERS_FOLDER, PATCH_FILE
 from bothy_cloud_service.secretscan import SECRETS_MAX, Finding, secrets_in
 from bothy_cloud_service.treecount import (
     NAME_BYTES,
@@ -41,7 +41,10 @@ _SESSION_LINK = re.compile(rb"(?mi)^\s*Claude-Session:|claude\.ai/code/session_"
 _SESSION_URL = re.compile(rb"claude\.ai/code/session_[A-Za-z0-9]")
 
 # Paths that steer agents, hooks or automation: shown for the review, not refused.
-_REVIEW_FOLDERS = (".github/", ".bothy/", ".claude/", ".githooks/", ".husky/", "hooks/")
+_REVIEW_FOLDERS = (
+    *(".github/", ".bothy/", ".claude/", ".githooks/", ".husky/", "hooks/"),
+    f"{OTHERS_FOLDER}/",
+)
 _REVIEW_NAMES = {
     *("claude.md", "claude.local.md", "agents.md", ".mcp.json"),
     *(".gitmodules", ".gitattributes", ".pre-commit-config.yaml", "lefthook.yml"),

@@ -6,6 +6,7 @@ from __future__ import annotations
 import inspect
 import json
 import os
+import subprocess
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -150,6 +151,11 @@ def test_sizes(service: Service, tmp_path: Path) -> None:
         ({"base": "missing"}, "unknown_base"),
         ({"key": ""}, "bad_key"),
         ({"files": "x"}, "bad_request"),
+        ({"others": "x"}, "bad_request"),
+        ({"others": [{"repository": "second"}]}, "bad_request"),
+        ({"others": [{"repository": "missing", "base": "main"}]}, "unknown_repository"),
+        ({"others": [{"repository": "example", "base": "main"}]}, "bad_other"),
+        ({"others": [{"repository": "example", "base": "main"}] * 4}, "other_limit"),
         ({"files": ["relative.txt"]}, "bad_file"),
         ({"files": ["/nonexistent/a.txt"]}, "bad_file"),
         ({"text": 5}, "bad_request"),
@@ -265,7 +271,8 @@ def test_links_pipes_and_twins_are_no_files(service: Service, tmp_path: Path) ->
     os.mkfifo(tmp_path / "pipe")
     (tmp_path / "b").mkdir()
     (tmp_path / "b" / "A.txt").write_text("a")
-    for names in (["link"], ["pipe"], ["b"], ["a.txt", "b/A.txt"]):
+    (tmp_path / "empty").mkdir()
+    for names in (["link"], ["pipe"], ["empty"], ["a.txt", "b/A.txt"]):
         files = [str(tmp_path / name) for name in names]
         assert refused(service, service.start, files=files) == "bad_file"
 
@@ -347,3 +354,130 @@ def test_the_health_file_says_when_no_order_can_start(service: Service) -> None:
 def test_the_health_file_names_the_places_of_each_account(service: Service) -> None:
     service.limits(places_per_account=7)
     assert {a["places"] for a in service.engine.health()["accounts"]} == {7}
+
+
+def test_a_foreign_repository_is_refused_with_the_names_that_are_allowed(service: Service) -> None:
+    with pytest.raises(RequestRefusedError, match="Configured are: example"):
+        service.start(repository="other")
+
+
+# CA-T151
+def test_a_folder_goes_along_without_logins(service: Service, tmp_path: Path) -> None:
+    skill = tmp_path / "skill"
+    for name in ("SKILL.md", "notes/a.md", ".env", "auth.json", "id_rsa", "x.pem", "old.tar.gz"):
+        (skill / name).parent.mkdir(parents=True, exist_ok=True)
+        (skill / name).write_text("text")
+    (tmp_path / "outside.txt").write_text("outside")
+    (skill / "link.txt").symlink_to(tmp_path / "outside.txt")
+    (skill / "linked").symlink_to(tmp_path)
+    order = service.order(service.start(files=[str(skill)]))
+    assert order.files == ("skill/SKILL.md", "skill/notes/a.md", "left-out.txt")
+    folder = service.orders.folder(order.id) / "files"
+    left = (folder / "left-out.txt").read_text()
+    for name in (".env", "auth.json", "id_rsa", "x.pem", "old.tar.gz", "link.txt", "linked"):
+        assert f"skill/{name} (" in left
+        assert not (folder / "skill" / name).exists()
+    for name in ("auth.json", "id_rsa", "x.pem", "old.tar.gz"):
+        assert refused(service, service.start, files=[str(skill / name)]) == "bad_file"
+
+
+_LOGINS = """
+secrets.production.yaml db_credentials.json client_secret.json api_token.txt env.production
+settings.env.local kubeconfig server.pem.old auth.json.bak auth.json.bak-20261201
+credentials.json.bak prod.env.json kubeconfig-prod.yaml clientSecret.json authToken.json
+oauth2.json db-password.txt api_key.txt apikeys.json tokens id_ed25519-server my_id_rsa.old
+server.key.production AuthKey.p8 credentials.csv terraform-creds.json npmrc.old auth.json~
+secrets.zip.bak token.1
+"""
+LOGINS = _LOGINS.split()
+_MATERIAL = """
+token_test.go auth.py auth.py.bak secret_store.dart credentials.ts env.sh auth.md
+token-rules.md.old auth-flow.png fix-auth.diff secrets.tf author.txt authority.json
+environment.yaml tokenizer.json keyboard.json monkey.txt config.yaml secretary.txt envelope.json
+report.pdf
+"""
+MATERIAL = _MATERIAL.split()
+
+
+# CA-T160
+@pytest.mark.parametrize("above", ["", "auth"])
+def test_the_name_and_the_kind_of_a_file_decide(
+    service: Service, tmp_path: Path, above: str
+) -> None:
+    top = tmp_path / "part"
+    folder = top / above
+    folder.mkdir(parents=True)
+    for name in (*LOGINS, *MATERIAL):
+        (folder / name).write_text("text")
+    order = service.order(service.start(files=[str(top)]))
+    inner = f"part/{above}/" if above else "part/"
+    assert set(order.files) == {*(inner + name for name in MATERIAL), "left-out.txt"}
+    left = (service.orders.folder(order.id) / "files" / "left-out.txt").read_text()
+    assert [name for name in LOGINS if f"{inner}{name} (" not in left] == []
+
+
+# CA-T160
+@pytest.mark.parametrize("name", LOGINS)
+def test_a_login_that_is_named_refuses_the_order(
+    service: Service, tmp_path: Path, name: str
+) -> None:
+    (tmp_path / name).write_text("text")
+    assert refused(service, service.start, files=[str(tmp_path / name)]) == "bad_file"
+
+
+# CA-T151
+@pytest.mark.parametrize("home", [".hermes", ".ssh", ".aws"])
+def test_the_home_of_an_agent_gives_texts_only(service: Service, tmp_path: Path, home: str) -> None:
+    folder = tmp_path / home / "part"
+    folder.mkdir(parents=True)
+    for name in ("config.yaml", "state.db", "GUIDE.md"):
+        (folder / name).write_text("text")
+    (tmp_path / "other").symlink_to(folder)  # a folder above the file may be a link
+    for name in ("config.yaml", "state.db"):
+        for way in (folder, tmp_path / "other"):
+            assert refused(service, service.start, files=[str(way / name)]) == "bad_file"
+    if home == ".hermes":
+        order = service.order(service.start(files=[str(folder)]))
+        assert order.files == ("part/GUIDE.md", "left-out.txt")
+    else:
+        for path in (folder, folder / "GUIDE.md"):
+            assert refused(service, service.start, files=[str(path)]) == "bad_file"
+
+
+# CA-T151
+def test_the_files_of_an_order_have_limits(service: Service, tmp_path: Path) -> None:
+    folder = tmp_path / "many"
+    folder.mkdir()
+    for number in range(3):
+        (folder / f"{number}.txt").write_text("x" * 10)
+    service.limits(order_max_files=2)
+    assert refused(service, service.start, files=[str(folder)]) == "file_limit"
+    service.limits(order_max_files=3, order_files_max_bytes=29)
+    assert refused(service, service.start, files=[str(folder)]) == "file_limit"
+    service.limits(order_max_files=3, order_files_max_bytes=30)
+    assert len(service.order(service.start(files=[str(folder)])).files) == 3
+
+
+# CA-T150
+def test_further_repositories_are_kept_at_their_commit(service: Service, tmp_path: Path) -> None:
+    second = tmp_path / "second"
+    subprocess.run(["/bin/cp", "-R", str(tmp_path / "source"), str(second)], check=True)
+    configured = {**service.config.repositories, "second": second}
+    service.config = replace(service.config, repositories=configured)
+    service.restart()
+    others = [{"repository": "second", "base": "main"}]
+    name = service.start(key="k", others=others)
+    [(repository, commit)] = service.order(name).others
+    assert (repository, len(commit)) == ("second", 40)
+    shown = [{"repository": "second", "base": commit}]
+    assert service.desk.handle({"op": "status", "order": name})["others"] == shown
+    assert refused(service, service.start, key="k") == "key_conflict"
+    bad = [{"repository": "second", "base": 5}]
+    assert refused(service, service.start, others=bad) == "bad_base"
+    service.restart()
+    assert service.start(key="k", others=others) == name
+    service.until(lambda: any(order.id == name for order, _, _ in service.work.prepared))
+    [ordered] = [order for order, _, _ in service.work.prepared if order.id == name]
+    assert [(o.name, o.source, o.commit) for o in ordered.others] == [
+        ("second", str(second), commit)
+    ]

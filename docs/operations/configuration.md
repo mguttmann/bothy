@@ -1165,7 +1165,8 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.order_stop_after` |  | Cloud service |  | `14400s` | then the order is stopped with a notice; also the longest time for preparing, launching and importing |  |
 | `cloud.order_text_max_bytes` |  | Cloud service |  | `32768` | longest text of an order and of a follow-up |  |
 | `cloud.report_max_bytes` |  | Cloud service |  | `1048576` | largest report |  |
-| `cloud.order_max_files` |  | Cloud service |  | `20` | most files of an order |  |
+| `cloud.order_max_files` |  | Cloud service |  | `200` | most files of an order, those in its folders included |  |
+| `cloud.order_files_max_bytes` |  | Cloud service |  | `268435456` | all files of an order together |  |
 | `cloud.launch_attempts` |  | Cloud service |  | `2` | launches of one order; a refusal for lack of room does not count |  |
 | `cloud.start_headroom` |  | Cloud service |  | `10` | percent that must be free in both windows for a new session |  |
 | `cloud.usage_max_age` |  | Cloud service |  | `600s` | oldest reading of the usage that allows a paid turn |  |
@@ -1215,6 +1216,7 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.result_check_timeout` |  | Cloud service |  | `600s` | longest check of a fetched result, git and own work together; also of a base (18.5) |  |
 | `runner.cloud_state_dir` |  | Runner |  | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |  |
 | `runner.cloud_results_repository` |  | Runner |  | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |  |
+| `hermes_adapter.cloud_state_dir` |  | Hermes adapter |  | empty | state folder of the cloud service (`cloud.state_dir`), an absolute path; empty: no run has the tools and nothing of 19.6 happens |  |
 | `runner.cloud_guard` |  | Runner |  | `log` | stage of the hook on local agents: `log`, `prefer` or `always` (19.4) |  |
 | `runner.cloud_poll_interval` |  | Runner |  | `15s` | pause between two looks at the orders of a run, and at results of ended runs (19.2) |  |
 | `runner.cloud_service_wait` |  | Runner |  | `15m` | how long an open order keeps a run open while the service does not answer (19.2) |  |

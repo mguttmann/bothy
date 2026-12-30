@@ -109,6 +109,11 @@ def test_settings_deny_the_whole_server_and_wire_the_hooks(world: WorkWorld) -> 
     # The client would link the session in every commit message; the rules say it once more.
     assert settings["attribution"] == {"sessionUrl": False}
     assert "`Claude-Session:`" in guide
+    # What was measured on the machine and costs a session its time when it has to find out.
+    for known in ("dockerd >", "--network host", "molecule-plugins[docker]", "apt-get update"):
+        assert known in guide
+    assert "Never work around" in guide
+    assert "only a\n  reviewer" in guide
     commands = {
         event: entries[0]["hooks"][0]["command"].rsplit(" ", 1)[1]
         for event, entries in settings["hooks"].items()
@@ -845,8 +850,11 @@ def test_files_that_link_their_session_are_named(world: WorkWorld) -> None:
     link = "See https://claude.ai/code/session_01Example\n"
     machine = world.started()
     machine.commit({"a.md": link, "b.md": "A session of claude.ai/code\n", "bothy-report.md": link})
-    machine.commit({"a.md": "Nothing.\n"})
+    # The messages of the commits in a further repository stand in its patch (18.7).
+    patch = "bothy-others/server.patch"
+    machine.commit({"a.md": "Nothing.\n", patch: f"Subject: a\n\n{link}"})
     done = machine.finish()
     result = world.host.import_result(ORDER, done.commit, done.tree)
     assert isinstance(result, Imported)
-    assert (result.session_links, result.session_files) == ((), ("a.md", "bothy-report.md"))
+    assert result.session_links == ()
+    assert result.session_files == ("a.md", patch, "bothy-report.md")

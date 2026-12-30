@@ -1,11 +1,11 @@
 # 28 Cloud agents
 
-Status: normative, built (CA-03 to CA-06, CA-08, CA-10, CA-11, CA-17 to CA-20, CA-25). Normative for
+Status: normative, built (CA-03 to CA-06, CA-08, CA-10, CA-11, CA-17 to CA-21, CA-25). Normative for
 work that Bothy runs in a cloud session of the owner's own Claude account instead of on the host.
 Built are the client layer (5), sending (6), the transcript copy and the turn state (7), the work
 repository (18), the service around them (20), the server side, which is the switch cloud or local
 (16) and what the owner sees and wishes (17), the area Cloud of the apps (21), and the tool of
-the runner's sessions with its hook (19). Everything
+the runner's sessions with its hook and the tools of Hermes (19). Everything
 else here binds the tickets of section 14. Decision:
 [ADR 0080](../adr/0080-cloud-sessions-through-a-local-cloud-service.md). Rulings:
 [CA-02](../decisions.d/CA-02.md), [CA-03](../decisions.d/CA-03.md),
@@ -14,6 +14,7 @@ else here binds the tickets of section 14. Decision:
 [CA-10](../decisions.d/CA-10.md), [CA-11](../decisions.d/CA-11.md),
 [CA-17](../decisions.d/CA-17.md), [CA-18](../decisions.d/CA-18.md),
 [CA-19](../decisions.d/CA-19.md), [CA-20](../decisions.d/CA-20.md),
+[CA-21](../decisions.d/CA-21.md),
 [CA-25](../decisions.d/CA-25.md). Terms: [00-glossary.md](00-glossary.md). Runs and the runner:
 [09-agents.md](09-agents.md). Backend policy: [10-backend-policy.md](10-backend-policy.md).
 
@@ -478,7 +479,8 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.order_stop_after` | Cloud service | `14400s` | then the order is stopped with a notice; also the longest time for preparing, launching and importing |
 | `cloud.order_text_max_bytes` | Cloud service | `32768` | longest text of an order and of a follow-up |
 | `cloud.report_max_bytes` | Cloud service | `1048576` | largest report |
-| `cloud.order_max_files` | Cloud service | `20` | most files of an order |
+| `cloud.order_max_files` | Cloud service | `200` | most files of an order, those in its folders included |
+| `cloud.order_files_max_bytes` | Cloud service | `268435456` | all files of an order together |
 | `cloud.launch_attempts` | Cloud service | `2` | launches of one order; a refusal for lack of room does not count |
 | `cloud.start_headroom` | Cloud service | `10` | percent that must be free in both windows for a new session |
 | `cloud.usage_max_age` | Cloud service | `600s` | oldest reading of the usage that allows a paid turn |
@@ -528,6 +530,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.result_check_timeout` | Cloud service | `600s` | longest check of a fetched result, git and own work together; also of a base (18.5) |
 | `runner.cloud_state_dir` | Runner | empty | state folder of the cloud service (`cloud.state_dir`); empty: no run has the tool and nothing of section 19 happens |
 | `runner.cloud_results_repository` | Runner | empty | absolute path of the local bare repository of the results, which `result` names to the session (19.1) |
+| `hermes_adapter.cloud_state_dir` | Hermes adapter | empty | state folder of the cloud service (`cloud.state_dir`), an absolute path; empty: no run has the tools and nothing of 19.6 happens |
 | `runner.cloud_guard` | Runner | `log` | stage of the hook on local agents: `log`, `prefer` or `always` (19.4) |
 | `runner.cloud_poll_interval` | Runner | `15s` | pause between two looks at the orders of a run, and at results of ended runs (19.2) |
 | `runner.cloud_service_wait` | Runner | `15m` | how long an open order keeps a run open while the service does not answer (19.2) |
@@ -680,6 +683,17 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T139 | App: account tasks and the code against the fake server without a fresh step-up | the confirmation with its purpose, then the request |
 | CA-T140 | App: every alert of 20.9 and an unknown one, a silent service, the next account, a pull request with http | each alert once in the overview and the menu bar; "silent"; the badge; no button |
 | CA-T141 | App, menu bar: "Make active" and "Sign in again" in the panel, a press that is too old | the window with the accounts and the task, once; nothing |
+| CA-T150 | Order with a further repository at a commit that was never pushed; commits, a binary file, open files and a merge there; a repeat; a rebuilt machine | laid out at its commit; one patch that `git am` takes; refused with a sentence; the same result; the patch is applied again (18.7) |
+| CA-T151 | A folder with links, hidden files, logins, keys and a packed file; the same named directly; the home of a local agent, also behind a link; too many and too large files | left out and listed; `bad_file`; only texts; `file_limit` (20.3) |
+| CA-T152 | A result with a further repository; the printed commands in real repositories | a branch of its own, the working copy untouched, the patch taken by `git am` (19.1, 18.7) |
+| CA-T153 | The tools of Hermes against those of the runner; a profile without the key | one text for both; no tool, no class `host`, no section (19.6) |
+| CA-T154 | A run of another person, an agent, an import, another billing mode, an ended run | no call reaches the service (19.6) |
+| CA-T155 | An order that ends after its run; one that was read by a run that ended well, or not; a new process in between | posted once in the thread; not posted, or posted; the same `client_msg_id` (19.6) |
+| CA-T156 | `wait`, follow-up, stop, a refused order, a person's stop of the run, no place for the record | answers at an end, also one just before it, a message or the limit; only the orders of that run are stopped; nothing is ordered without a record (19.6) |
+| CA-T157 | `check` with a service that is ready, missing, silent, blocked or full | one line with the one reason (19.6) |
+| CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; without the key as before (19.6) |
+| CA-T159 | A script with CRLF in a further repository, the main one with `text` and `eol` attributes; a rebuilt machine | the same bytes after `git am --keep-cr` and after `restore` (18.7) |
+| CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
 
 ## 14. Tickets
 
@@ -698,6 +712,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-18 | accounts, sessions, log, wishes and the report on the server (17) | built |
 | CA-19 | area Cloud in the apps: overview, sessions, the switch (21.1 to 21.3, 21.5) | built |
 | CA-20 | area Cloud in the apps: accounts, projects, monitoring, settings, log (21.3 to 21.7) | built |
+| CA-21 | the tools of Hermes (19.6), further repositories and folders in an order (18.7, 20.3) | built against the pinned Hermes and a fake service; no real cloud session |
 | CA-25 | the accounts in the menu bar and the notification area (21.9) | built; "Make active" is refused as long as another program on the host switches the login (20.9) |
 
 The first live proof tried the client layer alone, the second and the third the whole service: in the
@@ -1074,6 +1089,7 @@ each, because every session can read all of its work repository.
 |---|---|---|
 | `base/<order>` | host | the commit the work starts from, with its history |
 | `input/<order>` | host | the files of the order |
+| `other/<order>/<name>` | host | the ordered commit of a further repository, with its history (18.7) |
 | `stop/<order>` | host | nothing; that it exists is the stop |
 | `work/<order>/claim` | session | the claim (18.4) |
 | `work/<order>/wip/<commit>` | session | unfinished work |
@@ -1125,9 +1141,10 @@ Work of a session is restored below `repo/` and imported as objects, so a return
 `.bothy/` or `CLAUDE.md` never becomes a part of it, not even when the next order starts from that
 result; it is named for the owner (18.5).
 
-The rules tell the session three facts of its machine: Docker is installed but not started, what it
-started may have ended after a pause while its files are kept, and a change to workflow files cannot
-be pushed with its token. Such a change comes back as a patch in `bothy-workflows.patch`, which the
+The rules tell the session what was measured on its machine: how Docker is started, that what it
+started may have ended after a pause while its files are kept, what builds, molecule and packages
+need behind the network list, and how to go on after a refusal of the network. A change to workflow
+files cannot be pushed with its token. Such a change comes back as a patch in `bothy-workflows.patch`, which the
 import names for the owner.
 
 They also say that the order stays open while a command runs in the background or a wake-up is
@@ -1136,7 +1153,8 @@ allowed.
 
 The report of an order is handed over as a commit, so the rules ask for that one also when the order
 says to make no commits. The settings switch off the link to the session that the client adds to
-commit messages (`attribution.sessionUrl`), and the rules forbid it too.
+commit messages (`attribution.sessionUrl`), and the rules forbid it too. Neither is proven with a real
+session, so the import looks for such links as well (18.5).
 
 The service starts no session from a folder without the deny rules, the guard before every tool or
 the tool itself, as after an update between preparation and launch: the order is then prepared again.
@@ -1230,11 +1248,32 @@ a result. Unless the session's own transcript names it, any session could have w
 
 ### 18.6 Clean-up
 
-When an order ends, its `base/` and `input/` branches and its launch folder are deleted. Its `work/`
-and `stop/` branches, the imported results and the record of the order go when they are no longer
-needed, which is `cloud.order_retention` after the end (20.1). A machine that is rebuilt after the
-first step can go on only once the branches were pushed again, which a follow-up does (20.6).
-Whether the hosting service still hands out a deleted commit by its ID is not known.
+When an order ends, its `base/`, `input/` and `other/` branches and its launch folder are deleted.
+Its `work/` and `stop/` branches, the imported results and the record of the order go when they are
+no longer needed, which is `cloud.order_retention` after the end (20.1). A machine that is rebuilt
+after the first step can go on only once the branches were pushed again, which a follow-up does
+(20.6). Whether the hosting service still hands out a deleted commit by its ID is not known.
+
+### 18.7 Further repositories
+
+An order has one main repository and at most three further ones (`others`, 20.2), each at its own
+commit. They are fetched, scanned and pushed like the base, and the session finds each one in
+`others/<name>/` beside `repo/`. A finding of the scan has that folder in front of its path.
+
+A session may commit there as well. `finish` puts all commits of a further repository since its base
+into one file `bothy-others/<name>.patch` of the main repository, in the form that `git am` reads,
+and commits it with the result. So there is still **one** commit to check and to take over, and the
+patch files are among the paths named for the owner (18.5). The attributes of the main repository
+do not touch these files: they keep the line ends of the further one, and `git am` needs
+`--keep-cr`, as `result` prints it. `finish` refuses open files, a history
+that does not follow the base, and a merge, which such a file cannot hold.
+
+What this does not do:
+
+- Only `repo/` is saved at the end of a turn. Commits in a further repository are lost with the
+  machine until the session has finished once. After that, `restore` applies the patch again.
+- The search for secrets reads a patch as text. It cannot see into the packed form of a binary file.
+- Nothing is applied on the host. The caller does that on a branch of his choice.
 
 ## 19. The tool of the runner's sessions
 
@@ -1274,7 +1313,8 @@ the Bothy server for the run itself (20.3).
 - **Refused.** The answer to a refused `start_agent` names the code and the line `local: <reason>`
   that lets a local agent do the work instead (19.4).
 - **A commit is fetched, not checked out.** For a branch, `result` names the commit, the
-  `git fetch` from the local bare repository, the `git diff` for the review and the changed paths
+  `git fetch` from the local bare repository into a branch of its own (`cloud/<order>-<commit>`),
+  the `git diff` for the review, for each further repository the `git am` of its patch (18.7) and the changed paths
   that steer agents or automation (20.2). A commit that was not taken over is named as not usable.
   Nothing is fetched, checked out or run by itself.
 
@@ -1368,6 +1408,52 @@ The check stands in the one way every follow-up takes, but no run of this runner
 session before it can work in the cloud. The runner builds no cards, so it passes no interaction on.
 A follow-up into a session on this host asks for nothing.
 
+### 19.6 The tools of Hermes
+
+With `hermes_adapter.cloud_state_dir` the Hermes adapter offers the same operations as Hermes tools
+of the toolset `bothy_cloud`. Texts, schemas, the search for an unknown outcome and the data block
+around a foreign text are one code with 19.1 (`bothy_sdk.cloud`), and so is the hand-over of a
+result (`bothy_sdk.cloud_desk`).
+
+| Hermes tool | Operation of 20.2 |
+|---|---|
+| `bothy_cloud_start` | `start_agent` |
+| `bothy_cloud_send` | `send` |
+| `bothy_cloud_status` | `status`; without an order `list`; with `wait` it answers when an open order of the thread has ended, or at once when one that this run gave or wrote to has ended without being told |
+| `bothy_cloud_result` | `result` |
+| `bothy_cloud_stop` | `cancel` |
+
+**Only for a profile that the owner alone uses.** The orders run on the owner's subscription, and a
+Hermes profile has one memory and one set of rights for everybody who writes to it. The setting is
+one key of one profile; without it Hermes offers none of the tools and the adapter does nothing of
+this section.
+
+- **Whose call.** Run, thread and person come from the open run of the session that calls, never
+  from an argument. A call is refused with one sentence unless all of this holds: Hermes' session
+  is the thread's own on this platform (so no subagent, no cron job and no session of another
+  platform), the run is open, its billing mode is `personal`, and its holder started it with a
+  message of their own. A run of a skill command has no such message and is refused as well, and so
+  is a team run. The service then asks the server once more (20.3).
+- **Which repositories.** The allowed list of the service (20.7), as for the runner. The adapter has
+  no list of its own. The refusal of an unknown name lists those that are allowed.
+- **Never in the way.** One request takes at most 30 seconds, one `wait` five minutes. A wait also
+  ends when the run is stopped or a person writes. A service that is missing or older is answered
+  with a sentence.
+- **The end of an order.** An open order does not hold the run, since Hermes starts no turn for it.
+  While a run is open the session waits with `bothy_cloud_status` and reads with
+  `bothy_cloud_result`. A result that a run read counts as handed over when that run ends
+  `completed`. Every other one is posted once in the thread as a message of the agent, as in 19.2,
+  as soon as no run of this kind is open there, also after a restart of the gateway or of the
+  service. The message starts no run: the agent goes on when the owner writes again.
+- **Stop.** When a person stops a run, the open orders that this run gave are stopped too. Orders of
+  earlier runs go on.
+- **Check.** `check` of the adapter has one line, `cloud agents: ready` or `cloud agents: not ready:`
+  with the first thing that is missing.
+
+The section `## Cloud agents` joins the rules of each turn (09 17.6). It says how to use the tools,
+not that they must be used; the owner says that in the profile. There is no hook as in 19.4: a local
+subagent of Hermes is never refused.
+
 ## 20. The service
 
 ### 20.1 Orders on disk
@@ -1395,8 +1481,8 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 
 | `op` | Members | Answer |
 |---|---|---|
-| `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths) | the order at once |
-| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) |
+| `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once |
+| `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) and `others` (the further repositories with their commits) |
 | `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `session_links` and `session_files` (commits and changed files that link a cloud session), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
@@ -1434,15 +1520,38 @@ environment.
    orders without end. The refusal `run_limit` tells the session so, and that the next message of the
    owner begins a new run; the owner reads it once per run in the log (20.8).
 4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
-   order is taken, since both may change before the launch.
-5. **No secret.** Every member of every request is searched for the known forms of secrets before the
+   order is taken, since both may change before the launch. The same holds for `others`. A commit
+   that was never pushed is fine, as long as the configured local repository holds it.
+5. **Repositories of the configuration.** Every other name is refused with `unknown_repository`, and
+   the sentence names those that are allowed.
+6. **No login and no packed file among the files.** A path can name a file or a whole folder, which
+   goes along under its own name. These never go: logins and keys, everything below folders such as
+   `.ssh`, below `.hermes` everything but plain texts, and packed files and bundles, since nobody
+   can look for secrets in them. Whether a file is a login or a key says its name, in this order:
+   - What a second copy adds is taken off: `~`, a number, `.bak`, `.old`, `.orig`, `.save`, `.copy`
+     and `.backup`, also with a date.
+   - Source code, documents and pictures may go, by their ending: `auth.py`, `token_test.go`,
+     `secrets.tf`, `auth.md`. A word in such a name says what the file is about.
+   - Of all other files, also data, settings, plain text and names without an ending, those stay
+     that have the ending of a key anywhere (`server.key.production`), one of the words `auth`,
+     `oauth`, `creds` or `env`, or anywhere in the name `credential`, `secret`, `token`, `passw`,
+     `passphrase`, `api key`, `kubeconfig`, `netrc`, `npmrc`, `pypirc`, `pgpass` or `id_rsa` and its
+     kind. So `client_secret.json` and `settings.env.local` stay, and `environment.yaml` goes. A
+     harmless file may stay as well; it is in the list.
+
+   Of a repository only commits go (18), never open files, so this rule is not needed there. Named
+   directly, such a file refuses the order (`bad_file`). In a folder it is left out, like links and
+   hidden files, and the session reads the list in `input/left-out.txt`; `.git` is left out without
+   a word. Links are never followed. The content is searched for secrets too (7).
+7. **No secret.** Every member of every request is searched for the known forms of secrets before the
    operation begins, at one place and however deep a text lies in it, so that a new member is checked
-   without more work. The copied files of an order and their names are searched before it is stored.
-   The refusal `secret_in_request` names the member or the file and the kind, never the value;
-   nothing is stored, logged or sent. It covers the text of an order, its title, which the client
-   gets as an argument, and follow-ups, also to an ended order. What the service sends later is a
-   text that was checked here, such as the order once more on another account, or a fixed sentence of its
-   own, such as the request to come to an end. A form that is not known is not found.
+   without more work. The copied files of an order, those of its folders too, and their names are
+   searched before it is stored. The refusal `secret_in_request` names the member or the file and the
+   kind, never the value; nothing is stored, logged or sent. It covers the text of an order, its
+   title, which the client gets as an argument, and follow-ups, also to an ended order. What the
+   service sends later is a text that was checked here, such as the order once more on another
+   account, or a fixed sentence of its own, such as the request to come to an end. A form that is not
+   known is not found.
 
 ### 20.4 Loop, places and time
 

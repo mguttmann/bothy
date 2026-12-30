@@ -22,6 +22,7 @@ installation.
 - Hermes-specific: docs/spec/09-agents.md section 17 (package, mapping of the
   `BasePlatformAdapter` methods, session per thread, `busy_input_mode`, flow of an invocation,
   access layers, reported mode, tool class).
+- Cloud agents: docs/spec/28-cloud-agents.md section 19.6, docs/decisions.d/CA-21.md.
 - Backend policy: docs/spec/10-backend-policy.md section 10.1.
 - Rulings: docs/decisions.d/M2-33.md (`D-M2-33-*`), docs/decisions.d/HERMES-COMPAT.md,
   docs/decisions.d/FEAT-hermes-mirror-sessions.md and
@@ -46,6 +47,7 @@ installation.
 | `src/bothy_hermes_adapter/mirror.py` | the mirror of sessions of other platforms into a forum (17.13), imported at the first such hook |
 | `src/bothy_hermes_adapter/reports.py` | reports without a run: targets, a new forum post or the main thread, cron deliveries into the collect channel, the standalone sender (17.9) |
 | `src/bothy_hermes_adapter/jobs.py`, `stages.py` | external jobs and stage files a tool call registers (17.12 points 8 and 9); standard library only |
+| `src/bothy_hermes_adapter/computer.py`, `cloud.py` | the tools for a desktop (27 10.6) and for agents in the cloud (28 19.6), with their schemas in `computer_tools.json` and `cloud_tools.json` |
 | `src/bothy_hermes_adapter/live_box.py`, `cards.py`, `store.py`, `heartbeat.py` | live box, cards, resolved callbacks and thread sessions, heartbeat |
 | `src/bothy_hermes_adapter/config.py`, `defaults.py` | the configuration from `PlatformConfig.extra` and its defaults |
 | `src/bothy_hermes_adapter/installer.py`, `__main__.py` | the installer |
@@ -133,7 +135,8 @@ unknown or invalid `hermes_adapter.*` key), the server URL is `http` off the loo
 token file is missing, empty or open to group or others, the DPoP key does not load, a dependency
 Hermes ships lies outside the SDK's version range, or Hermes' `thread_sessions_per_user` is on
 (the adapter needs one Hermes session per thread, 09 17.4). Run it as the user of the gateway,
-whose rights decide the file checks. With any reason it exits with `1`. The output names no path
+whose rights decide the file checks. With `hermes_adapter.cloud_state_dir` there is one more line,
+`cloud agents: ready` or `cloud agents: not ready: <reason>`; it does not change the exit status. With any reason it exits with `1`. The output names no path
 or other value.
 
 ## Commands
@@ -415,7 +418,8 @@ connects), `hermes_adapter.turn_check_interval` (`30s`, how often a wait for the
 looks whether Hermes still processes the session; idle twice in a row fails the turn),
 `hermes_adapter.mode_check_timeout` (`30s`, the longest determination of the mode, after which
 it counts as unknown), `hermes_adapter.mirror_channel` and `hermes_adapter.mirror_platforms` (the session mirror, off
-by default, set by hand), the computer keys (off by default, set by hand, see "Computer use"), and the SDK keys
+by default, set by hand), the computer keys (off by default, set by hand, see "Computer use"), `hermes_adapter.cloud_state_dir` (off by default,
+set by hand, see "Cloud agents"), and the SDK keys
 `adapter.invocation_token_leeway`, `adapter.jwks_refresh_min_interval`, `sdk.http_timeout`,
 `sdk.retry_max_attempts`, `sdk.retry_backoff_base`, `sdk.retry_backoff_cap`. The adapter never
 reads the process environment.
@@ -434,6 +438,50 @@ binding and ends it with the run. Further keys: `hermes_adapter.computer_request
 MCP server trusts beside the system roots). Set the keys by hand in the platform section and
 restart the gateway. Not covered: removing screenshots from the memory of the thread's Hermes
 session before its next run, and the tools show (and refuse) on the profile's other platforms.
+
+## Cloud agents
+
+With `hermes_adapter.cloud_state_dir` (the absolute path of the state folder of the cloud service,
+its `cloud.state_dir`) the agent can order work in cloud sessions of the owner, instead of local
+subagents: `bothy_cloud_start`, `_send`, `_status`, `_result` and `_stop`
+(docs/spec/28-cloud-agents.md 19.6). An order names a repository of the service's configuration at a
+branch or commit, up to three further repositories, and files or folders to send along. Without the
+key nothing changes for a profile. With it the adapter reports the tool class `host`, also for a
+profile that reported `chat` before: only an owner can start its runs then.
+
+**Set it only in a profile that the owner alone uses.** The orders run on the owner's subscription.
+The profile must be in billing mode `personal`, and only a run that its holder started with a message
+of their own can call the tools. A cron job, a subagent, a skill command and a team run cannot.
+
+Steps for a test profile:
+
+1. Stop the gateway of the profile and install this version of the adapter (`ops/install-profile`).
+   Settings made by hand stay.
+2. In `gateway.platforms.<platform key>.extra` set `hermes_adapter.cloud_state_dir`. The gateway must
+   run as the user of the service, since the socket is open to that user alone.
+3. Run `check` (see "Checking an install"). It must print `cloud agents: ready`; otherwise it names
+   what is missing.
+4. Start the gateway.
+5. In a chat, ask for a small report on a repository of the service. The agent names the order; the
+   report comes as an answer, or as a message `Cloud order ... ended` when the run ended first.
+
+To take it back, remove the key and restart the gateway. Do it also before a rollback to a version
+without these tools: that one refuses a key it does not know, and the profile would not connect.
+Orders that are open go on in the service; their results are then not posted.
+
+The adapter adds a section on how to use the tools to each turn. That development work has to go
+there is the owner's rule; a text for the profile (Hermes' `SOUL.md`, or a channel prompt):
+
+```text
+Development work (code, audits, reviews, tests, builds) runs in the cloud: order it with
+bothy_cloud_start instead of delegate_task, one order per piece of work, and do not compute it on
+this computer. Give the goal, the whole context, the repository with its branch or commit, and the
+paths of the material to read. Check every report and diff yourself. Push, pull requests, CI and
+checks against real systems stay with you. If a tool answers that the cloud is not available, say so
+and ask before you do the work here.
+```
+
+An end after the run posts a message and starts no new turn: write to the agent to go on.
 
 ## Billing mode
 
@@ -579,6 +627,9 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
   `tests/unit/test_profile_ops.py` (switch, doctor, rollback and log check on throwaway profiles).
   Not proven: the switch on a real profile and a turn through a restarted production gateway
   (no command sends a message, D-HERMES-FAST-UPDATE-7).
+- Cloud agents: `tests/unit/test_cloud.py` and, with the pinned Hermes and a fake service,
+  `tests/fake_hermes/test_cloud.py`. `hermes-compat` runs that file unchanged against a new Hermes
+  release. Not proven: an order through a real cloud service, and how well a real model writes one.
 - The recording of M2-32 has no scenario for files and voice: Hermes' calls are proven by the
   Fake-Hermes tests against the same pin (D-HERMES-MEDIA-5).
 - Not proven: the newest Hermes release (`pytest --hermes-version=latest`, or

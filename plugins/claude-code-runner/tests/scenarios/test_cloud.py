@@ -21,7 +21,7 @@ from uuid import UUID
 
 import pytest
 from bothy_sdk.testing._patience import PATIENCE
-from fake_cloud import FakeCloud
+from bothy_sdk.testing.fake_cloud import FakeCloud
 
 from claude_code_runner.app import Runner
 from claude_code_runner.cloudorders import CLOUD_PROMPT
