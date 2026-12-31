@@ -145,6 +145,31 @@ async def test_the_withheld_final_text_of_a_completion_turn_arrives_once(
     assert [m["content_md"] for m in r.fake.messages] == ["Started a team.", text]
 
 
+async def test_the_unsent_final_text_of_a_followup_turn_is_posted(tmp_path: Path) -> None:
+    """The safety net of D-ADAPTER-INTERIM-3 also covers a follow-up's own turn."""
+    first = _starting(TEAM)
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        if len(rt.turns) == 1:
+            outcome: TurnOutcome = await first(turn, rt)
+            return outcome
+        rt.events.on_turn_started(turn.thread_id)
+        rt.events.on_model_reply(turn.thread_id, 0, "Half of it.")
+        rt.events.on_final_text(turn.thread_id, "Half of it.")
+        rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    rt = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=rt, **FAST) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: r.fake.messages, "the first answer")
+        await r.fake.deliver_followup(triggered.run_id, "How far is the team?")
+        await r.until(lambda: len(r.fake.messages) == 2, "the answer to the follow-up")
+        rt.finish_background(triggered.thread_id, "deleg_1")
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+    assert [m["content_md"] for m in r.fake.messages] == ["Started a team.", "Half of it."]
+
+
 async def test_completion_turn_runs_inside_the_run(tmp_path: Path) -> None:
     rt = FakeRuntime(script=_starting(TEAM))
     async with rig(tmp_path, runtime=rt, **FAST) as r:

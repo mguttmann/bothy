@@ -393,8 +393,10 @@ class _Turn:
     # latter is posted by the adapter (`_post_final`, D-ADAPTER-INTERIM-3).
     final_text: str | None = None
     final_at: float = 0.0
-    # Whether Hermes passed on an answer or a file since it named that text (`_unsent_final`).
+    # Whether Hermes passed on an answer or a file since it named that text (`_unsent_final`), and
+    # how many answers it had sent before (`_has_final`).
     passed_on: bool = False
+    sent_before: int = 0
     withheld: set[str] = field(default_factory=set)
     sent: list[tuple[str, str, int]] = field(default_factory=list)
     # The follow-ups of a person that Hermes read, counted: the newest one, the newest one that
@@ -2781,27 +2783,28 @@ class HermesHandler(AgentHandler):
     async def _unsent_final(self, turn: _Turn) -> None:
         """Post the final text of a turn of the adapter that ended well without any send of it.
 
-        A safety net without a known cause: Hermes named the text and passed on nothing since,
-        neither an answer nor a file, and no answer of the turn holds it (D-ADAPTER-INTERIM-3).
+        A safety net: Hermes named the text and passed on nothing since, neither an answer nor a
+        file, and no answer of the turn is it. Known for a very short text (D-ADAPTER-INTERIM-3).
         """
         final = _words(turn.final_text or "")
-        if turn.passed_on or not final or turn.abort_reason is not None or turn.dropped:
-            return
-        if any(final in body for body, _, _ in turn.sent):
+        gone = turn.abort_reason is not None or turn.dropped
+        had = turn.passed_on or _has_final(turn, final)
+        if not final or gone or had:
             return
         text = (self.runtime.visible_text(turn.final_text or "") or "").strip()
         if text:
-            _LOG.warning(
-                "run %s: final text posted by the adapter code=final_not_sent", turn.run_id
-            )
             await self._post_answer(turn, text, None)
+            if turn.passed_on:  # the outbox has it: neither a repetition nor a failed attempt
+                _LOG.warning(
+                    "run %s: final text posted by the adapter code=final_not_sent", turn.run_id
+                )
 
     def _missing_final(self, turn: _Turn) -> str | None:
         """Hermes' final text if it was withheld as progress and no answer holds it since."""
         final = _words(turn.final_text or "")
         if turn.abort_reason is not None or turn.dropped or final not in turn.withheld:
             return None
-        if any(final in body and question >= turn.owed for body, _, question in turn.sent):
+        if _has_final(turn, final):
             return None
         clean = self.runtime.visible_text(turn.final_text or "")
         return (clean or "").strip() or None  # never a text that cannot be cleaned (D-HAF-9)
@@ -2839,7 +2842,8 @@ class HermesHandler(AgentHandler):
     async def _post_said(self, turn: _Turn, said: _Said) -> None:
         """One message of the run in front of its final answer (D-HAF-2, D-HAF-3).
 
-        It mentions nobody, so it hands nothing on (09 3.9.4), and quotes nothing. Its
+        It mentions nobody, so it hands nothing on (09 3.9.4), unless it is the answer of a turn
+        that ended (`on_turn_started`), and quotes nothing. Its
         ``client_msg_id`` is stored in the outbox before the first send: when the outcome is not
         known, the same message goes out again, never a second one.
         """
@@ -2861,7 +2865,10 @@ class HermesHandler(AgentHandler):
                 (
                     t
                     for t in turn.said
-                    if t.answer and t.question == said.question and _same(t.text, said.text)
+                    if t is not said
+                    and t.answer
+                    and t.question == said.question
+                    and _same(t.text, said.text)
                 ),
                 None,
             )
@@ -2870,7 +2877,7 @@ class HermesHandler(AgentHandler):
                 said.client_msg_id = twin.client_msg_id
                 self._settled(turn, said, twin.state)
                 return
-            text = _MENTION.sub("", said.text)
+            text = said.text if said.answer else _MENTION.sub("", said.text)
             try:
                 if state is None:
                     await self.store.put_answer(turn.thread_id, said.text)
@@ -3402,9 +3409,9 @@ class HermesHandler(AgentHandler):
         turn.hermes_ran = True
         _close_followup(turn)
         missing = self._missing_final(turn)
-        if missing is not None:
+        if missing is not None and _repeats(turn, self._as_sent(missing)) is None:
             # The turn before ended with a text nobody got, and Hermes runs the next one already.
-            self._say(turn, _Said(missing, turn.owed))
+            self._say(turn, _Said(missing, turn.owed, answer=True))
         turn.final_text, turn.passed_on = None, False
         turn.withheld.clear()
         turn.sent.clear()
@@ -3434,7 +3441,7 @@ class HermesHandler(AgentHandler):
         turn = self._turns.get(thread_id)
         if turn is not None and not turn.dropped and not turn.waiting:
             turn.final_text = self._as_sent(text)
-            turn.passed_on = False
+            turn.passed_on, turn.sent_before = False, len(turn.sent)
             turn.final_at = time.monotonic()
 
     def on_turn_ended(self, thread_id: UUID, *, failed: bool = False) -> None:
@@ -3582,6 +3589,18 @@ def _is_final(turn: _Turn, text: str) -> bool:
     if not turn.final_reply:
         return False
     return _same(text, turn.reply_text) if turn.reply_text else not turn.hermes_open
+
+
+def _has_final(turn: _Turn, final: str) -> bool:
+    """Whether an answer of the turn is the named final text, given in `_words` form.
+
+    Only an answer sent after Hermes named the text may hold more than it (a footer); the words
+    inside an earlier answer are not this one.
+    """
+    return any(
+        question >= turn.owed and (final == body or (n >= turn.sent_before and final in body))
+        for n, (body, _, question) in enumerate(turn.sent)
+    )
 
 
 def _repeats(turn: _Turn, text: str) -> _Said | None:

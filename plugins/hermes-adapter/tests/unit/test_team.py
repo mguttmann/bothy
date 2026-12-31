@@ -416,6 +416,28 @@ async def test_the_answer_hands_over_by_its_mention(tmp_path: Path) -> None:
     assert answer["run_id"] == str(triggered.run_id)
 
 
+async def test_a_withheld_answer_hands_over_before_a_queued_turn(tmp_path: Path) -> None:
+    """D-ADAPTER-INTERIM-3: the adapter posts it, but it is the turn's answer like any other."""
+    text = "Tests pass. @dev please deploy."
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, text)
+        assert events.on_interim(thread, text, marked=False)
+        events.on_model_reply(thread, 0, "NO_REPLY")
+        events.on_final_text(thread, text)
+        events.on_turn_ended(thread)
+        events.on_turn_started(thread)
+        await events.on_answer(thread, "Next.", None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [m["content_md"] for m in r.fake.messages[-2:]] == [text, "Next."]
+
+
 @pytest.mark.parametrize("finalized", [True, False])
 async def test_a_streamed_answer_goes_out_once_as_written(tmp_path: Path, finalized: bool) -> None:
     """Hermes' edit transport sends a preview with its cursor and edits it to the end; the

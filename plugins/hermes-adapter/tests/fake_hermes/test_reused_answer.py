@@ -8,12 +8,25 @@ then ends the turn with the earlier text, and counts it as delivered when it was
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
 from fake_hermes_kit import HermesRig, HermesWorld, gateway_log, hermes_rig
-from followup_kit import REPLY, STREAMING, TODO, followup_profile, texts, until
+from followup_kit import (
+    FINAL,
+    FIRST,
+    QUESTION,
+    REPLY,
+    STREAMING,
+    TODO,
+    delivered,
+    followup_profile,
+    message_call,
+    texts,
+    until,
+)
 from hermes_harness.fake_model import ScriptTurn
 
 pytestmark = pytest.mark.anyio
@@ -76,3 +89,51 @@ async def test_a_summary_at_the_iteration_limit_arrives_once(world: HermesWorld,
     script = [_BESIDE, ScriptTurn(tool_calls=(TODO,)), _last(REPLY)]
     async with hermes_rig(world, script, profile=profile, texts=[ASK], tool_class="host") as rig:
         await _answered_once(rig)
+
+
+def _held(text: str) -> ScriptTurn:
+    return ScriptTurn(text=(text,), hold="last", paced=True)
+
+
+# The person has the text from the adapter itself, before Hermes names it as the turn's end.
+HAS_IT: dict[str, list[ScriptTurn]] = {
+    "followup-no-reply": [FIRST, _BESIDE, _held("NO_REPLY")],
+    "followup-same-words": [FIRST, _BESIDE, _held(REPLY)],
+    "message-tool": [ScriptTurn(tool_calls=(message_call(REPLY),)), _BESIDE, _held("NO_REPLY")],
+}
+
+
+@pytest.mark.parametrize("case", list(HAS_IT))
+@pytest.mark.parametrize("rig", list(STREAMING), indirect=True)
+async def test_an_answer_the_person_has_is_not_repeated_before_a_queued_turn(
+    rig: HermesRig, case: str
+) -> None:
+    """The person writes while the last reply is written: Hermes runs that text as a next turn in
+    the same processing, and the turn before ends with a text the adapter posted already."""
+    rig.play([*HAS_IT[case], _last(FINAL)])
+    triggered = await rig.fake.trigger(ASK, session_mode="new")
+    for latch in ("first", "last")[case == "message-tool" :]:
+        await asyncio.to_thread(rig.model.wait_held, latch)
+        message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+        await until(rig, lambda m=message: delivered(rig, m), "the steered follow-up")
+        rig.model.release(latch)
+    await until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+    assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+    assert texts(rig) == [REPLY, FINAL], gateway_log(rig)
+
+
+@pytest.mark.parametrize("answer", ["OK", SHORT], ids=["ok", "done"])
+@pytest.mark.parametrize("rig", list(STREAMING), indirect=True)
+async def test_a_short_answer_that_is_part_of_an_earlier_one_arrives(
+    rig: HermesRig, answer: str, request: pytest.FixtureRequest
+) -> None:
+    """Hermes streams a text that only announces work and lets the model go on. Not streamed, it
+    marks the text as interim, so that one is no message."""
+    earlier = "The build is OK so far, nothing Done. yet. I'll now check the log."
+    beside = ScriptTurn(text=(answer,), tool_calls=(TODO,), paced=True)
+    rig.play([_last(earlier), beside, _last("NO_REPLY")])
+    triggered = await rig.fake.trigger(ASK, session_mode="new")
+    await until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+    assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+    streamed = request.node.callspec.params["rig"] != "commentary"
+    assert texts(rig) == [*[earlier] * streamed, answer], gateway_log(rig)
