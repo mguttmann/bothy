@@ -3535,12 +3535,15 @@ class RunTurn:
     async def _restart_transcribing(self) -> None:
         """No CLI ran for the run: started over after the launch check (18.19.6).
 
-        A stop that came first ends it cancelled; the launch check would return without a finish.
+        A stop that came first ends it cancelled; the launch check returns without a finish then.
         """
         if self._stop_requested():
             await self._finish_cancelled()
             return
-        if not await self._launch_check() or not await self._precheck_again():
+        if not await self._launch_check():
+            await self._stopped_unchecked()
+            return
+        if not await self._precheck_again():
             return
         self.launch_checked = True  # the check of this start counts for its first launch
         await self._reload_context()

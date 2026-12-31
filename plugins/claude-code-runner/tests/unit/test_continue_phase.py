@@ -19,15 +19,19 @@ from claude_code_runner.runturn import RunTurn
 pytestmark = pytest.mark.anyio
 
 
-def _turn(stop_reason: str | None, calls: list[str]) -> RunTurn:
+def _turn(stop_reason: str | None, calls: list[str], during: str | None = None) -> RunTurn:
     turn = RunTurn.__new__(RunTurn)
     turn.stop_reason = stop_reason
+    turn.ledger = TurnLedger.begin("turn", 0)
+    turn.server_ended = False
+    turn.left_for_next = False
 
     async def finish_cancelled() -> None:
         calls.append("finish_cancelled")
 
     async def launch_check() -> bool:
         calls.append("launch_check")
+        turn.stop_reason = during
         return False
 
     turn._finish_cancelled = finish_cancelled  # type: ignore[method-assign]
@@ -46,6 +50,22 @@ async def test_without_a_stop_the_transcribing_run_waits_for_the_launch_check() 
     calls: list[str] = []
     await _turn(None, calls)._continue_phase("transcribing", {})
     assert calls == ["launch_check"]
+
+
+@pytest.mark.parametrize(
+    ("reason", "calls_after", "left"),
+    [("user_cancelled", ["finish_cancelled"], False), ("adapter_stopped", [], True)],
+)
+async def test_a_stop_during_the_launch_check_leaves_no_transcribing_run_without_an_end(
+    reason: str, calls_after: list[str], left: bool
+) -> None:
+    # The check cannot reach the server and returns without a finish: the owner's stop ends the
+    # run here, a stop of the runner keeps the record for the next one.
+    calls: list[str] = []
+    turn = _turn(None, calls, during=reason)
+    await turn._continue_phase("transcribing", {})
+    assert calls == ["launch_check", *calls_after]
+    assert turn.left_for_next is left
 
 
 def _replaying_turn() -> RunTurn:

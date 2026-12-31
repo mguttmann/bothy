@@ -5305,7 +5305,8 @@ ends the run `interrupted`. The end of an adopted turn is classified without a r
 process is started for an adopted run (R-AG-17), except that a run whose turn ended well and that
 waits for a cloud order resumes its session for the end of that order (28 19.2), after
 `run.launch.check` (R-AG-48). An orderly stop of the runner stops an
-adopted background turn like an own one (18.6).
+adopted background turn like an own one (18.6); only a run whose launch check cannot
+reach the server then is left to the next runner, which ends it (28 19.2).
 
 ### 18.10 File rules for reply attachments
 
