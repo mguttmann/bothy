@@ -113,9 +113,12 @@ def test_turn_record(tmp_path: Path) -> None:
     # The record carries its format (issue 1238).
     assert json.loads(path.read_text()) == {"run_id": RUN, "pid": 1, "format": STATE_FORMAT}
     assert path.stat().st_mode & 0o777 == 0o600
+    lines = path.with_suffix(".lines")
+    lines.write_text("{}\n")
     remove_turn_record(path)
     remove_turn_record(path)
     assert not path.exists()
+    assert not lines.exists()  # the input lines of the run go with its record
 
 
 async def _until_line(turn: Turn, text: str) -> None:

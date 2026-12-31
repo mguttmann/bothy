@@ -1336,16 +1336,17 @@ the Bothy server for the run itself (20.3).
   `send` on, before the first look at the service. While the service does not answer, the run is
   held for `runner.cloud_service_wait` at the longest.
 - **Session gone.** An idle session can go away while its run waits: Claude Code retires an idle
-  background session after about an hour, and a process can be killed. When the last turn had ended
-  well, the run does not end with it. It waits without a process, within the same bounds, and stays
-  in `active_runs`. The line of an ended order, or a follow-up, is recorded as input, and the runner
-  then resumes the same session in the same run with what is recorded, behind the checks of every
-  start. The line keeps its `uuid`. A stop ends the wait like a stop between two turns. When the
-  resume is refused, or the runner stops in order, the run ends and the thread gets the result; a
-  runner that stops while its launch check cannot reach the server leaves that end to the next one. A
-  next runner takes the wait over ([09](09-agents.md) 18.9); in print mode only with
-  `runner.turn_handover`, without it the run is finished and the thread gets the result
-  ([ruling](../decisions.d/FIX-RUNNER-CLOUD-RESUME.md)).
+  background session, and a process can be killed. When the last turn had ended well, the run does
+  not end with it. It waits without a process, within the same bounds, and stays in `active_runs`.
+  The line of an ended order, or a follow-up, is recorded as input, and the runner then resumes the
+  same session in the same run with what is recorded, behind the checks of every start. The line
+  keeps its `uuid`. The text of such an input lies in the private file
+  `<runner.state_dir>/turns/<run_id>.lines` until the run ends, so a next runner gives it too. A
+  stop ends the wait like a stop between two turns. When the resume is refused, or the runner stops
+  in order, the run ends and the thread gets the result; a runner that stops while its launch check
+  cannot reach the server leaves that end to the next one. A next runner takes the wait over
+  ([09](09-agents.md) 18.9); in print mode only with `runner.turn_handover`, without it the run is
+  finished and the thread gets the result ([ruling](../decisions.d/FIX-RUNNER-CLOUD-RESUME.md)).
 - **One line.** When an order ends, the session gets one input line: the ID, the state and that the
   report is read with `result`. It holds no title and no text of the order or of its session. A line
   without an echo is written again once after `runner.followup_grace` while the session is idle, with

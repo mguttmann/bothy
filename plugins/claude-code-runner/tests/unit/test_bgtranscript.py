@@ -51,6 +51,7 @@ from claude_code_runner.livebox import LiveBox
 from claude_code_runner.livecost import PriceTable
 from claude_code_runner.ownercode import OwnerLines
 from claude_code_runner.processstate import ProcessState
+from claude_code_runner.usage import parse_model_usage
 
 from .test_livebox import Patch
 
@@ -1422,6 +1423,31 @@ def test_the_usage_without_totals_keeps_the_1_hour_cache_writes() -> None:
         usage.add({"type": "assistant", "message": inner})
     values = usage.model_usage(prices)["model-large"]
     assert (values.cache_creation, values.cache_creation_1h) == (1000, 400)
+
+
+def test_the_usage_without_totals_is_that_of_the_processes_that_wrote_none() -> None:
+    prices = PriceTable({("model-large", "input_mtok"): 3_000_000})
+    usage = PricedUsage()
+
+    def add(ident: str, tokens: int) -> None:
+        inner = {"id": ident, "model": "model-large", "usage": {"input_tokens": tokens}}
+        usage.add({"type": "assistant", "message": inner})
+
+    add("msg_1", 100)
+    usage.next_process(prices)  # the first process wrote no totals
+    add("msg_2", 1000)
+    assert usage.model_usage(prices)["model-large"].input_tokens == 1100
+    usage.covered()  # the second did: they hold its messages and not the first one's
+    values = usage.model_usage(prices)["model-large"]
+    assert (values.input_tokens, values.cost_usd) == (100, Decimal("0.0003"))
+    usage.next_process(prices)
+    add("msg_3", 7)
+    assert usage.model_usage(prices)["model-large"].input_tokens == 107
+    restored = PricedUsage()  # the next runner: the turn record holds the earlier processes
+    restored.earlier = parse_model_usage(
+        {"modelUsage": {m: u.to_json() for m, u in usage.earlier.items()}}
+    )
+    assert restored.model_usage(prices) == usage.earlier
 
 
 def test_a_turn_duration_right_after_an_api_error_ends_no_second_turn() -> None:

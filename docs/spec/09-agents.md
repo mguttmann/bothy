@@ -4999,10 +4999,11 @@ above, after the release (18.6). While the run works, `/cost` is priced from `me
 above. A session process that was killed hard writes no totals: the run then books what its
 `assistant` messages reported (with the 1-hour part of `message.usage.cache_creation`), priced
 with the start prices like the cost display, and logs
-`costs_priced_without_totals`. Not booked are the requests the CLI sends for a background session
-on its own account (a short summary for its agent view at every turn end and a check at the
-session's start); they use the small-model alias of the host user's Claude Code settings and are
-in no transcript.
+`costs_priced_without_totals`. In a run of several processes this holds for each process without
+totals, beside the difference of the totals the others wrote. Not booked are the requests the CLI
+sends for a background session on its own account (a short summary for its agent view at every turn
+end and a check at the session's start); they use the small-model alias of the host user's Claude
+Code settings and are in no transcript.
 
 ### 18.8 Done
 

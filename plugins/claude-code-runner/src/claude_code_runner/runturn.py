@@ -261,6 +261,7 @@ from claude_code_runner.turn import (
 from claude_code_runner.usage import (
     ModelUsage,
     UsageStore,
+    add_reports,
     claude_config_dir,
     context_windows,
     cost_reports,
@@ -1227,11 +1228,11 @@ class RunTurn:
     async def _await_orders(self) -> bool | None:
         """The process ended well: wait while the run still owes its session the end of an order.
 
-        A session can go away between two turns: Claude Code retires an idle background session
-        after about an hour, and a process can be killed. The run then goes on without a process
-        (28 19.2, FIX-RUNNER-CLOUD-RESUME). In the phase ``waiting`` the line of an ended order
-        and a follow-up are recorded as inputs of the next process instead of being written, and
-        the first of them ends the wait. The wait has the bounds of the hold (`CloudWatch.holds`).
+        A session can go away between two turns: Claude Code retires an idle background session,
+        and a process can be killed. The run then goes on without a process (28 19.2,
+        FIX-RUNNER-CLOUD-RESUME). In the phase ``waiting`` the line of an ended order and a
+        follow-up are stored as inputs of the next process instead of being written, and the first
+        of them ends the wait. The wait has the bounds of the hold (`CloudWatch.holds`).
 
         Returns:
             True when the session must be resumed with `retry_inputs`; False when nothing is owed
@@ -1246,7 +1247,6 @@ class RunTurn:
         self.login_waiting = True
         self.phase = "waiting"
         self._persist()
-        self._offer_held()
         saved_at = self.monotonic()
         while not (self._stop_requested() or self.server_ended or self.handle.patch.ended):
             async with self.write_lock:
@@ -1256,6 +1256,8 @@ class RunTurn:
                 if ready:
                     self.retry_inputs = inputs
                     self.phase = "starting"
+                else:
+                    self._offer_held()  # also one whose write to the gone session just failed
             if ready:
                 _log("cloud_wait_ended", inputs=len(inputs), **self.ids)
                 return True
@@ -1902,8 +1904,12 @@ class RunTurn:
         return True
 
     def _store_lines(self, inputs: Sequence[tuple[str, bytes]]) -> None:
-        """Keep input lines in the run's private lines file (a next runner writes them again)."""
-        if not self.handover or not inputs:
+        """Keep input lines in the run's private lines file (a next runner writes them again).
+
+        With the handover every line, else those taken in the phase ``waiting``: no session has
+        them yet, so nothing else holds their text (28 19.2).
+        """
+        if not (self.handover or self.phase == "waiting") or not inputs:
             return
         path = self.cfg.state_dir / "turns" / f"{self.handle.run_id}.lines"
         ensure_private_dir(path.parent)
@@ -2471,9 +2477,9 @@ class RunTurn:
             self.followups.add(message_id, line_uuid, line)
             self.lines[line_uuid] = line
             self._written(process, line_uuid)
+            self._store_lines([(line_uuid, line)])
             if self.handover:
                 # Recorded before it is written, marked written after its last byte (18.19.3).
-                self._store_lines([(line_uuid, line)])
                 self.input_write = {"uuid": line_uuid, "bytes": None}
             self._persist()
             written = process is None or await process.write_bytes(line)
@@ -3089,6 +3095,11 @@ class RunTurn:
                 # The runtime counts again: the old amounts are no longer in its sums.
                 remaining = 0
             reports, remaining = subtract_baseline(reports, remaining)
+        priced = self.bg_priced.model_usage(self._prices)
+        if priced:  # a background process of the run ended without its totals (18.7)
+            reports = add_reports(reports, cost_reports(priced))
+            if warn:
+                _warn("costs_priced_without_totals", models=len(priced), **self.ids)
         return reports, current, remaining
 
     def _usage(self) -> tuple[list[CostReport], RunMetrics | None]:
@@ -3317,6 +3328,8 @@ class RunTurn:
                 "unlisted": self._unlisted_stored(),
                 "owner_codes": self.owner_lines.codes,
             }
+            if self.bg_priced.earlier:
+                part["priced"] = {m: u.to_json() for m, u in self.bg_priced.earlier.items()}
             record.update(launch_mode="background", bg=part, run=self._run_part())
         elif self.handover:
             record.update(self._handover_part())
@@ -3411,8 +3424,8 @@ class RunTurn:
             if autonomous:
                 self.autonomous.add(line_uuid)
                 self.ps.flag_input(line_uuid, autonomous=True)
+            self._store_lines([(line_uuid, data)])
             if self.handover:
-                self._store_lines([(line_uuid, data)])
                 self.input_write = {"uuid": line_uuid, "bytes": None}
             self._persist()
             written = process is None or await process.write_bytes(data)
@@ -4067,6 +4080,7 @@ class RunTurn:
         for line_uuid, line in inputs:
             self.lines[line_uuid] = line
             self.ledger.written(line_uuid)
+        self.bg_priced.next_process(self._prices)
         self._bg_rest = list(inputs[1:])
         self._bg_cause = None
         # A new session process: only these lines are the runner's so far, and no request
@@ -4455,6 +4469,7 @@ class RunTurn:
                 await self._session_started(session)
         elif kind == "bg_totals":
             self.ledger.totals(message)
+            self.bg_priced.covered()
             self._settle_cost()
         elif kind == "assistant":
             self.bg_priced.add(message)
@@ -4824,6 +4839,10 @@ class RunTurn:
             self.phase = "closed"
             if alive:
                 self.phase = "open" if mapper.started else "starting"
+            if self.phase == "starting":  # `_session_started` writes what the prompt left over
+                prompt = self.bg_record.get("prompt_uuid")
+                rest = [u for u in self.ledger.unanswered() if u != prompt and u in self.lines]
+                self._bg_rest = [(u, self.lines[u]) for u in rest]
             self._persist()  # every adopter writes the record again
             resumed = self.bg_record.get("resume") is True
             attempt = _Attempt(resume=resumed, new_reference=not resumed)
@@ -4880,6 +4899,8 @@ class RunTurn:
         self._bg_unlisted = [-1] * unlisted
         codes = part.pop("owner_codes", None)
         self.owner_lines = OwnerLines(codes if isinstance(codes, list) else ())
+        self.bg_priced.earlier = parse_model_usage({"modelUsage": part.pop("priced", None)})
+        self.lines = self._load_lines()
         self.ledger = TurnLedger.from_record(record)
         self.title = str(record.get("title") or "")
         self.title_request = bool(record.get("title_request"))

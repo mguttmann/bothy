@@ -295,10 +295,11 @@ def write_turn_record(path: Path, record: Mapping[str, Any]) -> None:
 
 
 def remove_turn_record(path: Path) -> None:
-    """Remove the turn record once the run has ended.
+    """Remove the turn record once the run has ended, with its input lines beside it.
 
     Args:
         path: ``turns/<run>.json``.
     """
-    with contextlib.suppress(FileNotFoundError):
-        path.unlink()
+    for file in (path, path.with_suffix(".lines")):
+        with contextlib.suppress(FileNotFoundError):
+            file.unlink()

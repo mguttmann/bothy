@@ -33,7 +33,7 @@ from claude_code_runner.team import SILENT_REPLY, mentioned_handles
 
 from .conftest import BACKGROUND, LogLines, World
 from .test_bg_owner_codes import LEAD, listed, valid
-from .test_bg_sessions import events, followup_states, launches
+from .test_bg_sessions import events, finishes, followup_states, launches
 from .test_team import team_run
 
 pytestmark = pytest.mark.anyio
@@ -744,6 +744,7 @@ async def _retire(world: World, retire: Path) -> None:
     await _quiet()
 
 
+# CA-T162
 async def test_an_order_reopened_with_send_wakes_a_session_retired_meanwhile(
     bg_world: World, cloud: FakeCloud, logs: LogLines
 ) -> None:
@@ -804,6 +805,7 @@ async def _spawn(world: World, keys: dict[str, Any]) -> subprocess.Popen[bytes]:
     return process
 
 
+# CA-T162
 async def test_two_orders_that_end_together_each_come_once(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -821,6 +823,7 @@ async def test_two_orders_that_end_together_each_come_once(
     session.close()
 
 
+# CA-T162
 async def test_an_order_that_ends_while_the_next_process_starts_comes_once(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -844,6 +847,7 @@ async def test_an_order_that_ends_while_the_next_process_starts_comes_once(
     session.close()
 
 
+# CA-T162
 async def test_a_session_retired_twice_takes_the_owners_word_and_then_the_end(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -869,6 +873,7 @@ async def test_a_session_retired_twice_takes_the_owners_word_and_then_the_end(
     session.close()
 
 
+# CA-T162
 @pytest.mark.parametrize("accepted", [True, False], ids=["lost_in_the_socket", "refused"])
 async def test_a_follow_up_in_the_moment_the_session_goes_away_is_not_left(
     bg_world: World, cloud: FakeCloud, monkeypatch: pytest.MonkeyPatch, accepted: bool
@@ -895,6 +900,7 @@ async def test_a_follow_up_in_the_moment_the_session_goes_away_is_not_left(
     session.close()
 
 
+# CA-T162
 @pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
 async def test_a_killed_idle_process_is_replaced_at_the_end_of_the_order(
     bg_world: World, cloud: FakeCloud, mode: dict[str, Any]
@@ -946,6 +952,7 @@ async def test_a_session_with_a_background_task_is_not_retired_and_stays_as_befo
     session.close()
 
 
+# CA-T162
 # CA-T65
 @pytest.mark.parametrize("when", ["before", "after"])
 async def test_a_runner_killed_during_the_wait_leaves_the_wait_to_the_next(
@@ -1046,6 +1053,7 @@ async def test_a_stop_of_the_runner_ends_the_wait_and_the_result_is_posted_once(
     session.close()
 
 
+# CA-T162
 # CA-T68
 async def test_the_owners_stop_ends_the_wait_and_cancels_the_order(
     bg_world: World, cloud: FakeCloud
@@ -1080,6 +1088,7 @@ async def test_a_run_the_server_ends_during_the_wait_is_left(
     session.close()
 
 
+# CA-T162
 # CA-T66
 async def test_a_service_silent_for_too_long_ends_the_wait(
     bg_world: World, cloud: FakeCloud, logs: LogLines
@@ -1099,6 +1108,7 @@ async def test_a_service_silent_for_too_long_ends_the_wait(
     session.close()
 
 
+# CA-T162
 async def test_a_launch_that_is_refused_after_the_wait_leaves_the_result_to_the_thread(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -1306,4 +1316,143 @@ async def test_a_follow_up_before_an_adopted_wait_begins_is_kept_for_it(
     assert "Also the footer" in prompt
     cloud.end(cloud.orders[0]["order"])
     assert await world.ended(run.run_id) == "completed"
+    session.close()
+
+
+async def _waiting(world: World, cloud: FakeCloud, **runner: Any) -> Any:
+    """A runner process that sleeps long between two looks: time to end it in the wait."""
+    return await _spawn(world, _spawned(cloud, **{**BACKGROUND, "poll_interval": "3s", **runner}))
+
+
+async def _wait_began(world: World) -> None:
+    log = world.root / "runner-0.log"
+    await world.until(lambda: "cloud_wait_without_session" in log.read_text())
+
+
+# CA-T162
+# The runner process judges the token of a follow-up by the real time.
+@pytest.mark.parametrize("world_real_time", [True], ids=["real_time"])
+@pytest.mark.parametrize("handover", [False, True], ids=["no_handover", "handover"])
+async def test_a_follow_up_taken_in_the_wait_outlives_its_runner(
+    bg_world: World, cloud: FakeCloud, handover: bool
+) -> None:
+    """Reported ``delivered``, then the runner dies before a session got it: it comes once."""
+    world = bg_world
+    keys = _spawned(cloud, **BACKGROUND, turn_handover=handover)
+    first = await _waiting(world, cloud, turn_handover=handover)
+    run, session, _ = await _retired(world, cloud)
+    await _wait_began(world)
+    message = await world.fake.deliver_followup(run.run_id, "Push it to main", author="alex")
+    await world.until(lambda: followup_states(world, message) == ["delivered"])
+    first.kill()
+    await world.exited(first)
+    assert len(launches(world)) == 1
+    await world.start(world.config(**keys))
+    await world.until(lambda: followup_states(world, message)[-1:] == ["absorbed"])
+    [prompt] = _prompts(world)
+    assert "Push it to main" in prompt
+    # The code is one of the list in the first message, which the resumed session knows.
+    found = LEAD.match(prompt)
+    assert found is not None
+    assert valid(found[1], listed(world))
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    assert await world.ended(run.run_id) == "completed"
+    assert len(launches(world)) == 2
+    assert len(_given(world, order)) == 1
+    assert _posts(world, run.thread_id) == []
+    await world.until(lambda: not list((world.state / "turns").glob(f"{run.run_id}*")))
+    session.close()
+
+
+@pytest.mark.parametrize("world_real_time", [True], ids=["real_time"])
+async def test_follow_ups_behind_the_prompt_of_a_resume_outlive_its_runner(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    """The first is the prompt; the runner dies before the session took it and wrote the next."""
+    world = bg_world
+    first = await _waiting(world, cloud)
+    hold = world.gate("bg_prompt_gate")
+    run, session, _ = await _retired(world, cloud, per_launch={"1": {"bg_prompt_gate": str(hold)}})
+    await _wait_began(world)
+    messages = [
+        await world.fake.deliver_followup(run.run_id, text, author="alex")
+        for text in ("Also the footer", "Also the header")
+    ]
+    await world.until(lambda: len(world.calls("bg_player")) == 2)
+    await _quiet()
+    first.kill()
+    await world.exited(first)
+    await world.start(world.config(**_spawned(cloud, **BACKGROUND)))
+    world.release(hold)
+    for message in messages:
+        await world.until(lambda m=message: followup_states(world, m)[-1:] == ["absorbed"])
+    [prompt] = _prompts(world)
+    assert "Also the footer" in prompt
+    assert ["Also the header" in str(c["text"]) for c in world.calls("bg_socket")] == [True]
+    cloud.end(cloud.orders[0]["order"])
+    assert await world.ended(run.run_id) == "completed"
+    session.close()
+
+
+async def test_a_follow_up_whose_write_fails_after_the_wait_began_ends_the_wait(
+    bg_world: World, cloud: FakeCloud, logs: LogLines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = bg_world
+    await world.start(_config(world, cloud, **BACKGROUND))
+    run, session, gate = await _ordered(world, BACKGROUND)
+    world.release(gate)
+    await world.until(lambda: world.requests("createMessage") and _steps(world, run))
+
+    async def fails_late(process: BgSession, data: bytes) -> bool:
+        del data
+        monkeypatch.undo()
+        os.kill(process.pid, signal.SIGKILL)
+        await world.until(lambda: "cloud_wait_without_session" in logs.text)
+        return False
+
+    monkeypatch.setattr(BgSession, "write_bytes", fails_late)
+    message = await world.fake.deliver_followup(run.run_id, "Also the footer", author="alex")
+    await world.until(lambda: followup_states(world, message)[-1:] == ["absorbed"])
+    [prompt] = _prompts(world)
+    assert "Also the footer" in prompt
+    cloud.end(cloud.orders[0]["order"])
+    assert await world.ended(run.run_id) == "completed"
+    session.close()
+
+
+@pytest.mark.parametrize("killed", ["never", "in_the_wait", "in_the_second"])
+@pytest.mark.parametrize("silent", ["none", "first", "second"])
+async def test_the_costs_of_a_resumed_run_count_each_process_once(
+    bg_world: World, cloud: FakeCloud, silent: str, killed: str
+) -> None:
+    """A process that writes no totals is priced from its messages, whichever it was (18.7)."""
+    world = bg_world
+    keys = _spawned(cloud, **BACKGROUND)
+    first = await _spawn(world, keys)
+    index = {"first": "0", "second": "1"}.get(silent, "9")
+    hold = world.gate("bg_prompt_gate")
+    per_launch: dict[str, Any] = {"1": {"bg_prompt_gate": str(hold)}}
+    per_launch.setdefault(index, {})["bg_no_cost_state"] = True
+    run, session, _ = await _retired(world, cloud, per_launch=per_launch)
+
+    async def next_runner() -> None:
+        first.kill()
+        await world.exited(first)
+        await world.start(world.config(**keys))
+
+    if killed == "in_the_wait":
+        await next_runner()
+    cloud.end(cloud.orders[0]["order"])
+    await world.until(lambda: len(world.calls("bg_player")) == 2)
+    if killed == "in_the_second":
+        await _quiet()
+        await next_runner()
+    world.release(hold)
+    assert await world.ended(run.run_id) == "completed"
+    [finish] = finishes(world, run.run_id)
+    [cost] = finish["costs"]
+    assert (cost["tokens_in"], cost["tokens_out"]) == (
+        (2700, 100) if silent == "none" else (5500, 205)
+    )
     session.close()
