@@ -496,6 +496,17 @@ class RawFakeModel(FakeModel):
         self._server.RequestHandlerClass = _RawHandler
         self._used: set[int] = set()
 
+    def play(self, script: Sequence[ScriptTurn]) -> None:
+        """Start another script; what is left of the one before is dropped, its latches open."""
+        with self._lock:
+            for latch in self._released.values():
+                latch.set()
+            self._held.clear()
+            self._released.clear()
+            self._used.clear()
+            self._script = list(script)
+        self.raw.clear()
+
     def next_turn(self, shape: dict[str, Any]) -> ScriptTurn | None:
         """The first unused script turn that fits a request offering tools (script order)."""
         turn: ScriptTurn | None = None
@@ -555,6 +566,12 @@ class HermesRig:
             await asyncio.sleep(0.05)
 
         await eventually(predicate, what, step=step)
+
+    def play(self, script: Sequence[ScriptTurn]) -> None:
+        """Start another case on the running gateway: its script, and nothing recorded yet."""
+        self.model.play(script)
+        self.fake.requests.clear()
+        self.fake.messages.clear()
 
     def requests(self, operation_id: str) -> list[Any]:
         return [r for r in self.fake.requests if r.operation_id == operation_id]

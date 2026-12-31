@@ -889,6 +889,32 @@ async def test_a_silent_answer_to_a_notice_stays_silent(tmp_path: Path) -> None:
     assert answer["content_md"] == SILENT_REPLY
 
 
+@pytest.mark.parametrize("posted_by", ["hermes", "adapter"])
+async def test_an_answer_to_a_followup_does_not_stand_for_the_answer_to_the_request(
+    tmp_path: Path, posted_by: str
+) -> None:
+    """Hermes posts the reply as an answer and then goes on in the same turn."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        ev, thread = rt.events, turn.thread_id
+        ev.on_turn_started(thread)
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 0, "Step three.")
+        if posted_by == "hermes":
+            assert await ev.on_answer(thread, "Step three.", None)
+        ev.on_model_reply(thread, 0, SILENT_REPLY)
+        assert await ev.on_answer(thread, SILENT_REPLY, None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+    first, last = (m["content_md"] for m in r.fake.messages[-2:])
+    assert first == "Step three."
+    assert last.startswith("dev: ")
+    assert last.endswith(NOTICE_MARK)
+
+
 async def test_a_later_silent_edit_never_undoes_the_notice(tmp_path: Path) -> None:
     """Red team: Hermes' edit transport edits the posted answer again with the same text; the
     silent text must not overwrite the notice (an edited answer hands nothing on)."""

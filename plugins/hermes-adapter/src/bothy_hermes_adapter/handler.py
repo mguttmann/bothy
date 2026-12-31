@@ -267,7 +267,8 @@ MESSAGE_FAILED: Final = (
     "The message could not be sent. Try again, or put the text into your final reply."
 )
 MESSAGE_FILES: Final = (
-    "A file does not go with this message: put its MEDIA: tag into your final reply."
+    "A file or an image does not go with this message: put its MEDIA: tag or its image tag "
+    "![alt](url) into your final reply."
 )
 _STEP_TITLE_MAX: Final = 200
 """Longest title of a background step (the length of a thread title, ``thread.title_max_chars``)."""
@@ -358,6 +359,8 @@ class _Turn:
     user_id: UUID | None = None
     user_name: str = ""
     answers: dict[str, tuple[UUID, int]] = field(default_factory=dict)
+    # Whether one of them answers the run's request; the answer to a follow-up does not (D-HAF-3).
+    request_answered: bool = False
     # The results of cloud orders that the last answer in the thread came after (28 19.6).
     cloud_read: list[Mark] = field(default_factory=list)
     edits: dict[str, str] = field(default_factory=dict)
@@ -2697,12 +2700,14 @@ class HermesHandler(AgentHandler):
                     continue  # refused since: the person does not have it
                 if said.state is OutboxState.SENT:
                     self._results_answered(turn)
+                # Hermes' ledger may send it again in Hermes' own form of the text.
+                await self.store.put_answer(turn.thread_id, text)
                 return str(said.client_msg_id)
             # Recorded before the send: whatever the outbox does with it, a later copy from Hermes'
             # delivery ledger is the same answer (`recovered_duplicate`).
             await self.store.put_answer(turn.thread_id, text)
             sent = text
-            if not turn.answers and not turn.notice_input:
+            if not turn.request_answered and not turn.notice_input:
                 # The run's first answer: a silent reply to a request that mentions this member is
                 # never lost (FIX-TEAM-HANDOFF-NOT-NOTHING).
                 working = (
@@ -2724,6 +2729,7 @@ class HermesHandler(AgentHandler):
                 return None
             key = str(entry.message_id)
             turn.answers[key] = (entry.message_id, int(entry.message_version or 1))
+            turn.request_answered = turn.request_answered or waits is None
             self._results_answered(turn)
             # Hermes' own text: a later edit to the same text (the silent reply a notice replaced)
             # is never sent, so it never turns the notice back into silence.
@@ -3266,18 +3272,21 @@ class HermesHandler(AgentHandler):
         if clean is None:
             return MESSAGE_FAILED
         result = await self._message(turn, clean.strip())
-        files = text.count("MEDIA:") > clean.count("MEDIA:")
+        files = any(text.count(tag) > clean.count(tag) for tag in ("MEDIA:", "!["))
         return f"{result} {MESSAGE_FILES}" if files else result
 
     async def _message(self, turn: _Turn, text: str) -> str:
-        """`on_message` with the cleaned text."""
+        """`on_message` with the cleaned text; texts count as the same as they are delivered."""
+        plain = _MENTION.sub("", text)
         if not text or is_silent_reply(text):
             return MESSAGE_EMPTY
         said = next(
             (
                 s
                 for s in reversed(turn.said)
-                if s.state is not OutboxState.FAILED and not s.past and _same(s.text, text)
+                if s.state is not OutboxState.FAILED
+                and not s.past
+                and _same(_MENTION.sub("", s.text), plain)
             ),
             None,
         )

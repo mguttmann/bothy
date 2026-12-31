@@ -9,7 +9,7 @@
   set a value: a command that asks for more than two minutes runs in the background, so a message is
   read sooner. Run `install` again and restart the gateway of an existing profile.
 - A follow-up no longer stays without an answer when the model writes the answer into its thinking only:
-  the adapter refuses its next tool calls until it has written to the person, for at most three replies.
+  the adapter refuses its next tool calls until it has written to the person, for a limited number of replies.
 - The adapter posts the answer to a follow-up itself. It no longer gets lost when Hermes goes on after a
   text, removes thinking from it or does not send the same text twice, and the tool calls stay refused
   until the server has the message. The same answer to a second question is sent again.

@@ -3213,7 +3213,9 @@ sends it (D-HAF-2): at once when the reply has tool calls; without tool calls it
 as Hermes sends it, or, when Hermes goes on in the same turn, a message at that moment. The follow-up
 has its answer when the server has the message. Before it is kept or posted, that text and the text of
 `bothy_message` pass Hermes' own display clean-up and forced redaction (D-HAF-9): secrets are masked
-also with `security.redact_secrets` off, and `MEDIA:` tags are removed without attaching a file. When
+also with `security.redact_secrets` off (`redact_for_egress` forces the redaction,
+https://github.com/NousResearch/hermes-agent/blob/064c0c9df2d1df27a813b5978bcd11fd757dcb2d/agent/redact.py,
+retrieved 2026-12-31), and `MEDIA:` tags are removed without attaching a file. When
 that fails, nothing is posted and the follow-up stays open. After a refusal the next text answers it; while the
 outcome is not known the same message goes out again with its `client_msg_id`, never a second one. Two
 follow-ups with the same answer get two messages.
@@ -3223,7 +3225,7 @@ tool calls and the person has no answer, because the reply has no text or its me
 `pre_tool_call` refuses the calls and tells the model that the person has no answer yet and that its
 thinking is not sent. Only the thread's own session is refused, never a subagent, and never the tools
 `bothy_message`, `tool_search` and `tool_describe`. A reply with only
-`NOTHING_TO_ADD` is not refused. After three refused replies for one follow-up the tools run again and
+`NOTHING_TO_ADD` is not refused. After a limited number of refused replies for one follow-up the tools run again and
 the adapter logs a warning. The end of the turn, its failure and a stop end the refusals.
 
 A finished answer does not wait for the end of the run (D-HAF-7). The Hermes tool `bothy_message` with the

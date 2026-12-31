@@ -66,6 +66,8 @@ async def _run(tmp_path: Path, body: Callable[[HermesHandler, TurnRequest], Any]
     async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
         triggered = await r.fake.trigger("Hello @Lotse, watch the build")
         await r.until(lambda: r.finished(triggered.run_id))
+    # An assertion that fails in the body fails the run.
+    assert r.fake.run_state(triggered.run_id).state == "completed"
     return r
 
 
@@ -476,6 +478,8 @@ async def _faulty(tmp_path: Path, body: Body) -> Any:
         rigs.append(r)
         triggered = await r.fake.trigger("Hello @Lotse, watch the build")
         await r.until(lambda: r.finished(triggered.run_id))
+    # An assertion that fails in the body fails the run.
+    assert r.fake.run_state(triggered.run_id).state == "completed"
     return r
 
 
@@ -659,6 +663,21 @@ async def test_a_message_covers_a_final_answer_of_its_own_turn_only(
     assert _texts(await _run(tmp_path, body)) == expected
 
 
+@pytest.mark.parametrize("texts", [("for @dev", "for dev"), ("for dev", "for @dev")])
+async def test_the_tool_sends_what_the_person_sees_once(
+    tmp_path: Path, texts: tuple[str, str]
+) -> None:
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        thread = turn.thread_id
+        ev.on_model_reply(thread, 1, "")
+        assert await ev.on_message(thread, f"Summary {texts[0]}") == MESSAGE_SENT
+        assert await ev.on_message(thread, f"Summary {texts[1]}") == MESSAGE_REPEATED
+        ev.on_model_reply(thread, 0, "Summary for @dev")  # the mention was left out
+        assert await _send(ev, turn, "Summary for @dev", "draft")
+
+    assert _texts(await _run(tmp_path, body)) == ["Summary for dev", "Summary for @dev"]
+
+
 async def test_a_message_still_on_its_way_covers_no_later_turn(tmp_path: Path) -> None:
     async def body(ev: HermesHandler, turn: TurnRequest) -> None:
         thread = turn.thread_id
@@ -697,6 +716,8 @@ async def _cleaned(tmp_path: Path, clean: Callable[[str], str | None], body: Any
     async with rig(tmp_path, runtime=FakeRuntime(script=script, clean=clean)) as r:
         triggered = await r.fake.trigger("Hello @Lotse, watch the build")
         await r.until(lambda: r.finished(triggered.run_id))
+    # An assertion that fails in the body fails the run.
+    assert r.fake.run_state(triggered.run_id).state == "completed"
     return r
 
 
@@ -752,6 +773,39 @@ async def test_a_file_tag_goes_with_the_final_reply(tmp_path: Path) -> None:
         assert both == f"{MESSAGE_SENT} {MESSAGE_FILES}"
 
     assert _texts(await _cleaned(tmp_path, clean, body)) == [REPLY]
+
+
+async def test_an_image_tag_goes_with_the_final_reply(tmp_path: Path) -> None:
+    tag = "![chart](https://example.invalid/c.png)"
+
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        result = await ev.on_message(turn.thread_id, f"{REPLY} {tag}")
+        assert result == f"{MESSAGE_SENT} {MESSAGE_FILES}"
+        assert "![alt](url)" in result
+
+    r = await _cleaned(tmp_path, lambda text: text.replace(tag, ""), body)
+    assert _texts(r) == [REPLY]
+
+
+async def test_a_final_answer_the_person_had_is_recognised_from_the_ledger(tmp_path: Path) -> None:
+    """Hermes masks the final answer in its own way, and its ledger sends that form again."""
+    notice = (
+        "\u267b\ufe0f Recovered reply \u2014 "
+        "the gateway restarted during delivery, so this may be a duplicate:\n\n"
+    )
+
+    def clean(text: str) -> str:
+        return text.replace("secret", "***").replace("s...t", "***")
+
+    async def body(ev: HermesHandler, turn: TurnRequest) -> None:
+        thread = turn.thread_id
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 1, "The secret")
+        ev.on_model_reply(thread, 0, "The secret")
+        assert await _send(ev, turn, "The s...t", "draft")
+        assert await ev.recovered_duplicate(thread, f"{notice}The s...t")
+
+    assert _texts(await _cleaned(tmp_path, clean, body)) == ["The ***"]
 
 
 async def test_an_outbox_that_cannot_be_read_changes_no_first_send(
