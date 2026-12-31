@@ -23,10 +23,12 @@ from uuid import UUID
 import pytest
 from bothy_sdk.testing._patience import PATIENCE
 from bothy_sdk.testing.fake_cloud import FakeCloud
+from bothy_sdk.testing.faults import Fault
 
 from claude_code_runner.app import Runner
 from claude_code_runner.bgsession import BgSession
 from claude_code_runner.cloudorders import CLOUD_PROMPT, CloudWatch
+from claude_code_runner.runturn import RunTurn
 from claude_code_runner.team import SILENT_REPLY, mentioned_handles
 
 from .conftest import BACKGROUND, LogLines, World
@@ -1110,4 +1112,198 @@ async def test_a_launch_that_is_refused_after_the_wait_leaves_the_result_to_the_
     await _quiet()
     assert len(_posts(world, run.thread_id)) == 1
     assert _lines(world) == []
+    session.close()
+
+
+async def _in_notification_turn(world: World) -> None:
+    """The first turn is over, its background task ended, and the turn about that runs."""
+    await world.until(lambda: any(c["gate"] == "notice_gate" for c in world.calls("gate_wait")))
+    await _quiet()  # the runner reads the start of that turn
+
+
+async def test_a_session_killed_in_a_turn_of_its_own_gets_the_line_that_was_not_written(
+    bg_world: World, cloud: FakeCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No line of the runner started the turn about the task, so it does not count as cut."""
+    world = bg_world
+    await world.start(_config(world, cloud, **BACKGROUND))
+    job, notice = world.gate("job"), world.gate("notice_gate")
+    run, session, gate = await _ordered(
+        world,
+        BACKGROUND,
+        per_launch={"0": {"background_gate": str(job), "notice_gate": str(notice)}},
+    )
+    world.release(gate)
+    await world.until(lambda: world.requests("createMessage"))
+    world.release(job)
+    await _in_notification_turn(world)
+
+    async def dies(process: BgSession, data: bytes) -> bool:
+        del data
+        monkeypatch.undo()
+        os.kill(process.pid, signal.SIGKILL)
+        return False
+
+    monkeypatch.setattr(BgSession, "write_bytes", dies)
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    assert await world.ended(run.run_id) == "completed"
+    assert len(_given(world, order)) == 1
+    assert len(launches(world)) == 2
+    await _quiet()
+    assert _posts(world, run.thread_id) == []
+    session.close()
+
+
+async def test_a_line_queued_in_a_turn_that_died_with_the_host_is_given_by_the_next_runner(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    world = bg_world
+    keys = _spawned(cloud, **BACKGROUND)
+    first = await _spawn(world, keys)
+    job, notice = world.gate("job"), world.gate("notice_gate")
+    run, session, gate = await _ordered(
+        world,
+        BACKGROUND,
+        per_launch={"0": {"background_gate": str(job), "notice_gate": str(notice)}},
+    )
+    world.release(gate)
+    await world.until(lambda: world.requests("createMessage"))
+    world.release(job)
+    await _in_notification_turn(world)
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    await world.until(lambda: _lines(world))
+    first.kill()
+    await world.exited(first)
+    os.killpg(world.calls("bg_player")[0]["pgid"], signal.SIGKILL)
+    await world.start(world.config(**keys))
+    assert await world.ended(run.run_id) == "completed"
+    [prompt] = _prompts(world)
+    assert f"Cloud order {order} ended" in prompt
+    assert len(_lines(world)) == 1  # the one that died in the queue
+    await _quiet()
+    assert _posts(world, run.thread_id) == []
+    session.close()
+
+
+async def _unchecked(
+    world: World, cloud: FakeCloud, logs: LogLines
+) -> tuple[Any, Session, Runner, dict[str, Any]]:
+    """A next runner that has the end of the order and cannot reach the launch check."""
+    keys = _spawned(cloud, **BACKGROUND)
+    first = await _spawn(world, keys)
+    run, session, _ = await _retired(world, cloud)
+    first.kill()
+    await world.exited(first)
+    cloud.end(cloud.orders[0]["order"])
+    world.fake.inject("checkRunLaunch", Fault.proxy_error(503), times=1000)
+    runner = await world.start(world.config(**keys))
+    await world.until(lambda: "launch_check_unreachable" in logs.text)
+    return run, session, runner, keys
+
+
+async def test_the_owners_stop_during_an_unreachable_launch_check_ends_the_run(
+    bg_world: World, cloud: FakeCloud, logs: LogLines
+) -> None:
+    world = bg_world
+    run, session, _, _ = await _unchecked(world, cloud, logs)
+    await world.fake.cancel(run.run_id)
+    await world.until(lambda: events(logs, "run_finished"))
+    assert world.state_of(run.run_id) == "cancelled"
+    assert len(launches(world)) == 1
+    session.close()
+
+
+async def test_a_stop_of_the_runner_during_an_unreachable_launch_check_keeps_the_record(
+    bg_world: World, cloud: FakeCloud, logs: LogLines
+) -> None:
+    """The next runner ends the run like every run that an orderly stop met (18.6)."""
+    world = bg_world
+    run, session, runner, keys = await _unchecked(world, cloud, logs)
+    await world.stop(runner)
+    assert world.state_of(run.run_id) == "running"
+    assert (world.state / "turns" / f"{run.run_id}.json").is_file()
+    await world.start(world.config(**keys))
+    assert await world.ended(run.run_id) == "cancelled"
+    await world.until(lambda: _posts(world, run.thread_id))
+    await _quiet()
+    assert len(_posts(world, run.thread_id)) == 1
+    assert len(launches(world)) == 1
+    session.close()
+
+
+async def test_a_second_run_is_served_beside_an_adopted_wait(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    world = bg_world
+    keys = _spawned(cloud, **BACKGROUND)
+    first = await _spawn(world, keys)
+    run, session, _ = await _retired(world, cloud)
+    first.kill()
+    await world.exited(first)
+    await asyncio.wait_for(world.start(world.config(**keys)), PATIENCE)
+    other = await world.fake.trigger("Something else", channel_id=world.forum_a)
+    assert await world.ended(other.run_id) == "completed"
+    assert world.state_of(run.run_id) == "running"
+    cloud.end(cloud.orders[0]["order"])
+    assert await world.ended(run.run_id) == "completed"
+    session.close()
+
+
+async def test_a_line_is_not_written_again_while_its_process_starts(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    """In print mode stdin is open before the CLI shows that it runs."""
+    world = bg_world
+    await world.start(_config(world, cloud, followup_grace="300ms"))
+    hold = world.gate("stdin_gate")
+    run, session, gate = await _ordered(world, {}, per_process={"1": {"stdin_gate": str(hold)}})
+    world.release(gate)
+    await world.until(lambda: world.requests("createMessage") and _steps(world, run))
+    await _quiet()
+    os.killpg(world.calls("turn_start")[0]["pgid"], signal.SIGKILL)
+    await _quiet()
+    order = cloud.orders[0]["order"]
+    cloud.end(order)
+    await world.until(lambda: any(c["gate"] == "stdin_gate" for c in world.calls("gate_wait")))
+    await _quiet(1.5)  # longer than followup_grace
+    world.release(hold)
+    assert await world.ended(run.run_id) == "completed"
+    assert len(_given(world, order)) == 1
+    session.close()
+
+
+async def test_a_follow_up_before_an_adopted_wait_begins_is_kept_for_it(
+    bg_world: World, cloud: FakeCloud, logs: LogLines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The next runner reads the end of the retired session: its input is closed (18.9)."""
+    world = bg_world
+    keys = _spawned(cloud, **BACKGROUND)
+    first = await _spawn(world, keys)
+    run, session, _ = await _retired(world, cloud)
+    first.kill()
+    await world.exited(first)
+    reading, follow = asyncio.Event(), RunTurn._follow
+
+    async def late(turn: RunTurn, *args: Any, **kwargs: Any) -> Any:
+        await reading.wait()
+        return await follow(turn, *args, **kwargs)
+
+    monkeypatch.setattr(RunTurn, "_follow", late)
+    # Where nobody reaps the process of the fake, its pid still looks alive.
+    monkeypatch.setattr(BgSession, "alive", lambda _: False)
+    runner = await world.start(world.config(**keys))
+    await world.until(
+        lambda: (turn := runner.handler.adopted.get(run.run_id)) and turn.phase == "closed"
+    )
+    message = await world.fake.deliver_followup(run.run_id, "Also the footer", author="alex")
+    await world.until(lambda: events(logs, "followup_held"))
+    monkeypatch.undo()
+    reading.set()
+    await world.until(lambda: followup_states(world, message)[-1:] == ["absorbed"])
+    [prompt] = _prompts(world)
+    assert "Also the footer" in prompt
+    cloud.end(cloud.orders[0]["order"])
+    assert await world.ended(run.run_id) == "completed"
     session.close()

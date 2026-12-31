@@ -667,6 +667,8 @@ class RunTurn:
         self.autonomous: set[str] = set()
         """Input lines written as autonomous inputs (a wake input, 5.8.6)."""
         self.handed_over = False
+        self.left_for_next = False
+        """A stop of the runner came during the launch check: the record stays (R-AG-48)."""
         self.retry_hint = False
         """The hint of a recorded retry after compaction (phase ``compaction_retry``)."""
         self.task: asyncio.Task[Any] | None = None
@@ -815,7 +817,7 @@ class RunTurn:
         if notice:
             await self._status_line(notice)
 
-    async def _drive(  # noqa: PLR0911, PLR0912 - one branch per action
+    async def _drive(  # noqa: PLR0911, PLR0912, PLR0915 - one branch per action
         self,
         attempt: _Attempt,
         *,
@@ -845,6 +847,7 @@ class RunTurn:
                     await self._finish_cancelled()
                     return
                 if not (self.accepted or self.launch_checked) and not await self._launch_check():
+                    await self._stopped_unchecked()
                     return  # R-AG-48: an adopter launches only on allow
                 self.launch_checked = False
                 precheck = True
@@ -990,6 +993,8 @@ class RunTurn:
             self._fed.cancel()
         if self.handed_over or self._handing_over():
             return  # the record and the files of a handed-over run stay (18.19.3)
+        if self.left_for_next:
+            return  # the next start ends the run
         if self.end_unsent:
             return  # the next start repeats the decided end of the record (issue 1230)
         if self.process is None:
@@ -1195,6 +1200,8 @@ class RunTurn:
         return await self.offer_input(text, line_uuid=line_uuid)
 
     def _cloud_idle(self) -> bool:
+        if self.phase == "waiting":
+            return True  # what the process left open ended with it
         if not self.ledger.init_seen:
             return False  # the process starts: a line it was launched with is not lost
         return not self.background.turn_open and not self.background.input_waiting
@@ -3521,8 +3528,8 @@ class RunTurn:
             await self._on_error(exc)
             raise
         finally:
-            await self._cloud_finish()
-            await self._computer_finish()
+            await self._cloud_finish(kept=self.left_for_next)
+            await self._computer_finish(kept=self.left_for_next)
             self._end()
 
     async def _restart_transcribing(self) -> None:
@@ -3781,6 +3788,19 @@ class RunTurn:
                 return False
             _log("launch_check_allowed", **self.ids)
             return True
+
+    async def _stopped_unchecked(self) -> None:
+        """End what a stop left of the launch check, which returns without a finish then.
+
+        A stop of the run finishes it. A stop of the runner keeps the record: the server may be
+        out of reach, and the next runner ends the run by the stop the record names.
+        """
+        if self.ledger.finishing is not None or self.server_ended:
+            return  # refused: the check ended the run
+        if self.stop_reason in (None, ADAPTER_STOPPED):  # None: a handover
+            self.left_for_next = True
+        else:
+            await self._finish_cancelled()
 
     # ---- background sessions (09 18.2 "Background mode") ------------------------------------
 
@@ -4812,7 +4832,7 @@ class RunTurn:
                 await self._ended_by_server()
             elif outcome is not None and not outcome.handled:
                 await self._end_adopted_background(outcome)
-            done = True
+            done = not self.left_for_next
         except Exception as exc:
             done = await self._on_error(exc, followed=True)
             raise

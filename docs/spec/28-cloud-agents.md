@@ -1341,7 +1341,8 @@ the Bothy server for the run itself (20.3).
   in `active_runs`. The line of an ended order, or a follow-up, is recorded as input, and the runner
   then resumes the same session in the same run with what is recorded, behind the checks of every
   start. The line keeps its `uuid`. A stop ends the wait like a stop between two turns. When the
-  resume is refused, or the runner stops in order, the run ends and the thread gets the result. A
+  resume is refused, or the runner stops in order, the run ends and the thread gets the result; a
+  runner that stops while its launch check cannot reach the server leaves that end to the next one. A
   next runner takes the wait over ([09](09-agents.md) 18.9); in print mode only with
   `runner.turn_handover`, without it the run is finished and the thread gets the result
   ([ruling](../decisions.d/FIX-RUNNER-CLOUD-RESUME.md)).

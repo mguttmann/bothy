@@ -1026,6 +1026,7 @@ class Player:
         self.plain("queue-operation", operation="dequeue")
         self.status("busy")
         self.user(notice, {"kind": "task-notification", "producer": "session-task"})
+        self.gate("notice_gate")
         if text is None or self.account_down():
             if text is not None:
                 self.fake.record("account_refused", line="")
