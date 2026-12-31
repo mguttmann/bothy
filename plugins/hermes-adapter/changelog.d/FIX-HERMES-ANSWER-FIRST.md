@@ -8,3 +8,17 @@
 - `install` sets `TERMINAL_MAX_FOREGROUND_TIMEOUT=120` in the profile's `.env`, unless the operator
   set a value: a command that asks for more than two minutes runs in the background, so a message is
   read sooner. Run `install` again and restart the gateway of an existing profile.
+- A follow-up no longer stays without an answer when the model writes the answer into its thinking only:
+  the adapter refuses its next tool calls until it has written to the person, for a limited number of replies.
+- The adapter posts the answer to a follow-up itself. It no longer gets lost when Hermes goes on after a
+  text, removes thinking from it or does not send the same text twice, and the tool calls stay refused
+  until the server has the message. The same answer to a second question is sent again.
+- These messages pass the clean-up of Hermes: secrets are masked, also with `security.redact_secrets`
+  off, and `MEDIA:` tags are removed. A text that cannot be cleaned is not posted.
+- A message of `bothy_message` no longer hides the same final answer of a later Hermes turn, nor a final
+  answer with a mention, which hands work to a team member.
+
+### Added
+
+- Hermes tool `bothy_message`: during a long run the agent sends a finished answer at once instead of
+  at the end of the run. Every profile has it after an update of the adapter and a restart.

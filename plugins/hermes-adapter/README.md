@@ -560,8 +560,12 @@ is left to the server's follow-on run, which takes the whole message as its trig
 and transcribes its audio as above; a text sent with it is steered at once with a note. Every
 follow-up the adapter does not steer gets a log line with the reason. Behind a person's follow-up
 the adapter puts a note for the model: answer in one to three sentences before the next tool call.
-The first text the model then writes is a message of the thread while the run goes on; it mentions
-nobody (an `@` is removed), and later text in front of tool calls is progress in the live box again.
+The first text the model then writes is a message of the thread while the run goes on; the adapter posts
+it itself, also when Hermes would not send it. It mentions nobody (an `@` is removed), and later text in front of tool calls is progress in the live box again.
+When the model calls tools and the server has no such message, the hook `pre_tool_call` refuses them and
+asks for the answer; after a limited number of refused replies the tools run again and the log has a warning. An answer that
+takes work comes as soon as it is ready: every profile has the Hermes tool `bothy_message`, with which
+the model sends a message of the run at once (not for progress, no mentions, no files, the same text once in a Hermes turn and again for a new question).
 The note is never in the message people see. Sent as the answer to an
 open question, a message with files answers it with their paths; one with a voice message only
 releases the card and is left to the follow-on run.

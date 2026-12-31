@@ -28,6 +28,9 @@ with ``hermes_adapter.computer_use`` (``check_fn``); each call goes to
 Cloud agents (28 19.6): the tools ``bothy_cloud_<name>`` of the toolset ``bothy_cloud`` come from
 ``cloud_tools.json`` in the same way and show only with ``hermes_adapter.cloud_state_dir``.
 
+Messages during a run (09 17.5): the tool ``bothy_message`` shows in every profile while the
+platform is connected.
+
 Examples:
     >>> callable(make_register("bothy"))
     True
@@ -50,6 +53,9 @@ from bothy_hermes_adapter.defaults import (
     COMPUTER_NOT_OWNER_RUN,
     COMPUTER_TOOL_PREFIX,
     COMPUTER_TOOLSET,
+    MESSAGE_NO_RUN,
+    MESSAGE_TOOL,
+    MESSAGE_TOOLSET,
     NO_SPLIT_LENGTH,
 )
 
@@ -58,6 +64,7 @@ __all__ = [
     "cloud_schemas",
     "computer_schemas",
     "make_register",
+    "message_schema",
     "parse_target_ref",
     "standalone_send",
 ]
@@ -107,6 +114,31 @@ def cloud_schemas() -> list[tuple[str, dict[str, Any]]]:
         ['bothy_cloud_start', 'bothy_cloud_send']
     """
     return _schemas(_CLOUD_TOOLS, CLOUD_TOOL_PREFIX)
+
+
+def message_schema() -> dict[str, Any]:
+    """The tool that sends a finished answer during a run (09 17.5), as Hermes registers it.
+
+    Examples:
+        >>> message_schema()["name"]
+        'bothy_message'
+    """
+    return {
+        "name": MESSAGE_TOOL,
+        "description": (
+            "Send a message to the person in this chat now, while your run goes on. Use it in a"
+            " long run to send a finished answer or result the person asked for, instead of"
+            " keeping it for the end. It is not for progress notes. An @ in it addresses nobody."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "The whole message, in Markdown."}
+            },
+            "required": ["text"],
+            "additionalProperties": False,
+        },
+    }
 
 
 def _schemas(path: Path, prefix: str) -> list[tuple[str, dict[str, Any]]]:
@@ -218,7 +250,7 @@ def make_register(platform_key: str) -> Any:
             if module is None:
                 return None
             # pre_llm_call answers with the turn's user side (D-FHUSC-1), pre_tool_call with a
-            # refusal outside a run (R-AG-44); the others with None.
+            # refusal (R-AG-44, D-HAF-6); the others with None.
             return module.dispatch_hook(platform_key, name, kwargs)
 
         return callback
@@ -242,6 +274,7 @@ def make_register(platform_key: str) -> Any:
         return handle
 
     computer_on, cloud_on = when("computer_enabled"), when("cloud_enabled")
+    message_on = when("message_enabled")
 
     def register(ctx: Any) -> None:
         ctx.register_platform(
@@ -261,7 +294,7 @@ def make_register(platform_key: str) -> Any:
             ctx.register_hook(name, hook(name))
         register_tool = getattr(ctx, "register_tool", None)
         if register_tool is None:
-            return  # a Hermes without plugin tools: no computer use, no cloud agents
+            return  # a Hermes without plugin tools: none of the tools below
         for tool, schema in computer_schemas():
             register_tool(
                 name=schema["name"],
@@ -278,6 +311,13 @@ def make_register(platform_key: str) -> Any:
                 handler=passed("dispatch_cloud", CLOUD_NOT_OWNER_RUN, tool),
                 check_fn=cloud_on,
             )
+        register_tool(
+            name=MESSAGE_TOOL,
+            toolset=MESSAGE_TOOLSET,
+            schema=message_schema(),
+            handler=passed("dispatch_message", MESSAGE_NO_RUN, MESSAGE_TOOL),
+            check_fn=message_on,
+        )
         # Hermes caches a check for 30 s, and its first answer comes before the platform connects;
         # the check only reads the platform's state, so it runs uncached (Hermes' own mark for a
         # config-backed check; the registry is loaded once a tool is registered).
@@ -285,5 +325,6 @@ def make_register(platform_key: str) -> Any:
         if uncached is not None:
             uncached(computer_on)
             uncached(cloud_on)
+            uncached(message_on)
 
     return register

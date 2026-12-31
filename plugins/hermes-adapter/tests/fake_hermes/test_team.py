@@ -183,3 +183,29 @@ async def test_text_before_a_tool_call_that_becomes_the_answer_goes_out(world: H
         answers = _own_token_answers(rig, triggered.run_id)
         assert answers.count(ANSWER) == 1, answers
         assert rig.requests("updateMessage") == []
+
+
+async def test_a_mention_the_message_left_out_is_handed_on_by_the_final_answer(
+    world: HermesWorld,
+) -> None:
+    """A person writes into a member's run; the tool's message mentions nobody (D-HAF-7)."""
+    text = "The login test passed. @dev please merge."
+    send = {"name": "bothy_message", "arguments": {"text": text}}
+    script = [
+        ScriptTurn(tool_calls=(TODO,), hold="first"),
+        ScriptTurn(tool_calls=(send,)),
+        ScriptTurn(text=(text,), paced=True),
+    ]
+    async with hermes_rig(world, script, texts=[ASK, OWNER_FOLLOWUP]) as rig:
+        triggered = await rig.fake.trigger(
+            ASK, trigger_kind="team", author="texter", authority="alex", team=_team(rig, "member")
+        )
+        await asyncio.to_thread(rig.model.wait_held, "first")
+        owner = await rig.fake.deliver_followup(triggered.run_id, OWNER_FOLLOWUP, author="alex")
+        await rig.until(lambda: _states(rig, owner) == ["delivered"], "the owner's follow-up")
+        rig.model.release("first")
+        await _end(rig, triggered.run_id)
+        assert _own_token_answers(rig, triggered.run_id) == [
+            "The login test passed. dev please merge.",
+            text,
+        ], gateway_log(rig)

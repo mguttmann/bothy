@@ -22,7 +22,8 @@ from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage, FakeServer
 from bothy_sdk.testing.faults import Fault
 
 from bothy_hermes_adapter import stages
-from bothy_hermes_adapter.handler import PrepareRefused
+from bothy_hermes_adapter.defaults import MESSAGE_NO_RUN
+from bothy_hermes_adapter.handler import MESSAGE_SENT, PrepareRefused
 from bothy_hermes_adapter.runtime import (
     BackgroundKind,
     BackgroundTask,
@@ -514,8 +515,7 @@ async def test_an_answer_to_a_followup_is_not_the_first_answer_of_the_request(
         ev.on_turn_started(turn.thread_id)
         ev.on_followup_read(turn.thread_id)
         ev.on_model_reply(turn.thread_id, 1, "Half done, @dev waits.")
-        assert not ev.on_interim(turn.thread_id, "Half done, @dev waits.", marked=True)
-        await ev.on_answer(turn.thread_id, "Half done, @dev waits.", None)
+        assert ev.on_interim(turn.thread_id, "Half done, @dev waits.", marked=True)
         ev.on_model_reply(turn.thread_id, 0, SILENT_REPLY)
         await ev.on_answer(turn.thread_id, SILENT_REPLY, None)
         return TurnOutcome.COMPLETED
@@ -527,6 +527,34 @@ async def test_an_answer_to_a_followup_is_not_the_first_answer_of_the_request(
     assert answer == "Half done, dev waits."
     assert not is_silent_reply(last)
     assert "@" not in last
+
+
+async def test_a_members_request_is_not_refused_and_has_no_person_to_send_to(
+    tmp_path: Path,
+) -> None:
+    """D-HAF-6, D-HAF-7: a message mentions nobody, so the member who asked would not get it."""
+    said: list[str] = []
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        ev = rt.events
+        ev.on_turn_started(turn.thread_id)
+        ev.on_model_reply(turn.thread_id, 1, "")
+        assert not await ev.refuse_tool(turn.thread_id)
+        said.append(await ev.on_message(turn.thread_id, "Half done, @dev waits."))
+        # A person writes into the run: they get the answer.
+        ev.on_followup_read(turn.thread_id)
+        said.append(await ev.on_message(turn.thread_id, "Half done, @dev waits."))
+        ev.on_model_reply(turn.thread_id, 0, SILENT_REPLY)
+        await ev.on_answer(turn.thread_id, SILENT_REPLY, None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert said == [MESSAGE_NO_RUN, MESSAGE_SENT]
+    answer, last = (m["content_md"] for m in r.fake.messages)
+    assert answer == "Half done, dev waits."
+    assert not is_silent_reply(last)
 
 
 # ---- follow-ups ---------------------------------------------------------------------------------
@@ -859,6 +887,32 @@ async def test_a_silent_answer_to_a_notice_stays_silent(tmp_path: Path) -> None:
         await r.until(lambda: r.finished(triggered.run_id))
     (answer,) = r.fake.messages[-1:]
     assert answer["content_md"] == SILENT_REPLY
+
+
+@pytest.mark.parametrize("posted_by", ["hermes", "adapter"])
+async def test_an_answer_to_a_followup_does_not_stand_for_the_answer_to_the_request(
+    tmp_path: Path, posted_by: str
+) -> None:
+    """Hermes posts the reply as an answer and then goes on in the same turn."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        ev, thread = rt.events, turn.thread_id
+        ev.on_turn_started(thread)
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 0, "Step three.")
+        if posted_by == "hermes":
+            assert await ev.on_answer(thread, "Step three.", None)
+        ev.on_model_reply(thread, 0, SILENT_REPLY)
+        assert await ev.on_answer(thread, SILENT_REPLY, None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+    first, last = (m["content_md"] for m in r.fake.messages[-2:])
+    assert first == "Step three."
+    assert last.startswith("dev: ")
+    assert last.endswith(NOTICE_MARK)
 
 
 async def test_a_later_silent_edit_never_undoes_the_notice(tmp_path: Path) -> None:

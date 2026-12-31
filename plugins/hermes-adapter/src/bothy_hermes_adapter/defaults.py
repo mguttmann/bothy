@@ -24,6 +24,9 @@ __all__ = [
     "DEFAULT_MODE_CHECK_TIMEOUT",
     "DEFAULT_READY_TIMEOUT",
     "DEFAULT_TURN_CHECK_INTERVAL",
+    "MESSAGE_NO_RUN",
+    "MESSAGE_TOOL",
+    "MESSAGE_TOOLSET",
     "NO_SPLIT_LENGTH",
 ]
 
@@ -58,10 +61,25 @@ DEFAULT_FOLLOWUP_FILE_WAIT: Final = 120.0
 """Default of `hermes_adapter.followup_file_wait` in seconds: the longest wait for the server's
 check of a follow-up's attachments before it is steered into the running turn (09 17.5)."""
 
+MESSAGE_TOOLSET: Final = "bothy_message"
+"""The Hermes toolset of `MESSAGE_TOOL`; it acts only inside the conversation, so it raises no
+tool class (09 17.11)."""
+
+MESSAGE_TOOL: Final = "bothy_message"
+"""The Hermes tool that sends a finished answer to the person during a run (09 17.5)."""
+
+MESSAGE_NO_RUN: Final = (
+    "Refused: no person waits for a message in this run, so nothing was sent. Put the text into "
+    "your final reply."
+)
+"""The answer of `MESSAGE_TOOL` outside an open run of a person (09 17.5)."""
+
 FOLLOWUP_NOTE: Final = (
     "[Note from the chat adapter, not from the person: before your next tool call, answer the "
-    "message above in one to three sentences. That text is posted to them at once; an @ in it "
-    "addresses nobody. Then go on with your work, unless the message says otherwise.]"
+    "message above in one to three sentences, as normal text; your thinking is not sent. That "
+    "text is posted to them at once; an @ in it addresses nobody. If the answer needs work, say "
+    f"so now and send it with {MESSAGE_TOOL} as soon as it is ready. Then go on with your work, "
+    "unless the message says otherwise.]"
 )
 """The note behind a person's follow-up in the text Hermes gets (09 17.5). Its presence in what
 Hermes put into the conversation tells that the model reads the follow-up (09 17.3)."""

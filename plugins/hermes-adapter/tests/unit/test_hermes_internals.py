@@ -225,6 +225,31 @@ def test_the_accessors_behave_as_the_former_access_and_name_a_missing_symbol() -
     assert hi.session_tasks(types.SimpleNamespace(_session_tasks=tasks)) is tasks
 
 
+@pytest.mark.parametrize("fault", [None, "gone", "raises", "gave-up"])
+def test_a_text_leaves_only_as_hermes_cleans_it(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, fault: str | None
+) -> None:
+    def redact(text: str) -> str:
+        if fault == "raises":
+            raise ValueError(text)
+        return "[gone]" if fault == "gave-up" else text.replace("secret", "***")
+
+    class Consumer:
+        @staticmethod
+        def _clean_for_display(text: str) -> str:
+            return text.replace("MEDIA:/tmp/x.png", "")
+
+    _module(monkeypatch, "gateway.stream_consumer", GatewayStreamConsumer=Consumer)
+    _module(monkeypatch, "agent.redact", REDACTION_UNAVAILABLE="[gone]")
+    names = {} if fault == "gone" else {"redact_for_chat_egress": redact}
+    _module(monkeypatch, "agent.redact_phone_policy", **names)
+    shown = hi.visible_text("A secret MEDIA:/tmp/x.png")
+    assert shown == ("A *** " if fault is None else None)
+    logged = [r.getMessage() for r in caplog.records]
+    assert len(logged) == (fault is not None)
+    assert not any("secret" in line for line in logged)
+
+
 def test_connect_missing_names_every_runtime_internal_without_hermes() -> None:
     assert hi.connect_missing(None, types.SimpleNamespace()) == [
         "GatewayRunner._startup_restore_in_progress",
@@ -235,6 +260,9 @@ def test_connect_missing_names_every_runtime_internal_without_hermes() -> None:
         "BasePlatformAdapter._session_tasks",
         "agent.skill_commands._load_skill_payload",
         "agent.skill_commands._build_skill_message",
+        "gateway.stream_consumer.GatewayStreamConsumer._clean_for_display",
+        "agent.redact_phone_policy.redact_for_chat_egress",
+        "agent.redact.REDACTION_UNAVAILABLE",
     ]
 
 
