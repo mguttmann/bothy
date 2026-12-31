@@ -699,6 +699,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T162 | Ends that a run saw only in `list` or `status`, also with `wait`; the run answered or completed, failed or was cancelled; a data block that imitates an ended order | settled; still owed; the imitation tells nothing (19.2, 19.6) |
 | CA-T163 | An end that no run was told of; a next run that completes, fails, may not use the tool or never takes the turn; a restart in between | one note with ID, title and outcome and without the report; not again; again; none, still owed; still owed; no message in the thread in any case (19.2, 19.6) |
 | CA-T164 | A Hermes run that answered while its orders are open: one end, two at once, one after the other, one that a tool told, a stop, a silent service, a follow-up at the same time, a turn that fails | the run stays open; one turn per look with every end in it; none for one that was told; the stop cancels the orders; the hold ends after its limit; the follow-up and the end are answered once each; what failed is owed (19.6) |
+| CA-T165 | A model request that fails for good (`429`, `400`) in the turn with the note, in the held run or at the start of the next run; then a later end, a follow-up or nothing | the error text of Hermes once in the thread; no second turn for the same end; a later end starts a turn whose note names both; an answer to the follow-up settles nothing; the next run gets the note, the one after it does not (19.6) |
 
 ## 14. Tickets
 
@@ -1487,7 +1488,12 @@ this section.
   order is open and nothing is owed to it. While the service does not answer, an open order
   holds the run for 15 minutes at the longest, the default of `runner.cloud_service_wait`.
 - **Settled** as in 19.2, also by a turn that Hermes started itself while background work held the run.
-  A turn with the note that fails makes the run fail, as a turn for a follow-up does.
+  When the model request of a turn fails for good (a usage limit, a refused request), Hermes sends
+  its error text as the answer of this turn, and the person sees that text once. The run does not
+  fail for it, but the text settles nothing: what the run was told and had not answered is owed
+  again. It starts no further turn of this run by itself. The note about a later end names it too, or
+  else the next run gets it. A turn that the gateway itself reports as failed makes the run fail, as
+  a turn for a follow-up does.
 - **Note to the next run.** What is owed when the run is gone, after a failure or a restart of the
   gateway, is in the note at the start of the next run of the thread that may call the tools. The
   chat gets no message. The end starts no new run: see "Open" in

@@ -22,6 +22,7 @@ from bothy_sdk.testing.fake_cloud import FakeCloud
 from fake_hermes_kit import (
     PLATFORM_KEY,
     BoundTurn,
+    ErrorTurn,
     HermesRig,
     HermesWorld,
     Profile,
@@ -411,3 +412,57 @@ async def test_a_profile_without_the_setting_is_as_before(world: HermesWorld) ->
         assert "bothy_cloud" not in bodies
         assert "Cloud agents" not in bodies
         assert not Path(rig.home / PLATFORM_KEY / "cloud").exists()
+
+
+# CA-T165
+@pytest.mark.parametrize(("place", "status"), [("held", 429), ("next", 400)])
+async def test_a_note_that_the_model_never_answered_comes_to_the_next_run(
+    world: HermesWorld, place: str, status: int
+) -> None:
+    """The model refuses the turn with the note for good, in the held run or at the next start."""
+    good = [ScriptTurn(tool_calls=(_use("start", **ORDER),)), ScriptTurn(text=("Ordered.",))]
+    refused = ErrorTurn(status=status, message="the fake provider refused the request")
+    async with hermes_rig(
+        world,
+        good,
+        start=False,
+        tool_class="host",
+        billing_mode="personal",
+        profile=Profile(**PERSONAL),
+    ) as rig:
+        cloud = _service(rig)
+
+        async def finished(run: Any) -> str:
+            await _until(rig, "the end of the run", lambda: rig.finished(run.run_id))
+            return str(rig.fake.run_state(run.run_id).state)
+
+        async def again() -> Any:
+            return await rig.fake.trigger("Go on.", thread_id=one.thread_id, session_mode="new")
+
+        try:
+            await _start(rig, cloud)
+            one = await rig.fake.trigger("Have it reviewed.", session_mode="new")
+            await _until(rig, "the first answer", lambda: _texts(rig))
+            rig.model.play([refused] * 40)
+            if place == "next":  # the run is gone while its order is open
+                await asyncio.to_thread(rig.gateway.stop)
+                rig.fake.set_run_state(one.run_id, "failed", "interrupted")
+                await _start_gateway(rig)
+            cloud.end(FIRST, report="# The finding")
+            failed = await again() if place == "next" else one
+            assert await finished(failed) == "completed", gateway_log(rig)
+            # What the person sees: the error text of Hermes, once.
+            told = [text for text in _texts(rig) if text != "Ordered."]
+            assert len(told) == 1, told
+            assert _notes(rig) == 1
+
+            if status == 429:  # Hermes asks the model nothing with this login for a minute
+                await asyncio.sleep(65)
+            for left in (1, 0):  # told once more, then settled
+                rig.model.raw.clear()
+                rig.model.play([ScriptTurn(text=(f"Read, {left}.",))])
+                assert await finished(await again()) == "completed", gateway_log(rig)
+                assert _notes(rig) == left
+        finally:
+            cloud.stop()
+        assert _posted(rig) == []

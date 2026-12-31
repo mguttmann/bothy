@@ -359,6 +359,31 @@ async def test_an_end_that_list_or_status_told_is_settled_like_one_that_was_read
     assert len(await _owed(room)) == (end in ("failed", "subagent", "again"))
 
 
+# CA-T162
+async def test_an_end_that_list_told_waits_for_the_echo_of_its_line(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    """Settled earlier, the line on its way would no longer hold the run that has to take it."""
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = str(cloud.orders[0]["order"])
+    cloud.end(order)
+    _asks(room, cloud, "list", order)
+    await room.watch.look()
+    [(_, line)] = room.lines
+    room.watch.answered()
+    await room.watch.look()
+    [mark] = room.desk.book(THREAD).marks.values()
+    assert not mark.done
+    assert room.watch.holds(None)
+    room.watch.taken(line)
+    await room.watch.look()
+    assert mark.done
+    assert not room.watch.holds(None)
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+
+
 # CA-T163
 @pytest.mark.parametrize("end", ["completed", "answered", "failed"])
 async def test_the_next_run_gets_what_nobody_was_told_in_one_note(

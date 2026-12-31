@@ -167,15 +167,21 @@ class _News:
     told: set[str] = field(default_factory=set)
     """Orders whose end it has seen."""
     noted: set[tuple[str, object]] = field(default_factory=set)
-    """Ends that a note named, by order and time: each is offered to the run once."""
+    """Ends that start no turn of the run any more, by order and time."""
     owed: list[Any] = field(default_factory=list)
     """The ends of the last look for a next note."""
+    looked: bool = False
+    """Whether the service has answered a look."""
     tasks: dict[str, BackgroundTask] = field(default_factory=dict)
     """The orders of the last look that the run waited for, by order."""
     unseen: bool = False
     """It ordered or wrote since the last look, which is work even if the service goes silent."""
     silent: float | None = None
     """Since when the service answers no look."""
+
+    def due(self) -> bool:
+        """Whether an end is owed that has not started a turn of the run yet."""
+        return any((view["order"], view.get("ended_at")) not in self.noted for view in self.owed)
 
 
 class Work(NamedTuple):
@@ -372,7 +378,8 @@ class Cloud:
         """Look at the orders of the thread for its open run (28 19.6).
 
         Every open order of the thread holds the run, as in the runner: also one whose own run is
-        gone. While the service is silent the last look counts, for `_SERVICE_WAIT`.
+        gone. While the service is silent the last look counts, for `_SERVICE_WAIT`; before
+        the first one, what the book holds of earlier runs.
 
         Args:
             caller: The open run, which may use the tools.
@@ -386,10 +393,11 @@ class Cloud:
         except SilentError:
             now = time.monotonic()
             news.silent = news.silent or now
-            waits = news.unseen or any(task.open for task in news.tasks.values())
+            known = any(task.open for task in news.tasks.values()) if news.looked else book.opened
+            waits = news.unseen or bool(known)
             waits = waits and now - news.silent < _SERVICE_WAIT
             return Work(list(news.tasks.values()) if waits else [], open=waits, due=False)
-        news.silent, news.unseen = None, False
+        news.silent, news.unseen, news.looked = None, False, True
         for view in views:
             order, state = str(view["order"]), _STATES.get(str(view.get("run_state")), "running")
             before = news.tasks.get(order)
@@ -402,13 +410,9 @@ class Cloud:
                 news.tasks[order] = BackgroundTask(
                     name, BackgroundKind.SUBAGENT, title, "running", open=True, name="cloud_agent"
                 )
-        news.owed = [
-            view
-            for view in self.desk.owed_of(book, views, run)
-            if (view["order"], view.get("ended_at")) not in news.noted
-        ]
+        news.owed = self.desk.owed_of(book, views, run)
         tasks = list(news.tasks.values())
-        return Work(tasks, open=any(task.open for task in tasks), due=bool(news.owed))
+        return Work(tasks, open=any(task.open for task in tasks), due=news.due())
 
     async def note(self, caller: Caller) -> str:
         """The note for the first turn of a run: a look, then `take`."""
@@ -418,8 +422,8 @@ class Cloud:
     def take(self, caller: Caller) -> str:
         """The note about the ends of the last look, for a turn of Hermes that begins now.
 
-        They count as told once the turn has begun (`turn_started`). Each end is offered to the run
-        once; one that no turn took is owed to the next run.
+        They count as told once the turn has begun (`turn_started`). Each end starts a turn of
+        the run once; one that no turn answered is named again beside a new one, or in the next run.
 
         Args:
             caller: The open run, which may use the tools.
@@ -429,7 +433,7 @@ class Cloud:
         """
         run = str(caller.run)
         news = self._news.get(run)
-        if news is None or not news.owed:
+        if news is None or not news.due():
             return ""
         try:
             self._know(caller)
@@ -496,6 +500,28 @@ class Cloud:
         """
         try:
             self.desk.book(thread_id).hand_over(marks)
+        except OSError as error:
+            _LOG.warning("cloud orders not recorded: %s", type(error).__name__)
+
+    def unanswered(self, run_id: UUID, thread_id: UUID) -> None:
+        """The model gave up in a turn: what the run was told and did not answer is owed again.
+
+        It starts no further turn of this run, which would most likely fail as well.
+
+        Args:
+            run_id: The run.
+            thread_id: Its thread.
+        """
+        marks, book = self.read_by(run_id, thread_id), self.desk.book(thread_id)
+        if not marks:
+            return
+        for order, mark in book.marks.items():
+            if mark in marks:
+                self._news[str(run_id)].noted.add((order, mark.ended_at))
+                self._news[str(run_id)].told.discard(order)
+                mark.run, mark.taken = "", False
+        try:
+            book.save()
         except OSError as error:
             _LOG.warning("cloud orders not recorded: %s", type(error).__name__)
 

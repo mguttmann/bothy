@@ -367,6 +367,9 @@ class _Turn:
     cloud_turns: set[UUID] = field(default_factory=set)
     # Whether an end that Hermes was not told of waits for such a turn (28 19.6).
     cloud_due: bool = False
+    # Whether Hermes reported the adapter's last turn failed; the gateway calls it a success and
+    # sends the error text as its answer.
+    loop_failed: bool = False
     edits: dict[str, str] = field(default_factory=dict)
     # The text each answer has on the server now (an edit to the same text is never sent), and
     # the previews of Hermes' edit transport not posted yet: key -> (last text, reply_to).
@@ -1406,9 +1409,14 @@ class HermesHandler(AgentHandler):
             self._cloud_answered(turn)
 
     def _cloud_answered(self, turn: _Turn) -> None:
-        """A turn ended normally: what it read before its answer is handed over (28 19.6)."""
+        """A turn ended normally: what it read before its answer is handed over (28 19.6).
+
+        The error text of a turn whose model request failed for good is no answer.
+        """
         read, turn.cloud_read = turn.cloud_read, []
-        if self.cloud is not None and read:
+        if self.cloud is not None and turn.loop_failed:
+            self.cloud.unanswered(turn.run_id, turn.thread_id)
+        elif self.cloud is not None and read:
             self.cloud.answered(turn.thread_id, read)
 
     @staticmethod
@@ -3391,6 +3399,7 @@ class HermesHandler(AgentHandler):
             return
         turn.hermes_open = True
         turn.hermes_ran = True
+        turn.loop_failed = False
         if self.cloud is not None:
             self.cloud.turn_started(turn.run_id, thread_id)
         _close_followup(turn)
@@ -3422,6 +3431,7 @@ class HermesHandler(AgentHandler):
         turn.hermes_open = False
         _close_followup(turn)
         if not turn.internal and (turn.own_turns > 0 or not turn.held):
+            turn.loop_failed = failed
             return  # the end of a turn of the adapter: its outcome tells how it ended
         self._internal_ended(turn, failed=failed)
 

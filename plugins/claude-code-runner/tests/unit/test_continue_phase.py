@@ -9,6 +9,8 @@ finishes it ``cancelled`` instead: the launch check would return at once and lea
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -66,6 +68,27 @@ async def test_a_stop_during_the_launch_check_leaves_no_transcribing_run_without
     await turn._continue_phase("transcribing", {})
     assert calls == ["launch_check", *calls_after]
     assert turn.left_for_next is left
+
+
+# CA-T163
+async def test_a_run_started_over_gets_the_note_of_ended_orders_before_its_process() -> None:
+    """The first input is made anew, so the note goes into it again (28 19.2)."""
+    calls: list[str] = []
+    turn = _turn(None, calls)
+    turn.session, turn.state = SimpleNamespace(resume=True), SimpleNamespace(left_cloud=False)  # type: ignore[assignment]
+
+    def step(name: str) -> Callable[..., Awaitable[bool]]:
+        async def done(*_: object, **__: object) -> bool:
+            calls.append(name)
+            return True
+
+        return done
+
+    for name in ("launch_check", "precheck_again", "reload_context", "open_turn", "cloud_note"):
+        setattr(turn, f"_{name}", step(name))
+    turn._drive = step("drive")  # type: ignore[method-assign, assignment]
+    await turn._continue_phase("transcribing", {})
+    assert calls[-3:] == ["open_turn", "cloud_note", "drive"]
 
 
 def _replaying_turn() -> RunTurn:

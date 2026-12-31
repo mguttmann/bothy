@@ -22,6 +22,8 @@ Rulings on [28-cloud-agents.md](../spec/28-cloud-agents.md) sections 19.2 and 19
 | D-FIX-CLOUD-RESULT-SPAM-8 | 2026-12-31 | A silent service holds a Hermes run for 15 minutes, without a setting. | It is the default of the runner. Nobody asked for another value. |
 | D-FIX-CLOUD-RESULT-SPAM-9 | 2026-12-31 | The record keeps its form. A post ID without `done` counts as owed; `done` stays settled. | An update tells no old end again and loses none. |
 | D-FIX-CLOUD-RESULT-SPAM-10 | 2026-12-31 | `result_of_run_id` of `createMessage` stays in the server and in the outbox of the SDK. | It is a feature of the protocol (CA-TEAM-RESULT), not of cloud orders alone. |
+| D-FIX-CLOUD-RESULT-SPAM-11 | 2026-12-31 | A turn of the adapter whose loop Hermes reports as failed (`on_session_end`) settles no end, although the gateway calls it a success. The run still ends `completed`, as in [FIX-hermes-result-turn-end.md](FIX-hermes-result-turn-end.md). | The error text of Hermes is the message of that turn. A run that failed as well would show the same failure a second time in its live box ("The runtime reported an error"), and would cancel its other work. |
+| D-FIX-CLOUD-RESULT-SPAM-12 | 2026-12-31 | An end whose turn failed that way starts no second turn of the same run. | The next request would most likely meet the same limit, and each try would post an error text. |
 
 ## Open
 

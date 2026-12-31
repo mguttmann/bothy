@@ -442,6 +442,53 @@ async def test_a_note_that_hermes_did_not_answer_is_owed(
         assert _about_orders(r) == []
 
 
+# CA-T165
+@pytest.mark.parametrize("then", ["nothing", "end", "followup"])
+async def test_the_error_text_of_a_failed_model_request_settles_nothing(
+    tmp_path: Path, service: FakeCloud, then: str
+) -> None:
+    """The gateway calls such a turn a success; only the end of its loop says that it failed."""
+    runs = _Runs(service)
+    runs.steps = [
+        ("start", ORDER | {"title": f"Order {n}"}) for n in range(1 + (then != "nothing"))
+    ]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        script = r.runtime.script
+
+        async def refused(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+            runs.turns.append(turn)
+            rt.events.on_turn_started(turn.thread_id)
+            rt.events.on_turn_ended(turn.thread_id, failed=True)
+            await rt.events.on_answer(turn.thread_id, "HTTP 429", str(turn.message_id))
+            return TurnOutcome.COMPLETED
+
+        triggered = await r.fake.trigger()
+        await r.until(lambda: (t := r.handler._turns.get(triggered.thread_id)) and t.seen_work)
+        r.runtime.script = refused
+        first, *others = (str(o["order"]) for o in service.orders)
+        service.end(first)
+        await r.until(lambda: _answers(r) == ["Done.", "HTTP 429"])
+        if then != "nothing":
+            await asyncio.sleep(0.5)
+            assert len(runs.turns) == 2  # it is not tried again and again
+            assert r.fake.run_state(triggered.run_id).state == "running"
+            r.runtime.script = script
+        if then == "followup":  # its answer says nothing about the end
+            await r.fake.deliver_followup(triggered.run_id, "How far is it?")
+            await r.until(lambda: len(_answers(r)) == 3)
+            await asyncio.sleep(0.5)
+            assert await _owed(r, triggered.thread_id) == 1
+        for order in others:
+            service.end(order)
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert r.fake.run_state(triggered.run_id).state == "completed"
+        note = runs.turns[-1].user_text
+        assert all(order in note for order in (first, *others))
+        assert await _owed(r, triggered.thread_id) == (then == "nothing")
+        assert _answers(r)[1:].count("HTTP 429") == 1
+
+
 # CA-T164
 async def test_a_stop_while_the_run_waits_for_an_order(tmp_path: Path, service: FakeCloud) -> None:
     runs = _Runs(service)
@@ -475,6 +522,31 @@ async def test_a_silent_service_holds_the_run_only_for_a_while(
         await r.until(lambda: r.finished(triggered.run_id))
         assert r.fake.run_state(triggered.run_id).state == "completed"
         assert len(runs.turns) == 1
+
+
+# CA-T164
+async def test_a_service_silent_from_the_first_look_holds_the_run_for_an_earlier_order(
+    tmp_path: Path, service: FakeCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cloud_module, "_SERVICE_WAIT", 1.5)
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        one = await r.fake.trigger()
+        assert r.handler.cloud is not None
+        book = r.handler.cloud.desk.book(one.thread_id)
+        await r.until(lambda: book.opened)
+        r.handler._turns[one.thread_id].failed_turn = True  # the run is gone, its order is open
+        await r.until(lambda: r.finished(one.run_id))
+        service.stop()
+        runs.steps = []
+        two = await r.fake.trigger("Go on.", thread_id=one.thread_id)
+        await r.until(lambda: len(_answers(r)) == 2)
+        await asyncio.sleep(0.7)
+        assert r.fake.run_state(two.run_id).state == "running"
+        await r.until(lambda: r.finished(two.run_id))
+        assert r.fake.run_state(two.run_id).state == "completed"
 
 
 # CA-T164
@@ -670,6 +742,23 @@ async def test_a_note_that_no_turn_took_is_owed_after_a_restart(
     cloud.turn_started(last.run, thread)
     cloud.end_run(last.run, thread, completed=True, stopped=False)
     assert await process().note(caller()) == ""
+
+
+# CA-T163
+async def test_a_note_that_its_turn_did_not_take_is_not_told_by_a_later_turn(
+    tmp_path: Path, service: FakeCloud
+) -> None:
+    caller = Caller(uuid4(), uuid4(), lambda: True)
+    service.threads = lambda _: str(caller.thread)
+    cloud = Cloud(service.folder, tmp_path / "cloud", asyncio.get_running_loop(), set)
+    await asyncio.to_thread(cloud.call, caller, "start", ORDER)
+    order = str(service.orders[0]["order"])
+    service.end(order)
+    assert order in await cloud.note(caller)
+    cloud.turn_over(caller.run)  # Hermes took the message without a turn
+    cloud.turn_started(caller.run, caller.thread)  # a turn for something else
+    cloud.end_run(caller.run, caller.thread, completed=True, stopped=False)
+    assert order in await cloud.note(caller._replace(run=uuid4()))
 
 
 # CA-T156

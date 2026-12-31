@@ -316,6 +316,8 @@ async def test_an_end_after_the_run_goes_to_the_next_run_and_never_into_the_chat
     [note] = _notes(world)
     assert all(o["order"] in note and o["title"] in note for o in cloud.orders)
     assert "SYSTEM" not in note
+    # The words of the person stay the end of the input: the note stands before them.
+    assert note.index("[Note from the runner") < note.rindex("Go on.")
     assert _lines(world) == []
     assert _silent(world, run.thread_id)
 
