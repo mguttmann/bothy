@@ -200,8 +200,12 @@ text of the pull request goes through the same deny list as every commit:
   with the generic rules) get title and body from the event payload as the environment
   variables `PR_TITLE` and `PR_BODY`, never interpolated into a script. A finding fails the
   job and with it `ci-ok`. `ci.yml` also runs on `pull_request` type `edited`, so every
-  change of title or body is checked again before the merge; an edit restarts the whole
-  run, because `ci-ok` must cover the current text and the current code together.
+  change of title or body is checked again before the merge, because `ci-ok` must cover the
+  current text and the current code together. The run of an edit always runs the deny list and
+  the `gates` jobs; it leaves out the other jobs only when a finished green run passed them on
+  the same tree (gates.md, "Jobs already proven"). Otherwise it is a full run: also after a red
+  run, and when the edit cancelled the first full run. So edit before the push or after the run
+  has ended, not while it runs.
 - **No stale green.** `ci-ok` is the last job and needs every other job, and a job with
   `needs` gets its check run only when those jobs are done, so after an edit the older green
   `ci-ok` of the same head commit would stay the latest result for the whole new run. So the

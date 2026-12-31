@@ -80,8 +80,10 @@ jobs:
     # actionlint 1.7.12; switch when it is (docs/quality/toolchain.md).
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
     permissions:
+      actions: read # asked for by the plan of ci.yml (its proof step does not run for a tag)
       checks: write # plan and ci-ok of ci.yml mark and complete the ci-ok check run
       contents: read
+      pull-requests: read # as actions: read
     with:
       components: ${{ needs.resolve.outputs.gate_components }}
     secrets:

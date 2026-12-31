@@ -167,7 +167,8 @@ One plan decides which jobs a change needs: `tools/ci/components.py ci-plan`, th
 that the gates (`COMPONENTS`) and the pre-push plan (`tools/hooks/push_plan.py`) use. The job
 `plan` of `ci.yml` (also for a build branch) runs it and writes `components` and `jobs`; each
 conditional job runs exactly when `jobs` lists its id, and no other condition skips it
-(`tools/ci/tests/test_ci_ok.py`). The other jobs (`plan`, the three `gates` jobs, the deny list,
+(`tools/ci/tests/test_ci_ok.py`). On a push to `main` and after an edit of title or body, `jobs`
+is the plan without the jobs of section "Jobs already proven". The other jobs (`plan`, the three `gates` jobs, the deny list,
 `sonar`, `ci-ok`) run on every change. `test (tools)` is a conditional job that every plan lists
 but the lane of the Hermes adapter (below): the tools tests read workflows, the Makefile, docs and
 manifests, and some build component sources for other platforms (the release builds of server and
@@ -197,7 +198,8 @@ queue, a push to `main`, a manual run and a release keep the plans below, which 
 | `test (adapters end to end)` | the component `sdk-python` or `plugins` (both own `services/server/`, so a server change runs it): `make adapters-e2e`, the end-to-end suites of the Hermes adapter and the Claude Code runner against the server of this tree (pytest marker `e2e`, left out of `make test`; docs/decisions.d/HERMES-E2E-REAL-SERVER.md), then `make runner-real-cli`, level one of the real-CLI suite (contract checks and background sessions of the Claude Code CLI version the runner runs with against the local stand-in for the API), free and CI only (docs/decisions.d/FIX-RUNNER-BG-NO-PROMPT.md), then `make computer-e2e` (CU-T24); a change of the computer use code of the host service, of `bothy-computer-mcp`, of the Linux test backend or of the test host image also selects the job (`COMPUTER_E2E_PREFIXES` in `tools/ci/components.py`, CU-06) |
 | `console-e2e` | the build context of the server image (`services/server/Dockerfile.dockerignore`: `api/`, `cmd/`, `internal/`, `migrations/`, `test/smoke/`, `go.mod`, `go.sum`, `VERSION` and the Dockerfile under `services/server/`; `apps/console/`, `packages/`, the root `pubspec.yaml`, `pubspec.lock` and `analysis_options.yaml`) or the Compose stack of the test (`infra/compose/compose.yaml`, `compose.smoke.yaml`, `compose.console-e2e.yaml`, `smoke.env`, `console-e2e.env` and `console-e2e/` under `infra/compose/test/`) |
 
-Every job but the desktop, phone and host trials runs on a push to `main`, on a manual run, for an empty
+Every job but the desktop, phone and host trials runs on a push to `main` (but the platform jobs
+of section "Jobs already proven"), on a manual run, for an empty
 diff and when a shared input changes. The trials run only in a pull request or merge group whose
 diff touches their files; the plan of a release tag leaves them out too, so the proof of the
 release steps is as old as the last change of these files (plan row V3-42). A shared
@@ -242,7 +244,7 @@ push-discipline.md, "Build branches").
 A skip never hides a failure: `ci-ok` is the last job of its run, needs every other job and runs
 with `always()`, and `tools/ci/ci_ok.py needs` checks the results of its `needs` against the plan
 of the run; `build-verify-ok` passes only when the call of `ci.yml`, whose `ci-ok` decides, passed. A skipped conditional job passes only when the plan did not
-list it; a job that ran must pass, listed or not; a missing, empty or unknown plan fails
+list it or an earlier run proves it (next section); a job that ran must pass, listed or not; a missing, empty or unknown plan fails
 (docs/DECISIONS.md PL/14, PL/15). `sonar` and the deny-list pair keep their own rules: `sonar` is skipped without
 the secrets and after a failed or cancelled test job, which fails `ci-ok` through that job. In a
 pull request with the secrets (the plan's `private_checks`), `ci-ok` accepts a skipped `sonar` only
@@ -254,6 +256,42 @@ body, which starts a new run (the `concurrency` group of `ci.yml` per pull reque
 to a build branch cancels its older `build-verify` run. `ci.yml` cancels no other run in
 progress: a push and a manual run of the same branch share one group and wait for the run before
 them (`tools/ci/tests/test_ci_ok.py` evaluates the group and `cancel-in-progress` per event).
+
+## Jobs already proven
+
+Two kinds of runs would repeat jobs on a git tree that a pull request run has just tested: a push
+to `main` (squash merge, `main` did not move in between) and an edit of title or body. The step
+`proof` of the job `plan` (`tools/ci/ci_proof.py`, tests `tools/ci/tests/test_ci_proof.py`,
+docs/decisions.d/CI-PROVEN-TREE.md) takes such jobs out of the plan:
+
+| Run | Left out when proven | Always runs |
+|---|---|---|
+| push to `main` | the platform jobs: `apps (macOS)`, `apps (iOS)` (both parts), `apps (iOS minimum)`, `apps (Windows)`, `apps (Android API 26)`, `apps (Android API 36)` | every other job, among them the tests whose coverage the analysis of `main` reads |
+| pull request event `edited` | every conditional job and `sonar`; when `sonar` has to scan, the test jobs that write its coverage reports run | the three `gates` jobs (commitlint reads title and body, `api-breaking` the labels) and the deny list |
+
+A job is proven when all of this holds, else it runs:
+
+* a run of `ci.yml` for the event `pull_request`, with the same head commit and head branch, in
+  this repository and not from a fork, is finished and successful;
+* every job of that id (each part of a matrix and the jobs that follow it) passed in that run, at
+  most `MAX_AGE` (`ci_proof.py`) ago; a job that run left out is not proven by it;
+* the merge commit that run checked out has the same tree as the commit of this run. The name of
+  the job `plan` holds that commit (`plan (<commit>)`);
+* no later execution of the job on that head (also in a rerun of an older run) failed, was
+  cancelled after its start or still runs;
+* on `main`, GitHub recorded the pushed commit as the merge commit of that pull request;
+* no pull request of that branch ever had another base than `main`.
+
+An API error, an answer that is not understood and a time out give the full plan. The summary of
+the run names the reason. `ci-ok` accepts the skip only with the page of the run that proves the
+job (`CI_PROVEN`) and lists both in its summary.
+
+An edit cancels a run in progress, as a new commit does. A cancelled run proves nothing: the
+run of the edit is a full one, unless another finished green run passed the jobs as above. "Re-run all jobs" of any run and a manual run
+(`workflow_dispatch`) on `main` always run the full plan.
+
+Not covered: a merge after `main` moved, and a job the plan of the pull request left out (a change
+of only the server runs no platform job, so the push to `main` runs all of them).
 
 ## How a pull request lands
 
@@ -292,8 +330,8 @@ they run `test (Hermes adapter)`, D-HERMES-FAST-UPDATE-CI), and a maintainer squ
    that has not reported after 360 minutes (`check_response_timeout_minutes`) fails the group. When the run of a group fails, GitHub removes the pull request at its head
    from the queue and rebuilds the groups behind it without that pull request; the group in
    front of it, built at the same time with the earlier pull requests alone, can still land.
-3. **Main.** The queue squashes the group into `main`; the push runs the full suite once more,
-   as every push to `main` does (the run the maintainers read, section "Red runs"), and
+3. **Main.** The queue squashes the group into `main`; the push runs the full suite once more
+   (a merge group run is no proof for "Jobs already proven"; the run the maintainers read, section "Red runs"), and
    `denylist-main.yml`.
 
 `ci-ok` stays the only required check (branch protection of `main`) and applies to both events:
@@ -577,7 +615,8 @@ run. With the variable `true` it does what the rest of this section describes:
 
 * Watched are the scheduled runs of every workflow with a `schedule` trigger and the pushes to
   `main` of `ci.yml` (`MAIN_PUSH_WORKFLOWS` in `tools/ci/check_runners.py`), the full suite of a
-  change after its merge. The tool reads both sets from `.github/workflows`, so a new scheduled
+  change after its merge without the platform jobs its pull request already passed on the same
+  tree (section "Jobs already proven"). The tool reads both sets from `.github/workflows`, so a new scheduled
   workflow is watched without a change
   (`test_every_scheduled_workflow_and_the_push_to_main_of_ci_is_watched`). `denylist-main.yml`
   reports its own failed scan (job `alert`). Runs of a pull request and runs started by hand

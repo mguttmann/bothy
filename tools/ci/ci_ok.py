@@ -4,8 +4,9 @@
 It is the last job of its run: it needs every other job and runs with `always()`, so it
 starts only when the others have ended, holds no runner while the others run, and reports on every
 run, also after a failed, skipped or cancelled job. `ci_ok.py needs` reads the results of the
-`needs` (RESULTS, `toJSON(needs)`) and the plan of the run (CI_JOBS, the `jobs` output of the
-job plan) and fails when a job did not pass:
+`needs` (RESULTS, `toJSON(needs)`), the plan of the run (CI_JOBS, the `planned` output of the job
+plan) and the jobs an earlier run proved (CI_PROVEN, its `proven` output) and fails when a job
+did not pass:
 
 - the plan must succeed, and the plan and every conditional job (components.CONDITIONAL_JOBS)
   must be among the results;
@@ -15,6 +16,9 @@ job plan) and fails when a job did not pass:
   shards of test-server, test-server-contract runs the contract tests beside them,
   test-hermes-adapter-coverage merges the shards of test-hermes-adapter) is needed exactly when
   the plan lists that job;
+- a job the plan lists, and `sonar`, may end skipped too when CI_PROVEN names the earlier run that
+  passed it on the same tree (tools/ci/ci_proof.py); the job summary links that run. A proven job
+  that ran must pass, and a proof of a job the plan does not list or without a run fails;
 - `sonar` (MAY_SKIP) may end skipped: without the secrets, on main without SONAR_MAIN_ANALYSIS,
   in the merge queue, and after a failed or cancelled test job, which fails through that job. In a
   pull request with the private checks (SONAR_EXPECTED `true`, set by ci-ok of ci.yml) only the
@@ -36,7 +40,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+from pathlib import Path
 
 import components
 
@@ -66,6 +72,8 @@ FOLLOWS = {
 # Jobs that must be among the results of every run.
 REQUIRED = ("plan", *components.CONDITIONAL_JOBS, *FOLLOWS)
 
+_RUN_URL = re.compile(r"^https://github\.com/[A-Za-z0-9_./-]+/actions/runs/[0-9]+$")
+
 
 def parse_jobs(value: str) -> frozenset[str]:
     """Return the job ids of a plan's `jobs` output (`none` for no conditional job).
@@ -82,6 +90,32 @@ def parse_jobs(value: str) -> frozenset[str]:
     if unknown:
         raise ValueError(f"CI_JOBS names unknown jobs: {', '.join(unknown)}")
     return frozenset(names)
+
+
+def parse_proven(value: str, planned: frozenset[str]) -> dict[str, str]:
+    """Return the plan's `proven` output (JSON, job id -> page of the run that proves it).
+
+    Raises:
+        ValueError: no such object, a job the plan does not list (but `sonar`), or no run page.
+    """
+    try:
+        proven = json.loads(value)
+    except ValueError as exc:
+        raise ValueError("CI_PROVEN is no JSON") from exc
+    if not isinstance(proven, dict):
+        raise ValueError("CI_PROVEN is no JSON object")
+    for job, url in proven.items():
+        if job not in planned and job != "sonar":
+            raise ValueError(f"CI_PROVEN names a job the plan does not list: {job}")
+        if not isinstance(url, str) or not _RUN_URL.match(url):
+            raise ValueError(f"CI_PROVEN names no run for {job}")
+    return proven
+
+
+def proven_table(proven: dict[str, str]) -> str:
+    """Return the Markdown table of the jobs left out and the runs that prove them."""
+    rows = "".join(f"| {job} | {url} |\n" for job, url in sorted(proven.items()))
+    return f"\n| left out, same tree | passed in |\n|---|---|\n{rows}\n"
 
 
 def _needed(job: str, needed: frozenset[str]) -> bool:
@@ -106,7 +140,11 @@ def _skip_allowed(
 
 
 def check_needs(
-    results: dict[str, str], needed: frozenset[str], *, sonar_expected: bool = False
+    results: dict[str, str],
+    needed: frozenset[str],
+    *,
+    sonar_expected: bool = False,
+    proven: frozenset[str] = frozenset(),
 ) -> list[str]:
     """Return the problems of a run from `needs` results (job id -> result), empty when green.
 
@@ -114,7 +152,10 @@ def check_needs(
         results: job id -> result of the `needs` of the result job.
         needed: the conditional jobs the plan lists.
         sonar_expected: a pull request with the private checks, where sonar must run.
+        proven: the jobs an earlier run passed on the same tree (`parse_proven`).
     """
+    needed -= proven
+    sonar_expected = sonar_expected and "sonar" not in proven
     problems = [f"{job}: missing" for job in REQUIRED if job not in results]
     for job, result in sorted(results.items()):
         if result == "success":
@@ -141,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     try:
         needed = parse_jobs(os.environ.get("CI_JOBS", ""))
+        proven = parse_proven(os.environ.get("CI_PROVEN", ""), needed)
     except ValueError as exc:
         print(f"{label}: {exc}")
         # Name the failed jobs too, as if the plan had needed every job.
@@ -148,12 +190,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{label}: {problem}")
         return 1
     sonar_expected = os.environ.get("SONAR_EXPECTED") == "true"
-    problems = check_needs(results, needed, sonar_expected=sonar_expected)
+    problems = check_needs(results, needed, sonar_expected=sonar_expected, proven=frozenset(proven))
+    if proven:
+        print(proven_table(proven))
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(summary).open("a", encoding="utf-8") as fh:
+                fh.write(proven_table(proven))
     for problem in problems:
         print(f"{label}: {problem}")
     if problems:
         return 1
-    print(f"{label}: every job the plan needs passed, the others passed or were skipped")
+    print(
+        f"{label}: every job the plan needs passed or is proven, the others passed or were skipped"
+    )
     return 0
 
 
