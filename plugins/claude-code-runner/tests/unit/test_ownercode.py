@@ -220,7 +220,10 @@ def test_the_check_of_a_run_a_member_started_never_calls_its_input_the_owner_s()
 
 def test_a_bare_yes_answers_only_the_member_s_own_question() -> None:
     text = " ".join(member_check().split())
-    assert "A message that names a step itself approves that step." in text
+    assert (
+        "A message that tells you to do a named step, or says that it approves it, approves that "
+        "step; a question about the step or a refusal approves nothing." in text
+    )
     # The run that asked may have ended before the yes: who asked counts, not in which run.
     assert (
         "A bare yes, which names no step, answers only your own open question, asked in this run "
