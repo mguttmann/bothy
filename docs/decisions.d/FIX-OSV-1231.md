@@ -1,0 +1,12 @@
+# FIX-OSV-1231 Nine advisories of 2026-12-30 and 2026-12-31 in four npm lock files
+
+The full scan of `make osv` fails on main (622904a00) since these advisories for glob, js-yaml and
+ws were published; no change of the repository caused them. Each has a fixed release that its
+callers can use, so no finding is accepted (docs/quality/gates.md, "Advisories"). Sources: the
+records on https://osv.dev and the packages on https://registry.npmjs.org, retrieved 2026-12-31.
+
+| No | Date | Ruling | Reason |
+|---|---|---|---|
+| FIX-OSV-1231/1 | 2026-12-31 | The panel plugin takes glob 15.0.14, for its own build configuration and, through the existing override `$glob`, for jest and test-exclude. With it come minimatch 11.0.26 and path-scurry 4.1.5, the lowest releases it accepts; minipass 7.1.3 and lru-cache 11.5.3 leave the lock file, and their license entries leave `osv-scanner.toml`. | GHSA-w4g8-mp59-hhc3 is fixed only in 15.0.14 and GHSA-ph72-6qx5-m2gq only in 15.0.5; the last release of 14, 14.0.9, fixes the other two (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553). glob 15 drops the stream functions and Node 18. The callers (`.config/bundler/utils.ts`, jest-config, jest-runtime, @jest/reporters, test-exclude) use only `glob()` and `glob.sync()`, and the plugin needs Node 22.18. The jest suite with coverage passes, and `dist/` is byte for byte the one of main. |
+| FIX-OSV-1231/2 | 2026-12-31 | js-yaml moves to 4.3.3 in the lock files of the GitHub app, the panel plugin and the SDK, and to 3.15.3 for the copy of `@istanbuljs/load-nyc-config` in the panel plugin. `sdk/typescript/package.json` overrides js-yaml to 4.3.3; the override goes when the lock file takes `@redocly/openapi-core` 1.34.25 or later. | First fixed releases of GHSA-2xrw-5p2q-h55j, inside the ranges of the other callers. `@redocly/openapi-core` 1.34.20, which the generator openapi-typescript uses, pins 4.3.2 exactly; 1.34.25 pins 4.3.3, but moving the parser of the generator is an update of its own. |
+| FIX-OSV-1231/3 | 2026-12-31 | ws moves to 8.23.4 in the lock files of the panel plugin, the SDK and the Node tools, and the SDK requires `^8.23.4`. | First release with the fixes for GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr. ws is a runtime dependency of the SDK (the FakeServer of `bothy-sdk/testing`), and `^8.23.1` lets an installation keep a vulnerable release, so the lower bound moves as it did for 8.23.1. |
