@@ -1380,7 +1380,7 @@ class RunnerHandler(AgentHandler):
             RunRefused: The run must end without a start.
         """
         payload = inv.payload
-        state = RunState(run.run_id, payload.thread_id, payload.channel_id)
+        state = RunState(run.run_id, payload.thread_id, payload.channel_id, claims=inv.claims)
         self._runs[run.run_id] = state
         ids = {"run_id": run.run_id, "thread_id": state.thread_id, "channel_id": state.channel_id}
         self._phase(state, "preparing")  # with the key: written when the run is accepted

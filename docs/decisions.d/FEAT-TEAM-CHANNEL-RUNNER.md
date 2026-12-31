@@ -20,6 +20,13 @@ cannot read the runner process's memory or forge the server's data of a message.
 | D-TEAM-RUNNER-9 | 2026-11-21 | A `team` run a member's input started ends its first input line with the runner note `team.NO_OWNER_CHECK` after the trigger part; an owner's `team` run gets no note (red team round 2: a note on every run without an owner check, so on every print-mode run, declared the owner's own approval void). Evidence: `test_a_run_a_member_started_has_no_owner_check`, `test_an_owner_s_team_message_that_does_not_mention_the_member`, `test_a_member_s_team_run_shows_the_team_and_hands_over_with_its_own_token`. | Red team round 1 (minor 1): otherwise the member's text was the last part, and a steered member could append a forged owner check with its own digests where the runner instructions say a first message may end with one. |
 | D-TEAM-RUNNER-8 | 2026-11-21 | Not covered: the member list of a turn this runner adopted after a restart (the adopter has no team facts; a member's input then names the agent's own handle and no "mentions you" note), and a hosted agent's team run has the same team part but no further hosting-specific check. | Labels only; whose word an input is never depends on the facts (D-TEAM-RUNNER-1). |
 
+Amended on 2026-12-30 by [FIX-RUNNER-TEAM-OWNER-CODES](FIX-RUNNER-TEAM-OWNER-CODES.md): it
+replaces D-TEAM-RUNNER-3, so a run a member's input started has an owner check in background mode.
+The note of D-TEAM-RUNNER-9 stays for such a run without one; its evidence
+`test_a_run_a_member_started_has_no_owner_check` is now
+`test_print_mode_has_no_owner_code_in_a_run_a_member_started`. In the reason of D-TEAM-RUNNER-5
+the `sub` of a follow-up's token still grants nothing.
+
 Open minors (red team, round 1; for the next run in this area): no scenario for a team run of a
 hosted agent (same code path as the runner's own agent); the agent's display name stands
 unquoted in the team part and the member's lead-in (a label only, as for a person's lead-in);

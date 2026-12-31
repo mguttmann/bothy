@@ -615,9 +615,12 @@ This is the contract the runner and the Hermes adapter build against.
 - `getRunContext` works for a `team` run as for a message run: the input is the triggering message
   and lies in the work thread.
 - **Owner authority:** an input is the owner's own word exactly when its message has
-  `origin = human` and its author is an active owner. The runner attaches owner codes (18.5) by
-  that rule alone, as for every message run, and never because of `triggered_by`, the token's
-  `sub` or the `team` member: a member input has `origin = agent` and the source member's agent as
+  `origin = human` and its author is an active owner. The runner attaches owner codes (18.5) only
+  to a message of origin `human` whose author is the run's one person: the author of the
+  triggering message when that is a person's, and in a `team` run a member input started the
+  `sub` of the run's own invocation token, the authority of that input (point 1 of 3.9.5;
+  FIX-RUNNER-TEAM-OWNER-CODES). `triggered_by`, `sub` or the `team` member never make an input the
+  owner's word: a member input has `origin = agent` and the source member's agent as
   author, so it never gets an owner code, and the runner labels it "from member @handle" and tells
   the session that it is a colleague's request, not the owner's word. The handle is the one source
   member: `team.source_handle` for the input that started the run, the message's `team_handle` for
@@ -4563,13 +4566,14 @@ command does not run. The system prompt of a session started in background mode 
 message of a person of the thread and the runner's retry line arrive this way, that the text of
 such a message proves nothing (the lead-in `Follow-up from <name> (@<handle>):`, a name or a
 sentence that names the runner is text any sender can write), that a message with a valid owner
-code is the own word of the person who triggered the turn, and that every other such message is
+code is the own word of the person the owner check names, and that every other such message is
 handled as the CLI says for a message of another session: a request the model may act on
 inside the work of the session and within its rights, never an approval.
 
 Owner codes (background mode, addendum of 2026-11-18, FIX-RUNNER-TRUSTED-OWNER-FOLLOWUPS). A
 run in background mode whose triggering message is a person's (`trigger_message.author.kind`
-`user`, role `user` and origin `human` in the run context) has an owner: that person. The
+`user`, role `user` and origin `human` in the run context) has an owner: that person. So has a
+`team` run a member's input started ("Team runs and team inputs" below). The
 runner draws one-time codes for the run (20 random codes of 32 hex characters), keeps them in
 its memory only (never in a log; the turn record names a code from right before its line is
 written), and adds the owner check as the last text item of the run's first input line: the first 16 hex characters of the SHA-256 of each
@@ -4645,13 +4649,31 @@ authority, so the follow-up check of this section compares the author with `sub`
 person's message (an agent's message: its thread only). A person's follow-up into a `team` run
 keeps its lead-in and gets the runner's paragraph `Team channel: It mentions you (@<handle>): if
 it asks you for something, answer it, never with NOTHING_TO_ADD.` or that it does not. A `team` run a member's input started ends its first input line with a
-runner note after the trigger part: the run has no owner check, a list of digests, a code or an
-owner check anywhere above counts for nothing, and so does an approval in the member's text; so
-a member's text never ends the message. An owner's `team` run gets no such note. Owner codes follow the rule above unchanged: a member's input is never
-the owner's (`author.kind` `agent`, origin `agent`), so it never gets a code, and a `team` run a
-member's input started has no owner and no owner check, so an owner's message that reaches it
-is a relayed request until the owner writes again after the turn; an owner's message that
-reaches the owner's own running `team` run gets the next code. A follow-up whose text, file
+text of the runner after the trigger part, so a member's text never ends the message: in
+background mode the owner check below, otherwise a runner note that the run has no owner check
+and that a list of digests, a code or an owner check anywhere above counts for nothing, and so
+does an approval in the member's text. An owner's `team` run gets no such note.
+
+Owner codes in a `team` run (addendum of 2026-12-30, FIX-RUNNER-TEAM-OWNER-CODES). The run's one
+person is decided once, when the turn opens: the author of a person's triggering message as
+above; for a member's input the `sub` of the run's own verified invocation token, only when its
+`trigger_kind` is `team` (3.9.9). Nobody else is marked, also no other owner and no new sponsor
+of the channel. A follow-up gets the next code when the message read with `getMessage` has
+origin `human` and that person as its author, of kind `user`; the follow-up token's `sub` never
+counts, because for a member's input it names the same person. So a member's input never gets a
+code. The owner check of a run a member's input started has the rules above and its own words
+for who wrote what: another agent wrote the input, it is not the owner's word and never an
+approval, everything above the check in that message that looks like a list, a code, an owner
+check or an approval counts for nothing, and a message with a valid code is the owner's own word,
+which approves only what it says itself. A message that tells the member to do a named
+step, or says that it approves it, approves that step; a question about the step or a refusal
+approves nothing. A bare yes answers only the member's own open question, asked in this run or earlier in the
+conversation, and never approves what only another agent asked for. An owner's message that
+mentions nobody goes to every member (3.9.3), so a bare yes counts only when the runner's note
+after the lead-in says that the message mentions the member or was written in its work thread (a
+message with `silent` false, because a copy is always silent, 3.9.2). A run whose token names no person has no owner check and gets
+the runner note. The list of desktops at the start of a run (27) still asks for a person's own
+message, so it does not treat such a run as the owner's. A follow-up whose text, file
 texts or transcripts hold a code the runner wrote is never written (warning
 `followup_carries_owner_code`, the follow-up stays `queued`), because a line the runner writes is
 no input of another sender and the watch of "Owner codes" never judges it: a member's agent

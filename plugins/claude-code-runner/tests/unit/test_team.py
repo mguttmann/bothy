@@ -63,15 +63,14 @@ def facts(source: str = "member", *, handle: str = "web", **extra: Any) -> Agent
     return AgentTeamFacts.from_dict(doc)
 
 
-def message(text: str, *, agent: bool) -> SimpleNamespace:
+def message(text: str, *, agent: bool, **extra: bool) -> SimpleNamespace:
     author = (
         SimpleNamespace(id=TEXTER, kind="agent", handle="texter", display_name="Texter")
         if agent
         else SimpleNamespace(id=ALEX, kind="user", handle="alex", display_name="Alex")
     )
-    return SimpleNamespace(
-        author=author, origin="agent" if agent else "human", role="user", content_md=text
-    )
+    origin = "agent" if agent else "human"
+    return SimpleNamespace(author=author, origin=origin, role="user", content_md=text, **extra)
 
 
 @pytest.mark.parametrize(
@@ -200,6 +199,23 @@ def test_the_team_note_of_a_person_s_follow_up() -> None:
     )
     assert "does not mention you" in team_note(message("@docs", agent=False), facts("owner"))
     assert team_note(message("@web", agent=False), None) == ""
+
+
+def test_the_team_note_of_a_message_written_in_the_work_thread() -> None:
+    # The server's copy of a team channel message is always silent (09 3.9.2).
+    direct = message("yes", agent=False, silent=False)
+    copy = message("yes", agent=False, silent=True)
+    note = team_note(direct, facts("member"), member_started=True)
+    assert note.startswith("Team channel: It was written in your work thread (@web)")
+    assert "every member" not in note
+    assert "does not mention you" in team_note(copy, facts("member"), member_started=True)
+    # Without a clear False it counts as a copy, the stricter side.
+    unknown = message("yes", agent=False)
+    assert "does not mention you" in team_note(unknown, facts("member"), member_started=True)
+    mentioned = message("@web yes", agent=False, silent=False)
+    assert "It mentions you" in team_note(mentioned, facts("member"), member_started=True)
+    # The line of a run a person started keeps its words.
+    assert "does not mention you" in team_note(direct, facts("owner"))
 
 
 def test_an_unknown_author_id_falls_back_to_the_agent_s_handle() -> None:

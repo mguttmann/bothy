@@ -89,8 +89,10 @@ run, a new `team` run with the owner as `triggered_by` for an idle member. Menti
 is addressed (`team.addressed` of the invocation); the others get it as context and may answer
 briefly. Since 2026-11-22 a message with member mentions goes only to the mentioned members (owner
 answer 2 in section 9 was replaced, 09 3.9.3). In the runner's background mode it arrives with an owner code (18.5), so the session
-treats it as the owner's own word: the runner keeps today's rule and decides from the input
-message's origin and author, never from `triggered_by`. A relayed member reply is an agent's
+treats it as the owner's own word: the runner decides from the input message's origin and author.
+Since 2026-12-30 this also holds in a run another member's reply started: the person whose
+messages get a code there is the authority the server names in the run's own token (09 18.5,
+[FIX-RUNNER-TEAM-OWNER-CODES](../decisions.d/FIX-RUNNER-TEAM-OWNER-CODES.md)). A relayed member reply is an agent's
 message and never carries a code, and the runner labels it "from member @x".
 
 ### 3.5 Who may talk to whom
@@ -159,7 +161,7 @@ with the app slice.
   the member list (09 3.9.9).
 - **Runner:** prompt section "Team channel" (members, how to mention, what the owner's broadcast
   means); accept `trigger_kind = team`; owner codes stay tied to the input message (origin
-  `human`, author an owner); labels for member messages. Mentions need no command: the final
+  `human`, author the run's one person, 09 18.5); labels for member messages. Mentions need no command: the final
   reply's `@handle` is parsed by the server. Later a command `bothy-team say` to post mid-run.
 - **Hermes adapter:** accept `trigger_kind = 'team'` and the team block, and the same prompt hint
   (built in FEAT-TEAM-CHANNEL-ADAPTER, 09 17.14).

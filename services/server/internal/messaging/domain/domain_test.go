@@ -192,6 +192,19 @@ func TestSystemLine(t *testing.T) {
 	}
 }
 
+// TestTeamCopy_AlwaysSilent: the Claude Code runner takes an owner's message that is not silent for one written in the work
+// thread, where a bare yes counts (09 18.5, FIX-RUNNER-TEAM-OWNER-CODES).
+func TestTeamCopy_AlwaysSilent(t *testing.T) {
+	for _, origin := range []domain.Origin{domain.OriginHuman, domain.OriginAgent} {
+		for _, handle := range []string{"", "docs"} {
+			m := domain.TeamCopy("yes, go ahead", ids.New(), ids.New(), ids.New(), ids.New(), origin, 7, handle)
+			if !m.Silent {
+				t.Errorf("TeamCopy(origin %q, handle %q) is not silent", origin, handle)
+			}
+		}
+	}
+}
+
 // TestCreateRules_RunID: the body rules of run_id (M2-19 design notes 3 and 5): absent passes,
 // an agent carries it to runs, a person and an app get run_mismatch on /run_id, and
 // first_message.run_id is run_mismatch on /first_message/run_id for every principal kind.

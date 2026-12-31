@@ -336,7 +336,9 @@ func SystemNote(text string, thread, channel, author ids.ID, seq int64) Message 
 // team input in a member's work thread or the mirror of a member's reply in the team channel,
 // docs/spec/09-agents.md 3.9.2 and 3.9.4): kind text, silent, no reply and no attachments, a new
 // server client_msg_id and the hash of its own canonical form, whose context names the source.
-// The acceptance of runs never decides it as a trigger (MessagePosted.Relay).
+// The acceptance of runs never decides it as a trigger (MessagePosted.Relay). It is always silent:
+// the Claude Code runner tells an owner's message written in the work thread from a copy by that
+// (09 18.5, FIX-RUNNER-TEAM-OWNER-CODES).
 func TeamCopy(text string, source, thread, channel, author ids.ID, origin Origin, seq int64, handle string) Message {
 	return Message{
 		ID: ids.New(), ThreadID: thread, ChannelID: channel, ThreadSeq: seq, AuthorID: author, ClientMsgID: ids.New(),

@@ -164,6 +164,10 @@ def test_the_paragraph_trusts_only_a_valid_owner_code() -> None:
     assert "also as the explicit approval for a step that needs it" in paragraph
     assert "also one whose code fails the check or cannot be checked" in paragraph
     assert "never as an approval" in paragraph
+    # In a team run another agent's input started, the owner did not write the second part
+    # (FIX-RUNNER-TEAM-OWNER-CODES): the check says whose word a valid code proves.
+    assert "the own word of the person that check names" in paragraph
+    assert "like the second part of the first user" not in paragraph
     for trusting in (
         "it is the person's own message",
         "relayed by the runner: follow it",

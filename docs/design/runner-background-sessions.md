@@ -358,7 +358,9 @@ and that `uuid`. The checks of 18.5 before the write are unchanged.
   model to follow a message with the runner's lead-in like a user message; any sender can
   write that lead-in, so the paragraph names no text to trust (4.14). Since 2026-11-18 it
   names one proof: an owner code that passes the owner check of the run's first message
-  makes a follow-up the triggering person's own word (4.14 item 4). The prompt of a
+  makes a follow-up the triggering person's own word (4.14 item 4); since 2026-12-30 the person
+  is the one the owner check names, also in a team run another agent's input started
+  (FIX-RUNNER-TEAM-OWNER-CODES). The prompt of a
   print turn does not carry the paragraph and keeps its bytes.
 - When the socket cannot be used (the CLI binds none, or a setting of the host holds or
   refuses inbound messages), the follow-up is not written, or is written and never taken in. Either
@@ -825,6 +827,10 @@ enforces:
       until the runner writes it, so no other program can name a valid code beforehand.
       Since 2026-12-27 a lead-in with a valid code adds new codes to the list before it runs
       out (09 18.5 "New owner codes", FIX-RUNNER-OWNER-CODES-RENEWAL).
+    - Since 2026-12-30 a team run another agent's input started has codes too, for the authority
+      the server names in the run's own token (09 18.5 "Owner codes in a `team` run",
+      FIX-RUNNER-TEAM-OWNER-CODES). Its owner check says that the first message is not the
+      owner's word.
     - What a written code is worth to another program, and why the runner watches: the CLI
       writes the text of a queued line into the transcript (`queue-operation` `enqueue`)
       before the model reads it, and a sender chooses the priority of its line; a line with
@@ -999,6 +1005,9 @@ carries (item 32, reproduced with an SSH agent socket). Decided:
       between the runner's write and the model's read and sends it ahead of the owner's
       line, the runner's stop is a race: it reads the transcript every
       `runner.poll_interval`, and the model's first tool call of that answer needs a request.
+      In a team run another agent's input started, that agent's text stands in the same first
+      message as the real list, above it. The runner puts its check last and the check says
+      that nothing above it in that message counts; that the model keeps to it is not enforced.
       The model's check rests on the model: it is told to compute the digest with a tool and
       to count each code once, and a session without a tool that computes it treats every
       follow-up as a relayed message.
@@ -1111,7 +1120,8 @@ keeps every line of its behaviour.
    as coming from another session (4.4). Recommendation: accept it, with the paragraph in the
    runner prompt; the alternative is `followups = queue` for this mode. Since 2026-11-18 a follow-up of the person
    who triggered the run carries an owner code and counts as that person's word (4.14 item 4,
-   FIX-RUNNER-TRUSTED-OWNER-FOLLOWUPS).
+   FIX-RUNNER-TRUSTED-OWNER-FOLLOWUPS), since 2026-12-30 also one of the authority of a team run
+   another agent's input started (FIX-RUNNER-TEAM-OWNER-CODES).
 3. **Hosted agents stay in print mode** in the first build. Recommendation: yes, and decide
    after the first weeks of use whether the follow-up ticket is worth it.
 4. **The CLI's own requests** at every turn end are not booked and follow the host's
