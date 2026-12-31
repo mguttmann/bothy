@@ -5287,6 +5287,7 @@ Crash of the runner in background mode (addendum of 2026-11-16): the turn record
 socket, the `uuid` of the input the session was launched with, the `uuid` of every input line
 the runner gave the session process (`own`, 18.5 "Whose input"), whether the counter-check of
 18.3 has passed (`login`), how many requests in a row lacked the login (`unlisted`, 18.3), the
+`uuid` of each input of the launch that is still to be written behind the prompt (`unwritten`), the
 process id with its start time, the launch offset and the stored offset of the transcript, and
 the run's model, tools and billing mode. `own` and `login` are written before what they speak
 of can show in the transcript, and a runner that adopts the turn believes only the record: one

@@ -121,6 +121,17 @@ def test_turn_record(tmp_path: Path) -> None:
     assert not lines.exists()  # the input lines of the run go with its record
 
 
+def test_the_input_lines_go_before_the_turn_record(tmp_path: Path) -> None:
+    # What is left by a crash in between must be found again: a sweep looks for records only.
+    path = tmp_path / "r.json"
+    path.mkdir()  # its removal fails, as if the runner ended right before it
+    lines = path.with_suffix(".lines")
+    lines.write_text("{}\n")
+    with pytest.raises(OSError, match=r"r\.json"):
+        remove_turn_record(path)
+    assert not lines.exists()
+
+
 async def _until_line(turn: Turn, text: str) -> None:
     import asyncio
 

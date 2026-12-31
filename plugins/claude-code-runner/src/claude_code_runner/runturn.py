@@ -1252,11 +1252,13 @@ class RunTurn:
             async with self.write_lock:
                 # Under the lock: an input is recorded for the next process, or held for it.
                 inputs = [(u, self.lines[u]) for u in self.ledger.unanswered() if u in self.lines]
-                ready = bool(inputs) and self.phase == "waiting"
+                # A held follow-up is older than each that is offered now, and goes first.
+                held = bool(self.state.held)
+                ready = bool(inputs) and self.phase == "waiting" and not held
                 if ready:
                     self.retry_inputs = inputs
                     self.phase = "starting"
-                else:
+                elif not self.followup_order.offered:
                     self._offer_held()  # also one whose write to the gone session just failed
             if ready:
                 _log("cloud_wait_ended", inputs=len(inputs), **self.ids)
@@ -2455,6 +2457,9 @@ class RunTurn:
             waiting = self.phase == "waiting"
             if verdict is not FollowupVerdict.WRITE or (process is None and not waiting):
                 return
+            if waiting and self.state.held:  # older ones: `_await_orders` offers all in order
+                self._hold_followup(inv, message_id, prepared, ids)
+                return
             line_uuid = str(uuid4())
             if prepared is None:  # the turn opened while it waited: prepared here
                 prepared = await self._followup_files(message)
@@ -3330,6 +3335,8 @@ class RunTurn:
             }
             if self.bg_priced.earlier:
                 part["priced"] = {m: u.to_json() for m, u in self.bg_priced.earlier.items()}
+            if self._bg_rest:  # `_session_started` still has to write them
+                part["unwritten"] = [line_uuid for line_uuid, _ in self._bg_rest]
             record.update(launch_mode="background", bg=part, run=self._run_part())
         elif self.handover:
             record.update(self._handover_part())
@@ -4765,8 +4772,9 @@ class RunTurn:
     async def _session_started(self, session: BgSession) -> None:
         """The session took the prompt: the further inputs of a recovery, then held follow-ups."""
         async with self.write_lock:
-            rest, self._bg_rest = self._bg_rest, []
-            for _, line in rest:
+            while self._bg_rest:
+                _, line = self._bg_rest.pop(0)
+                self._persist()  # before the write: a next runner never writes it again
                 await session.write_bytes(line)
             if self.phase == "starting" and self.stop_reason is None:
                 self.phase = "open"
@@ -4839,10 +4847,6 @@ class RunTurn:
             self.phase = "closed"
             if alive:
                 self.phase = "open" if mapper.started else "starting"
-            if self.phase == "starting":  # `_session_started` writes what the prompt left over
-                prompt = self.bg_record.get("prompt_uuid")
-                rest = [u for u in self.ledger.unanswered() if u != prompt and u in self.lines]
-                self._bg_rest = [(u, self.lines[u]) for u in rest]
             self._persist()  # every adopter writes the record again
             resumed = self.bg_record.get("resume") is True
             attempt = _Attempt(resume=resumed, new_reference=not resumed)
@@ -4901,6 +4905,8 @@ class RunTurn:
         self.owner_lines = OwnerLines(codes if isinstance(codes, list) else ())
         self.bg_priced.earlier = parse_model_usage({"modelUsage": part.pop("priced", None)})
         self.lines = self._load_lines()
+        unwritten = part.pop("unwritten", None) or []
+        self._bg_rest = [(u, self.lines[u]) for u in unwritten if u in self.lines]
         self.ledger = TurnLedger.from_record(record)
         self.title = str(record.get("title") or "")
         self.title_request = bool(record.get("title_request"))

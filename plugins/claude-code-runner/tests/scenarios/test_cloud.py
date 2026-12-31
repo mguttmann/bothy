@@ -1395,6 +1395,126 @@ async def test_follow_ups_behind_the_prompt_of_a_resume_outlive_its_runner(
     session.close()
 
 
+@pytest.mark.parametrize("world_real_time", [True], ids=["real_time"])
+@pytest.mark.parametrize("second", ["follow_up", "order"])
+async def test_what_the_resumed_session_got_already_is_not_given_again_by_the_next_runner(
+    bg_world: World, cloud: FakeCloud, second: str
+) -> None:
+    """The runner dies right after it wrote what the prompt of the resume left over."""
+    world = bg_world
+    first = await _waiting(world, cloud)
+    hold = world.gate("followup_gate")
+    count = 2 if second == "order" else 1
+    run, session, _ = await _retired(
+        world, cloud, count, per_launch={"1": {"followup_gate": str(hold)}}
+    )
+    await _wait_began(world)
+    orders = [o["order"] for o in cloud.orders]
+    if second == "order":
+        for order in orders:
+            cloud.end(order)
+    else:
+        for text in ("Also the footer", "Also the header"):
+            await world.fake.deliver_followup(run.run_id, text, author="alex")
+    await world.until(lambda: len(world.calls("bg_socket")) == 1)
+    first.kill()
+    await world.exited(first)
+    await world.start(world.config(**_spawned(cloud, **BACKGROUND)))
+    await _quiet()
+    world.release(hold)
+    if second == "follow_up":
+        await _quiet()
+        got = [str(c["text"]) for c in world.calls("bg_socket")]
+        assert ["Also the header" in text for text in got] == [True]
+        cloud.end(orders[0])
+    assert await world.ended(run.run_id) == "completed"
+    assert [len(_given(world, order)) for order in orders] == [1] * count
+    session.close()
+
+
+async def test_the_record_names_an_input_as_unwritten_until_right_before_its_write(
+    bg_world: World, cloud: FakeCloud, logs: LogLines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A runner that dies at any moment of the start leaves no line that would come twice."""
+    world = bg_world
+    await world.start(_config(world, cloud, **{**BACKGROUND, "poll_interval": "3s"}))
+    run, session, _ = await _retired(world, cloud)
+    await world.until(lambda: "cloud_wait_without_session" in logs.text)
+    seen: list[tuple[str, list[str]]] = []
+    write = BgSession.write_bytes
+
+    async def noted(process: BgSession, data: bytes) -> bool:
+        record = json.loads((world.state / "turns" / f"{run.run_id}.json").read_text())
+        seen.append((json.loads(data)["uuid"], record["bg"].get("unwritten", [])))
+        return await write(process, data)
+
+    monkeypatch.setattr(BgSession, "write_bytes", noted)
+    for text in ("Also the footer", "Also the header", "Also the logo"):
+        await world.fake.deliver_followup(run.run_id, text, author="alex")
+    await world.until(lambda: len(seen) == 2)
+    assert [unwritten for _, unwritten in seen] == [[seen[1][0]], []]
+    cloud.end(cloud.orders[0]["order"])
+    assert await world.ended(run.run_id) == "completed"
+    session.close()
+
+
+@pytest.mark.parametrize("wakes", ["follow_up", "order"])
+async def test_a_follow_up_whose_write_fails_late_stays_before_the_next(
+    bg_world: World,
+    cloud: FakeCloud,
+    logs: LogLines,
+    monkeypatch: pytest.MonkeyPatch,
+    wakes: str,
+) -> None:
+    """The second waits behind the first, or is prepared until after the end of the order."""
+    world = bg_world
+    await world.start(_config(world, cloud, **BACKGROUND))
+    run, session, gate = await _ordered(world, BACKGROUND)
+    world.release(gate)
+    await world.until(lambda: world.requests("createMessage") and _steps(world, run))
+    writing, fail, prepared = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    write, prepare = BgSession.write_bytes, RunTurn._prepare_followup
+
+    async def fails_late(process: BgSession, data: bytes) -> bool:
+        if writing.is_set():
+            return await write(process, data)
+        writing.set()
+        os.kill(process.pid, signal.SIGKILL)
+        await fail.wait()
+        return False
+
+    async def prepares(turn: RunTurn, *args: Any) -> Any:
+        if writing.is_set():
+            await prepared.wait()
+        return await prepare(turn, *args)
+
+    monkeypatch.setattr(BgSession, "write_bytes", fails_late)
+    monkeypatch.setattr(RunTurn, "_prepare_followup", prepares)
+    messages = [await world.fake.deliver_followup(run.run_id, "Do it so", author="alex")]
+    await world.until(writing.is_set)
+    messages.append(await world.fake.deliver_followup(run.run_id, "No, rather so", author="alex"))
+    await world.until(lambda: "cloud_wait_without_session" in logs.text)
+    await _quiet()
+    if wakes == "follow_up":
+        prepared.set()
+        await _quiet()
+        fail.set()
+    else:
+        cloud.end(cloud.orders[0]["order"])
+        fail.set()
+        await _quiet()
+        prepared.set()
+    for message in messages:
+        await world.until(lambda m=message: followup_states(world, m)[-1:] == ["absorbed"])
+    texts = [*_prompts(world), *(str(c["text"]) for c in world.calls("bg_socket"))]
+    given = [t for t in texts if "Do it so" in t or "No, rather so" in t]
+    assert ["Do it so" in t for t in given] == [True, False]
+    if wakes == "follow_up":
+        cloud.end(cloud.orders[0]["order"])
+    assert await world.ended(run.run_id) == "completed"
+    session.close()
+
+
 async def test_a_follow_up_whose_write_fails_after_the_wait_began_ends_the_wait(
     bg_world: World, cloud: FakeCloud, logs: LogLines, monkeypatch: pytest.MonkeyPatch
 ) -> None:
