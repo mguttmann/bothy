@@ -93,6 +93,20 @@ Open, from the review of the pin update to `v1.1.0` (2026-12-24):
   adapter works without it (`resolve_optional`), so only a return to that release needs the name
   checked by hand.
 
+Open, from the pin update to `v1.1.2` (2026-12-31):
+
+- `observations.json` lists no `credential_store_calls` any more: this recording ran in a container,
+  where Hermes does not ask `systemctl`; a recording of `v1.1.0` in the same place lists none
+  either. No test compares that part.
+- Hermes `v1.1.2` may rename a chat that opened with only a link or an ID once the agent said what
+  it is about. The adapter sets the thread's title once, after the first completed run, so the
+  thread keeps the first title.
+- Hermes `v1.1.2` writes `"executed": false` into the result of a tool call that
+  `pre_tool_call` refused. No test holds what a real model makes of it.
+- `test_recording[busy_steer_global]` failed once against `v1.1.2` on a loaded machine: the last
+  draft had another content than the fixture, the final message was the same. It passed in every
+  other run, also under load, so the cause is not known.
+
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
 is closed without a change by D-HERMES-V1-5 (docs/decisions.d/HERMES-V1.md): upstream keeps the

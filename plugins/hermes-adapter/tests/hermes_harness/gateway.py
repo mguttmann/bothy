@@ -12,19 +12,26 @@ Example:
     >>> gateway = HermesGateway(cmd, env=env, cwd=homes.work, log=root / "gateway.log")
     >>> gateway.start()
     >>> gateway.wait_connected(control)
-    >>> assert unexpected_listeners(gateway.listening_sockets()) == []
+    >>> owned = owned_listeners(home).values()
+    >>> assert unexpected_listeners(gateway.listening_sockets(), owned) == []
     >>> gateway.stop()
 """
 
 from __future__ import annotations
 
 import contextlib
+import http
+import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
-from collections.abc import Mapping, Sequence
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any
 
@@ -32,6 +39,8 @@ from hermes_harness.control import ControlServer
 from hermes_harness.limits import GATEWAY_START_DEADLINE_S, STOP_GRACE_S
 
 _POLL_S = 0.1
+#: Upper bound for one answer of Hermes' control socket or of a listener of its own.
+_CONTROL_TIMEOUT_S = 10.0
 
 
 class GatewayError(RuntimeError):
@@ -184,23 +193,80 @@ class HermesGateway:
             raise GatewayError(f"process group {self.pgid} survived SIGKILL: {survivors}")
 
 
-def unexpected_listeners(listeners: Sequence[str]) -> list[str]:
-    """The listeners of :meth:`HermesGateway.listening_sockets` that fail a run.
+def owned_listeners(home: Path) -> dict[str, str]:
+    """The TCP listeners Hermes itself names as its own, asked over its control socket.
 
-    Hermes v0.22 always serves its local runtime API on one TCP port of ``127.0.0.1`` (clients
-    attach with a ticket of its control socket; no setting turns it off). Exactly one such
-    listener is Hermes's own; any other listener, and every loopback one when there are more
-    than one, is unexpected.
+    ``runtime_api`` is the local runtime API (``gateway/run_api.py``, since v0.22), the
+    ``api_origin`` of the verb ``identify``. ``room_link`` is the internal RoomLink listener
+    (``gateway/room_link_listener.py``, since v1.1.2), the answer of the verb
+    ``room-link-target``; an older Hermes does not know that verb. No setting turns either off
+    (D-HERMES-V1-10).
+
+    Args:
+        home: The Hermes home of the gateway.
+
+    Returns:
+        Entries ``"tcp 127.0.0.1:<port>"`` by owner. A missing answer, and an address other than
+        ``127.0.0.1``, gives no entry.
+    """
+    found = {}
+    for owner, verb, key in (
+        ("runtime_api", "identify", "api_origin"),
+        ("room_link", "room-link-target", "base"),
+    ):
+        url = urllib.parse.urlsplit(str(_ask_control_socket(home, verb).get(key) or ""))
+        if url.hostname == "127.0.0.1" and url.port:
+            found[owner] = f"tcp {url.hostname}:{url.port}"
+    return found
+
+
+def _ask_control_socket(home: Path, verb: str) -> dict[str, Any]:
+    request = json.dumps({"protocol": 1, "verb": verb, "params": {}}).encode() + b"\n"
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(_CONTROL_TIMEOUT_S)
+            client.connect(str(home / "gateway.sock"))
+            client.sendall(request)
+            with client.makefile("rb") as answer:
+                result = json.loads(answer.readline()).get("result")
+    except (OSError, ValueError):
+        return {}
+    return result if isinstance(result, dict) else {}
+
+
+def open_room_link_routes(listener: str) -> list[str]:
+    """The probed RoomLink routes that do not refuse a request without a room grant with ``401``.
+
+    Args:
+        listener: The ``room_link`` entry of :func:`owned_listeners`.
+    """
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    found = []
+    for method, path in (("GET", "/v1/room-members/capabilities"), ("POST", "/v1/runs")):
+        request = urllib.request.Request(
+            f"http://{listener.removeprefix('tcp ')}{path}", method=method
+        )
+        try:
+            with opener.open(request, timeout=_CONTROL_TIMEOUT_S) as response:
+                status = response.status
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        if status != http.HTTPStatus.UNAUTHORIZED:
+            found.append(f"{method} {path}: {status}")
+    return found
+
+
+def unexpected_listeners(listeners: Sequence[str], owned: Collection[str]) -> list[str]:
+    """The listeners of :meth:`HermesGateway.listening_sockets` that fail a run.
 
     Args:
         listeners: Entries ``"tcp <address>"`` or ``"udp <address>"``.
+        owned: The entries Hermes names as its own (:func:`owned_listeners`).
 
     Returns:
-        The unexpected entries, in the given order.
+        Every other entry, in the given order; also a loopback one.
     """
-    loopback = [s for s in listeners if s.startswith("tcp 127.0.0.1:")]
-    allowed = set(loopback) if len(loopback) == 1 else set()
-    return [s for s in listeners if s not in allowed]
+    return [s for s in listeners if s not in owned]
 
 
 def _lsof_listeners(pids: list[int]) -> list[str]:

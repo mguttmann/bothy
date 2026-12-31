@@ -241,6 +241,19 @@ first run of a long thread it may see only the newest ones. Raise
 trigger does not fit, the gateway log shows the warning `user side above the hook limit without
 older messages and file texts` and Hermes spills (09 17.6, D-FHUSC-3, D-FHUSC-7).
 
+### Local ports of Hermes `v1.1.2`
+
+Every gateway process of Hermes opens two TCP ports on `127.0.0.1` with random numbers: its runtime
+API (since `v0.22`) and, since `v1.1.2`, the RoomLink listener, through which a bot joins a group
+chat on another machine. The adapter uses neither, and no setting of Hermes turns them off. Another
+user of the same host can connect to them. The runtime API shows that user its status page
+(`/api/status`: profile names, paths, process ID, platform states, no secret); sessions and the
+configuration need a ticket of the control socket, which only the gateway's own user can open.
+RoomLink answers `401` without a room grant, which Hermes signs for one profile when someone invites
+its bot. A configured `api_server` platform takes
+the place of the RoomLink listener; it serves more, so do not add it for this reason
+(D-HERMES-V1-10).
+
 ### Scheduled jobs and Hermes `v1.1.0`
 
 Since `v1.1.0` Hermes asks before it saves a job the agent creates. A job that can act (a script, a
@@ -697,4 +710,5 @@ throwaway environment; checkout and installed files are unchanged after the run.
 process gets an environment from an allow-list, its own homes, an empty keyring, refusing
 programs for the keychain and services, and a proxy that rejects everything; on macOS the process
 tree also runs in `sandbox-exec`. The harness opens only ports on `127.0.0.1` with port 0 and ends
-only its own process group.
+only its own process group. A listener of Hermes fails the run, except the two Hermes names as its
+own over its control socket.

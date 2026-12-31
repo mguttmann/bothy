@@ -3,16 +3,30 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import os
+import shutil
 import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 from hermes_harness.control import ControlServer
-from hermes_harness.gateway import GatewayError, HermesGateway, unexpected_listeners
+from hermes_harness.fixtures import make_root
+from hermes_harness.gateway import (
+    GatewayError,
+    HermesGateway,
+    open_room_link_routes,
+    owned_listeners,
+    unexpected_listeners,
+)
 
 PARENT = """
 import subprocess, sys, time
@@ -177,15 +191,102 @@ def test_gateway_must_be_started_before_use(tmp_path: Path) -> None:
     gateway.stop()
 
 
-def test_only_the_runtime_api_of_hermes_may_listen() -> None:
-    # Hermes v0.22 always serves its local runtime API on one loopback port (no setting turns
-    # it off); every other listener, and a second loopback one, still fails a run.
-    assert unexpected_listeners([]) == []
-    assert unexpected_listeners(["tcp 127.0.0.1:52307"]) == []
-    assert unexpected_listeners(["tcp 0.0.0.0:8080"]) == ["tcp 0.0.0.0:8080"]
-    assert unexpected_listeners(["tcp [::1]:52307"]) == ["tcp [::1]:52307"]
-    assert unexpected_listeners(["udp 127.0.0.1:5353"]) == ["udp 127.0.0.1:5353"]
-    both = ["tcp 127.0.0.1:52307", "tcp 127.0.0.1:52308"]
-    assert unexpected_listeners(both) == both
-    mixed = ["tcp 127.0.0.1:52307", "tcp *:9000"]
-    assert unexpected_listeners(mixed) == ["tcp *:9000"]
+def test_only_the_listeners_hermes_names_may_listen() -> None:
+    owned = ["tcp 127.0.0.1:52307", "tcp 127.0.0.1:52308"]
+    assert unexpected_listeners([], owned) == []
+    assert unexpected_listeners(owned, owned) == []
+    assert unexpected_listeners([*owned, "tcp 127.0.0.1:52309"], owned) == ["tcp 127.0.0.1:52309"]
+    assert unexpected_listeners(["udp 127.0.0.1:52307"], owned) == ["udp 127.0.0.1:52307"]
+    assert unexpected_listeners(["tcp 0.0.0.0:52307"], owned) == ["tcp 0.0.0.0:52307"]
+    # Without Hermes' word no listener is Hermes' own, a single loopback one neither.
+    assert unexpected_listeners(["tcp 127.0.0.1:52307"], []) == ["tcp 127.0.0.1:52307"]
+
+
+@contextlib.contextmanager
+def _control_socket(home: Path, answers: dict[str, object]) -> Iterator[None]:
+    """Hermes' control socket: one JSON request line per connection, one answer line."""
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(str(home / "gateway.sock"))
+    server.listen()
+
+    def serve() -> None:
+        while True:
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return
+            with connection:
+                request = json.loads(connection.makefile().readline())
+                result = answers.get(request["verb"])
+                answer = {"ok": True, "result": result} if result else {"ok": False}
+                connection.sendall(json.dumps(answer).encode() + b"\n")
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        yield
+    finally:
+        server.shutdown(socket.SHUT_RDWR)
+        server.close()
+
+
+@pytest.fixture
+def home() -> Iterator[Path]:
+    root = make_root()  # short enough for a Unix socket
+    yield root
+    shutil.rmtree(root)
+
+
+def test_hermes_names_its_runtime_api_and_its_room_link(home: Path) -> None:
+    runtime = {"api_origin": "http://127.0.0.1:52307"}
+    with _control_socket(
+        home, {"identify": runtime, "room-link-target": {"base": "http://127.0.0.1:52308"}}
+    ):
+        assert owned_listeners(home) == {
+            "runtime_api": "tcp 127.0.0.1:52307",
+            "room_link": "tcp 127.0.0.1:52308",
+        }
+
+
+def test_an_older_hermes_names_only_its_runtime_api(home: Path) -> None:
+    with _control_socket(home, {"identify": {"api_origin": "http://127.0.0.1:52307"}}):
+        assert owned_listeners(home) == {"runtime_api": "tcp 127.0.0.1:52307"}
+
+
+def test_an_address_off_the_loopback_host_is_never_owned(home: Path) -> None:
+    with _control_socket(
+        home,
+        {
+            "identify": {"api_origin": "http://0.0.0.0:52307"},
+            "room-link-target": {"base": "http://192.0.2.1:52308"},
+        },
+    ):
+        assert owned_listeners(home) == {}
+
+
+def test_no_control_socket_names_no_listener(home: Path) -> None:
+    assert owned_listeners(home) == {}
+
+
+@pytest.mark.parametrize(("status", "answered"), [(401, []), (200, ["GET", "POST"])])
+def test_a_room_link_that_answers_without_a_grant_is_found(
+    status: int, answered: list[str]
+) -> None:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(status)
+            self.end_headers()
+
+        def do_POST(self) -> None:
+            self.do_GET()
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        found = open_room_link_routes(f"tcp 127.0.0.1:{server.server_port}")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert [route.split()[0] for route in found] == answered

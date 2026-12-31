@@ -3627,7 +3627,16 @@ it, a row that names `a8b0bc15053c` holds unchanged since that commit. Evidence 
 `plugins/hermes-adapter/tests/fixtures/recording/`; `observations.json` computes the verdict of
 every row from the facts, and a test keeps table and evidence equal.
 
-Current pin: upstream release `v1.1.0` (commit `064c0c9df2d1`), recorded on 2026-12-24 (D-HERMES-V1-1).
+Current pin: upstream release `v1.1.2` (commit `d8778557d325`), recorded on 2026-12-31 (D-HERMES-V1-1).
+
+The pinned Hermes opens two TCP ports of its own on `127.0.0.1` in every gateway process, and no
+setting turns them off: its runtime API, whose sessions need a ticket of its control socket, and since
+`v1.1.2` the RoomLink listener for group chats on other machines, which serves the RoomLink routes
+only and refuses every request without a signed room grant with `401`
+(https://github.com/NousResearch/hermes-agent/blob/d8778557d325ba4ad5c7da02ec9717c7e7b72e66/gateway/room_link_listener.py
+and https://github.com/NousResearch/hermes-agent/blob/d8778557d325ba4ad5c7da02ec9717c7e7b72e66/gateway/platforms/api_server_room_link.py,
+retrieved 2026-12-31). The recording accepts exactly these two, by the port Hermes names for each on
+its control socket, and checks the refusal; any other listener fails it (D-HERMES-V1-10).
 
 | Item | Result | Evidence | Consequence |
 |---|---|---|---|

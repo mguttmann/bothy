@@ -17,6 +17,7 @@ from hermes_harness.provision import REPO_ROOT
 from hermes_harness.scenarios import load_scenarios
 
 SCENARIOS = [s.name for s in load_scenarios()]
+OWN_LISTENERS = {"runtime_api", "room_link"}
 COMPARED = ("plugin_discovery", "surface", "egress", "points")
 
 
@@ -43,12 +44,15 @@ def test_observations_match_the_fixture(recording: RecordingRun) -> None:
 
 
 def test_hermes_opened_no_listener(recording: RecordingRun) -> None:
+    # Hermes' own two (runtime API and RoomLink) are known by the port Hermes names, never by
+    # being on the loopback host (D-HERMES-V1-10).
     listeners = {
-        name: unexpected_listeners(r.listeners)
+        name: unexpected
         for name, r in recording.results.items()
-        if unexpected_listeners(r.listeners)
+        if (unexpected := unexpected_listeners(r.listeners, r.owned_listeners.values()))
     }
     assert listeners == {}
+    assert all(set(r.owned_listeners) == OWN_LISTENERS for r in recording.results.values())
     assert all(any(c["method"] == "connect" for c in r.calls) for r in recording.results.values())
 
 
