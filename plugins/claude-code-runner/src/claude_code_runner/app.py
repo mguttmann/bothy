@@ -87,7 +87,7 @@ from claude_code_runner.builder import AgentBuilder
 from claude_code_runner.causes import ADAPTER_STOPPED, cause
 from claude_code_runner.channel_skills import resolve_channel_skills
 from claude_code_runner.channels import RESYNC_EVENTS, ChannelCache
-from claude_code_runner.cloudorders import CloudDesk, sweep_cloud
+from claude_code_runner.cloudorders import CloudDesk, CloudFiles, sweep_cloud
 from claude_code_runner.cloudplace import in_cloud, run_place
 from claude_code_runner.commandline import (
     ArgumentError,
@@ -1028,7 +1028,12 @@ class RunnerHandler(AgentHandler):
         known = {
             key: str(step.status.value) for key, step in run.steps.additional_properties.items()
         }
-        if action is AdoptionAction.FINISH_FROM_LOG:
+        ordering = (
+            self.cloud is not None and CloudFiles(self.config.state_dir, run_id).mcp.is_file()
+        )
+        if action is AdoptionAction.FINISH_FROM_LOG and not ordering:
+            # A run with the tool of the cloud agents may have to wait for an order: it is
+            # followed below, beside the start of the runner (28 19.2).
             try:
                 with adapter.client.bind_run(run_id, token):
                     await turn.adopt_background(record, session, known)

@@ -447,7 +447,8 @@ none.
   and, after checking the identity of each process (`ps` start time and session reference),
   adopts a live turn of a running run, stops a live turn of an ended run, finishes a gone turn
   from the `result` in its stream file, or leaves a gone turn without `result` to the server
-  (`interrupted`). It never starts a process or `run.start` for such a run. The turn ledger
+  (`interrupted`). It never starts a process or `run.start` for such a run, except to resume a
+  session for the end of a cloud order it waits for (28 19.2). The turn ledger
   (`ledger.py`, D-M2-35-28) makes every crash point safe, also a second crash of the adopting
   runner: the stored offset never passes the run's last `result` before the finish, a reply's
   `client_msg_id` is stored before the send, an input counts as answered by its own `uuid`, the
@@ -915,7 +916,9 @@ Without the key nothing changes. The runner and the service run as the same user
   the thread. All are private to the user and hold no credential.
 - **Log codes.** `cloud_order_ended` (the session was told), `cloud_result_posted` (the thread was),
   `cloud_unavailable` (the run goes on without the tool), `cloud_service_silent`,
-  `cloud_hold_released` (the wait for a silent service is over), `cloud_look_failed`,
+  `cloud_hold_released` (the wait for a silent service is over), `cloud_wait_without_session` (the
+  session went away, the run waits for its order), `cloud_wait_ended` (the session is resumed with
+  what came), `cloud_look_failed`,
   `cloud_delivery_failed`, `cloud_finish_failed`, `cloud_book_unreadable`.
 - **Threads with a cloud session.** The runner cannot continue one yet: a run of the owner ends with
   the cause `cloud_session_not_served`, a run of anybody else starts a new session on the host (log

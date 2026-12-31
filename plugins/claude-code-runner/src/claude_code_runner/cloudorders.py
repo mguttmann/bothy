@@ -6,8 +6,9 @@ With ``runner.cloud_state_dir`` a run of the owner gets the MCP server ``bothy_c
 runner does about the orders of such a run:
 
 * `CloudWatch` looks at the orders of the run's thread every ``runner.cloud_poll_interval``. An
-  open order counts as background work, so the run stays open (`CloudWatch.holds`); at its end the
-  session gets one line, and the step of the order follows its state.
+  open order counts as background work, so the run stays open (`CloudWatch.holds`), also without a
+  process when the session went away; at its end the session gets one line, and the step of the
+  order follows its state.
 * `CloudDesk` belongs to the process: it keeps one `Book` per thread and posts the result of an
   order whose run has ended in the thread (`bothy_sdk.cloud_desk.Desk`, shared with the Hermes
   adapter).

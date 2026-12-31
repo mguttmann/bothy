@@ -5042,7 +5042,8 @@ signal name. stderr is read only to match fragments; its text never reaches a st
 a finish body. No end other than a full context, a missing session or an existing session starts
 a process (section 1 point 5, R-AG-17), apart from the one retry after a request without the
 login in background mode (18.3, addendum of 2026-11-24; a session
-is first kept for one such request, addenda of 2026-12-26 and 2026-12-27); every further process of a run uses the environment,
+is first kept for one such request, addenda of 2026-12-26 and 2026-12-27) and the resume for the
+end of a cloud order after a process that ended well (28 19.2); every further process of a run uses the environment,
 flags, pre-check and counter-check of 18.2 and 18.3 and the run's slot of
 `runner.max_parallel_runs`.
 
@@ -5301,7 +5302,9 @@ recorded one is stopped first and counts as gone. No process: the run is finishe
 transcript when the end of a turn follows the stored offset or the record holds a decided end
 (an answer is posted once, by the invariants above), else the record is removed and the server
 ends the run `interrupted`. The end of an adopted turn is classified without a recovery: no
-process is ever started for an adopted run (R-AG-17). An orderly stop of the runner stops an
+process is started for an adopted run (R-AG-17), except that a run whose turn ended well and that
+waits for a cloud order resumes its session for the end of that order (28 19.2), after
+`run.launch.check` (R-AG-48). An orderly stop of the runner stops an
 adopted background turn like an own one (18.6).
 
 ### 18.10 File rules for reply attachments
@@ -6397,7 +6400,7 @@ PostgreSQL. Each test asserts what is stored, logged and shown.
 | R-AG-14 | Autocomplete never calls a model and answers empty after the timeout. | Typing costs nothing and never hangs. |
 | R-AG-15 | Placeholder detection at creation decides `auto` or `manual`. | Real titles are never overwritten, placeholders are. |
 | R-AG-16 | Voice input: the agent transcribes, otherwise the server port, otherwise a visible rejection. | No silent loss of a voice message. |
-| R-AG-17 | No automatic retry after `interrupted`, `stale`; button "Send again". Amended 2026-11-06 (AR-01, D-AR-01-6): the recovery run of 18.19.9 is a new run that only lists the lost work and repeats nothing; the next attempt of an adopted run by the adoption rule of 18.19.6 is no retry of an `interrupted` or `stale` run (the run is still `running`) and repeats no answered input. | Side effects of the runtime must not happen twice; informing the agent repeats none. |
+| R-AG-17 | No automatic retry after `interrupted`, `stale`; button "Send again". Amended 2026-11-06 (AR-01, D-AR-01-6): the recovery run of 18.19.9 is a new run that only lists the lost work and repeats nothing; the next attempt of an adopted run by the adoption rule of 18.19.6 is no retry of an `interrupted` or `stale` run (the run is still `running`) and repeats no answered input. Amended 2026-12-31 (D-FIX-RUNNER-CLOUD-RESUME-1): so is the resume of a session, whose last turn ended well, for the end of a cloud order (28 19.2). | Side effects of the runtime must not happen twice; informing the agent repeats none. |
 | R-AG-18 | Hermes: tool display as run steps, drafts into the box, replies as a message only when finished. | No flood of revisions, one live box instead of progress bubbles. |
 | R-AG-19 | Hermes: allowlist in the adapter from the server; Hermes' own list only with `personal`. | Three layers without a restart on every grant. |
 | R-AG-20 | Runner: reported mode by a pre-check with a controlled environment, `apiKeySource` only as a cross-check. | `apiKeySource = none` does not distinguish subscription and other ways. |

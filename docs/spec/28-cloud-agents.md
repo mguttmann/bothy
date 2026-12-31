@@ -641,6 +641,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T64 | Report that imitates the runner, the owner, the data marks and a code fence | stays inside the data block and inside the message of the thread |
 | CA-T65 | The runner dies or restarts while an order is open | the end reaches the session of a run that completes once, or the thread once; what a run took or read that broke off comes to the next run or the thread |
 | CA-T66 | The service goes away while an order is open, also right after `start_agent` | the run stays open for `runner.cloud_service_wait`; after that the thread gets the result when the service is back |
+| CA-T162 | A session that goes away while its order is open: retired once and twice, killed, in both modes; two ends together; an end or a follow-up while the next process starts; a runner killed in the wait; a stop, a silent service, a refused start | the run goes on once with the line in the same session; or it ends and the thread gets the result once (19.2) |
 | CA-T67 | Run that ended before its order, also a team run whose order and result hold an `@handle` | one message in the thread, also after a post without an answer; it belongs to no run, names the ended one only as `result_of_run_id` (19.2) and mentions no member |
 | CA-T68 | Cancel by the session, stop by a person | the order is cancelled; a stop without the service is made up for later, also for an order the runner never saw |
 | CA-T69 | The tools against the real socket and rules of the cloud service | same answers of the service and of the fake of the tests; the committed report, not the chat; a run of somebody else and an order of another thread are refused |
@@ -1334,6 +1335,16 @@ the Bothy server for the run itself (20.3).
   ([09](09-agents.md) 18.5), so the run stays open. It does so from the call of `start_agent` or
   `send` on, before the first look at the service. While the service does not answer, the run is
   held for `runner.cloud_service_wait` at the longest.
+- **Session gone.** An idle session can go away while its run waits: Claude Code retires an idle
+  background session after about an hour, and a process can be killed. When the last turn had ended
+  well, the run does not end with it. It waits without a process, within the same bounds, and stays
+  in `active_runs`. The line of an ended order, or a follow-up, is recorded as input, and the runner
+  then resumes the same session in the same run with what is recorded, behind the checks of every
+  start. The line keeps its `uuid`. A stop ends the wait like a stop between two turns. When the
+  resume is refused, or the runner stops in order, the run ends and the thread gets the result. A
+  next runner takes the wait over ([09](09-agents.md) 18.9); in print mode only with
+  `runner.turn_handover`, without it the run is finished and the thread gets the result
+  ([ruling](../decisions.d/FIX-RUNNER-CLOUD-RESUME.md)).
 - **One line.** When an order ends, the session gets one input line: the ID, the state and that the
   report is read with `result`. It holds no title and no text of the order or of its session. A line
   without an echo is written again once after `runner.followup_grace` while the session is idle, with
