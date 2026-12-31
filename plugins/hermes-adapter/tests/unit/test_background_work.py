@@ -117,6 +117,34 @@ async def test_background_process_is_a_background_job_step(tmp_path: Path) -> No
     assert r.fake.run_state(triggered.run_id).state == "completed"
 
 
+@pytest.mark.parametrize("late", [False, True], ids=["never-sent", "sent-late"])
+async def test_the_withheld_final_text_of_a_completion_turn_arrives_once(
+    tmp_path: Path, late: bool
+) -> None:
+    """A turn Hermes started itself ends with an earlier text (D-ADAPTER-INTERIM-3)."""
+    text = "Three boats lie in the harbour."
+    rt = FakeRuntime(script=_starting(TEAM, JOB))
+    async with rig(tmp_path, runtime=rt, **FAST) as r:
+        triggered = await r.fake.trigger()
+        thread, events = triggered.thread_id, r.handler
+        await r.until(lambda: r.fake.messages, "the first answer")
+        rt.finish_background(thread, "deleg_1")
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, text)
+        assert events.on_interim(thread, text, marked=False)
+        events.on_model_reply(thread, 0, "")
+        events.on_final_text(thread, text)
+        events.on_turn_ended(thread)
+        # The other work goes on: the text does not wait for it.
+        await r.until(lambda: len(r.fake.messages) > 1, "the text of the completion turn")
+        if late:
+            assert not events.on_interim(thread, text, marked=False)
+            assert await events.on_answer(thread, text, None)
+        rt.finish_background(thread, "proc_1")
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+    assert [m["content_md"] for m in r.fake.messages] == ["Started a team.", text]
+
+
 async def test_completion_turn_runs_inside_the_run(tmp_path: Path) -> None:
     rt = FakeRuntime(script=_starting(TEAM))
     async with rig(tmp_path, runtime=rt, **FAST) as r:

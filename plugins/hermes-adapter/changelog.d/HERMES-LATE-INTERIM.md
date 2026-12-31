@@ -4,5 +4,11 @@
   late, for example in front of the error text after the next model request failed at once. It stays
   progress in the live box. The fault came with Hermes `v1.0.5`; `v1.1.2` is fast enough to show it
   (D-ADAPTER-INTERIM-3).
+- An answer the agent writes beside a tool call such as its task list arrives, exactly once, when the
+  model adds nothing after it (an empty reply or only `NO_REPLY` or `[SILENT]`), says the same words
+  again, or runs into the iteration limit. With streaming on it could be lost, and with streaming off
+  it could carry a note about failed formatting (D-ADAPTER-INTERIM-3).
+- On a busy machine a text no longer arrives as a message because Hermes sends it before the adapter
+  has heard of the reply; an answer to a follow-up no longer arrives twice for this reason.
 - In a run that a team member's request started, the model gets the rule for `bothy_message` as soon
   as a person has written into the run and a new turn starts (D-HERMES-V1-12).

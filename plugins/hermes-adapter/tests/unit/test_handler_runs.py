@@ -910,6 +910,7 @@ async def test_a_late_send_of_interim_text_is_no_message(tmp_path: Path) -> None
         events.on_turn_started(thread)
         events.on_model_reply(thread, 1, interim)
         events.on_model_reply(thread, 0, "")
+        send("after an empty reply while Hermes may go on", interim)
         events.on_turn_ended(thread)
         send("in place of an empty last reply", interim)
         await events.on_answer(thread, answer, str(turn.message_id))
@@ -927,9 +928,70 @@ async def test_a_late_send_of_interim_text_is_no_message(tmp_path: Path) -> None
         ("after a failed request", True),
         ("a part after the end", False),
         ("the error text", False),
+        ("after an empty reply while Hermes may go on", True),
         ("in place of an empty last reply", False),
     ]
     assert [m["content_md"] for m in r.fake.messages] == [answer]
+
+
+async def test_the_text_hermes_ends_its_turn_with_arrives_once(tmp_path: Path) -> None:
+    """D-ADAPTER-INTERIM-3: a text taken as progress is posted when Hermes ends the turn with it,
+    whether Hermes sends it again, sends it twice, or counts it as delivered."""
+    beside, answer = "The build is at step three.", "The build passed."
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        sends = {"never": 0, "again": 1, "twice": 2, "with a footer": 1, "marker": 0}
+        way = next(w for w in sends if turn.user_text.endswith(w))
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, beside)
+        assert events.on_interim(thread, beside, marked=False)
+        events.on_model_reply(thread, 0, "NO_REPLY")
+        assert events.on_interim(thread, beside, marked=False)  # late, the turn's end is open
+        events.on_final_text(thread, "" if way == "marker" else beside)
+        events.on_turn_ended(thread)
+        text = f"{beside}\n\nmodel x" if way == "with a footer" else beside
+        for _ in range(sends[way]):
+            assert not events.on_interim(thread, text, marked=False)
+            # Streamed, Hermes puts an empty line in front of a text after a tool call.
+            assert await events.on_answer(thread, f"\n\n{text}", str(turn.message_id))
+        if way == "marker":
+            await events.on_answer(thread, answer, str(turn.message_id))
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        for way, wanted in {
+            "never": beside,
+            "again": beside,
+            "twice": beside,
+            "with a footer": f"{beside}\n\nmodel x",
+            "marker": answer,
+        }.items():
+            r.fake.messages.clear()
+            triggered = await r.fake.trigger(f"Hello @Lotse, {way}")
+            await r.until(lambda run=triggered.run_id: r.finished(run))
+            assert [m["content_md"] for m in r.fake.messages] == [wanted], way
+
+
+async def test_a_withheld_final_text_is_posted_before_the_next_hermes_turn(tmp_path: Path) -> None:
+    """Hermes runs a queued message in the same processing: the first turn's text is not lost, and
+    the same words of the next turn are an answer of their own (D-ADAPTER-INTERIM-3)."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        for _ in range(2):
+            events.on_turn_started(thread)
+            events.on_model_reply(thread, 1, "Done.")
+            assert events.on_interim(thread, "Done.", marked=False)
+            events.on_model_reply(thread, 0, "")
+            events.on_final_text(thread, "Done.")
+            events.on_turn_ended(thread)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [m["content_md"] for m in r.fake.messages] == ["Done.", "Done."]
 
 
 async def test_interim_text_without_a_run_is_not_shown(tmp_path: Path) -> None:

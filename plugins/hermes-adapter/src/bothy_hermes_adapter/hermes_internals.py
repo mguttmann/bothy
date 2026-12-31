@@ -65,6 +65,7 @@ __all__ = [
     "session_tasks",
     "transcribe",
     "visible_text",
+    "without_silence_marker",
 ]
 
 _LOG = logging.getLogger("bothy_hermes_adapter.hermes_internals")
@@ -205,6 +206,9 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("gateway.stream_consumer:GatewayStreamConsumer._clean_for_display"),
     _i("agent.redact_phone_policy:redact_for_chat_egress"),
     _i("agent.redact:REDACTION_UNAVAILABLE"),
+    # What Hermes takes out of a final text before it sends it (D-ADAPTER-INTERIM-3).
+    _i("gateway.response_filters:is_intentional_silence_response", required=False),
+    _i("gateway.response_filters:strip_trailing_silence_marker", required=False),
     # How Hermes shows a model reply (an answer to a follow-up, D-HAF-2); without them the handler
     # removes the usual thinking tags.
     _i("agent.agent_runtime_helpers:strip_think_blocks", required=False),
@@ -498,6 +502,19 @@ def visible_text(text: str) -> str | None:
         _LOG.warning("a text was not cleaned: %s", "REDACTION_UNAVAILABLE")
         return None
     return shown
+
+
+def without_silence_marker(text: str) -> str:
+    """A final text without Hermes' silence marker behind it; empty when it is only a marker.
+
+    Args:
+        text: The text Hermes ends a turn with.
+    """
+    silent = resolve_optional("gateway.response_filters:is_intentional_silence_response")
+    strip = resolve_optional("gateway.response_filters:strip_trailing_silence_marker")
+    if silent is not None and silent(text):
+        return ""
+    return text if strip is None else str(strip(text))
 
 
 def connect_missing(runner_type: Any, adapter: Any) -> list[str]:
