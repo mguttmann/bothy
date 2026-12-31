@@ -95,9 +95,11 @@ Open, from the review of the pin update to `v1.1.0` (2026-12-24):
 
 Open, from the pin update to `v1.1.2` (2026-12-31):
 
-- `observations.json` lists no `credential_store_calls` any more: this recording ran in a container,
-  where Hermes does not ask `systemctl`; a recording of `v1.1.0` in the same place lists none
-  either. No test compares that part.
+- `observations.json` lists no `credential_store_calls` any more, and the machine is the reason, not
+  the release: Hermes asks `systemctl is-system-running` only when it detects a container or WSL
+  (`supports_systemd_services` in `hermes_cli/gateway.py`), and it did not detect one on the machine
+  of this recording; a recording of `v1.1.0` in the same place lists none either. No test compares
+  that part.
 - Hermes `v1.1.2` may rename a chat that opened with only a link or an ID once the agent said what
   it is about. The adapter sets the thread's title once, after the first completed run, so the
   thread keeps the first title.

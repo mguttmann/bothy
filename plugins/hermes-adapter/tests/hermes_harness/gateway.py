@@ -234,13 +234,20 @@ def _ask_control_socket(home: Path, verb: str) -> dict[str, Any]:
     return result if isinstance(result, dict) else {}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The status of a redirect is the route's answer; the target's would hide it."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
 def open_room_link_routes(listener: str) -> list[str]:
     """The probed RoomLink routes that do not refuse a request without a room grant with ``401``.
 
     Args:
         listener: The ``room_link`` entry of :func:`owned_listeners`.
     """
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
     found = []
     for method, path in (("GET", "/v1/room-members/capabilities"), ("POST", "/v1/runs")):
         request = urllib.request.Request(

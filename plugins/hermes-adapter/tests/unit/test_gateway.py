@@ -267,13 +267,18 @@ def test_no_control_socket_names_no_listener(home: Path) -> None:
     assert owned_listeners(home) == {}
 
 
-@pytest.mark.parametrize(("status", "answered"), [(401, []), (200, ["GET", "POST"])])
+@pytest.mark.parametrize(
+    ("status", "answered"), [(401, []), (200, ["GET", "POST"]), (302, ["GET", "POST"])]
+)
 def test_a_room_link_that_answers_without_a_grant_is_found(
     status: int, answered: list[str]
 ) -> None:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            self.send_response(status)
+            # A redirect leads to a route that refuses: the redirect itself is the answer.
+            self.send_response(401 if self.path == "/refused" else status)
+            if status == 302 and self.path != "/refused":
+                self.send_header("Location", "/refused")
             self.end_headers()
 
         def do_POST(self) -> None:

@@ -41,7 +41,7 @@ installation.
 | `src/bothy_hermes_adapter/handler.py` | the runtime side of the SDK loop: start, turn, end, follow-ups, interactions |
 | `src/bothy_hermes_adapter/actual_mode.py`, `tool_class.py` | the actual billing mode (17.8) and the tool class (17.11) |
 | `src/bothy_hermes_adapter/media.py` | files of the answer (check, upload session, message kind), the audio attachments to transcribe and the other attachments for Hermes' media cache with the note for one not passed on (17.3, 17.6) |
-| `src/bothy_hermes_adapter/context_format.py` | format rules, channel instructions and the run context for the user side of a turn (17.6) |
+| `src/bothy_hermes_adapter/context_format.py` | format rules, the rule for `bothy_message`, channel instructions and the run context for the user side of a turn (17.6) |
 | `src/bothy_hermes_adapter/team.py` | team runs: the member `team` of the invocation, who wrote an input (owner or member), the team lines of the user side and the member label (17.14) |
 | `src/bothy_hermes_adapter/hermes_commands.py` | the command table of the pinned version, the control and skill commands the adapter declares (17.3) |
 | `src/bothy_hermes_adapter/mirror.py` | the mirror of sessions of other platforms into a forum (17.13), imported at the first such hook |
@@ -228,8 +228,8 @@ restart the gateway after a change.
 
 ### Size of the turn's context
 
-The format rules, the channel instructions, the note and the run context the server delivers
-reach Hermes as one hook context, and Hermes takes at most `hooks.output_spill.max_chars`
+The format rules, the rule for `bothy_message`, the channel instructions, the note and the run
+context the server delivers reach Hermes as one hook context, and Hermes takes at most `hooks.output_spill.max_chars`
 characters of it (Hermes' default, 100000 since `v1.1.0` and 10000 before, unless the profile's `config.yaml` sets it) before it spills the rest
 to a file. The adapter keeps the context within that limit: it keeps the rules and the channel
 instructions whole and leaves out the oldest messages first (channel messages before thread
@@ -246,13 +246,14 @@ older messages and file texts` and Hermes spills (09 17.6, D-FHUSC-3, D-FHUSC-7)
 Every gateway process of Hermes opens two TCP ports on `127.0.0.1` with random numbers: its runtime
 API (since `v0.22`) and, since `v1.1.2`, the RoomLink listener, through which a bot joins a group
 chat on another machine. The adapter uses neither, and no setting of Hermes turns them off. Another
-user of the same host can connect to them. The runtime API shows that user its status page
-(`/api/status`: profile names, paths, process ID, platform states, no secret); sessions and the
-configuration need a ticket of the control socket, which only the gateway's own user can open.
-RoomLink answers `401` without a room grant, which Hermes signs for one profile when someone invites
-its bot. A configured `api_server` platform takes
-the place of the RoomLink listener; it serves more, so do not add it for this reason
-(D-HERMES-V1-10).
+user of the same host can connect to them. Without a ticket the runtime API serves that user the
+paths Hermes lists in `hermes_cli/dashboard_auth/public_paths.py`: the status page (`/api/status`:
+profile names, paths, process ID, platform states), the model with its provider, the list of the
+dashboard plugins and themes, and the defaults and the schema of the configuration, no secret.
+Sessions and the profile's own configuration need a ticket of the control socket, which only the
+gateway's own user can open. RoomLink answers `401` without a room grant, which Hermes signs for one
+profile when someone invites its bot. A configured `api_server` platform takes the place of the
+RoomLink listener; it serves more, so do not add it for this reason (D-HERMES-V1-10).
 
 ### Scheduled jobs and Hermes `v1.1.0`
 
@@ -666,7 +667,7 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
 - The recording of M2-32 has no scenario for files and voice: Hermes' calls are proven by the
   Fake-Hermes tests against the same pin (D-HERMES-MEDIA-5).
 - Not proven: the newest Hermes release (`pytest --hermes-version=latest`, or
-  `--hermes-canary <checkout> --hermes-python <interpreter>` for a local checkout's HEAD, is a
+  `--hermes-canary=<checkout> --hermes-python=<interpreter>` for a local checkout's HEAD, is a
   manual switch with an unpinned download, never part of `make check`; it takes the highest version tag and ranks
   every version tag above the date tags Hermes used before `v0.22`), the adapter against the real
   server, a send of a turn into another channel or thread (Hermes `v0.22` has no agent tool for

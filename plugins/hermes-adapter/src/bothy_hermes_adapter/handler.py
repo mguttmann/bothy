@@ -1817,7 +1817,7 @@ class HermesHandler(AgentHandler):
             user_side=turn.built.user_side,
             context_taken=True,
             media=() if content is None else content.media,
-            person=turn.person,
+            person=turn.person or _speaker(turn, message) is None,
         )
         outcome = TurnOutcome.FAILED
         try:
@@ -3213,6 +3213,11 @@ class HermesHandler(AgentHandler):
             turn.person = True
             turn.asked += 1
             turn.refused, turn.gate_open = 0, False
+
+    def person_waits(self, thread_id: UUID) -> bool:
+        """Whether a person waits for the thread's run, so ``bothy_message`` sends (D-HAF-7)."""
+        turn = self._active(thread_id)
+        return turn is not None and turn.person
 
     def answer_due(self, thread_id: UUID) -> bool:
         """Whether the last model reply owes a person an answer (D-HAF-6); changes nothing."""

@@ -52,7 +52,12 @@ def test_hermes_opened_no_listener(recording: RecordingRun) -> None:
         if (unexpected := unexpected_listeners(r.listeners, r.owned_listeners.values()))
     }
     assert listeners == {}
-    assert all(set(r.owned_listeners) == OWN_LISTENERS for r in recording.results.values())
+    # Two listeners of the gateway: one address named twice, or one nobody listens on, is none.
+    for name, r in recording.results.items():
+        assert set(r.owned_listeners) == OWN_LISTENERS, name
+        named = set(r.owned_listeners.values())
+        assert len(named) == len(OWN_LISTENERS), name
+        assert named <= set(r.listeners), name
     assert all(any(c["method"] == "connect" for c in r.calls) for r in recording.results.values())
 
 

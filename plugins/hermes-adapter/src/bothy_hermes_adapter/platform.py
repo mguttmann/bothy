@@ -69,6 +69,7 @@ import functools
 import logging
 import uuid
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -412,7 +413,7 @@ class ServerPlatform(BasePlatformAdapter):
         # The user side of each thread's current run, and whether its first turn took the
         # context (D-FHUSC-4). Written on the adapter's loop, read by Hermes' agent thread. Once
         # the first turn took the context or ended, only the rules stay (no message or file text).
-        self._user_sides: dict[uuid.UUID, tuple[ComposedUserSide, bool]] = {}
+        self._user_sides: dict[uuid.UUID, tuple[ComposedUserSide, bool, str]] = {}
 
     # ---- lifecycle ---------------------------------------------------------------------------
 
@@ -788,7 +789,9 @@ class ServerPlatform(BasePlatformAdapter):
         _remember(self._turn_messages, event_id, turn.run_id)
         event = self._event(turn.thread_id, turn.user_text, message_id=event_id, control=False)
         side = self._user_side(turn)
-        _remember(self._user_sides, turn.thread_id, (side, turn.context_taken))
+        # The rules of a later turn of the run, once a person writes into it (D-HERMES-V1-12).
+        person = self._user_side(replace(turn, person=True)).instructions
+        _remember(self._user_sides, turn.thread_id, (side, turn.context_taken, person))
         if turn.new_session:
             event.text = self._with_bound_skills(turn, event)
         self._attach(event, turn.media)
@@ -800,7 +803,7 @@ class ServerPlatform(BasePlatformAdapter):
             # Later turns of the run take the rules only: the context leaves the process.
             entry = self._user_sides.get(turn.thread_id)
             if entry is not None and entry[0] is side:
-                self._user_sides[turn.thread_id] = (_rules_only(side), True)
+                self._user_sides[turn.thread_id] = (_rules_only(side), True, person)
 
     def _user_side(self, turn: TurnRequest) -> ComposedUserSide:
         """The turn's user side with the profile's ``channel_prompts`` entry of the thread.
@@ -841,10 +844,15 @@ class ServerPlatform(BasePlatformAdapter):
         entry = self._user_sides.get(thread)
         if entry is None:
             return None
-        side, taken = entry
+        side, taken, person = entry
         if taken:
-            return {"context": side.instructions}
-        self._user_sides[thread] = (_rules_only(side), True)
+            waits = (
+                person != side.instructions
+                and self.handler is not None
+                and self._ask_loop(self.handler.person_waits, thread)
+            )
+            return {"context": person if waits else side.instructions}
+        self._user_sides[thread] = (_rules_only(side), True, person)
         return {"context": side.first_turn}
 
     def _with_bound_skills(self, turn: TurnRequest, event: MessageEvent) -> str:

@@ -3300,7 +3300,7 @@ sequenceDiagram
     S-->>P: 200 running
     P->>G: handle_message(MessageEvent with build_source and the person's text)
     G->>P: pre_llm_call
-    P-->>G: context: format rules, channel instructions, marked run context
+    P-->>G: context: format rules, rule for bothy_message, channel instructions, marked run context
     G->>P: format_tool_event, set_status_text, send_draft
     P->>S: run.update (steps, status line, last text)
     G->>P: send (reply)
@@ -3353,7 +3353,8 @@ this order:
    "Message format of every reply in this chat:", on every turn, also of a command run. Behind them
    the rule when to use `bothy_message` (17.5, D-HERMES-V1-11): send a finished result at once, no
    progress, and do not repeat it in the closing answer. A turn gets it only when the tool can send
-   in it: the profile has the toolset on, and a person waits for the run.
+   in it: the profile has the toolset on, and a person waits for the run; in a run a member started
+   that is every turn after a person's text went in, also one Hermes starts itself (D-HERMES-V1-12).
 2. "Channel instructions" when set: the channel prompt of `agent.config.read` and the channel's
    skills (`ChannelBehavior.skills`, in order, as the skills to use in this channel, which Hermes
    loads with its own skill tools). Both come from a person with `manage` (R-AZ-09). Then the

@@ -29,12 +29,13 @@ from fake_hermes_kit import HermesWorld, _bare_env, collect_coverage
 
 _PROBE = """
 import asyncio, json, sys, tempfile, uuid
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from gateway.config import Platform, PlatformConfig
 from gateway.run import GatewayRunner
 import bothy_hermes_adapter.platform as module
-from bothy_hermes_adapter.context_format import ComposedUserSide, UserSideContext
+from bothy_hermes_adapter.context_format import MESSAGE_RULE, ComposedUserSide, UserSideContext
 from bothy_hermes_adapter.runtime import TurnOutcome, TurnRequest
 from bothy_hermes_adapter.store import SESSION_RETENTION_SECONDS, CallbackStore
 
@@ -54,6 +55,10 @@ C, T = uuid.uuid4(), uuid.uuid4()
 class Handler:
     def __init__(self):
         self.calls = []
+        self.person = False
+
+    def person_waits(self, thread):
+        return self.person
 
     def on_draft(self, thread, text):
         self.calls.append(["draft", str(thread)])
@@ -175,6 +180,16 @@ async def main():
         p._remember_source(turn(uuid.uuid4()))
     out["sources"] = len(p._sources)
 
+    # D-HERMES-V1-11: toolsets that cannot be read leave the rule for the message tool out, and
+    # the turn goes on.
+    def unreadable():
+        raise OSError("no config")
+
+    listed = {module.MESSAGE_TOOLSET}
+    for name, toolsets in (("listed", lambda: listed), ("unreadable", unreadable)):
+        p.loaded_toolsets = toolsets
+        out[f"rule_{name}"] = MESSAGE_RULE in p._user_side(turn(T)).instructions
+
     # 1308: the context leaves the process after the turn, taken or not; the rules stay.
     side = ComposedUserSide("RULES", "MESSAGE TEXT")
     p._user_side = lambda request: side
@@ -194,6 +209,15 @@ async def main():
         out[f"side_{name}"] = [kept[0].instructions, kept[0].context, kept[1]]
     out["first_context"] = taken["first"]
     out["later_context"] = p._user_side_context(T)
+
+    # D-HERMES-V1-12: once a person writes into a member's run, its later turns get the rule for
+    # the message tool, also those Hermes starts itself.
+    p._user_side = lambda request: ComposedUserSide("RULE" if request.person else "NONE", "TEXT")
+    p._dispatch = takes
+    await p.start_turn(replace(turn(T), person=False))
+    out["member_turn"] = [taken["first"], p._user_side_context(T)]
+    h.person = True
+    out["person_wrote"] = p._user_side_context(T)
 
     # 1308: a session past the store's retention leaves the maps with its row.
     store = CallbackStore(Path(tempfile.mkdtemp()) / "hermes.sqlite3")
@@ -416,12 +440,15 @@ def test_platform_waits_callbacks_state_and_internals(world: HermesWorld) -> Non
     assert out["unrouted"] == []
     assert out["results"] == [True, False, False, False]
     assert [c[0] for c in out["routed"]] == ["draft"]  # type: ignore[union-attr]
+    assert (out["rule_listed"], out["rule_unreadable"]) == (True, False)
     # 1308
     assert out["sources"] == 4096
     assert out["side_taken"] == ["RULES", "", True]
     assert out["side_skipped"] == ["RULES", "", True]
     assert out["first_context"] == {"context": "RULES\n\nMESSAGE TEXT"}
     assert out["later_context"] == {"context": "RULES"}
+    assert out["member_turn"] == [{"context": "NONE\n\nTEXT"}, {"context": "NONE"}]
+    assert out["person_wrote"] == {"context": "RULE"}
     assert out["sessions"] == [True]
     assert out["parents"] == 0
 
