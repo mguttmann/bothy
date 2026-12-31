@@ -495,13 +495,24 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Dart tests of the workspace, the JVM tests of the Android code and their coverage threshold.
+  # Dart tests of the workspace, the JVM tests of the Android code and their coverage threshold, in
+  # two parts at the same time: `client` runs the tests of apps/client, `others` every other member,
+  # which it does not name, so a new member needs no entry here, with the JVM tests, the tests of
+  # the Windows runner code, the Android locks and the console's browser tests
+  # (tools/ci/tests/test_ci_parallel_gates.py holds that the parts run everything once). A member
+  # runs whole in one part, so its threshold reads the same report as in one run. The plan lists
+  # the job for both parts together, and the one result of the matrix fails when either fails.
   test-apps:
-    name: test (apps)
+    name: test (apps, ${{ matrix.part }})
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-apps ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # About one and a half times the expected time (CI-APPS-SPLIT/1).
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [client, others]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -514,25 +525,37 @@ jobs:
       # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
         with:
-          gradle-cache: "true"
+          # Only the part that runs Gradle: both share the key of the cache, which the other
+          # would save without Gradle's downloads.
+          gradle-cache: ${{ matrix.part == 'others' }}
       # Both lock files of the app's Android build against its release configurations, the
       # second with the fake Firebase configuration, and every artifact against
       # gradle/verification-metadata.xml (plan row V3-83, docs/quality/gates.md "Advisories").
       - name: Android locks of the app
+        if: matrix.part == 'others'
         run: sh apps/client/tool/android_locks.sh
       - name: make test coverage
         env:
           # As every step that reaches `make test` (docs/quality/gates.md, "Individual gates").
           MMDC_PUPPETEER_CONFIG: tools/node/puppeteer-ci.json
           COMPONENTS: apps
-        run: make test coverage console-web-test COMPONENTS="$COMPONENTS" AREAS=none
+          PART: ${{ matrix.part }}
+        run: |
+          case "$PART" in
+            client) members=(DART_PKGS=apps/client JVM_TEST_MODULES= RUNNER_TESTS=) ;;
+            others) members=(SKIP_PROJECTS=apps/client) ;;
+          esac
+          make test coverage COMPONENTS="$COMPONENTS" AREAS=none "${members[@]}"
+      - name: make console-web-test
+        if: matrix.part == 'others'
+        run: make console-web-test COMPONENTS=apps
       # The flakes of the job (failed tests that passed in a rerun, tools/ci/flakes.py) for the
       # tracking issue (flakes.yml); no artifact without a flake.
       - name: Upload the flakes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: flakes-test-apps
+          name: flakes-test-apps-${{ matrix.part }}
           path: .cache/flakes/
           include-hidden-files: true # .cache starts with a dot
           if-no-files-found: ignore
@@ -570,7 +593,7 @@ jobs:
       - name: Upload the coverage reports for sonar
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sonar-coverage-apps
+          name: sonar-coverage-apps-${{ matrix.part }}
           path: ${{ runner.temp }}/sonar-coverage/coverage.tar
           if-no-files-found: error
           retention-days: 1
@@ -1070,12 +1093,11 @@ jobs:
     # minimum platforms"): the default of the runner image changes with the image.
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    # The desktop integration tests (one app build per file, and one for the files of
-    # integration_test/desktop_suite_test.dart) and the native tests of the Mac; the iOS
-    # simulator entries run in apps-ios (PL/44). The limit holds the job as measured for
-    # docs/decisions.d/AUD-client-misc-01.md (ruling AUD-CM01/2) with the suite added, raised
-    # to about one and a half times its longest passing run (RED-RUNS-1128/1).
-    timeout-minutes: 105
+    # The desktop integration tests (one app build for the files of
+    # integration_test/desktop_suite_test.dart, and one for each file that needs a process of its
+    # own) and the native tests of the Mac; the iOS simulator entries run in apps-ios (PL/44). The
+    # limit is about twice the expected time, until runs confirm it (CI-APPS-SPLIT/4).
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
@@ -1103,8 +1125,13 @@ jobs:
         shell: bash
         run: uv run --project tools --locked --quiet python tools/ci/apps_platform.py --system macos
 
+  # The iOS simulator entries of platform-tests.json in two parts at the same time
+  # (tools/ci/apps_platform.py IOS_PARTS): `share` runs the entries it names, `others` every other
+  # one, so a new entry needs no change here (tools/ci/tests/test_apps_platform_parts.py). The
+  # plan lists the job for both parts together, and the one result of the matrix fails when either
+  # fails.
   apps-ios:
-    name: apps (iOS)
+    name: apps (iOS, ${{ matrix.part }})
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-ios ')
     runs-on: macos-15
@@ -1120,11 +1147,15 @@ jobs:
     # the phone tests and the native simulator tests; a command that stalls is stopped by
     # tools/ci/apps_platform.py (SILENCE_SECONDS, APP_START_SILENCE_SECONDS while the app starts)
     # and runs once more. The accessibility audit of Xcode (M5-10) builds the app once more with
-    # its own entry. The limit holds a stalled start and its second run (PL/57) and was raised
-    # to about one and a half times its longest passing run (RED-RUNS-1128/1).
-    timeout-minutes: 120
+    # its own entry. The limit is about twice the expected time of a part, so it holds a stalled
+    # start and its second run (PL/57, CI-APPS-SPLIT/4).
+    timeout-minutes: 75
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [others, share]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1148,7 +1179,9 @@ jobs:
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock') }}
       - name: make apps-platform (iOS)
         shell: bash
-        run: uv run --project tools --locked --quiet python tools/ci/apps_platform.py --system ios
+        env:
+          PART: ${{ matrix.part }}
+        run: uv run --project tools --locked --quiet python tools/ci/apps_platform.py --system ios --part "$PART"
 
   # The app on the oldest iOS a hosted runner runs (plan row V3-86): the deployment target iOS
   # 15.0 cannot run on a macOS 15 host ("not supported on hosts after macOS 14.99.0", CI run
@@ -1171,7 +1204,7 @@ jobs:
       IOS_SIMULATOR_DEVICE: iPhone 16
       IOS_SIMULATOR_RUNTIME: iOS 18.5
     # One build and run of the phone suite; a stalled start runs once more (PL/57), as in apps
-    # (iOS), whose limit this is.
+    # (iOS). The limit is the one that job had before it ran in parts.
     timeout-minutes: 120
     permissions:
       contents: read
@@ -1206,7 +1239,8 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-windows ')
     runs-on: windows-2025
-    # As apps-macos: the limit holds the job with the desktop suite added (ruling AUD-CM01/2).
+    # The limit is the one the job had with one build per test file (ruling AUD-CM01/2,
+    # CI-APPS-SPLIT/4).
     timeout-minutes: 60
     permissions:
       contents: read

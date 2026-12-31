@@ -262,7 +262,8 @@ COMPONENT_TEST_JOBS: dict[str, tuple[str, ...]] = {
     # own services/server/) and every change of the API contract run them.
     "test-adapters-e2e": ("sdk-python", "plugins"),
 }
-# The platform jobs of the desktop hosts; apps-ios runs the iOS simulator entries on macOS (PL/44),
+# The platform jobs of the desktop hosts; apps-ios runs the iOS simulator entries on macOS (PL/44)
+# in parts (apps_platform.IOS_PARTS), which the plan lists together,
 # apps-ios-minimum the entries of the oldest iOS version the app supports (V3-86).
 DESKTOP_JOBS = ("apps-macos", "apps-ios", "apps-ios-minimum", "apps-windows")
 # The emulator jobs run only while the repository is public (docs/DECISIONS.md D-M5-01-5).

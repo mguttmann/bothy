@@ -230,7 +230,8 @@ or `--dart-define=CRASH_DSN=<dsn>`; optionally `--dart-define=CRASH_ENVIRONMENT=
   build on each system. A new file needs its group there or its own line:
   `tools/ci/tests/test_integration_tests_run.py` fails for a test file under
   `integration_test/` that no command of `platform-tests.json` reaches
-  (docs/decisions.d/AUD-client-misc-01.md, ruling AUD-CM01/2).
+  (docs/decisions.d/AUD-client-misc-01.md, ruling AUD-CM01/2, and
+  docs/decisions.d/CI-APPS-SPLIT.md).
   They start the app from `integration_test/support/test_app.dart`, the only entry that allows
   plain HTTP, with secrets in memory and software device keys, against `FakeServer` on
   `127.0.0.1`.

@@ -152,7 +152,7 @@ def test_docs_workflow_installs_flutter_before_make_docs() -> None:
     [
         ("apps-macos", "macos-15", " --system macos"),
         # The iOS simulator entries run in their own job (PL/44).
-        ("apps-ios", "macos-15", " --system ios"),
+        ("apps-ios", "macos-15", ' --system ios --part "$PART"'),
         ("apps-windows", "windows-2025", ""),
     ],
 )

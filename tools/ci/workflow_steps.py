@@ -55,7 +55,8 @@ def expand(repo: Path, step: dict[str, Any]) -> list[dict[str, Any]]:
         condition = inner.get("if")
         match = _INPUT_GUARD.match(str(condition)) if condition is not None else None
         if match:
-            if values[match.group(1)] != "true":
+            # An input set by an expression (a matrix part) may be true, so its steps stay.
+            if values[match.group(1)] != "true" and not values[match.group(1)].startswith("${{"):
                 continue
             kept = {k: v for k, v in inner.items() if k != "if"}
             if match.group(2):
