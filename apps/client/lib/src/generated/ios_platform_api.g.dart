@@ -344,6 +344,51 @@ class IosPlatformApi {
       isNullValid: true,
     );
   }
+
+  /// Lets the person store a copy of the file at [path] under its name with a
+  /// `UIDocumentPickerViewController`; one file dialog at a time, a second ends with
+  /// `cancelled` (docs/decisions.d/FIX-PHONE-SAVE-AS.md).
+  Future<void> saveFile(String path) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.client.IosPlatformApi.saveFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Shows the share sheet (`UIActivityViewController`) for the file at [path]; returns when it
+  /// closed, with or without a choice.
+  Future<void> shareFile(String path) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.client.IosPlatformApi.shareFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
 }
 
 /// Calls from the iOS runner into the app.

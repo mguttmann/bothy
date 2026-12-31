@@ -35,6 +35,7 @@ KEYS: tuple[tuple[str, str], ...] = (
     ("NSCameraUsageDescription", "permissionCameraUsage"),
     ("NSMicrophoneUsageDescription", "permissionMicrophoneUsage"),
     ("NSPhotoLibraryUsageDescription", "permissionPhotoLibraryUsage"),
+    ("NSPhotoLibraryAddUsageDescription", "permissionPhotoLibraryAddUsage"),
     ("NSFaceIDUsageDescription", "permissionFaceIdUsage"),
 )
 

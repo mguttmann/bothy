@@ -1357,6 +1357,32 @@ file cache through the same download as "Open" and "Save as" (section 6 `file_ca
 design system (`DsMarkdownDocument`, `DsMarkdown.block`), lazily block by block; nothing of a
 document is fetched from elsewhere except a web image after a click.
 
+Files that leave the app (`AppPorts.files`, docs/decisions.d/FIX-PHONE-SAVE-AS.md): on the desktop
+the save dialog comes first and the bytes go straight into the chosen file (the macOS sandbox
+grants only that file), and "Open" hands the file to the default app. A phone app cannot write
+to a place the person names, so every save (an attachment, the channel export, the own data
+export, the audit export) first writes a copy into the app's private temporary folder; then the
+system's dialog stores it under its original name. On iOS that is `UIDocumentPickerViewController`,
+which exports a local document to a destination the person selects and can copy it, so the
+original stays unchanged
+(https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller, retrieved
+2026-12-30 [verified]). On Android it is `ACTION_CREATE_DOCUMENT`: the person chooses the place,
+and the returned document may be a new one without content or an existing one
+(https://developer.android.com/reference/android/content/Intent#ACTION_CREATE_DOCUMENT, retrieved
+2026-12-30 [verified]); the app copies the bytes into it off the main thread. "Open" and "Share"
+show the share sheet for such a copy: `UIActivityViewController` on iOS, which offers the standard
+services of the system
+(https://developer.apple.com/documentation/uikit/uiactivityviewcontroller, retrieved 2026-12-30
+[verified]), and on Android `ACTION_SEND` through `Intent.createChooser()`, which shows the
+Sharesheet for the URI in `EXTRA_STREAM`
+(https://developer.android.com/develop/ui/compose/sharing/send, retrieved 2026-12-30 [verified]).
+The URI is a content URI of the app's own `FileProvider`, which can only generate one for files in
+directories named beforehand
+(https://developer.android.com/reference/androidx/core/content/FileProvider, retrieved 2026-12-30
+[verified]), here only the folder of these copies. One dialog is open at a time, closing it is no
+error, and the copy is deleted in every outcome; Android's share sheet ends before the other app
+has read the file, so there the copy goes with the next share or the next start of the app.
+
 ## 15. Auto-update
 
 | Platform | Mechanism | Channels |

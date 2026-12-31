@@ -1,9 +1,8 @@
 ### Added
 
 - Settings, Privacy: "Export of your data" requests the export of your own data, shows where the
-  request stands and saves the archive of a completed export on the desktop; a phone shows the
-  state and names the desktop app for the download. Requesting and downloading ask for a
-  confirmation (step-up).
+  request stands and saves the archive of a completed export. Requesting and downloading ask for
+  a confirmation (step-up).
 
 ### Fixed
 

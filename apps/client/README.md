@@ -63,7 +63,7 @@ SHA-256 of uploads and downloads), and for files and voice (M4-22, docs/DECISION
 | `lib/thread/` | the history column (M4-20): header, message list with paging, gaps and jumps, message tiles and actions, outbox rows, dialogs (versions, conflict, delete, reactions, title, move), the D2 layout |
 | `lib/composer/` | the composer (M4-20): send path, draft sync, mention suggestions, templates; long pastes as files and long texts as one message with the rest attached (M4-47, `long_text.dart`, `attachment_chips.dart`) |
 | `lib/session_column/` | the frame of the session column with the agent part (M4-21) and the sections "Pinned" (M4-20) and "Files" (M4-22) |
-| `lib/files/` | files (M4-22): the upload executor and the attaching of its files, the part plan and hashing, the composer's attachments (button, drag and drop, paste), attachment tiles and their states, image previews, downloads with `Repr-Digest`, the file cache, ticket players, the file ports and providers |
+| `lib/files/` | files (M4-22): the upload executor and the attaching of its files, the part plan and hashing, the composer's attachments (button, drag and drop, paste), attachment tiles and their states, image previews, downloads with `Repr-Digest`, the file cache, ticket players, the file ports and providers, and the save dialog and share sheet of a phone (`phone_files.dart`, docs/decisions.d/FIX-PHONE-SAVE-AS.md) |
 | `lib/voice/` | voice messages (M4-22): the recorder port over `record`, the recording bar, the player with speeds and the transcript |
 | `lib/sync/` | the app's outbox executors: `putMySidebarSpace` and `putMySidebarChannel` (`sidebar_ops.dart`, M4-51), `createThread` (`thread_ops.dart`), the thread view's writes (`message_ops_app.dart`), the notification levels and quiet hours (`notify_ops.dart`, M4-33), the interactions, commands and session actions of the agent interface (`agent_ops.dart`, M4-21), the cancel of a wake-up and the channel switch of autonomous runs (`wake_ops.dart`, AR-08); the transcript feed of the offline search (`search_index_feed.dart`, M4-23). Each operation has a typed payload class with `toJson` and `fromJson` that its writer and its executor share (`OpPayload`, `op_payload.dart`, with the shared payload helpers); the levels, quiet hours and sidebar writes follow `OptimisticWrite` (`optimistic_write.dart`): the local row keeps its version, and a write the server refuses for good puts the row back to the server's state |
 | `lib/search/` | search D7 (M4-23): the notation of `from:`, `in:`, `has:file`, `before:` and `after:`, the controller that merges server and local hits, the offline search over the FTS5 index, the segments of the server, the view with its filter column |
@@ -1146,7 +1146,8 @@ because the composer that asked went with the app.
 Media permissions: iOS asks for the microphone and the camera at their first use with
 `NSMicrophoneUsageDescription` and `NSCameraUsageDescription`; their texts per language are in
 `ios/Runner/<lang>.lproj/InfoPlist.strings`, generated from the ARB messages
-`permissionMicrophoneUsage`, `permissionCameraUsage` and `permissionPhotoLibraryUsage` with
+`permissionMicrophoneUsage`, `permissionCameraUsage`, `permissionPhotoLibraryUsage` and
+`permissionPhotoLibraryAddUsage` ("Save Image" in the share sheet) with
 `python tools/ci/info_plist_strings.py` (`make codegen-check` fails when they are stale). The
 photo library uses the system picker, which asks for no permission; `Info.plist` still names
 `NSPhotoLibraryUsageDescription` because App Store review requires it. Android declares

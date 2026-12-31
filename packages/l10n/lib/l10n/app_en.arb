@@ -3234,16 +3234,6 @@
       }
     }
   },
-  "settingsDataExportReadyNoSave": "The archive is ready until {date}. Download it in the desktop app.",
-  "@settingsDataExportReadyNoSave": {
-    "description": "State of a completed export request on a phone, which has no dialog to save a file; date is the day and time until which the archive is kept.",
-    "placeholders": {
-      "date": {
-        "type": "String",
-        "example": "Today 2:05 PM"
-      }
-    }
-  },
   "settingsDataExportExpired": "The archive of the export requested {date} is no longer available.",
   "@settingsDataExportExpired": {
     "description": "State of a completed export request whose archive was deleted after its time (20 section 5.1 item 5); date is the day and time of the request.",
@@ -8125,11 +8115,15 @@
   },
   "fileOpen": "Open",
   "@fileOpen": {
-    "description": "Opens a downloaded file with the system (12 9)."
+    "description": "Opens a downloaded file in a viewer of the app or outside the app (12 9)."
   },
   "fileSaveAs": "Save as",
   "@fileSaveAs": {
     "description": "Saves a file at a place the person chooses (12 9)."
+  },
+  "fileShare": "Share",
+  "@fileShare": {
+    "description": "Button of the image viewer on the phone: opens the system's share sheet for the file."
   },
   "fileSaved": "Saved {name}",
   "@fileSaved": {
@@ -14189,6 +14183,10 @@
   "permissionPhotoLibraryUsage": "Photos you choose in the system photo picker are sent as attachments; the app reads no other photos.",
   "@permissionPhotoLibraryUsage": {
     "description": "iOS NSPhotoLibraryUsageDescription: the app uses the system photo picker, which asks for no permission, but App Store review requires the key because the picker package links the photo library API (D-M5-07-4); generated into InfoPlist.strings."
+  },
+  "permissionPhotoLibraryAddUsage": "An image you save from the share sheet is added to your photos.",
+  "@permissionPhotoLibraryAddUsage": {
+    "description": "iOS NSPhotoLibraryAddUsageDescription: shown when the person chooses Save Image in the share sheet of an image; generated into InfoPlist.strings."
   },
   "settingsSectionSecurity": "Security",
   "@settingsSectionSecurity": {

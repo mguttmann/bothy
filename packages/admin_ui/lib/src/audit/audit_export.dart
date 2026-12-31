@@ -27,13 +27,27 @@ import '../self/self_feedback.dart';
 /// export calls it instead of [close] when it failed before the server sent a byte (a cancelled
 /// step-up, a refusal, no connection; ruling AUD-AM1/2). A host that created the file when it
 /// was asked removes it there; a host that collects the bytes forgets them.
+///
+/// A host whose dialog comes after the bytes (a phone) throws [AuditNotSaved] from [close] when
+/// nothing was saved.
 abstract interface class AuditSaveFile implements StreamConsumer<List<int>> {
   /// Drops the file: nothing is saved, and what was written is removed.
   Future<void> discard();
 }
 
+/// Nothing was saved: the person cancelled the dialog of [AuditSaveFile.close], or that or the
+/// [AuditSaveTarget] failed.
+final class AuditNotSaved implements Exception {
+  /// Creates the outcome.
+  const AuditNotSaved({required this.cancelled});
+
+  /// Whether the person cancelled, which is no error and says nothing.
+  final bool cancelled;
+}
+
 /// Asks the person where to save a file named [suggestedName] (the save dialog of the host)
-/// and returns that file, or null when the person cancelled.
+/// and returns that file, or null when the person cancelled. Throws [AuditNotSaved] when the
+/// host cannot make the file.
 ///
 /// The host supplies it because a save dialog needs the platform (the desktop app's file
 /// panel, the console's download); a host without one gets no export buttons.
@@ -174,7 +188,20 @@ class _AuditExportBarState extends State<AuditExportBar> {
       setState(() => _notice = SelfNotice(l.auditExportNeedsRange));
       return;
     }
-    final file = await widget.saveTarget(auditExportFileName(from, to, format));
+    final AuditSaveFile? file;
+    try {
+      file = await widget.saveTarget(auditExportFileName(from, to, format));
+    } on AuditNotSaved {
+      if (mounted) {
+        setState(
+          () => _notice = SelfNotice(
+            problemText(l, 'save_failed'),
+            tone: DsTone.danger,
+          ),
+        );
+      }
+      return;
+    }
     if (file == null || !mounted) return;
     setState(() {
       _busy = true;
@@ -218,6 +245,10 @@ class _AuditExportBarState extends State<AuditExportBar> {
     } finally {
       try {
         await (save ? file.close() : file.discard());
+      } on AuditNotSaved catch (e) {
+        notice = e.cancelled
+            ? null
+            : SelfNotice(problemText(l, 'save_failed'), tone: DsTone.danger);
       } on Object {
         // The file could not be closed or removed; the notice of the export stands.
       }

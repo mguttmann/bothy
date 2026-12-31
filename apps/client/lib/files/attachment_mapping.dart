@@ -177,6 +177,10 @@ String? downloadResultText(AppLocalizations l, DownloadResult result) =>
 bool isImage(FileMeta file) =>
     file.mimeType.startsWith('image/') && file.thumbnails.isNotEmpty;
 
+/// Whether "Open" shows [file] in the app's image viewer: a servable image.
+bool opensInImageViewer(FileMeta file) =>
+    isImage(file) && stateOfFile(file) == AttachmentState.ready;
+
 /// Whether [file] is audio for a ticket player (12 9.3 inline list): MP4 audio under both
 /// names the server's type detection gives (`audio/x-m4a` for an Apple recording) and MP3.
 bool isAudio(FileMeta file) =>

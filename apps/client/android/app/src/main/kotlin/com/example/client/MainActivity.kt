@@ -38,6 +38,7 @@ class MainActivity :
     FlutterFragmentActivity(),
     PermissionAsker {
     private val login = CustomTabsLogin { this }
+    private val files = FileDialogs(this)
     private val recents = RecentsProtection()
     private var deepLinks: DeepLinkChannel? = null
     private var push: PushAndroidHost? = null
@@ -77,6 +78,7 @@ class MainActivity :
                 channels = NotificationChannelRegistrar(applicationContext),
                 secureWindow = { recents.setTerminalSecure(this, it) },
                 keyboard = { hardwareKeyboard(resources.configuration) },
+                files = files,
             ),
         )
         val host = PushAndroidHost(applicationContext, messenger, this)

@@ -9,7 +9,7 @@ import android.os.SystemClock
  * The host side of the Pigeon channel [AndroidPlatformApi] (pigeons/android_platform_api.dart):
  * the Custom Tabs login, the Credential Manager passkeys, the notification channels, the
  * device name, the time since boot of the app lock, and for the terminal (brief M5-12) the
- * secure window and the hardware keyboard.
+ * secure window and the hardware keyboard, and the save dialog and the share sheet for files.
  */
 class AndroidPlatform(
     private val login: CustomTabsLogin,
@@ -17,6 +17,7 @@ class AndroidPlatform(
     private val channels: NotificationChannelRegistrar,
     private val secureWindow: (Boolean) -> Unit = {},
     private val keyboard: () -> Boolean = { false },
+    private val files: FileDialogs,
 ) : AndroidPlatformApi {
     override suspend fun authenticate(url: String, callbackScheme: String): String =
         login.authenticate(url, callbackScheme)
@@ -52,4 +53,8 @@ class AndroidPlatform(
     override fun setSecureWindow(secure: Boolean) = secureWindow(secure)
 
     override fun hardwareKeyboardConnected(): Boolean = keyboard()
+
+    override suspend fun saveFile(path: String) = files.save(path)
+
+    override fun shareFile(path: String) = files.share(path)
 }

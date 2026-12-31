@@ -3791,12 +3791,6 @@ abstract class AppLocalizations {
   /// **'The archive is ready. It can be downloaded until {date}.'**
   String settingsDataExportReady(String date);
 
-  /// State of a completed export request on a phone, which has no dialog to save a file; date is the day and time until which the archive is kept.
-  ///
-  /// In en, this message translates to:
-  /// **'The archive is ready until {date}. Download it in the desktop app.'**
-  String settingsDataExportReadyNoSave(String date);
-
   /// State of a completed export request whose archive was deleted after its time (20 section 5.1 item 5); date is the day and time of the request.
   ///
   /// In en, this message translates to:
@@ -8687,7 +8681,7 @@ abstract class AppLocalizations {
   /// **'{name}, {size}, {state}'**
   String fileTileLabel(String name, String size, String state);
 
-  /// Opens a downloaded file with the system (12 9).
+  /// Opens a downloaded file in a viewer of the app or outside the app (12 9).
   ///
   /// In en, this message translates to:
   /// **'Open'**
@@ -8698,6 +8692,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save as'**
   String get fileSaveAs;
+
+  /// Button of the image viewer on the phone: opens the system's share sheet for the file.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get fileShare;
 
   /// Notice after a file was saved.
   ///
@@ -15177,6 +15177,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Photos you choose in the system photo picker are sent as attachments; the app reads no other photos.'**
   String get permissionPhotoLibraryUsage;
+
+  /// iOS NSPhotoLibraryAddUsageDescription: shown when the person chooses Save Image in the share sheet of an image; generated into InfoPlist.strings.
+  ///
+  /// In en, this message translates to:
+  /// **'An image you save from the share sheet is added to your photos.'**
+  String get permissionPhotoLibraryAddUsage;
 
   /// Settings section Security of the phone (01 section 11; brief M5-08).
   ///

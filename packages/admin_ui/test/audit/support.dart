@@ -29,9 +29,16 @@ class MemoryTarget {
   /// Whether the file was discarded, which removes it.
   bool discarded = false;
 
+  /// When set, closing the file throws it.
+  Object? closeFails;
+
+  /// When set, asking for the file throws it.
+  Object? asksFail;
+
   /// The target to pass to the view.
   Future<AuditSaveFile?> call(String name) async {
     names.add(name);
+    if (asksFail case final Object error) throw error;
     return _MemoryFile(this);
   }
 }
@@ -46,7 +53,10 @@ class _MemoryFile implements AuditSaveFile {
       stream.forEach(target.bytes.addAll);
 
   @override
-  Future<void> close() async => target.closed = true;
+  Future<void> close() async {
+    if (target.closeFails case final Object error) throw error;
+    target.closed = true;
+  }
 
   @override
   Future<void> discard() async {

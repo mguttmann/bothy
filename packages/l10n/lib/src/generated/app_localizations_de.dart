@@ -2284,11 +2284,6 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String settingsDataExportReadyNoSave(String date) {
-    return 'Das Archiv ist bis $date fertig. Lade es in der Desktop-App herunter.';
-  }
-
-  @override
   String settingsDataExportExpired(String date) {
     return 'Das Archiv des Exports, angefordert $date, ist nicht mehr verfügbar.';
   }
@@ -5421,6 +5416,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get fileSaveAs => 'Speichern unter';
+
+  @override
+  String get fileShare => 'Teilen';
 
   @override
   String fileSaved(String name) {
@@ -9491,6 +9489,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get permissionPhotoLibraryUsage =>
       'Fotos, die du in der Fotoauswahl des Systems wählst, werden als Anhänge gesendet; die App liest keine anderen Fotos.';
+
+  @override
+  String get permissionPhotoLibraryAddUsage =>
+      'Ein Bild, das du über das Teilen-Menü sicherst, wird deinen Fotos hinzugefügt.';
 
   @override
   String get settingsSectionSecurity => 'Sicherheit';

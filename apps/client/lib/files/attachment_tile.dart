@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
 import '../app/providers/ports.dart';
+import '../telemetry/diagnostic_log.dart' show diagnosticErrorCode;
 import '../voice/voice_player.dart';
 import 'attachment_mapping.dart';
 import 'download_service.dart';
@@ -30,7 +31,9 @@ import 'viewer/document_viewer.dart';
 ///
 /// A servable text file (Markdown, text, log, JSON, YAML, CSV; [opensInDocumentViewer]) opens in
 /// the in-app document viewer on a tap of the tile or on Open (ticket FEAT-markdown-viewer); the
-/// viewer offers Open in another app. Every other file opens with the system.
+/// viewer offers Open in another app. Open on a servable image shows the image viewer
+/// ([showImageViewer]). Every other file opens with the system: the default app on a desktop,
+/// the share sheet on a phone.
 class AttachmentTile extends ConsumerStatefulWidget {
   /// Creates the tile of [file]; [compact] for the files section (small thumbnail); [siblings]
   /// are the files of the same message, which a document's relative links and images name.
@@ -81,6 +84,8 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
     final l = AppLocalizations.of(context);
     final downloads = ref.read(downloadServiceProvider);
     if (downloads == null || _busy) return;
+    // Read before the wait: the tile may be gone when the action fails.
+    final diagnostics = ref.read(appPortsProvider).diagnostics;
     setState(() {
       _busy = true;
       _notice = null;
@@ -88,7 +93,11 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
     DownloadResult result;
     try {
       result = await action(downloads);
-    } on Object {
+    } on Object catch (e) {
+      diagnostics.record(
+        'files',
+        'attachment action failed: ${diagnosticErrorCode(e)}',
+      );
       result = const DownloadFailed('save_failed');
     }
     if (!mounted) return;
@@ -108,6 +117,9 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
         widget.file,
         siblings: widget.siblings,
       );
+    }
+    if (opensInImageViewer(widget.file)) {
+      return showImageViewer(context, widget.file);
     }
     return _run((d) => d.open(widget.file, ref.read(filePortsProvider).opener));
   }

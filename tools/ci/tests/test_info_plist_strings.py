@@ -16,6 +16,8 @@ PLIST = """<plist version="1.0"><dict>
 <string>{mic}</string>
 <key>NSPhotoLibraryUsageDescription</key>
 <string>{photos}</string>
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>{add}</string>
 <key>NSFaceIDUsageDescription</key>
 <string>{faceid}</string>
 </dict></plist>
@@ -37,12 +39,14 @@ EN = {
     "permissionCameraUsage": 'The camera takes the "photos".',
     "permissionMicrophoneUsage": "The microphone records.",
     "permissionPhotoLibraryUsage": "Photos you choose.",
+    "permissionPhotoLibraryAddUsage": "An image you save.",
     "permissionFaceIdUsage": "Face ID unlocks.",
 }
 DE = {
     "permissionCameraUsage": "Die Kamera.",
     "permissionMicrophoneUsage": "Das Mikrofon.",
     "permissionPhotoLibraryUsage": "Die Fotos.",
+    "permissionPhotoLibraryAddUsage": "Bilder sichern.",
     "permissionFaceIdUsage": "Face ID entsperrt.",
 }
 
@@ -56,6 +60,7 @@ def test_write_then_check_passes_and_escapes_quotes(tmp_path: Path) -> None:
             camera=EN["permissionCameraUsage"],
             mic=EN["permissionMicrophoneUsage"],
             photos=EN["permissionPhotoLibraryUsage"],
+            add=EN["permissionPhotoLibraryAddUsage"],
             faceid=EN["permissionFaceIdUsage"],
         ),
     )
@@ -76,6 +81,7 @@ def test_a_changed_message_makes_the_files_stale(tmp_path: Path) -> None:
             camera=EN["permissionCameraUsage"],
             mic=EN["permissionMicrophoneUsage"],
             photos=EN["permissionPhotoLibraryUsage"],
+            add=EN["permissionPhotoLibraryAddUsage"],
             faceid=EN["permissionFaceIdUsage"],
         ),
     )
@@ -94,6 +100,7 @@ def test_info_plist_must_hold_the_english_text(tmp_path: Path) -> None:
             camera="Old text",
             mic=EN["permissionMicrophoneUsage"],
             photos=EN["permissionPhotoLibraryUsage"],
+            add=EN["permissionPhotoLibraryAddUsage"],
             faceid=EN["permissionFaceIdUsage"],
         ),
     )
@@ -114,6 +121,7 @@ def test_missing_or_placeholder_messages_fail(tmp_path: Path, text: str) -> None
             camera=EN["permissionCameraUsage"],
             mic=text,
             photos=EN["permissionPhotoLibraryUsage"],
+            add=EN["permissionPhotoLibraryAddUsage"],
             faceid=EN["permissionFaceIdUsage"],
         ),
     )

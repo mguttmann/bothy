@@ -183,6 +183,28 @@ void main() {
       await host.dispose(tester);
     });
 
+    testWidgets('a link to an image opens the image viewer, not another app', (
+      tester,
+    ) async {
+      final (host, services, opener) = await open(
+        tester,
+        files: [notes, diagram],
+        bytes: {notes: '[the picture](diagram.png)'},
+      );
+      services.adapter.on(
+        '/files/${diagram.id.value}/content',
+        ScriptedAnswer.file(onePixelPng),
+      );
+      await tester.tap(_key('file.${notes.id.value}.open'));
+      await settleUntil(tester, host, _key('document.rendered'));
+      await tester.tap(find.text('the picture'));
+      await settleUntil(tester, host, _key('file.viewer.image'));
+
+      expect(_key('file.viewer'), findsOneWidget);
+      expect(opener.opened, isEmpty);
+      await host.dispose(tester);
+    });
+
     testWidgets('Open in another app hands the checked file to the system', (
       tester,
     ) async {

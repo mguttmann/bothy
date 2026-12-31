@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:domain/domain.dart';
 
+import '../telemetry/diagnostic_log.dart' show diagnosticErrorCode;
 import 'file_cache.dart';
 import 'file_ports.dart';
 
@@ -29,7 +30,7 @@ final class Downloaded extends DownloadResult {
   /// Creates the result.
   const Downloaded(this.file);
 
-  /// The cached file (or the saved copy of [DownloadService.saveAs]).
+  /// The cached file, also after [DownloadService.saveAs]: the copy of a phone is gone by then.
   final File file;
 }
 
@@ -78,10 +79,15 @@ final class DownloadFailed extends DownloadResult {
 /// ```
 final class DownloadService {
   /// Creates the service on the REST client [api] (with the DPoP interceptors of `auth`) and
-  /// [cache].
-  DownloadService({required this._api, required this.cache});
+  /// [cache]; [log] receives the type of an unexpected error, never a name, a path or content.
+  DownloadService({
+    required this._api,
+    required this.cache,
+    void Function(String line)? log,
+  }) : _log = log ?? ((_) {});
 
   final ApiClient _api;
+  final void Function(String line) _log;
 
   /// Where the checked bytes go.
   final FileCache cache;
@@ -195,17 +201,23 @@ final class DownloadService {
     return Downloaded(await cache.store(fileId, variant, partial, name: name));
   }
 
-  /// Fetches [file] and copies it to the place the person chooses in [picker].
+  /// Fetches [file] and saves it with the dialog of [picker].
   Future<DownloadResult> saveAs(FileMeta file, FilePicker picker) async {
-    final target = await picker.saveLocation(file.originalName);
-    if (target == null) return const DownloadCancelled();
-    final result = await fetch(file.id, name: file.originalName);
-    if (result is! Downloaded) return result;
+    SaveTarget? target;
     try {
-      return Downloaded(await result.file.copy(target));
-    } on FileSystemException {
-      // A folder that went away, a locked file, a full disk or a read-only volume.
+      target = await picker.saveTarget(file.originalName);
+      if (target == null) return const DownloadCancelled();
+      final result = await fetch(file.id, name: file.originalName);
+      if (result is! Downloaded) return result;
+      await result.file.copy(target.path);
+      return await target.finish() ? result : const DownloadCancelled();
+    } on Object catch (e) {
+      // A folder that went away, a locked file, a full disk or a read-only volume; any other
+      // type is a fault of the app, which only the log can show.
+      _log('save failed: ${diagnosticErrorCode(e)}');
       return const DownloadFailed('save_failed');
+    } finally {
+      await target?.dispose();
     }
   }
 
@@ -216,16 +228,17 @@ final class DownloadService {
     if (isExecutableName(file.originalName)) {
       return const DownloadFailed('open_refused');
     }
-    final result = await fetch(file.id, name: file.originalName);
-    if (result is! Downloaded) return result;
     try {
+      final result = await fetch(file.id, name: file.originalName);
+      if (result is! Downloaded) return result;
       if (!await opener.open(result.file.path)) {
         return const DownloadFailed('open_failed');
       }
-    } on Object {
+      return result;
+    } on Object catch (e) {
+      _log('open failed: ${diagnosticErrorCode(e)}');
       return const DownloadFailed('open_failed');
     }
-    return result;
   }
 
   static DownloadResult _failure(String code, String? reason) => switch (code) {

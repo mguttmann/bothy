@@ -2268,11 +2268,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String settingsDataExportReadyNoSave(String date) {
-    return 'The archive is ready until $date. Download it in the desktop app.';
-  }
-
-  @override
   String settingsDataExportExpired(String date) {
     return 'The archive of the export requested $date is no longer available.';
   }
@@ -5394,6 +5389,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fileSaveAs => 'Save as';
+
+  @override
+  String get fileShare => 'Share';
 
   @override
   String fileSaved(String name) {
@@ -9445,6 +9443,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get permissionPhotoLibraryUsage =>
       'Photos you choose in the system photo picker are sent as attachments; the app reads no other photos.';
+
+  @override
+  String get permissionPhotoLibraryAddUsage =>
+      'An image you save from the share sheet is added to your photos.';
 
   @override
   String get settingsSectionSecurity => 'Security';

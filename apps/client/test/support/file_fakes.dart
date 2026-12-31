@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:api_client/api_client.dart' hide File;
 import 'package:client/files/file_ports.dart';
+import 'package:client/files/phone_files.dart';
 import 'package:client/files/ticket_player.dart';
 import 'package:client/files/upload_executor.dart';
 import 'package:client/phone/compose/media_picker.dart';
@@ -16,6 +17,7 @@ import 'package:client/sync/thread_ops.dart';
 import 'package:client/voice/recorder.dart';
 import 'package:domain/domain.dart';
 import 'package:fake_server/testing.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
@@ -28,20 +30,78 @@ class FakePicker implements FilePicker {
   /// The files the next [pickFiles] returns.
   List<PickedFile> next = const [];
 
-  /// The path the next [saveLocation] returns, or null for "cancelled".
+  /// The path the next [saveTarget] returns, or null for "cancelled".
   String? saveTo;
 
-  /// The names asked for in [saveLocation].
+  /// The names asked for in [saveTarget].
   final List<String> asked = [];
 
   @override
   Future<List<PickedFile>> pickFiles() async => next;
 
   @override
-  Future<String?> saveLocation(String suggestedName) async {
+  Future<SaveTarget?> saveTarget(String suggestedName) async {
     asked.add(suggestedName);
-    return saveTo;
+    final path = saveTo;
+    return path == null ? null : SaveTarget(path);
   }
+}
+
+/// The save dialog and the share sheet of a phone: records the name and the bytes of each file
+/// the system would see, then ends as the test sets.
+class FakePhoneDialogs {
+  /// Creates the dialogs with the temporary folder [temporary].
+  FakePhoneDialogs(this.temporary);
+
+  /// The app's temporary folder.
+  final Directory temporary;
+
+  /// The stored files: name and bytes.
+  final List<(String, List<int>)> saved = [];
+
+  /// The shared files: name and bytes.
+  final List<(String, List<int>)> shared = [];
+
+  /// The paths the system got.
+  final List<String> paths = [];
+
+  /// When set, the next dialogs throw it; [cancelled] is what the runners throw on Cancel.
+  Object? error;
+
+  /// When set, a dialog stays open until it completes.
+  Completer<void>? gate;
+
+  /// The lines of the log.
+  final List<String> log = [];
+
+  /// The person closed the dialog.
+  static final Object cancelled = PlatformException(code: 'cancelled');
+
+  /// The ports over these dialogs.
+  late final PhoneFiles files = phoneFiles();
+
+  /// The app's adapter; [keepShared] as on Android.
+  PhoneFiles phoneFiles({bool keepShared = false}) => PhoneFiles(
+    save: (path) => _show(path, saved),
+    share: (path) => _show(path, shared),
+    temporary: () async => temporary,
+    keepShared: keepShared,
+    log: log.add,
+  );
+
+  Future<void> _show(String path, List<(String, List<int>)> to) async {
+    final file = File(path);
+    paths.add(path);
+    final entry = (file.uri.pathSegments.last, file.readAsBytesSync());
+    await gate?.future;
+    if (error case final e?) throw e;
+    to.add(entry);
+  }
+
+  /// The files that are still in the temporary folder.
+  List<File> get leftovers => temporary.existsSync()
+      ? temporary.listSync(recursive: true).whereType<File>().toList()
+      : const [];
 }
 
 /// A clipboard with the files the test sets.
@@ -222,9 +282,9 @@ class FakePlayer implements TicketPlayer {
 
 /// The ports of files and voice with the fakes above.
 FilePorts fakeFilePorts({
-  FakePicker? picker,
+  FilePicker? picker,
   FakePaste? paste,
-  FakeOpener? opener,
+  FileOpener? opener,
   FakeRecorder? recorder,
   FakeMediaPort? media,
   Directory? temporary,

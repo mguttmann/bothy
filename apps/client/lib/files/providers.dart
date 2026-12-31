@@ -46,7 +46,11 @@ DownloadService? downloadService(Ref ref) {
   final engine = ref.watch(syncEngineProvider);
   final cache = ref.watch(fileCacheProvider);
   if (engine == null || cache == null) return null;
-  return DownloadService(api: engine.api, cache: cache);
+  return DownloadService(
+    api: engine.api,
+    cache: cache,
+    log: ref.watch(appPortsProvider).diagnostics.sink('files'),
+  );
 }
 
 /// The file tickets of the signed-in instance (12 9.2), or null.
