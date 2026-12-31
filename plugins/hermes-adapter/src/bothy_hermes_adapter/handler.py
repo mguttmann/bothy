@@ -384,6 +384,9 @@ class _Turn:
     # The text of the last model reply without its thinking; a send of it is progress when the
     # reply asked for tools (D-ADAPTER-INTERIM-1). Empty without a text or with an unknown one.
     reply_text: str = ""
+    # The texts of all replies of the Hermes turn that asked for tools, in `_words` form: Hermes
+    # may send one only after the next reply or the end of its loop (D-ADAPTER-INTERIM-3).
+    tool_texts: set[str] = field(default_factory=set)
     # The follow-ups of a person that Hermes read, counted: the newest one, the newest one that
     # has an answer on the server, and the one that waited when the last reply was written
     # (0: none). A reply without tool calls that would answer one, until it is known whether
@@ -1414,10 +1417,10 @@ class HermesHandler(AgentHandler):
     def _watch_session(self, turn: _Turn) -> None:
         """Follow the turns of the thread's Hermes session by its busy state (17.12 point 3).
 
-        Hermes calls ``on_session_end`` only when a turn's agent loop finalizes; a turn that ends
-        with an error (a refused model request, exhausted retries, an interrupt, an exception)
-        returns without it, while the session's busy state ends on every path. A busy session
-        while no turn of the adapter runs is a turn Hermes started itself, also one whose
+        Before ``v1.0.5`` Hermes calls ``on_session_end`` only when a turn's agent loop finalizes;
+        a turn that ends with an error (a refused model request, exhausted retries, an interrupt, an
+        exception) returns without it, while the session's busy state ends on every path. A busy
+        session while no turn of the adapter runs is a turn Hermes started itself, also one whose
         ``pre_llm_call`` came before the hold or during a turn of the adapter; when the session
         is free again, that turn ended, failed if its ``on_session_end`` did not come.
         """
@@ -2629,17 +2632,17 @@ class HermesHandler(AgentHandler):
             text: The text.
             marked: Whether Hermes marked the send ``_interim_send``.
 
-        Unmarked, a send is progress only on a positive sign: Hermes' loop is open and the send
-        is text of the last model reply, which asked for tools. Any other unmarked send is the
-        answer, also the error or limit text the gateway sends when a model request fails: such
-        a turn returns without ``on_session_end`` (``hermes_open`` stays set), before or after a
-        tool round, and its text is no model reply. What answers a person's follow-up is posted
+        Unmarked, a send is progress only on a positive sign: it is the text of a model reply of
+        this Hermes turn that asked for tools, and not the turn's last reply. Hermes sends it from
+        a queue of its own, so it may come after the next reply or after the loop ended. Any other
+        unmarked send is the answer, also the error or limit text the gateway sends when a model
+        request fails: it is no model reply. What answers a person's follow-up is posted
         by the adapter itself (`on_model_reply`), so Hermes' send of it is progress too; a marked
         send of a reply without tool calls tells that Hermes goes on after it.
 
         Returns:
-            True when the send is progress (marked, or text of the open loop's last model reply
-            that asked for tools); it is then no message.
+            True when the send is progress (marked, or text of a model reply that asked for
+            tools); it is then no message.
         """
         turn = self._active(thread_id)
         if turn is None:
@@ -2976,16 +2979,19 @@ class HermesHandler(AgentHandler):
                 turn.posted[key] = turn.posted.pop(posted)
 
     def _progress(self, turn: _Turn, text: str) -> bool:
-        """Whether a text is the open loop's text in front of a tool call (as `on_interim`).
+        """Whether a text stood in front of a tool call of the Hermes turn (as `on_interim`).
 
-        Hermes sends from a queue of its own, so what the adapter posted from an earlier reply may
-        come after the next one.
+        Hermes sends from a queue of its own, so the whole text of a reply may come after the next
+        reply, and after the end of the loop (D-ADAPTER-INTERIM-3). A part of a reply counts only
+        while the loop is open and the reply is the last one.
         """
-        if not turn.hermes_open:
-            return False
         text = self._as_sent(text)
         body = _words(text)
         if not body or _is_final(turn, text):
+            return False
+        if body in turn.tool_texts:
+            return True
+        if not turn.hermes_open:
             return False
         if not turn.final_reply and body in _words(turn.reply_text):
             return True
@@ -3164,6 +3170,8 @@ class HermesHandler(AgentHandler):
             turn.final_reply = not tool_calls
             # Uncleaned it is only compared with what Hermes sends.
             turn.reply_text = (said if clean is None else clean).strip()
+            if tool_calls and turn.reply_text:
+                turn.tool_texts.add(_words(turn.reply_text))
             said = (clean or "").strip()
             turn.owed = turn.asked if turn.asked > turn.answered else 0
             turn.gate_counted = False
@@ -3320,6 +3328,7 @@ class HermesHandler(AgentHandler):
         turn.hermes_ran = True
         _close_followup(turn)
         turn.reply_text, turn.owed = "", 0
+        turn.tool_texts.clear()
         # The same words in a later turn are an answer of that turn; what is still on its way is
         # only waited for.
         turn.said = [s for s in turn.said if s.sending is not None and not s.sending.done()]

@@ -104,8 +104,11 @@ Open, from the pin update to `v1.1.2` (2026-12-31):
 - Hermes `v1.1.2` writes `"executed": false` into the result of a tool call that
   `pre_tool_call` refused. No test holds what a real model makes of it.
 - `test_recording[busy_steer_global]` failed once against `v1.1.2` on a loaded machine: the last
-  draft had another content than the fixture, the final message was the same. It passed in every
-  other run, also under load, so the cause is not known.
+  draft had another content than the fixture, the final message was the same. When the last piece
+  of the text and its end reach Hermes' stream consumer in one drain, it sends the final message
+  without a draft of the whole text (shown with Hermes' own consumer). The recording runs without the
+  adapter, and a person misses nothing; the comparison of the last draft depends on the machine's
+  load.
 
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)

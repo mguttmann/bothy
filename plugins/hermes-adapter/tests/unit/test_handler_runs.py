@@ -838,8 +838,8 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         thread = turn.thread_id
         events = rt.events
         events.on_turn_started(thread)
-        # Before any model reply a send is no progress: a request that fails ends the loop
-        # without on_session_end, and the gateway sends its error text as the answer.
+        # Before any model reply a send is no progress: after a request that fails the gateway
+        # sends its error text as the answer.
         seen.append(("before a reply", events.on_interim(thread, interim, marked=False)))
         events.on_model_reply(thread, 2, f"{interim}\n")
         seen.append(("after tool calls", events.on_interim(thread, interim, marked=False)))
@@ -853,10 +853,6 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         )
         seen.append(("the answer", events.on_interim(thread, answer, marked=False)))
         await events.on_answer(thread, answer, str(turn.message_id))
-        # The loop ended after tool calls (an error text, a limit notice): the send is the answer.
-        events.on_model_reply(thread, 1, interim)
-        events.on_turn_ended(thread)
-        seen.append(("after the loop ended", events.on_interim(thread, interim, marked=False)))
         return TurnOutcome.COMPLETED
 
     rt = FakeRuntime(script=script)
@@ -869,7 +865,6 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         ("an error text", False),
         ("marked after the last reply", True),
         ("the answer", False),
-        ("after the loop ended", False),
     ]
     assert [m["content_md"] for m in r.fake.messages] == [answer]
     excerpts = [
@@ -880,6 +875,61 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         if op["path"] == "/last_text_excerpt"
     ]
     assert interim in excerpts
+
+
+async def test_a_late_send_of_interim_text_is_no_message(tmp_path: Path) -> None:
+    """D-ADAPTER-INTERIM-3: Hermes sends from a queue of its own, so the text in front of a tool
+    call may come after the next reply or after the loop ended; the next Hermes turn starts anew."""
+    interim = "Now I remove the leftover line and run the tests."
+    answer = "Now I remove the leftover line and run the tests. They pass."
+    error = "The provider refused the request."
+    seen: list[tuple[str, bool]] = []
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread = turn.thread_id
+        events = rt.events
+
+        def send(name: str, text: str) -> None:
+            seen.append((name, events.on_interim(thread, text, marked=False)))
+
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, f"{interim}\n")
+        events.on_model_reply(thread, 1, "And now the docs.")
+        send("after the next tool call", interim)
+        events.on_model_reply(thread, 0, answer)
+        send("after the last reply", interim)
+        events.on_turn_ended(thread)
+        send("the answer after the end", answer)
+        events.on_turn_started(thread)
+        send("in the next turn", interim)
+        events.on_model_reply(thread, 1, interim)
+        events.on_turn_ended(thread, failed=True)
+        send("after a failed request", interim)
+        send("a part after the end", "Now")
+        send("the error text", error)
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, interim)
+        events.on_model_reply(thread, 0, "")
+        events.on_turn_ended(thread)
+        send("in place of an empty last reply", interim)
+        await events.on_answer(thread, answer, str(turn.message_id))
+        return TurnOutcome.COMPLETED
+
+    rt = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=rt) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert seen == [
+        ("after the next tool call", True),
+        ("after the last reply", True),
+        ("the answer after the end", False),
+        ("in the next turn", False),
+        ("after a failed request", True),
+        ("a part after the end", False),
+        ("the error text", False),
+        ("in place of an empty last reply", False),
+    ]
+    assert [m["content_md"] for m in r.fake.messages] == [answer]
 
 
 async def test_interim_text_without_a_run_is_not_shown(tmp_path: Path) -> None:
