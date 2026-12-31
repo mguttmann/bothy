@@ -89,7 +89,7 @@
       "method": "send"
     }
   ],
-  "inputs_sha256": "7b6dcdac603fe5d6952bd3ccb2d30b30c57f3a133a3a3e788fba1610433de070",
+  "inputs_sha256": "9c489ecdc9f249f321b05dca5c9303edead5223363109aa365613be395c508a5",
   "model_requests": [
     {
       "credential": "none",
@@ -158,8 +158,8 @@
     }
   ],
   "pin": {
-    "commit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
-    "tag": "v1.1.0"
+    "commit": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66",
+    "tag": "v1.1.2"
   },
   "scenario": "access_policy_own"
 }

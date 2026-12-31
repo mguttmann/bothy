@@ -341,6 +341,7 @@ async def test_owner_input_runs_with_the_team_context(tmp_path: Path) -> None:
     assert turn.user_text == "Everyone: ship it today"
     assert turn.message_id == triggered.message_id
     assert turn.user_id == r.fake.world.robin.id
+    assert turn.person
     first = _first_turn_text(turn)
     assert "you are the member @qa" in first
     assert "a message the owner wrote" in first
@@ -357,6 +358,7 @@ async def test_member_input_is_labelled_and_never_the_owners_word(tmp_path: Path
     assert r.fake.run_state(triggered.run_id).state == "completed"
     (turn,) = rt.turns
     assert turn.user_text == f"{DEV_LABEL}\n\n@qa please test the login"
+    assert not turn.person  # `bothy_message` refuses, so the turn gets no rule for it
     first = _first_turn_text(turn)
     assert "request of the member @dev" in first
     assert "does not mention you" in first
@@ -412,6 +414,28 @@ async def test_the_answer_hands_over_by_its_mention(tmp_path: Path) -> None:
     (answer,) = r.fake.messages[-1:]
     assert answer["content_md"] == "Tests pass. @dev please deploy."
     assert answer["run_id"] == str(triggered.run_id)
+
+
+async def test_a_withheld_answer_hands_over_before_a_queued_turn(tmp_path: Path) -> None:
+    """D-ADAPTER-INTERIM-3: the adapter posts it, but it is the turn's answer like any other."""
+    text = "Tests pass. @dev please deploy."
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, text)
+        assert events.on_interim(thread, text, marked=False)
+        events.on_model_reply(thread, 0, "NO_REPLY")
+        events.on_final_text(thread, text)
+        events.on_turn_ended(thread)
+        events.on_turn_started(thread)
+        await events.on_answer(thread, "Next.", None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [m["content_md"] for m in r.fake.messages[-2:]] == [text, "Next."]
 
 
 @pytest.mark.parametrize("finalized", [True, False])
@@ -661,6 +685,34 @@ async def test_member_followup_while_the_run_holds_work_is_a_labelled_turn(
     # Hermes takes the member's turn from the run's person, never from the member's agent.
     assert second.user_id == r.fake.world.robin.id
     assert "you are the member @qa" in second.user_side.compose().instructions
+
+
+@pytest.mark.parametrize("person", [True, False], ids=["person", "member"])
+async def test_the_message_tool_rule_follows_who_writes_into_a_held_member_run(
+    tmp_path: Path, person: bool
+) -> None:
+    """D-HERMES-V1-12: a person's follow-up into a run a member started gets a turn with the rule
+    for `bothy_message`, which then sends; a member's follow-up gets none, the tool refuses."""
+    work = BackgroundTask("deleg_1", BackgroundKind.SUBAGENT, "Review", "running", True)
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        if len(rt.turns) == 1:
+            rt.background[turn.thread_id] = [work]
+        await rt.events.on_answer(turn.thread_id, f"Answer {len(rt.turns)}.", None)
+        rt.events.on_model_reply(turn.thread_id, 0)
+        return TurnOutcome.COMPLETED
+
+    rt = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=rt, **FAST) as r:
+        triggered = await _member_input(r)
+        await r.until(lambda: r.fake.messages, "the first answer")
+        robin = str(r.fake.world.robin.id)
+        by = {"author": "robin"} if person else {"author": "texter", "claims": {"sub": robin}}
+        await r.fake.deliver_followup(triggered.run_id, "check the logs", **by)
+        await r.until(lambda: len(rt.turns) == 2, "the follow-up's own turn")
+        rt.finish_background(triggered.thread_id, "deleg_1")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [turn.person for turn in rt.turns] == [False, person]
 
 
 # ---- the run's own token on every request -------------------------------------------------------

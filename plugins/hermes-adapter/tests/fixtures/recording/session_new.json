@@ -555,7 +555,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "7b6dcdac603fe5d6952bd3ccb2d30b30c57f3a133a3a3e788fba1610433de070",
+  "inputs_sha256": "9c489ecdc9f249f321b05dca5c9303edead5223363109aa365613be395c508a5",
   "model_requests": [
     {
       "credential": "none",
@@ -567,7 +567,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:34ef3a861868bc4a9f526f136603f9e1943f1f7cd7d03088e60fb5bf2eeaa04a:5009",
+        "sha256:4c030c764b8efc05f3858ac9ebdac73d2e954d29ee91360c718788aa34ae54be:5022",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37"
       ],
       "roles": [
@@ -596,7 +596,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:3f1eef0616ddd2c13d45a3f8cef4ed648dadfdacdba7fbedceebf5a04d549998:942"
+        "sha256:0292db8ef54becf67f0a2776cee22db0c49036a8f55c0043e8868974f2c4a855:1411"
       ],
       "roles": [
         "system",
@@ -617,7 +617,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:34ef3a861868bc4a9f526f136603f9e1943f1f7cd7d03088e60fb5bf2eeaa04a:5009",
+        "sha256:4c030c764b8efc05f3858ac9ebdac73d2e954d29ee91360c718788aa34ae54be:5022",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37",
         "sha256:c41adaac7cd28913a340cf4fca202bbe0892719d798fdabd871e94bb3270ce3b:36"
       ],
@@ -646,7 +646,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:34ef3a861868bc4a9f526f136603f9e1943f1f7cd7d03088e60fb5bf2eeaa04a:5009",
+        "sha256:4c030c764b8efc05f3858ac9ebdac73d2e954d29ee91360c718788aa34ae54be:5022",
         "sha256:42069384d477d67e018da6d80538e858956d30482b09488a9daf31219f3da392:46"
       ],
       "roles": [
@@ -670,7 +670,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:3f1eef0616ddd2c13d45a3f8cef4ed648dadfdacdba7fbedceebf5a04d549998:942"
+        "sha256:0292db8ef54becf67f0a2776cee22db0c49036a8f55c0043e8868974f2c4a855:1411"
       ],
       "roles": [
         "system",
@@ -912,8 +912,8 @@
     }
   ],
   "pin": {
-    "commit": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
-    "tag": "v1.1.0"
+    "commit": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66",
+    "tag": "v1.1.2"
   },
   "scenario": "session_new"
 }

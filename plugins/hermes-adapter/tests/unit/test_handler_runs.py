@@ -33,6 +33,7 @@ from bothy_hermes_adapter.reports import standalone_send
 from bothy_hermes_adapter.runtime import (
     CardKind,
     CardRequest,
+    MediaKind,
     ResolvedCredential,
     SessionSwitch,
     TurnOutcome,
@@ -838,8 +839,8 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         thread = turn.thread_id
         events = rt.events
         events.on_turn_started(thread)
-        # Before any model reply a send is no progress: a request that fails ends the loop
-        # without on_session_end, and the gateway sends its error text as the answer.
+        # Before any model reply a send is no progress: after a request that fails the gateway
+        # sends its error text as the answer.
         seen.append(("before a reply", events.on_interim(thread, interim, marked=False)))
         events.on_model_reply(thread, 2, f"{interim}\n")
         seen.append(("after tool calls", events.on_interim(thread, interim, marked=False)))
@@ -853,10 +854,6 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         )
         seen.append(("the answer", events.on_interim(thread, answer, marked=False)))
         await events.on_answer(thread, answer, str(turn.message_id))
-        # The loop ended after tool calls (an error text, a limit notice): the send is the answer.
-        events.on_model_reply(thread, 1, interim)
-        events.on_turn_ended(thread)
-        seen.append(("after the loop ended", events.on_interim(thread, interim, marked=False)))
         return TurnOutcome.COMPLETED
 
     rt = FakeRuntime(script=script)
@@ -869,7 +866,6 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         ("an error text", False),
         ("marked after the last reply", True),
         ("the answer", False),
-        ("after the loop ended", False),
     ]
     assert [m["content_md"] for m in r.fake.messages] == [answer]
     excerpts = [
@@ -880,6 +876,245 @@ async def test_interim_text_is_a_draft_and_only_the_answer_a_message(tmp_path: P
         if op["path"] == "/last_text_excerpt"
     ]
     assert interim in excerpts
+
+
+async def test_a_late_send_of_interim_text_is_no_message(tmp_path: Path) -> None:
+    """D-ADAPTER-INTERIM-3: Hermes sends from a queue of its own, so the text in front of a tool
+    call may come after the next reply or after the loop ended; the next Hermes turn starts anew."""
+    interim = "Now I remove the leftover line and run the tests."
+    answer = "Now I remove the leftover line and run the tests. They pass."
+    error = "The provider refused the request."
+    seen: list[tuple[str, bool]] = []
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread = turn.thread_id
+        events = rt.events
+
+        def send(name: str, text: str) -> None:
+            seen.append((name, events.on_interim(thread, text, marked=False)))
+
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, f"{interim}\n")
+        events.on_model_reply(thread, 1, "And now the docs.")
+        send("after the next tool call", interim)
+        events.on_model_reply(thread, 0, answer)
+        send("after the last reply", interim)
+        events.on_turn_ended(thread)
+        send("the answer after the end", answer)
+        events.on_turn_started(thread)
+        send("in the next turn", interim)
+        events.on_model_reply(thread, 1, interim)
+        events.on_turn_ended(thread, failed=True)
+        send("after a failed request", interim)
+        send("a part after the end", "Now")
+        send("the error text", error)
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, interim)
+        events.on_model_reply(thread, 0, "")
+        send("after an empty reply while Hermes may go on", interim)
+        events.on_turn_ended(thread)
+        send("in place of an empty last reply", interim)
+        await events.on_answer(thread, answer, str(turn.message_id))
+        return TurnOutcome.COMPLETED
+
+    rt = FakeRuntime(script=script)
+    async with rig(tmp_path, runtime=rt) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert seen == [
+        ("after the next tool call", True),
+        ("after the last reply", True),
+        ("the answer after the end", False),
+        ("in the next turn", False),
+        ("after a failed request", True),
+        ("a part after the end", False),
+        ("the error text", False),
+        ("after an empty reply while Hermes may go on", True),
+        ("in place of an empty last reply", False),
+    ]
+    assert [m["content_md"] for m in r.fake.messages] == [answer]
+
+
+async def test_the_text_hermes_ends_its_turn_with_arrives_once(tmp_path: Path) -> None:
+    """D-ADAPTER-INTERIM-3: a text taken as progress is posted when Hermes ends the turn with it,
+    whether Hermes sends it again, sends it twice, or counts it as delivered."""
+    beside, answer = "The build is at step three.", "The build passed."
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        sends = {"never": 0, "again": 1, "twice": 2, "with a footer": 1, "marker": 0}
+        way = next(w for w in sends if turn.user_text.endswith(w))
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 1, beside)
+        assert events.on_interim(thread, beside, marked=False)
+        events.on_model_reply(thread, 0, "NO_REPLY")
+        assert events.on_interim(thread, beside, marked=False)  # late, the turn's end is open
+        events.on_final_text(thread, "" if way == "marker" else beside)
+        events.on_turn_ended(thread)
+        text = f"{beside}\n\nmodel x" if way == "with a footer" else beside
+        for _ in range(sends[way]):
+            assert not events.on_interim(thread, text, marked=False)
+            # Streamed, Hermes puts an empty line in front of a text after a tool call.
+            assert await events.on_answer(thread, f"\n\n{text}", str(turn.message_id))
+        if way == "marker":
+            await events.on_answer(thread, answer, str(turn.message_id))
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        for way, wanted in {
+            "never": beside,
+            "again": beside,
+            "twice": beside,
+            "with a footer": f"{beside}\n\nmodel x",
+            "marker": answer,
+        }.items():
+            r.fake.messages.clear()
+            triggered = await r.fake.trigger(f"Hello @Lotse, {way}")
+            await r.until(lambda run=triggered.run_id: r.finished(run))
+            assert [m["content_md"] for m in r.fake.messages] == [wanted], way
+
+
+# What the person has when Hermes sends nothing or something else for the final text it named.
+_NET = {
+    "never": ["The build passed."],
+    "sent": ["The build passed."],
+    "edited": ["The picture of the build."],
+    "before": ["The build passed."],
+    "part of an earlier one": ["The build passed. Now the docs.", "The build passed."],
+    "to an older question": ["The build passed.", "The build passed."],
+    "by the message tool": ["The build passed."],
+    "a file": ["The picture of the build."],
+    "failed": [],
+}
+
+
+@pytest.mark.parametrize("way", list(_NET))
+async def test_a_final_text_hermes_never_sent_is_posted_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, way: str
+) -> None:
+    """The safety net of D-ADAPTER-INTERIM-3: a run never ends ``completed`` without the text
+    Hermes named, and never has it twice. The warning tells of a message, never of an attempt."""
+    final, other = "The build passed.", "The picture of the build."
+    path = tmp_path / "build.png"
+    path.write_bytes(b"made up")
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 0, final)
+        if way in ("before", "part of an earlier one", "to an older question"):
+            assert await events.on_answer(thread, _NET[way][0], None)
+        if way == "to an older question":
+            events.on_followup_read(thread)
+            events.on_model_reply(thread, 1, "")
+        if way == "by the message tool":
+            await events.on_message(thread, final)
+        events.on_final_text(thread, final)
+        events.on_turn_ended(thread)
+        if way in ("sent", "edited"):  # Hermes may change the text, or take a picture out of it
+            assert await events.on_answer(thread, final if way == "sent" else other, None)
+        if way == "a file":
+            sent = await events.on_file(thread, str(path), MediaKind.IMAGE, other, None)
+            assert sent.message_id is not None
+        return TurnOutcome.FAILED if way == "failed" else TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [m["content_md"] for m in r.fake.messages] == _NET[way]
+    posted = way in ("never", "part of an earlier one", "to an older question")
+    assert ("code=final_not_sent" in caplog.text) is posted
+
+
+async def test_a_withheld_final_text_is_posted_before_the_next_hermes_turn(tmp_path: Path) -> None:
+    """Hermes runs a queued message in the same processing: the first turn's text is not lost, and
+    the same words of the next turn are an answer of their own (D-ADAPTER-INTERIM-3)."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        for _ in range(2):
+            events.on_turn_started(thread)
+            events.on_model_reply(thread, 1, "Done.")
+            assert events.on_interim(thread, "Done.", marked=False)
+            events.on_model_reply(thread, 0, "")
+            events.on_final_text(thread, "Done.")
+            events.on_turn_ended(thread)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [m["content_md"] for m in r.fake.messages] == ["Done.", "Done."]
+
+
+async def test_a_short_final_text_survives_an_earlier_answer_and_a_file(tmp_path: Path) -> None:
+    """Hermes counts the streamed text as delivered and sends only its file: the words inside an
+    answer from before the text was named are not that text (D-ADAPTER-INTERIM-3)."""
+    path = tmp_path / "build.png"
+    path.write_bytes(b"made up")
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 0, "The build is OK so far.")
+        assert await events.on_answer(thread, "The build is OK so far.", None)
+        events.on_model_reply(thread, 1, "OK")
+        assert events.on_interim(thread, "OK", marked=False)
+        events.on_model_reply(thread, 0, "NO_REPLY")
+        events.on_final_text(thread, "OK")
+        events.on_turn_ended(thread)
+        assert (await events.on_file(thread, str(path), MediaKind.IMAGE, None, None)).message_id
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [m["content_md"] for m in r.fake.messages] == ["The build is OK so far.", "", "OK"]
+
+
+@pytest.mark.parametrize("before", ["sent", "withheld", "failed"])
+async def test_a_hermes_turn_starts_without_the_texts_of_the_one_before(
+    tmp_path: Path, before: str
+) -> None:
+    """D-ADAPTER-INTERIM-3: what the last turn sent or withheld decides nothing in the next one,
+    and a failed turn ends with none of its texts, whatever its last reply was."""
+    text, other = "The build passed.", "See the picture."
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        events.on_turn_started(thread)
+        if before == "sent":
+            events.on_model_reply(thread, 0, text)
+            events.on_final_text(thread, text)
+            events.on_turn_ended(thread)
+            assert await events.on_answer(thread, text, None)
+        else:
+            events.on_model_reply(thread, 1, text)
+            assert events.on_interim(thread, text, marked=False)
+            events.on_model_reply(thread, 0, "")
+            events.on_turn_ended(thread, failed=before == "failed")
+        if before == "failed":
+            assert events.on_interim(thread, text, marked=False)  # late, in front of the error
+            assert await events.on_answer(thread, other, None)
+            return TurnOutcome.COMPLETED
+        events.on_turn_started(thread)
+        if before == "sent":
+            events.on_model_reply(thread, 1, text)
+            assert events.on_interim(thread, text, marked=False)
+            events.on_model_reply(thread, 0, "")
+        else:
+            events.on_model_reply(thread, 0, text)
+        events.on_final_text(thread, text)
+        events.on_turn_ended(thread)
+        if before == "withheld":  # Hermes changed the answer
+            assert await events.on_answer(thread, other, None)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+        await r.until(lambda: r.finished(triggered.run_id))
+    wanted = [text, text] if before == "sent" else [other]
+    assert [m["content_md"] for m in r.fake.messages] == wanted
 
 
 async def test_interim_text_without_a_run_is_not_shown(tmp_path: Path) -> None:

@@ -182,6 +182,7 @@ class TurnRequest:
             then carries the format rules and channel instructions only.
         retry: Whether an earlier run already gave Hermes this triggering message as a turn (09
             5.7): the turn then needs an ID of its own in Hermes.
+        person: Whether a person waits for the run; without one ``bothy_message`` refuses (17.5).
     """
 
     run_id: UUID
@@ -196,6 +197,7 @@ class TurnRequest:
     new_session: bool = False
     context_taken: bool = False
     retry: bool = False
+    person: bool = True
 
 
 @dataclass(frozen=True)

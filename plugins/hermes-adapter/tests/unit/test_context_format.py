@@ -16,6 +16,7 @@ from bothy_sdk.message_format import MESSAGE_FORMAT_RULES
 from bothy_hermes_adapter.context_format import (
     CUT_MARK,
     FORMAT_HEADING,
+    MESSAGE_RULE,
     SYSTEM_NOTE,
     build_context,
     command_user_side,
@@ -269,6 +270,18 @@ async def test_message_format_rules_on_the_user_side_of_every_turn() -> None:
     assert SYSTEM_NOTE not in command_user_side(channel).compose().first_turn
 
 
+def test_the_rule_for_the_message_tool_follows_the_format_rules() -> None:
+    """D-HERMES-V1-11: only in a turn that can use the tool, before the channel instructions."""
+    side = command_user_side(_channel("Operator rule."))
+    assert MESSAGE_RULE not in side.compose("Profile rule.").first_turn
+    text = side.compose("Profile rule.", message_tool=True).instructions
+    order = [MESSAGE_FORMAT_RULES, MESSAGE_RULE, "Operator rule.", "Profile rule."]
+    assert [text.count(part) for part in order] == [1, 1, 1, 1]
+    assert [text.index(part) for part in order] == sorted(text.index(part) for part in order)
+    for part in ("`bothy_message`", "at once", "Do not send progress", "does not repeat"):
+        assert part in MESSAGE_RULE
+
+
 async def test_user_side_fits_the_hook_limit_newest_first() -> None:
     """D-FHUSC-3: the context keeps the newest messages within Hermes' spill limit."""
     thread = [
@@ -305,6 +318,10 @@ async def test_user_side_fits_the_hook_limit_newest_first() -> None:
     assert side.context.startswith(SYSTEM_NOTE + "\n[context shortened")
     # No limit (Hermes' spill off) keeps everything.
     assert built.user_side.compose("Profile rule.", None) == whole
+    # The rule for the message tool counts against the limit too.
+    ruled = built.user_side.compose("Profile rule.", limit, message_tool=True)
+    assert MESSAGE_RULE in ruled.instructions
+    assert len(ruled.first_turn) <= limit
 
 
 async def test_user_side_drops_attachment_texts_last() -> None:

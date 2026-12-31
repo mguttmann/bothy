@@ -40,7 +40,13 @@ from hermes_harness.fake_model import (
     FakeModel,
     ScriptTurn,
 )
-from hermes_harness.gateway import GatewayError, HermesGateway, unexpected_listeners
+from hermes_harness.gateway import (
+    GatewayError,
+    HermesGateway,
+    open_room_link_routes,
+    owned_listeners,
+    unexpected_listeners,
+)
 from hermes_harness.limits import (
     COMMAND_POLL_S,
     GATEWAY_START_DEADLINE_S,
@@ -266,6 +272,7 @@ class ScenarioResult:
         egress: Attempted destinations ``(host:port, phase)``.
         store_calls: Calls of the credential store and service shims.
         listeners: Listening sockets of the gateway process group after ``connect``.
+        owned_listeners: Those Hermes names as its own over its control socket, by owner.
         failures: Reasons that fail the run.
         discovery: Where the probe was installed, relative to the Hermes home.
         sessions: Session IDs remembered by ``remember_session`` steps.
@@ -279,6 +286,7 @@ class ScenarioResult:
     egress: list[tuple[str, str]] = field(default_factory=list)
     store_calls: list[str] = field(default_factory=list)
     listeners: list[str] = field(default_factory=list)
+    owned_listeners: dict[str, str] = field(default_factory=dict)
     failures: list[str] = field(default_factory=list)
     discovery: str = ""
     sessions: dict[str, str] = field(default_factory=dict)
@@ -541,7 +549,9 @@ class _Run:
             host = destination.rsplit(":", 1)[0]
             if host in PROVIDER_HOSTS:
                 self.result.failures.append(f"model provider contacted: {destination} ({phase})")
-        unexpected = unexpected_listeners(self.result.listeners)
+        unexpected = unexpected_listeners(
+            self.result.listeners, self.result.owned_listeners.values()
+        )
         if unexpected:
             self.result.failures.append(f"Hermes opened listeners: {unexpected}")
 
@@ -592,6 +602,12 @@ class ScenarioRunner:
             # Again after the turns: a socket opened during a turn must not go unseen.
             late = [s for s in gateway.listening_sockets() if s not in run.result.listeners]
             run.result.listeners += late
+            run.result.owned_listeners = owned_listeners(run.hermes_home)
+            if room_link := run.result.owned_listeners.get("room_link"):
+                run.result.failures += [
+                    f"RoomLink answers without a room grant: {route}"
+                    for route in open_room_link_routes(room_link)
+                ]
         except (GatewayError, ScenarioError, TimeoutError) as exc:
             run.result.failures.append(f"{type(exc).__name__}: {exc}")
         finally:
