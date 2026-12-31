@@ -80,6 +80,7 @@ class FakeRuntime:
     interrupted: list[UUID] = field(default_factory=list)
     resolved: list[tuple[str, str]] = field(default_factory=list)
     answered: list[str] = field(default_factory=list)
+    clean: Callable[[str], str | None] = str
     switches: list[tuple[UUID, str, str | None]] = field(default_factory=list)
     sessions: dict[UUID, str] = field(default_factory=dict)
     parents: dict[UUID, str] = field(default_factory=dict)
@@ -225,6 +226,9 @@ class FakeRuntime:
 
     def session_parent(self, thread_id: UUID) -> str | None:
         return self.parents.get(thread_id)
+
+    def visible_text(self, text: str) -> str | None:
+        return self.clean(text)
 
     def session_title(self, thread_id: UUID) -> str | None:
         return self.titles.get(thread_id)

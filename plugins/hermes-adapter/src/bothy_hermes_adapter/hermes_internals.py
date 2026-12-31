@@ -64,6 +64,7 @@ __all__ = [
     "session_running",
     "session_tasks",
     "transcribe",
+    "visible_text",
 ]
 
 _LOG = logging.getLogger("bothy_hermes_adapter.hermes_internals")
@@ -200,6 +201,10 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("agent.skill_commands:get_skill_commands"),
     _i("agent.skill_commands:build_skill_invocation_message"),
     _i("agent.skill_utils:get_disabled_skill_names"),
+    # What every text passes before it leaves Hermes (`visible_text`, D-HAF-9), checked at connect.
+    _i("gateway.stream_consumer:GatewayStreamConsumer._clean_for_display"),
+    _i("agent.redact_phone_policy:redact_for_chat_egress"),
+    _i("agent.redact:REDACTION_UNAVAILABLE"),
     # How Hermes shows a model reply (an answer to a follow-up, D-HAF-2); without them the handler
     # removes the usual thinking tags.
     _i("agent.agent_runtime_helpers:strip_think_blocks", required=False),
@@ -245,8 +250,11 @@ CONNECT_RUNNER_ATTRS: Final[tuple[str, ...]] = (
 CONNECT_MODULE_NAMES: Final[tuple[tuple[str, str], ...]] = (
     ("agent.skill_commands", "_load_skill_payload"),
     ("agent.skill_commands", "_build_skill_message"),
+    ("gateway.stream_consumer", "GatewayStreamConsumer._clean_for_display"),
+    ("agent.redact_phone_policy", "redact_for_chat_egress"),
+    ("agent.redact", "REDACTION_UNAVAILABLE"),
 )
-"""What the platform names at connect besides the import (09 17.1; AUD-PKG-Q20/4), unchanged."""
+"""What the platform names at connect besides the import (09 17.1; AUD-PKG-Q20/4)."""
 
 _BY_NAME: Final = {internal.name: internal for internal in INTERNALS}
 _FALLBACKS: dict[str, str] = {}
@@ -464,6 +472,32 @@ def base_method(obj: Any, name: str) -> Any:
 def gateway_accepted(event: Any) -> bool:
     """``MessageEvent._gateway_accepted``; False (dropped, fail closed) when Hermes lacks it."""
     return bool(getattr(event, "_gateway_accepted", False))
+
+
+def visible_text(text: str) -> str | None:
+    """A text as Hermes sends it during a run: without file tags, with every secret masked.
+
+    Hermes' display clean-up and its forced redaction, which also holds with
+    ``security.redact_secrets`` off (D-HAF-9).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text that may leave, ``None`` when Hermes could not clean it (fail closed).
+    """
+    try:
+        clean = resolve("gateway.stream_consumer:GatewayStreamConsumer._clean_for_display")
+        redact = resolve("agent.redact_phone_policy:redact_for_chat_egress")
+        gave_up = resolve("agent.redact:REDACTION_UNAVAILABLE")
+        shown = str(redact(clean(text)))
+    except Exception as exc:  # the message may hold the text, so only the type is logged
+        _LOG.warning("a text was not cleaned: %s", type(exc).__name__)
+        return None
+    if shown == gave_up:  # Hermes caught the error of its redaction itself
+        _LOG.warning("a text was not cleaned: %s", "REDACTION_UNAVAILABLE")
+        return None
+    return shown
 
 
 def connect_missing(runner_type: Any, adapter: Any) -> list[str]:

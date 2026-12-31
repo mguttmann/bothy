@@ -13,6 +13,10 @@
 - The adapter posts the answer to a follow-up itself. It no longer gets lost when Hermes goes on after a
   text, removes thinking from it or does not send the same text twice, and the tool calls stay refused
   until the server has the message. The same answer to a second question is sent again.
+- These messages pass the clean-up of Hermes: secrets are masked, also with `security.redact_secrets`
+  off, and `MEDIA:` tags are removed. A text that cannot be cleaned is not posted.
+- A message of `bothy_message` no longer hides the same final answer of a later Hermes turn, nor a final
+  answer with a mention, which hands work to a team member.
 
 ### Added
 

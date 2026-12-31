@@ -408,6 +408,17 @@ class Runtime(Protocol):
         """
         ...
 
+    def visible_text(self, text: str) -> str | None:
+        """Clean a text as Hermes cleans every text it sends (D-HAF-9).
+
+        Args:
+            text: The text.
+
+        Returns:
+            The text without file tags and with secrets masked, ``None`` when that failed.
+        """
+        ...
+
     def session_title(self, thread_id: UUID) -> str | None:
         """Return the title Hermes gave the thread's session, if any.
 

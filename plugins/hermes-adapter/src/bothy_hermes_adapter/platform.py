@@ -278,10 +278,10 @@ def _stored_session(session_id: str, *, title_only: bool) -> tuple[bool, str | N
 
 
 def _shown(content: str) -> str:
-    """A model reply as Hermes shows it to a person (its ``_interim_assistant_visible_text``).
+    """What of a model reply is meant for a person (Hermes' ``_interim_assistant_visible_text``).
 
     Without thinking and recalled memory, and empty for a compaction summary the model repeats,
-    which Hermes discards. The handler posts this text itself (D-HAF-2).
+    which Hermes discards. The handler cleans the text before it posts it (D-HAF-2, D-HAF-9).
     """
     strip = _hi.resolve_optional("agent.agent_runtime_helpers:strip_think_blocks")
     fence = _hi.resolve_optional("agent.memory_context:fence_recalled_context")
@@ -1081,6 +1081,10 @@ class ServerPlatform(BasePlatformAdapter):
     def session_parent(self, thread_id: uuid.UUID) -> str | None:
         """The parent session of the thread's current session (a compression chain)."""
         return self._parents.get(thread_id)
+
+    def visible_text(self, text: str) -> str | None:
+        """`Runtime.visible_text` with Hermes' own functions."""
+        return _hi.visible_text(text)
 
     def session_title(self, thread_id: uuid.UUID) -> str | None:
         """The title of the thread's session from Hermes's session store, if it has one."""

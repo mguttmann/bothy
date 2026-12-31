@@ -306,6 +306,25 @@ def _both(*calls: dict[str, Any]) -> ScriptTurn:
     return ScriptTurn(text=(REPLY,), tool_calls=calls, paced=True)
 
 
+# A made-up token in the form of a real one, in parts so that no scanner reports this file.
+_TOKEN = "gh" + "p_" + "Fak3" * 9
+# Hermes masks what it sends to a chat also when this is off.
+UNMASKED = {"security": {"redact_secrets": False}}
+SECRET = f"The build used {_TOKEN} for the upload."
+MASKED = "The build used ghp_Fa...Fak3 for the upload."
+_STALLS = " I'll now check the log."
+TAGGED = "Here is the picture. MEDIA:/tmp/x.png The build passed."
+UNTAGGED = "Here is the picture.  The build passed."
+
+
+def _says(text: str, *calls: dict[str, Any]) -> ScriptTurn:
+    """A model reply; without a tool call it is the held last one, unless Hermes goes on."""
+    last = not calls and not text.endswith(_STALLS)
+    return ScriptTurn(
+        text=(text,) if text else (), tool_calls=calls, hold="final" if last else None, paced=True
+    )
+
+
 # What the model writes, and what the person has before the final answer.
 RECEIVED: dict[str, tuple[list[ScriptTurn], list[str]]] = {
     "goes-on": (
@@ -335,6 +354,21 @@ RECEIVED: dict[str, tuple[list[ScriptTurn], list[str]]] = {
         ],
         [REPLY],
     ),
+    # The final answers of these cases repeat the reply; the raw text never leaves the adapter.
+    "secret-in-reply": ([_FIRST, _says(SECRET, TODO), _says(SECRET)], [MASKED]),
+    "secret-in-message": (
+        [_FIRST, _says("", _message(SECRET)), _WORKS, _says(SECRET)],
+        [MASKED],
+    ),
+    "secret-goes-on": (
+        [_FIRST, _says(f"{SECRET}{_STALLS}"), _WORKS, _LAST],
+        [f"{MASKED}{_STALLS}"],
+    ),
+    "tag-in-reply": ([_FIRST, _says(TAGGED, TODO), _says(TAGGED)], [UNTAGGED]),
+    "tag-in-message": (
+        [_FIRST, _says("", _message(TAGGED)), _WORKS, _says(TAGGED)],
+        [UNTAGGED],
+    ),
     "tool-last": ([_FIRST, _both(_SLEEP, _message(REPLY)), _LAST], [REPLY]),
     "tool-first": ([_FIRST, _both(_message(REPLY), _SLEEP), _LAST], [REPLY]),
 }
@@ -349,7 +383,7 @@ async def test_the_person_has_the_answer_whatever_hermes_does_with_the_text(
     script, received = RECEIVED[case]
     profile = Profile(
         toolsets=("todo", "terminal"),
-        config={"streaming": STREAMING[way], "approvals": {"mode": "off"}},
+        config={"streaming": STREAMING[way], "approvals": {"mode": "off"}, **UNMASKED},
     )
     async with hermes_rig(
         world, list(script), profile=profile, texts=[QUESTION], tool_class="host"
@@ -367,8 +401,44 @@ async def test_the_person_has_the_answer_whatever_hermes_does_with_the_text(
         rig.model.release("final")
         await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
         assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
-        assert _texts(rig) == [*received, *script[-1].text], gateway_log(rig)
+        repeated = script[-1].text[0] in (SECRET, TAGGED)
+        final = [] if repeated else [*script[-1].text]
+        assert _texts(rig) == [*received, *final], gateway_log(rig)
+        assert _TOKEN not in json.dumps([q.json for q in rig.requests("createMessage")])
+        assert ("MEDIA: tag" in _results(rig)) is (case == "tag-in-message")
         assert not rig.requests("updateMessage")
+
+
+@pytest.mark.parametrize("way", list(STREAMING))
+async def test_a_message_of_the_tool_hides_no_answer_of_a_later_turn(
+    world: HermesWorld, way: str
+) -> None:
+    """Two background commands: each Hermes turn of the run ends with an answer of its own."""
+
+    def background(name: str) -> dict[str, Any]:
+        command = f"until test -e {name}; do sleep 0.1; done"
+        given = {"command": command, "background": True, "notify_on_complete": True}
+        return {"name": "terminal", "arguments": given}
+
+    script = [
+        ScriptTurn(tool_calls=(_message(FINAL),)),
+        ScriptTurn(tool_calls=(background("first-done"), background("second-done"))),
+        ScriptTurn(text=("Started.",), paced=True),
+        ScriptTurn(text=(FINAL,), paced=True),
+        ScriptTurn(text=(FINAL,), paced=True),
+    ]
+    profile = Profile(
+        toolsets=("todo", "terminal"),
+        config={"streaming": STREAMING[way], "approvals": {"mode": "off"}},
+    )
+    async with hermes_rig(world, script, profile=profile, tool_class="host") as rig:
+        triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
+        await _until(rig, lambda: "Started." in _texts(rig), "the first answer")
+        for n, name in enumerate(("first-done", "second-done")):
+            (rig.homes.home / name).touch()
+            await _until(rig, lambda n=n: len(_texts(rig)) == 3 + n, "the answer of the turn")
+        await _until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert _texts(rig) == [FINAL, "Started.", FINAL, FINAL], gateway_log(rig)
 
 
 async def test_a_deferred_message_tool_answers_the_followup(world: HermesWorld) -> None:

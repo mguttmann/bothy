@@ -565,7 +565,7 @@ it itself, also when Hermes would not send it. It mentions nobody (an `@` is rem
 When the model calls tools and the server has no such message, the hook `pre_tool_call` refuses them and
 asks for the answer; after three refused replies the tools run again and the log has a warning. An answer that
 takes work comes as soon as it is ready: every profile has the Hermes tool `bothy_message`, with which
-the model sends a message of the run at once (not for progress, no mentions, the same text once for each question).
+the model sends a message of the run at once (not for progress, no mentions, no files, the same text once in a Hermes turn and again for a new question).
 The note is never in the message people see. Sent as the answer to an
 open question, a message with files answers it with their paths; one with a voice message only
 releases the card and is left to the follow-on run.
