@@ -642,7 +642,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T65 | The runner dies or restarts while an order is open | the end reaches the session of a run that completes once; what a run took or read that broke off comes to the next run; the chat gets nothing |
 | CA-T66 | The service goes away while an order is open, also right after `start_agent` | the run stays open for `runner.cloud_service_wait`; after that the next run gets the note when the service is back |
 | CA-T67 | Run that ended before its order | no message in the thread; the next run gets the note (19.2) |
-| CA-T166 | A session that goes away while its order is open: retired once and twice, killed, in both modes; two ends together; an end or a follow-up while the next process starts; a runner killed in the wait; a stop, a silent service, a refused start | the run goes on once with the line in the same session; or it ends and the next run gets the note (19.2) |
+| CA-T166 | A session that goes away while its order is open: retired once and twice, killed, in both modes; two ends together; an end or a follow-up while the next process starts; a runner killed in the wait; an end that a tool told the session before; a stop, a silent service, a refused start | the run goes on once with the line in the same session; or it ends, and the next run gets the note, but none about an end that a tool told (19.2) |
 | CA-T68 | Cancel by the session, stop by a person | the order is cancelled; a stop without the service is made up for later, also for an order the runner never saw |
 | CA-T69 | The tools against the real socket and rules of the cloud service | same answers of the service and of the fake of the tests; the committed report, not the chat; a run of somebody else and an order of another thread are refused |
 | CA-T70 | Hook: each stage, no place, nothing can start, no service, a hanging service, a call from a subagent, `local: <reason>`, `claude -p` and `claude --bg` in every usual form, a broken call | refused only as in 19.4; everything in doubt passes; the log holds no text of the call |
@@ -1346,11 +1346,13 @@ the Bothy server for the run itself (20.3).
   same session in the same run with what is recorded, behind the checks of every start. The line
   keeps its `uuid`. The text of such an input lies in the private file
   `<runner.state_dir>/turns/<run_id>.lines` until the run ends, so a next runner gives it too. A
-  stop ends the wait like a stop between two turns. When the resume is refused, or the runner stops
-  in order, the run ends and the thread gets the result; a runner that stops while its launch check
-  cannot reach the server leaves that end to the next one. A next runner takes the wait over
+  stop ends the wait like a stop between two turns. An end that a tool told the session before it
+  went away wakes it no more and does not hold the run. When the resume is refused, or the runner
+  stops in order, the run ends and the end of the order stays owed to the next run of the thread; a
+  runner that stops while its launch check cannot reach the server leaves the end of the run to the
+  next one. A next runner takes the wait over
   ([09](09-agents.md) 18.9); in print mode only with `runner.turn_handover`, without it the run is
-  finished and the thread gets the result ([ruling](../decisions.d/FIX-RUNNER-CLOUD-RESUME.md)).
+  finished and the next run gets the note ([ruling](../decisions.d/FIX-RUNNER-CLOUD-RESUME.md)).
 - **One line.** When an order ends, the session gets one input line: the ID, the state and that the
   report is read with `result`. It holds no title and no text of the order or of its session. A line
   without an echo is written again once after `runner.followup_grace` while the session is idle, with
@@ -1372,7 +1374,9 @@ the Bothy server for the run itself (20.3).
   What is owed when no run of the thread is active stays in the record. The next run of the thread
   that has the tool gets one note in front of its first input: per order the ID, the title and the
   outcome, and that the report is read with `result`. The note is marked as text of the runner and not
-  of a person, and holds no text of a report. When that run fails or is cancelled before it
+  of a person, and holds no text of a report. A first input that is made anew, because the runner
+  died before a session had it, gets the note anew; when the service is silent then, the end is told
+  by its line. When that run fails or is cancelled before it
   answered, the next one gets the note again. A record of an earlier version keeps its form: an end whose
   message was posted counts as settled, one whose message was prepared and not sent is owed.
 - **Stop.** A stop by a person, and a channel that became read-only, cancel the open orders of the

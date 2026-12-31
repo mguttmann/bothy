@@ -1247,7 +1247,9 @@ class RunTurn:
         and a process can be killed. The run then goes on without a process (28 19.2,
         FIX-RUNNER-CLOUD-RESUME). In the phase ``waiting`` the line of an ended order and a
         follow-up are stored as inputs of the next process instead of being written, and the first
-        of them ends the wait. The wait has the bounds of the hold (`CloudWatch.holds`).
+        of them ends the wait. The wait has the bounds of the hold (`CloudWatch.holds`). An end
+        that a tool told the session before it went away needs no line and holds nothing
+        (`CloudWatch.stale_lines`).
 
         Returns:
             True when the session must be resumed with `retry_inputs`; False when nothing is owed
@@ -1266,6 +1268,11 @@ class RunTurn:
         while not (self._stop_requested() or self.server_ended or self.handle.patch.ended):
             async with self.write_lock:
                 # Under the lock: an input is recorded for the next process, or held for it.
+                stale = set(self.cloud.stale_lines()) & set(self.ledger.unanswered())
+                for line_uuid in stale:
+                    self.ledger.unwritten(line_uuid)
+                if stale:
+                    self._persist()
                 inputs = [(u, self.lines[u]) for u in self.ledger.unanswered() if u in self.lines]
                 # A held follow-up is older than each that is offered now, and goes first.
                 held = bool(self.state.held)

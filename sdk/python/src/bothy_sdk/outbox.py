@@ -533,7 +533,7 @@ class Outbox:
                 example ``feature_disabled`` or ``forbidden``) fails at once instead of staying
                 pending: sent again later, it would add a second answer next to the caller's
                 fallback without the attachments.
-            result_of_run_id: The ended run whose result this message brings (28 19.2). It goes
+            result_of_run_id: The ended run whose result this message brings (09 4.7). It goes
                 out with the token of that run; when the token is missing or the server refuses
                 the message with it, the same message goes out as one of no run, never twice.
 

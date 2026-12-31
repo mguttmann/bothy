@@ -12,7 +12,7 @@ Rulings on [28-cloud-agents.md](../spec/28-cloud-agents.md) sections 19.2 and 19
 
 | No | Date | Ruling | Reason |
 |---|---|---|---|
-| D-FIX-CLOUD-RESULT-SPAM-1 | 2026-12-31 | Owner decision: no message about an ended cloud order is posted in the chat, also no short one. Replaces the posting of D-CA-21-7 and of D-CA-08-17 and D-CA-08-18, and the use of D-CA-TR-9 to D-CA-TR-11 for cloud orders. | The person wants the work of the agent, not the state of its tools. |
+| D-FIX-CLOUD-RESULT-SPAM-1 | 2026-12-31 | Owner decision: no message about an ended cloud order is posted in the chat, also no short one. Replaces the posting of D-CA-21-7 and of D-CA-08-6, D-CA-08-17, D-CA-08-18 and D-CA-TEAM-5, and the use of D-CA-TR-9 to D-CA-TR-11 for cloud orders. | The person wants the work of the agent, not the state of its tools. |
 | D-FIX-CLOUD-RESULT-SPAM-2 | 2026-12-31 | An end is told by every answer that shows the order as ended (`list`, `status`, `result`), and settled by the rules that held for `result`. Replaces "read" in D-CA-RS-1 and D-CA-RS-2. | A run that saw the end and answered needs no second word about it. |
 | D-FIX-CLOUD-RESULT-SPAM-3 | 2026-12-31 | Owner decision: an open order holds a Hermes run open as background work, and its end starts a turn in this run. Replaces D-CA-21-6 and D-CA-21-8. | The way exists: the hold of 09 17.12 already starts turns for follow-ups. Each end starts at most one turn of a run, so nothing runs in a circle. |
 | D-FIX-CLOUD-RESULT-SPAM-4 | 2026-12-31 | Every open order of the thread holds the open Hermes run, not only those the run gave itself. | The runner does the same (19.2), and an order whose run is lost activates the agent again as soon as a next run is there. |

@@ -15,6 +15,7 @@ import os
 import signal
 import stat
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -130,18 +131,47 @@ async def _session(world: World) -> Session:
 
 
 async def _ordered(
-    world: World, runner: dict[str, Any], count: int = 1, **scenario: Any
+    world: World,
+    runner: dict[str, Any],
+    count: int = 1,
+    *,
+    thread: UUID | None = None,
+    **scenario: Any,
 ) -> tuple[Any, Session, Path]:
     """A run whose session has ordered ``count`` times and whose first turn has just ended."""
     gate = world.gate("turn_gate")
     world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True, **scenario)
-    run = await world.fake.trigger("Review it", channel_id=world.forum_a)
+    where: dict[str, Any] = {"channel_id": world.forum_a} if thread is None else {}
+    run = await world.fake.trigger("Review it", thread_id=thread, **where)
     session = await _session(world)
     await world.until(lambda: world.calls("gate_wait"))  # the session itself runs
     for number in range(count):
         text, failed = await session.tool("start_agent", **{**ORDER, "title": f"Order {number}"})
         assert not failed, text
     return run, session, gate
+
+
+def _watches(monkeypatch: pytest.MonkeyPatch) -> list[CloudWatch]:
+    """The watches of the runs to come, in their order."""
+    watches: list[CloudWatch] = []
+    begin = CloudWatch.start
+
+    async def start(watch: CloudWatch, *, adopt: bool) -> bool:
+        watches.append(watch)
+        return await begin(watch, adopt=adopt)
+
+    monkeypatch.setattr(CloudWatch, "start", start)
+    return watches
+
+
+async def _asks(session: Session, watch: CloudWatch, tool: str, **given: Any) -> None:
+    """A call of the session, which the stream of Fake-Claude does not show, with its answer."""
+    text, failed = await session.tool(tool, **given)
+    assert not failed, text
+    call = {"id": text, "name": f"mcp__bothy_cloud__{tool}", "input": given}
+    watch.saw({"message": {"content": [call]}})
+    back = {"type": "tool_result", "tool_use_id": text, "content": text}
+    watch.saw({"message": {"content": [back]}})
 
 
 def _lines(world: World) -> list[str]:
@@ -375,19 +405,12 @@ async def test_a_run_that_may_not_use_the_tools_gets_no_note(
 
 # CA-T161
 @pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
-async def test_reports_read_before_an_answer_are_not_posted_after_a_restart(
+async def test_reports_read_before_an_answer_are_not_told_again_after_a_restart(
     bg_world: World, cloud: FakeCloud, mode: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two results read and answered, an order still open; then the runner restarts."""
     world = bg_world
-    watches: list[CloudWatch] = []
-    begin = CloudWatch.start
-
-    async def start(watch: CloudWatch, *, adopt: bool) -> bool:
-        watches.append(watch)
-        return await begin(watch, adopt=adopt)
-
-    monkeypatch.setattr(CloudWatch, "start", start)
+    watches = _watches(monkeypatch)
     runner = await world.start(_config(world, cloud, **mode))
     hold = world.gate("followup_gate")
     run, session, gate = await _ordered(world, mode, count=3, followup_gate=str(hold))
@@ -399,13 +422,7 @@ async def test_reports_read_before_an_answer_are_not_posted_after_a_restart(
         cloud.end(order, f"Report of {order}")
     await world.until(lambda: _lines(world))
     for order in (first, second):
-        text, failed = await session.tool("result", order=order)
-        assert not failed, text
-        # The test calls the tool itself, so the stream of Fake-Claude does not show the call.
-        call = {"id": order, "name": "mcp__bothy_cloud__result", "input": {"order": order}}
-        watches[0].saw({"message": {"content": [call]}})
-        back = {"type": "tool_result", "tool_use_id": order}
-        watches[0].saw({"message": {"content": [back]}})
+        await _asks(session, watches[0], "result", order=order)
     [book] = (world.state / "cloud").glob("*.json")
 
     def marks() -> dict[str, Any]:
@@ -688,6 +705,16 @@ async def test_without_the_key_nothing_changes(
 # ---- a session that goes away while an order is open (19.2, FIX-RUNNER-CLOUD-RESUME) -------------
 
 
+async def _noted_once(world: World, run: Any) -> None:
+    """The chat got nothing; the next run gets one note about the order, the one after it none."""
+    world.scenario(fixture="happy")
+    for _ in range(2):
+        following = await world.fake.trigger("Go on.", thread_id=run.thread_id)
+        assert await world.ended(following.run_id) == "completed"
+        assert len(_notes(world)) == 1
+    assert _silent(world, run.thread_id)
+
+
 def _ends(world: World) -> list[str]:
     return [c["reason"] for c in world.calls("bg_player_end")]
 
@@ -720,7 +747,7 @@ async def _retire(world: World, retire: Path) -> None:
     await _quiet()
 
 
-# CA-T162
+# CA-T166
 async def test_an_order_reopened_with_send_wakes_a_session_retired_meanwhile(
     bg_world: World, cloud: FakeCloud, logs: LogLines
 ) -> None:
@@ -753,7 +780,7 @@ async def test_an_order_reopened_with_send_wakes_a_session_retired_meanwhile(
     assert len(_lines(world)) == 1  # the second end came as the prompt and never again
     assert "cloud_wait_without_session" in logs.text
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -781,7 +808,7 @@ async def _spawn(world: World, keys: dict[str, Any]) -> subprocess.Popen[bytes]:
     return process
 
 
-# CA-T162
+# CA-T166
 async def test_two_orders_that_end_together_each_come_once(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -795,11 +822,11 @@ async def test_two_orders_that_end_together_each_come_once(
     assert [len(_given(world, order)) for order in ids] == [1, 1]
     assert len(launches(world)) == 2  # one further process for both
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
-# CA-T162
+# CA-T166
 async def test_an_order_that_ends_while_the_next_process_starts_comes_once(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -819,11 +846,11 @@ async def test_an_order_that_ends_while_the_next_process_starts_comes_once(
     assert await world.ended(run.run_id) == "completed"
     assert [len(_given(world, order)) for order in (first, second)] == [1, 1]
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
-# CA-T162
+# CA-T166
 async def test_a_session_retired_twice_takes_the_owners_word_and_then_the_end(
     bg_world: World, cloud: FakeCloud
 ) -> None:
@@ -845,11 +872,11 @@ async def test_a_session_retired_twice_takes_the_owners_word_and_then_the_end(
     assert len(_given(world, order)) == 1
     assert len(launches(world)) == 3
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
-# CA-T162
+# CA-T166
 @pytest.mark.parametrize("accepted", [True, False], ids=["lost_in_the_socket", "refused"])
 async def test_a_follow_up_in_the_moment_the_session_goes_away_is_not_left(
     bg_world: World, cloud: FakeCloud, monkeypatch: pytest.MonkeyPatch, accepted: bool
@@ -876,7 +903,7 @@ async def test_a_follow_up_in_the_moment_the_session_goes_away_is_not_left(
     session.close()
 
 
-# CA-T162
+# CA-T166
 @pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
 async def test_a_killed_idle_process_is_replaced_at_the_end_of_the_order(
     bg_world: World, cloud: FakeCloud, mode: dict[str, Any]
@@ -899,7 +926,7 @@ async def test_a_killed_idle_process_is_replaced_at_the_end_of_the_order(
     assert len(world.calls(kind)) == 2
     assert "--resume" in (launches(world) if mode else world.turns())[1]["argv"]
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -928,7 +955,7 @@ async def test_a_session_with_a_background_task_is_not_retired_and_stays_as_befo
     session.close()
 
 
-# CA-T162
+# CA-T166
 # CA-T65
 @pytest.mark.parametrize("when", ["before", "after"])
 async def test_a_runner_killed_during_the_wait_leaves_the_wait_to_the_next(
@@ -949,7 +976,7 @@ async def test_a_runner_killed_during_the_wait_leaves_the_wait_to_the_next(
         await world.until(lambda: "cloud_wait_without_session" in logs.text)
         await _quiet()
         assert world.state_of(run.run_id) == "running"
-        assert _posts(world, run.thread_id) == []
+        assert _silent(world, run.thread_id)
         cloud.end(order)
     assert await world.ended(run.run_id) == "completed"
     assert len(_given(world, order)) == 1
@@ -958,7 +985,7 @@ async def test_a_runner_killed_during_the_wait_leaves_the_wait_to_the_next(
     assert first_prompt == second_prompt
     assert len(_steps(world, run)) == 1
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -977,9 +1004,8 @@ async def test_the_next_runner_launches_nothing_the_server_refuses(
     assert await world.ended(run.run_id) == "failed"
     assert "launch_check_refused" in logs.text
     assert len(launches(world)) == 1
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    assert len(_posts(world, run.thread_id)) == 1
+    world.fake.world.tool_class = "host"
+    await _noted_once(world, run)
     session.close()
 
 
@@ -1003,15 +1029,15 @@ async def test_a_print_run_waits_on_after_a_restart_only_with_the_handover(
     cloud.end(order)
     await world.start(world.config(**keys))
     assert await world.ended(run.run_id) == "completed"
-    if not handover:
-        await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
     assert len(_given(world, order)) == int(handover)
-    assert len(_posts(world, run.thread_id)) == int(not handover)
+    if handover:
+        assert _silent(world, run.thread_id)
+    else:
+        await _noted_once(world, run)
     session.close()
 
 
-async def test_a_stop_of_the_runner_ends_the_wait_and_the_result_is_posted_once(
+async def test_a_stop_of_the_runner_ends_the_wait_and_the_next_run_gets_the_note(
     bg_world: World, cloud: FakeCloud
 ) -> None:
     world = bg_world
@@ -1022,14 +1048,12 @@ async def test_a_stop_of_the_runner_ends_the_wait_and_the_result_is_posted_once(
     assert not cloud.orders[0]["ended"]
     cloud.end(cloud.orders[0]["order"])
     await world.start(_config(world, cloud, **BACKGROUND))
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    assert len(_posts(world, run.thread_id)) == 1
     assert len(launches(world)) == 1
+    await _noted_once(world, run)
     session.close()
 
 
-# CA-T162
+# CA-T166
 # CA-T68
 async def test_the_owners_stop_ends_the_wait_and_cancels_the_order(
     bg_world: World, cloud: FakeCloud
@@ -1042,7 +1066,7 @@ async def test_the_owners_stop_ends_the_wait_and_cancels_the_order(
     await world.until(lambda: cloud.orders[0]["run_state"] == "cancelled")
     await _quiet()
     assert len(launches(world)) == 1
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -1057,14 +1081,12 @@ async def test_a_run_the_server_ends_during_the_wait_is_left(
     await world.until(lambda: events(logs, "run_finished"))
     assert [e["state"] for e in events(logs, "run_finished")] == ["ended_by_server"]
     cloud.end(cloud.orders[0]["order"])
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    assert len(_posts(world, run.thread_id)) == 1
     assert len(launches(world)) == 1
+    await _noted_once(world, run)
     session.close()
 
 
-# CA-T162
+# CA-T166
 # CA-T66
 async def test_a_service_silent_for_too_long_ends_the_wait(
     bg_world: World, cloud: FakeCloud, logs: LogLines
@@ -1077,15 +1099,13 @@ async def test_a_service_silent_for_too_long_ends_the_wait(
     assert "cloud_hold_released" in logs.text
     cloud.start()
     cloud.end(cloud.orders[0]["order"])
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    assert len(_posts(world, run.thread_id)) == 1
     assert len(launches(world)) == 1
+    await _noted_once(world, run)
     session.close()
 
 
-# CA-T162
-async def test_a_launch_that_is_refused_after_the_wait_leaves_the_result_to_the_thread(
+# CA-T166
+async def test_a_launch_that_is_refused_after_the_wait_leaves_the_end_to_the_next_run(
     bg_world: World, cloud: FakeCloud
 ) -> None:
     """For example an update of Claude Code during the wait: the run fails, nothing is lost."""
@@ -1094,10 +1114,198 @@ async def test_a_launch_that_is_refused_after_the_wait_leaves_the_result_to_the_
     run, session, _ = await _retired(world, cloud, per_launch={"1": {"bg_refuse": "error"}})
     cloud.end(cloud.orders[0]["order"])
     assert await world.ended(run.run_id) == "failed"
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    assert len(_posts(world, run.thread_id)) == 1
     assert _lines(world) == []
+    await _noted_once(world, run)
+    session.close()
+
+
+def _settled(world: World) -> dict[str, bool]:
+    [book] = (world.state / "cloud").glob("*.json")
+    return {k: m["done"] for k, m in json.loads(book.read_text())["marks"].items()}
+
+
+# CA-T162, CA-T166
+@pytest.mark.parametrize("written", [True, False], ids=["line_lost", "line_refused"])
+@pytest.mark.parametrize("tool", ["list", "status", "result"])
+@pytest.mark.parametrize("count", [1, 2], ids=["alone", "beside_an_open_order"])
+async def test_an_end_the_session_knows_from_a_tool_does_not_wake_it_again(
+    bg_world: World,
+    cloud: FakeCloud,
+    monkeypatch: pytest.MonkeyPatch,
+    count: int,
+    tool: str,
+    written: bool,
+) -> None:
+    """Told in a turn that answered; the line never reached the session, which then went away."""
+    world = bg_world
+    watches = _watches(monkeypatch)
+    await world.start(_config(world, cloud, **BACKGROUND))
+    retire = world.gate("bg_retire_gate")
+    run, session, gate = await _ordered(world, BACKGROUND, count, bg_retire_gate=str(retire))
+    await world.until(lambda: len(_steps(world, run)) == count)
+    tried: list[bytes] = []
+
+    async def lost(_: BgSession, data: bytes) -> bool:
+        tried.append(data)
+        return written
+
+    monkeypatch.setattr(BgSession, "write_bytes", lost)
+    ids = [o["order"] for o in cloud.orders]
+    cloud.end(ids[0])
+    await world.until(lambda: tried)  # the line comes all the same, while the turn runs
+    await _asks(session, watches[0], tool, **({} if tool == "list" else {"order": ids[0]}))
+    world.release(gate)
+    await world.until(lambda: world.requests("createMessage"))
+    await _retire(world, retire)
+    monkeypatch.undo()
+    if count == 2:
+        await world.until(lambda: _settled(world) == {ids[0]: True})
+        await _quiet()
+        assert world.state_of(run.run_id) == "running"
+        assert len(launches(world)) == 1
+        cloud.end(ids[1])
+    assert await world.ended(run.run_id) == "completed"
+    assert len(launches(world)) == count
+    assert [len(_given(world, order)) for order in ids] == [0, 1][:count]
+    await world.until(lambda: set(_settled(world).values()) == {True})
+    world.scenario(fixture="happy")
+    following = await world.fake.trigger("Go on.", thread_id=run.thread_id)
+    assert await world.ended(following.run_id) == "completed"
+    assert _notes(world) == []
+    assert _silent(world, run.thread_id)
+    session.close()
+
+
+async def _owed(world: World, cloud: FakeCloud, **runner: Any) -> Any:
+    """A run that a stop of the runner ended; its order ends afterwards."""
+    first = await world.start(_config(world, cloud, **runner))
+    run, session, _ = await _ordered(world, runner)
+    await world.stop(first)
+    session.close()
+    cloud.end(cloud.orders[0]["order"])
+    return run
+
+
+_CRASH = """
+import os, sys
+from claude_code_runner.runturn import RunTurn
+async def die(*_, **__):
+    os._exit(9)
+if sys.argv[1] == "started_over":
+    RunTurn._drive = die
+else:
+    RunTurn.crash_point = staticmethod(lambda at, _: at == "launching" and os._exit(9))
+from claude_code_runner.__main__ import main
+sys.exit(main(sys.argv[2:]))
+"""
+
+
+# CA-T163
+@pytest.mark.parametrize("world_real_time", [True], ids=["real_time"])
+@pytest.mark.parametrize("silent", [False, True], ids=["answers", "silent"])
+@pytest.mark.parametrize("phase", ["started_over", "relaunched"])
+async def test_a_first_input_with_the_note_outlives_its_runner(
+    bg_world: World, cloud: FakeCloud, phase: str, silent: bool
+) -> None:
+    """The runner dies before the session exists; the next one makes the input anew or reads it."""
+    world = bg_world
+    run = await _owed(world, cloud)
+    keys = _spawned(cloud, allow_personal=True, turn_handover=True)
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True)
+    world.config(**keys)
+    toml = str(world.root / "runner.toml")
+    first = world.spawn_command([sys.executable, "-c", _CRASH, phase, "run", "--config", toml])
+    following = await world.fake.trigger("Go on.", thread_id=run.thread_id)
+    assert await world.exited(first) == 9
+    turns = len(world.turns())
+    if silent:
+        cloud.stop()
+    await world.start(world.config(**keys))
+    await world.until(lambda: len(world.turns()) == turns + 1)
+    if silent:
+        cloud.start()
+        await _quiet()  # the next look has the service again
+    world.release(gate)
+    assert await world.ended(following.run_id) == "completed"
+    # Without an answer of the service the new input has no note: the line tells the session.
+    lined = silent and phase == "started_over"
+    assert len(_notes(world)) == int(not lined)
+    assert len(_lines(world)) == int(lined)
+    await world.until(lambda: set(_settled(world).values()) == {True})
+    last = await world.fake.trigger("And now?", thread_id=run.thread_id)
+    assert await world.ended(last.run_id) == "completed"
+    assert len(_notes(world)) == int(not lined)
+    assert _silent(world, run.thread_id)
+
+
+# CA-T163, CA-T166
+@pytest.mark.parametrize("world_real_time", [True], ids=["real_time"])
+async def test_a_run_with_the_note_that_is_taken_over_in_its_wait_gets_it_once(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    """The note is in the first input, two follow-ups wait in the lines file, one end is open."""
+    world = bg_world
+    earlier = await _owed(world, cloud, **BACKGROUND)
+    first = await _waiting(world, cloud)
+    before = len(launches(world))
+    hold = world.gate("bg_prompt_gate")
+    per_launch = {str(before + 1): {"bg_prompt_gate": str(hold)}}
+    run, session, _ = await _retired(world, cloud, thread=earlier.thread_id, per_launch=per_launch)
+    await _wait_began(world)
+    texts = ("Also the footer", "Also the header")
+    messages = [await world.fake.deliver_followup(run.run_id, t, author="alex") for t in texts]
+    await world.until(lambda: len(launches(world)) == before + 2)
+    await _quiet()
+    first.kill()
+    await world.exited(first)
+    await world.start(world.config(**_spawned(cloud, **BACKGROUND)))
+    world.release(hold)
+    for message in messages:
+        await world.until(lambda m=message: followup_states(world, m)[-1:] == ["absorbed"])
+    old, new = (o["order"] for o in cloud.orders)
+    cloud.end(new)
+    assert await world.ended(run.run_id) == "completed"
+    [note] = _notes(world)
+    assert old in note
+    assert new not in note
+    given = [*_prompts(world), *(str(c["text"]) for c in world.calls("bg_socket"))]
+    assert [sum(t in g for g in given) for t in texts] == [1, 1]
+    assert [len(_given(world, order)) for order in (old, new)] == [0, 1]
+    await world.until(lambda: _settled(world) == {old: True, new: True})
+    session.close()
+
+
+# CA-T166
+@pytest.mark.parametrize("when", ["together", "while_it_starts"])
+async def test_an_order_that_ends_as_a_follow_up_wakes_the_session_comes_once(
+    bg_world: World, cloud: FakeCloud, when: str
+) -> None:
+    world = bg_world
+    await world.start(_config(world, cloud, **BACKGROUND))
+    hold = world.gate("bg_prompt_gate")
+    run, session, _ = await _retired(world, cloud, per_launch={"1": {"bg_prompt_gate": str(hold)}})
+    order = cloud.orders[0]["order"]
+    if when == "together":
+        cloud.end(order)
+    message = await world.fake.deliver_followup(run.run_id, "Also the footer", author="alex")
+    await world.until(lambda: len(world.calls("bg_player")) == 2)
+    if when == "while_it_starts":
+        cloud.end(order)
+        await _quiet()
+    world.release(hold)
+    assert await world.ended(run.run_id) == "completed"
+    assert followup_states(world, message)[-1:] == ["absorbed"]
+    given = [*_prompts(world), *(str(c["text"]) for c in world.calls("bg_socket"))]
+    assert sum("Also the footer" in g for g in given) == 1
+    assert len(_given(world, order)) == 1
+    assert len(launches(world)) == 2
+    assert _notes(world) == []
+    world.scenario(fixture="happy")
+    following = await world.fake.trigger("Go on.", thread_id=run.thread_id)
+    assert await world.ended(following.run_id) == "completed"
+    assert _notes(world) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -1137,7 +1345,7 @@ async def test_a_session_killed_in_a_turn_of_its_own_gets_the_line_that_was_not_
     assert len(_given(world, order)) == 1
     assert len(launches(world)) == 2
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -1169,7 +1377,7 @@ async def test_a_line_queued_in_a_turn_that_died_with_the_host_is_given_by_the_n
     assert f"Cloud order {order} ended" in prompt
     assert len(_lines(world)) == 1  # the one that died in the queue
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -1212,10 +1420,8 @@ async def test_a_stop_of_the_runner_during_an_unreachable_launch_check_keeps_the
     assert (world.state / "turns" / f"{run.run_id}.json").is_file()
     await world.start(world.config(**keys))
     assert await world.ended(run.run_id) == "cancelled"
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    assert len(_posts(world, run.thread_id)) == 1
     assert len(launches(world)) == 1
+    await _noted_once(world, run)
     session.close()
 
 
@@ -1305,7 +1511,7 @@ async def _wait_began(world: World) -> None:
     await world.until(lambda: "cloud_wait_without_session" in log.read_text())
 
 
-# CA-T162
+# CA-T166
 # The runner process judges the token of a follow-up by the real time.
 @pytest.mark.parametrize("world_real_time", [True], ids=["real_time"])
 @pytest.mark.parametrize("handover", [False, True], ids=["no_handover", "handover"])
@@ -1336,7 +1542,7 @@ async def test_a_follow_up_taken_in_the_wait_outlives_its_runner(
     assert await world.ended(run.run_id) == "completed"
     assert len(launches(world)) == 2
     assert len(_given(world, order)) == 1
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     await world.until(lambda: not list((world.state / "turns").glob(f"{run.run_id}*")))
     session.close()
 

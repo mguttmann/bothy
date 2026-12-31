@@ -96,7 +96,7 @@ async def test_a_line_without_echo_is_written_again_once_with_the_same_id(
         room.now += 11.0
     assert len(room.lines) == 2
     assert room.lines[0] == room.lines[1]
-    assert not room.watch.holds(None)  # it never took the line: the thread gets the result
+    assert not room.watch.holds(None)  # it never took the line: the next run is told
     room.watch.taken(room.lines[0][1])
     await room.watch.finish(completed=True, stop_reason=None, kept=False)
     [mark] = room.desk.book(THREAD).marks.values()
@@ -304,7 +304,7 @@ async def test_an_adopted_run_settles_what_was_read_before_it(
 
 # CA-T161
 @pytest.mark.parametrize("looked", [True, False])
-async def test_an_order_that_ends_again_after_an_answer_is_posted(
+async def test_an_order_that_ends_again_after_an_answer_is_owed(
     cloud: FakeCloud, short_dir: Path, looked: bool
 ) -> None:
     room = Room(cloud, short_dir / "s")
@@ -382,6 +382,27 @@ async def test_an_end_that_list_told_waits_for_the_echo_of_its_line(
     assert mark.done
     assert not room.watch.holds(None)
     await room.watch.finish(completed=False, stop_reason=None, kept=False)
+
+
+# CA-T166
+@pytest.mark.parametrize("agent", [None, "toolu_1"], ids=["itself", "subagent"])
+async def test_without_a_session_only_an_end_it_was_not_told_itself_keeps_its_line(
+    cloud: FakeCloud, short_dir: Path, agent: str | None
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = str(cloud.orders[0]["order"])
+    cloud.end(order)
+    await room.watch.look()
+    [(_, line)] = room.lines
+    _asks(room, cloud, "list", order, agent=agent)
+    assert room.watch.stale_lines() == ([line] if agent is None else [])
+    assert room.watch.holds(None) is (agent is not None)
+    await room.watch.look()
+    assert room.watch.holds(None) is (agent is not None)
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+    assert len(await _owed(room)) == 1  # no turn answered it
 
 
 # CA-T163
@@ -501,7 +522,7 @@ async def test_a_call_of_result_that_failed_is_no_reading(
 async def test_a_later_run_is_told_anew_and_settles_only_what_it_took(
     cloud: FakeCloud, short_dir: Path, told: bool
 ) -> None:
-    """Run A took the line and broke off; run B of the thread begins before the thread is told."""
+    """Run A took the line and broke off; run B gets a line of its own, or ends first."""
     room = Room(cloud, short_dir / "s")
     first = room.watch
     assert await first.start(adopt=False)

@@ -341,6 +341,11 @@ class CloudWatch:
             The text, empty when nothing is owed or the service does not answer.
         """
         async with self._looking:
+            unmade = self.book.read_by(self.ids["run_id"])
+            for mark in unmade:  # told by a first input that no session got
+                mark.run, mark.taken = "", False
+            if unmade:
+                self.book.save()
             try:
                 owed = await self.desk.owed(self.book)
             except SilentError:
@@ -460,6 +465,27 @@ class CloudWatch:
             if (over or mark.taken) and (completed or self._answers > at):
                 settled.append(mark)
         self.book.hand_over(settled)
+
+    def stale_lines(self) -> list[str]:
+        """The lines that a run whose session went away must not wake it with (28 19.2).
+
+        They are about ends that a tool told the session itself. While it lives it gets the line
+        all the same, and the end waits for the echo; from here on no echo comes, so the end counts
+        as told without it.
+
+        Returns:
+            The ``uuid`` of each such line.
+        """
+        for order, (end, at) in self._told.items():
+            mark = self.book.marks.get(order)
+            if mark is None or mark.done or mark.taken or mark.run != self.ids["run_id"]:
+                continue
+            if at != _BY_AGENT and end_of(mark.ended_at) == end:
+                self._note_read(mark, at)
+                self._waiting.discard(order)
+                self.book.save()
+        due = {mark.line for mark in self.book.marks.values()}
+        return [line for line in self._written if line not in due]
 
     async def look(self) -> None:
         """Ask once and act on the answer: steps, lines, what is still open."""
