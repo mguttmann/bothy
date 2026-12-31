@@ -1177,6 +1177,7 @@ class HermesHandler(AgentHandler):
             media=turn.media,
             new_session=self._starts_session(turn),
             retry=not first,
+            person=turn.person,
         )
         switched = await self._before_turn(turn, request)
         if switched is SessionSwitch.NEW and not request.new_session:
@@ -1813,6 +1814,7 @@ class HermesHandler(AgentHandler):
             user_side=turn.built.user_side,
             context_taken=True,
             media=() if content is None else content.media,
+            person=turn.person,
         )
         outcome = TurnOutcome.FAILED
         try:

@@ -3234,7 +3234,8 @@ the adapter logs a warning. The end of the turn, its failure and a stop end the 
 A finished answer does not wait for the end of the run (D-HAF-7). The Hermes tool `bothy_message` with the
 parameter `text` sends it at once, as the answer above: a message of the run without a quote and
 without mentions, the same text once per Hermes turn, and once more for a new follow-up. It answers a waiting
-follow-up. Every profile has it. A final answer with the same text as such a message, or as the answer
+follow-up. Every profile has it, and the turn's user side says when to use it (17.6), because Hermes
+may list a tool by its name only. A final answer with the same text as such a message, or as the answer
 to a follow-up, of the same Hermes turn is not posted again; every other final answer is, also one with
 a mention whose `@` the message left out. Files go with the final reply, and the tool's result says so.
 It is refused without an open run of the calling session, for an empty text, and in a run that a team
@@ -3349,7 +3350,10 @@ and the carrier stays for the reasons above. The user side holds, in
 this order:
 
 1. The format rules for replies of 4.11 (`bothy_sdk.message_format`), under the line
-   "Message format of every reply in this chat:", on every turn, also of a command run.
+   "Message format of every reply in this chat:", on every turn, also of a command run. Behind them
+   the rule when to use `bothy_message` (17.5, D-HERMES-V1-11): send a finished result at once, no
+   progress, and do not repeat it in the closing answer. A turn gets it only when the tool can send
+   in it: the profile has the toolset on, and a person waits for the run.
 2. "Channel instructions" when set: the channel prompt of `agent.config.read` and the channel's
    skills (`ChannelBehavior.skills`, in order, as the skills to use in this channel, which Hermes
    loads with its own skill tools). Both come from a person with `manage` (R-AZ-09). Then the

@@ -162,6 +162,7 @@ from bothy_hermes_adapter.defaults import (
     FOLLOWUP_NOTE,
     MESSAGE_NO_RUN,
     MESSAGE_TOOL,
+    MESSAGE_TOOLSET,
     NO_SPLIT_LENGTH,
 )
 from bothy_hermes_adapter.handler import (
@@ -812,6 +813,7 @@ class ServerPlatform(BasePlatformAdapter):
         """
         prompt = resolve_channel_prompt(self._extra(), str(turn.thread_id), str(turn.channel_id))
         limit = hermes_config.hook_context_limit()
+        message = turn.person and self._message_tool_on()
         # What the tools of the adapter need the model to know joins the rules of every turn
         # (27 10.6, 28 19.6).
         parts = []
@@ -820,11 +822,19 @@ class ServerPlatform(BasePlatformAdapter):
         if self.settings is not None and self.settings.cloud_state_dir is not None:
             parts.append(cloud.CLOUD_INSTRUCTIONS.strip())
         if not parts:
-            return turn.user_side.compose(prompt or "", limit)
+            return turn.user_side.compose(prompt or "", limit, message_tool=message)
         extra = "\n\n".join(parts)
         room = None if limit is None else limit - len(extra) - 2
-        side = turn.user_side.compose(prompt or "", room)
+        side = turn.user_side.compose(prompt or "", room, message_tool=message)
         return ComposedUserSide(f"{side.instructions}\n\n{extra}", side.context)
+
+    def _message_tool_on(self) -> bool:
+        """Whether Hermes offers ``bothy_message`` to this platform (a profile can disable it)."""
+        try:
+            return MESSAGE_TOOLSET in self.loaded_toolsets()
+        except Exception as exc:  # an unreadable list never stops the turn
+            _LOG.warning("toolsets not readable: %s", type(exc).__name__)
+            return False
 
     def _user_side_context(self, thread: uuid.UUID) -> dict[str, str] | None:
         """``pre_llm_call``'s answer: the run's first turn gets the context, each turn the rules."""

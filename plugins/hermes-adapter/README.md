@@ -579,6 +579,7 @@ When the model calls tools and the server has no such message, the hook `pre_too
 asks for the answer; after a limited number of refused replies the tools run again and the log has a warning. An answer that
 takes work comes as soon as it is ready: every profile has the Hermes tool `bothy_message`, with which
 the model sends a message of the run at once (not for progress, no mentions, no files, the same text once in a Hermes turn and again for a new question).
+Each turn that can use the tool tells the model when to use it, so the profile needs no rule of its own; one in its `SOUL.md` does no harm and can go.
 The note is never in the message people see. Sent as the answer to an
 open question, a message with files answers it with their paths; one with a voice message only
 releases the card and is left to the follow-on run.

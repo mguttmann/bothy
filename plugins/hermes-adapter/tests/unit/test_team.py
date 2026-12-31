@@ -341,6 +341,7 @@ async def test_owner_input_runs_with_the_team_context(tmp_path: Path) -> None:
     assert turn.user_text == "Everyone: ship it today"
     assert turn.message_id == triggered.message_id
     assert turn.user_id == r.fake.world.robin.id
+    assert turn.person
     first = _first_turn_text(turn)
     assert "you are the member @qa" in first
     assert "a message the owner wrote" in first
@@ -357,6 +358,7 @@ async def test_member_input_is_labelled_and_never_the_owners_word(tmp_path: Path
     assert r.fake.run_state(triggered.run_id).state == "completed"
     (turn,) = rt.turns
     assert turn.user_text == f"{DEV_LABEL}\n\n@qa please test the login"
+    assert not turn.person  # `bothy_message` refuses, so the turn gets no rule for it
     first = _first_turn_text(turn)
     assert "request of the member @dev" in first
     assert "does not mention you" in first
