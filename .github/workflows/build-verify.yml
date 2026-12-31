@@ -34,9 +34,12 @@ jobs:
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
     permissions:
       # ci.yml's plan and ci-ok jobs ask for it; on a push they write no check run (their steps
-      # run for a pull request only), and a job may not ask for more than its caller grants.
+      # run for a pull request only), and a job may not ask for more than its caller grants. The
+      # reads are for the plan's proof step, which does not run here.
+      actions: read
       checks: write
       contents: read
+      pull-requests: read
     with:
       build-verify: true
 

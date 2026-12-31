@@ -74,8 +74,14 @@ def test_the_jobs_are_the_call_of_ci_and_the_sum() -> None:
     assert call["uses"] == CALL
     assert call["with"] == {"build-verify": True}
     # The called jobs may not ask for more than the call grants: plan and ci-ok of ci.yml ask
-    # for checks: write, which they use only in a pull request.
-    assert call["permissions"] == {"checks": "write", "contents": "read"}
+    # for checks: write, which they use only in a pull request, and plan for the reads of its
+    # proof step.
+    assert call["permissions"] == {
+        "actions": "read",
+        "checks": "write",
+        "contents": "read",
+        "pull-requests": "read",
+    }
     assert "secrets" not in call
 
 

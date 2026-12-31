@@ -15,11 +15,14 @@
 # overall state and the reference of new code); push events only come from this repository's
 # own branch, never from a fork, so no fork code runs with the secrets.
 # The pull request title and body become the squash commit on main, so the deny-list jobs
-# scan them too (PR_TITLE, PR_BODY), and an edit of title or body ("edited") runs the whole
-# workflow again. ci-ok is the last job (it needs every other job), and the plan job marks
-# ci-ok pending for the head commit at once, so an older green ci-ok never stands for the new
-# run; what this does not cover is listed in docs/quality/push-discipline.md, section
-# "Pull request title and body".
+# scan them too (PR_TITLE, PR_BODY), and an edit of title or body ("edited") runs the
+# workflow again. A run after an edit and a push to main leave out the jobs that a finished green
+# pull request run already passed on the same git tree (tools/ci/ci_proof.py, docs/quality/gates.md
+# "Jobs already proven"): after an edit every conditional job and sonar, on main only the platform
+# jobs (macOS, iOS, Windows, Android). Without that proof the full plan runs.
+# ci-ok is the last job (it needs every other job), and the plan job marks ci-ok pending for the
+# head commit at once, so an older green ci-ok never stands for the new run; what this does not
+# cover is listed in docs/quality/push-discipline.md, section "Pull request title and body".
 #
 # Runners (ADR 0039): every job runs on a GitHub-hosted runner with a fixed label;
 # tools/ci/check_runners.py enforces it on every job.
@@ -66,9 +69,10 @@ permissions:
 env:
   FLAKE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
 
-# Only a new commit of a pull request cancels a run in progress, the older run of that pull
-# request. A run of main is never cancelled once it started, neither by the next push nor by a
-# manual run of main (both share the group of the ref): merges come faster than one full run,
+# Only a new commit or an edit of a pull request cancels a run in progress, the older run of that
+# pull request. A cancelled run proves nothing, so an edit during a full run starts a full run
+# again (tools/ci/ci_proof.py). A run of main is never cancelled once it started, neither by the
+# next push nor by a manual run of main (both share the group of the ref): merges come faster than one full run,
 # and SonarQube needs a finished analysis of main. The newer run waits; GitHub keeps at most one
 # pending run per group, so it replaces a run of main that still waits.
 # A merge group has a ref of its own (gh-readonly-queue/main/...), so its run shares its group
@@ -79,16 +83,23 @@ concurrency:
 
 jobs:
   plan:
-    name: plan
+    # The commit every job of this run checks out. A later run reads it from the name of this job
+    # (tools/ci/ci_proof.py): GitHub fills it in, and no step can change it.
+    name: plan (${{ github.sha }})
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read # the earlier runs and their jobs (tools/ci/ci_proof.py)
       checks: write # mark ci-ok pending for the head commit
       contents: read
+      pull-requests: read # the pull request of those runs and its base
     outputs:
       base: ${{ steps.jobs.outputs.base }}
       components: ${{ steps.jobs.outputs.components }}
-      jobs: ${{ steps.jobs.outputs.jobs }}
+      # The jobs to start: the planned ones without the proven ones.
+      jobs: ${{ steps.proof.outputs.jobs || steps.jobs.outputs.jobs }}
+      planned: ${{ steps.jobs.outputs.jobs }}
+      proven: ${{ steps.proof.outputs.proven || '{}' }}
       marker: ${{ steps.mark.outputs.marker }}
       marker_attempt: ${{ steps.mark.outputs.attempt }}
       private_checks: ${{ steps.plan.outputs.private_checks }}
@@ -136,7 +147,8 @@ jobs:
       # team pushed that ref before the build branch (the integration head it built on), else
       # from the merge base with main, as a pull request shows it; without one every job runs
       # (tools/ci/build_base.py), and `base` names that commit for commitlint and the deny list.
-      # ci-ok accepts a skipped job only when this plan left it out (tools/ci/ci_ok.py).
+      # ci-ok accepts a skipped job only when this plan left it out or the step `proof` names the
+      # run that passed it (tools/ci/ci_ok.py).
       - id: jobs
         name: Select the components and jobs this change needs
         env:
@@ -189,6 +201,31 @@ jobs:
           uv run --no-project --python 3.14 tools/ci/pr_mode.py --event "$EVENT" --repo "$REPO" \
             --head-repo "$HEAD_REPO" --author "$AUTHOR" --actor "$ACTOR" \
             --build-verify "${BUILD_VERIFY:-false}" \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+      # A push to main and an edit of title or body: the planned jobs that a finished green run
+      # passed on this tree. No answer, an error or a time out leaves the full plan, and so does
+      # "Re-run all jobs", so a red job of this run never goes away through an older green one.
+      - id: proof
+        name: Leave out the jobs an earlier run passed on this tree
+        if: >-
+          github.run_attempt == 1
+          && ((github.event_name == 'push' && github.ref == 'refs/heads/main')
+          || (github.event_name == 'pull_request' && github.event.action == 'edited'
+          && github.event.pull_request.head.repo.full_name == github.repository))
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KIND: ${{ github.event_name == 'push' && 'push' || 'edited' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLANNED: ${{ steps.jobs.outputs.jobs }}
+          PRIVATE_CHECKS: ${{ steps.plan.outputs.private_checks }}
+        run: |
+          uv run --no-project --python 3.14 tools/ci/ci_proof.py --event "$KIND" --repo "$REPO" \
+            --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --planned "$PLANNED" \
+            --private-checks "$PRIVATE_CHECKS" --pr "${PR_NUMBER:-0}" --head-sha "$HEAD_SHA" \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
   # The gates of `make gates` run in parallel jobs (docs/quality/gates.md, "CI jobs"); together
@@ -902,12 +939,14 @@ jobs:
     # `main` for a short-lived branch and fails its analysis (docs/quality/sonarqube-local.md).
     # Not in the merge queue: the pull request's scan is the quality gate of its new code, and a
     # scan of each temporary gh-readonly-queue branch would only add branch analyses.
+    # Not after an edit of title or body when an earlier run passed the scan on the same tree.
     needs: [plan, test-server, test-server-coverage, test-apps, test-sdk-plugins, test-hermes-adapter, test-hermes-adapter-coverage]
     if: >-
       always() && needs.plan.result == 'success' && needs.plan.outputs.private_checks == 'true'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
       && (github.ref != 'refs/heads/main' || vars.SONAR_MAIN_ANALYSIS == 'true')
       && github.event_name != 'merge_group'
+      && !contains(needs.plan.outputs.proven, '"sonar"')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -1643,7 +1682,9 @@ jobs:
         name: Every job the plan needs passed
         env:
           RESULTS: ${{ toJSON(needs) }}
-          CI_JOBS: ${{ needs.plan.outputs.jobs }}
+          CI_JOBS: ${{ needs.plan.outputs.planned }}
+          # The planned jobs an earlier run passed on the same tree, with that run.
+          CI_PROVEN: ${{ needs.plan.outputs.proven }}
           # A pull request with the private checks must run sonar (tools/ci/ci_ok.py).
           SONAR_EXPECTED: ${{ github.event_name == 'pull_request' && needs.plan.outputs.private_checks == 'true' }}
         run: |

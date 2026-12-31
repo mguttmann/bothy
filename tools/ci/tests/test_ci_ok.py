@@ -48,6 +48,13 @@ GREEN = {
 GREEN_BUILD = {**GREEN, "denylist": "skipped", "denylist-fork": "success", "sonar": "skipped"}
 
 
+@pytest.fixture(autouse=True)
+def _no_proof(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs without a proof write `{}`; the summary of a real run stays untouched."""
+    monkeypatch.setenv("CI_PROVEN", "{}")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+
 def _load(path: Path) -> dict[Any, Any]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert isinstance(data, dict)
@@ -207,6 +214,65 @@ def test_exactly_one_deny_list_job_must_pass() -> None:
         "denylist: failure",
         "denylist-fork: skipped",
     ]
+
+
+# --- jobs an earlier run proved (tools/ci/ci_proof.py) ----------------------------------------
+
+RUN = "https://github.com/octo/bothy/actions/runs/100"
+
+
+def test_a_planned_job_may_be_skipped_only_with_a_proof() -> None:
+    skipped = {**GREEN, "apps-ios": "skipped", "apps-macos": "skipped"}
+    assert ci_ok.check_needs(skipped, ALL, proven=frozenset({"apps-ios"})) == [
+        "apps-macos: skipped, but the plan needs it"
+    ]
+    assert ci_ok.check_needs(skipped, ALL, proven=frozenset({"apps-ios", "apps-macos"})) == []
+    # A proof excuses a skip, never a failure.
+    for result in ("failure", "cancelled"):
+        failed = {**GREEN, "apps-ios": result}
+        assert ci_ok.check_needs(failed, ALL, proven=frozenset({"apps-ios"})) == [
+            f"apps-ios: {result}"
+        ]
+
+
+def test_a_proof_covers_the_followers_and_sonar() -> None:
+    followers = [j for j, parent in ci_ok.FOLLOWS.items() if parent == "test-server"]
+    skipped = {**GREEN, **dict.fromkeys(["test-server", *followers, "sonar"], "skipped")}
+    both = frozenset({"test-server", "sonar"})
+    assert ci_ok.check_needs(skipped, ALL, sonar_expected=True, proven=both) == []
+    assert ci_ok.check_needs(
+        skipped, ALL, sonar_expected=True, proven=frozenset({"test-server"})
+    ) == [ci_ok.SONAR_SKIPPED]
+
+
+def test_a_proof_never_excuses_the_other_jobs() -> None:
+    for job in ("gates", "gates-docs", "gates-security", "denylist"):
+        with pytest.raises(ValueError, match="CI_PROVEN"):
+            ci_ok.parse_proven(json.dumps({job: RUN}), ALL)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "x", "[]", '{"apps-ios": ""}', '{"apps-ios": 1}', '{"apps-ios": "https://example.com"}'],
+)
+def test_a_broken_proof_fails_closed(value: str) -> None:
+    with pytest.raises(ValueError, match="CI_PROVEN"):
+        ci_ok.parse_proven(value, ALL)
+    with pytest.raises(ValueError, match="does not list"):
+        ci_ok.parse_proven(json.dumps({"apps-ios": RUN}), ALL - {"apps-ios"})
+
+
+def test_cli_links_the_run_that_proves_a_job(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("RESULTS", _needs({**GREEN, "apps-ios": "skipped"}))
+    monkeypatch.setenv("CI_JOBS", " ".join(sorted(ALL)))
+    monkeypatch.setenv("CI_PROVEN", json.dumps({"apps-ios": RUN}))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    assert ci_ok.main(["needs"]) == 0
+    assert f"| apps-ios | {RUN} |" in (tmp_path / "summary").read_text(encoding="utf-8")
+    monkeypatch.setenv("CI_PROVEN", "")
+    assert ci_ok.main(["needs"]) == 1
 
 
 # --- the lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md) ----------------
@@ -374,7 +440,8 @@ def test_the_result_job_checks_the_needs_against_the_plan(path: Path) -> None:
     _, job, _ = _ok_job(path)
     [check] = [s for s in job["steps"] if "ci_ok.py needs" in str(s.get("run", ""))]
     assert check["env"]["RESULTS"] == "${{ toJSON(needs) }}"
-    assert check["env"]["CI_JOBS"] == "${{ needs.plan.outputs.jobs }}"
+    assert check["env"]["CI_JOBS"] == "${{ needs.plan.outputs.planned }}"
+    assert check["env"]["CI_PROVEN"] == "${{ needs.plan.outputs.proven }}"
     assert str(check["run"]).rstrip().endswith("tools/ci/ci_ok.py needs")
 
 
@@ -407,7 +474,12 @@ def test_the_plan_job_marks_ci_ok_pending_first() -> None:
     """Before anything else the plan job creates a pending check run `ci-ok` for the head commit
     of a pull request; the latest ci-ok of that commit is then pending until ci-ok ends."""
     plan = _load(CI)["jobs"]["plan"]
-    assert plan["permissions"] == {"checks": "write", "contents": "read"}
+    assert plan["permissions"] == {
+        "actions": "read",
+        "checks": "write",
+        "contents": "read",
+        "pull-requests": "read",
+    }
     first = plan["steps"][0]
     assert first["id"] == "mark"
     assert first["if"] == MARK_IF
@@ -487,8 +559,10 @@ def test_ci_ok_of_a_rerun_of_failed_jobs_creates_its_own_check_run(tmp_path: Pat
 
 def test_release_grants_the_called_workflow_its_check_permission() -> None:
     assert _load(RELEASE)["jobs"]["gates"]["permissions"] == {
+        "actions": "read",
         "checks": "write",
         "contents": "read",
+        "pull-requests": "read",
     }
 
 
@@ -518,7 +592,7 @@ def test_each_conditional_job_runs_exactly_when_the_plan_lists_it(path: Path) ->
 def test_the_plan_writes_the_jobs_output() -> None:
     plan = _load(CI)["jobs"]["plan"]
     assert "components.py ci-plan" in _plan_step(plan, "jobs")["run"]
-    assert plan["outputs"]["jobs"] == "${{ steps.jobs.outputs.jobs }}"
+    assert plan["outputs"]["planned"] == "${{ steps.jobs.outputs.jobs }}"
     assert plan["outputs"]["components"] == "${{ steps.jobs.outputs.components }}"
 
 
