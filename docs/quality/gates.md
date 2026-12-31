@@ -266,7 +266,7 @@ docs/decisions.d/CI-PROVEN-TREE.md) takes such jobs out of the plan:
 
 | Run | Left out when proven | Always runs |
 |---|---|---|
-| push to `main` | the platform jobs: `apps (macOS)`, `apps (iOS)`, `apps (iOS minimum)`, `apps (Windows)`, `apps (Android API 26)`, `apps (Android API 36)` | every other job, among them the tests whose coverage the analysis of `main` reads |
+| push to `main` | the platform jobs: `apps (macOS)`, `apps (iOS)` (both parts), `apps (iOS minimum)`, `apps (Windows)`, `apps (Android API 26)`, `apps (Android API 36)` | every other job, among them the tests whose coverage the analysis of `main` reads |
 | pull request event `edited` | every conditional job and `sonar`; when `sonar` has to scan, the test jobs that write its coverage reports run | the three `gates` jobs (commitlint reads title and body, `api-breaking` the labels) and the deny list |
 
 A job is proven when all of this holds, else it runs:
@@ -277,7 +277,8 @@ A job is proven when all of this holds, else it runs:
   most `MAX_AGE` (`ci_proof.py`) ago; a job that run left out is not proven by it;
 * the merge commit that run checked out has the same tree as the commit of this run. The name of
   the job `plan` holds that commit (`plan (<commit>)`);
-* no newer run of the head has the job failed, cancelled after its start or still running;
+* no later execution of the job on that head (also in a rerun of an older run) failed, was
+  cancelled after its start or still runs;
 * on `main`, GitHub recorded the pushed commit as the merge commit of that pull request;
 * no pull request of that branch ever had another base than `main`.
 
@@ -285,8 +286,8 @@ An API error, an answer that is not understood and a time out give the full plan
 the run names the reason. `ci-ok` accepts the skip only with the page of the run that proves the
 job (`CI_PROVEN`) and lists both in its summary.
 
-An edit cancels a run in progress, as a new commit does. A cancelled run proves nothing, so the
-run of the edit is then a full one. "Re-run all jobs" of any run and a manual run
+An edit cancels a run in progress, as a new commit does. A cancelled run proves nothing: the
+run of the edit is a full one, unless another finished green run passed the jobs as above. "Re-run all jobs" of any run and a manual run
 (`workflow_dispatch`) on `main` always run the full plan.
 
 Not covered: a merge after `main` moved, and a job the plan of the pull request left out (a change

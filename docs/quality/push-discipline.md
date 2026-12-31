@@ -204,7 +204,7 @@ text of the pull request goes through the same deny list as every commit:
   current text and the current code together. The run of an edit always runs the deny list and
   the `gates` jobs; it leaves out the other jobs only when a finished green run passed them on
   the same tree (gates.md, "Jobs already proven"). Otherwise it is a full run: also after a red
-  run, and when the edit cancelled a run in progress. So edit before the push or after the run
+  run, and when the edit cancelled the first full run. So edit before the push or after the run
   has ended, not while it runs.
 - **No stale green.** `ci-ok` is the last job and needs every other job, and a job with
   `needs` gets its check run only when those jobs are done, so after an edit the older green

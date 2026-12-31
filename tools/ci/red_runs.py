@@ -66,6 +66,8 @@ _MARKER = re.compile(r"<!-- red-runs run=(\d+) (\{.*?\}) -->")
 _WORD = re.compile(r"^[a-z_]{1,30}$")
 _SHA = re.compile(r"^[0-9a-f]{7,12}$")
 _GITHUB_URL = re.compile(r"^https://github\.com/[A-Za-z0-9_./-]+$")
+# ci.yml names its plan job with the commit it tests; the list counts it as one job.
+_PLAN_JOB = re.compile(r"^plan \([0-9a-f]{40}\)$")
 NO_JOB = "(no job ran)"
 
 
@@ -200,7 +202,8 @@ def body(file: str, seen: dict[int, Red]) -> str:
     count: dict[str, int] = {}
     last: dict[str, int] = {}
     for run, red in sorted(seen.items()):
-        for job in red.jobs or (NO_JOB,):
+        for name in red.jobs or (NO_JOB,):
+            job = _PLAN_JOB.sub("plan", name)
             count[job] = count.get(job, 0) + 1
             last[job] = run
     rows = [

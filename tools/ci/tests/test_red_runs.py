@@ -651,3 +651,9 @@ def test_the_workflow_writes_issues_only_when_the_owner_switched_it_on(
     assert args[args.index("report") - 1].endswith("tools/ci/red_runs.py")
     assert args[args.index("--repo") + 1] == "o/r"
     assert ("--dry-run" not in args) is writes
+
+
+def test_the_plan_job_of_ci_is_one_row_for_every_commit() -> None:
+    when = dt.datetime(2026, 12, 31, tzinfo=dt.UTC)
+    seen = {n: red_runs.Red((f"plan ({str(n) * 40})",), when) for n in (1, 2)}
+    assert "| 2 | 2 | 2026-12-31 | `plan` |" in red_runs.body("ci.yml", seen)

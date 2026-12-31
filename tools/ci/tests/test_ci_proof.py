@@ -50,6 +50,7 @@ def _jobs(
     for job in ALL - ran:
         listed.append({"name": job, "conclusion": "skipped", "steps": []})
     for item in listed:
+        item["started_at"] = "2026-12-31T09:00:00Z"
         item["completed_at"] = "2026-12-31T10:00:00Z"
     return listed
 
@@ -190,6 +191,31 @@ def test_a_newer_red_or_running_job_ends_the_proof_of_an_older_run(conclusion: s
         if item["name"] == "apps (macOS)":
             item["conclusion"] = conclusion
     assert set(_main(api)) == PLATFORM - {"apps-macos"}
+
+
+def _set_start(jobs: list[dict[str, Any]], start: str | None) -> None:
+    for item in jobs:
+        item["started_at"] = start
+
+
+@pytest.mark.parametrize("start", ["2026-12-31T11:00:00Z", None])
+def test_a_later_red_rerun_of_an_older_run_ends_the_proof(start: str | None) -> None:
+    """The newest execution of a job decides, not the newest run."""
+    api = Api()
+    api.runs = [_run(101), _run(100, conclusion="failure")]
+    api.jobs[101] = _jobs()
+    api.jobs[100] = _jobs(apps_macos="failure")
+    _set_start(api.jobs[100], start)
+    assert set(_main(api)) == PLATFORM - {"apps-macos"}
+
+
+def test_an_older_red_execution_does_not_hide_a_later_pass() -> None:
+    api = Api()
+    api.runs = [_run(101), _run(100, conclusion="failure")]
+    api.jobs[101] = _jobs()
+    api.jobs[100] = _jobs(conclusion="failure")
+    _set_start(api.jobs[100], "2026-12-31T08:00:00Z")
+    assert set(_main(api)) == PLATFORM
 
 
 def test_a_job_cancelled_before_it_started_ends_no_proof() -> None:
@@ -365,7 +391,7 @@ def test_the_command_keeps_the_full_plan_without_an_answer(
     api = Api()
     api.broken = "/runs?"
     out, summary = _cli(monkeypatch, tmp_path, api)
-    assert out.splitlines() == [f"jobs={' '.join(sorted(MAIN_PLAN))}", "proven={}"]
+    assert out.splitlines() == ["proven={}", f"jobs={' '.join(sorted(MAIN_PLAN))}"]
     assert "HTTP 502" in summary
 
 
@@ -374,7 +400,7 @@ def test_a_malformed_answer_keeps_the_full_plan(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, malformed: Any
 ) -> None:
     out, _ = _cli(monkeypatch, tmp_path, lambda path, jq="": [malformed])
-    assert out.splitlines()[1] == "proven={}"
+    assert out.splitlines()[0] == "proven={}"
 
 
 def test_gh_errors_become_proof_errors(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

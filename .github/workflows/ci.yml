@@ -70,10 +70,10 @@ env:
   FLAKE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
 
 # Only a new commit or an edit of a pull request cancels a run in progress, the older run of that
-# pull request. A cancelled run proves nothing, so an edit during a full run starts a full run
-# again (tools/ci/ci_proof.py). A run of main is never cancelled once it started, neither by the
-# next push nor by a manual run of main (both share the group of the ref): merges come faster than one full run,
-# and SonarQube needs a finished analysis of main. The newer run waits; GitHub keeps at most one
+# pull request. A cancelled run proves nothing: an edit during the first full run starts a full
+# run again (tools/ci/ci_proof.py). A run of main is never cancelled once it started, neither by the
+# next push nor by a manual run of main (both share the group of the ref): merges come faster than
+# one full run, and SonarQube needs a finished analysis of main. The newer run waits; GitHub keeps at most one
 # pending run per group, so it replaces a run of main that still waits.
 # A merge group has a ref of its own (gh-readonly-queue/main/...), so its run shares its group
 # with no other one; the queue itself drops a group that it rebuilds.

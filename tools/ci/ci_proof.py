@@ -97,7 +97,7 @@ RUN_FIELDS = (
     ".workflow_runs[] | {id, event, path, status, conclusion, head_sha, head_branch, html_url,"
     " head_repo: .head_repository.full_name}"
 )
-JOB_FIELDS = ".jobs[] | {name, conclusion, completed_at, steps}"
+JOB_FIELDS = ".jobs[] | {name, conclusion, started_at, completed_at, steps}"
 _PLAN_NAME = re.compile(r"^plan \(([0-9a-f]{40})\)$")
 _PR_NUMBER = re.compile(r"\(#([0-9]+)\)$")
 
@@ -194,6 +194,12 @@ def _executed(job: str, listed: dict[str, dict[str, Any]]) -> str:
     return states.pop() if len(states) == 1 else "other"
 
 
+def _started(job: str, listed: dict[str, dict[str, Any]]) -> str:
+    """Return the latest start of the parts of `job` in a run; one without a start is the newest."""
+    parts = [listed[name] for name in JOB_NAMES[job] if name in listed]
+    return max((str(p["started_at"] or "9999") for p in parts), default="")
+
+
 def _fresh(job: str, listed: dict[str, dict[str, Any]], now: dt.datetime) -> bool:
     ends = [listed[name]["completed_at"] for name in JOB_NAMES[job]]
     return all(end and now - dt.datetime.fromisoformat(end) <= MAX_AGE for end in ends)
@@ -244,25 +250,36 @@ def prove(
         "head_repo": repo,
     }
     path = f"repos/{repo}/actions/workflows/{WORKFLOW}/runs"
-    runs = api(f"{path}?event=pull_request&head_sha={head}&per_page=100", RUN_FIELDS)
+    runs = {
+        int(run["id"]): run
+        for run in api(f"{path}?event=pull_request&head_sha={head}&per_page=100", RUN_FIELDS)
+        if run["id"] != own_run and all(run[key] == value for key, value in same.items())
+    }
+    jobs = {
+        run: {
+            j["name"]: j
+            for j in api(
+                f"repos/{repo}/actions/runs/{run}/jobs?filter=latest&per_page=100", JOB_FIELDS
+            )
+        }
+        for run in runs
+    }
+    trees: dict[int, str | None] = {}
     proven: dict[str, str] = {}
-    unknown = set(wanted)
-    for run in sorted(runs, key=lambda r: int(r["id"]), reverse=True):
-        if not unknown:
-            break
-        if run["id"] == own_run or any(run[key] != value for key, value in same.items()):
-            continue
-        jobs = api(
-            f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100", JOB_FIELDS
-        )
-        listed = {j["name"]: j for j in jobs}
-        states = {job: _executed(job, listed) for job in unknown}
-        unknown -= {job for job, state in states.items() if state == "other"}
-        passed = {j for j, state in states.items() if state == "passed" and _fresh(j, listed, now)}
-        green = run["status"] == "completed" and run["conclusion"] == "success"
-        if passed and green and _tested_tree(repo, head, [j["name"] for j in jobs], api) == tree:
-            proven.update(dict.fromkeys(passed, str(run["html_url"])))
-            unknown -= passed
+    for job in sorted(wanted):
+        # A rerun of an older run can be newer than a later run, so the start of the job counts.
+        for _, run in sorted(((_started(job, jobs[r]), r) for r in runs), reverse=True):
+            state = _executed(job, jobs[run])
+            if state == "other":
+                break
+            green = runs[run]["status"] == "completed" and runs[run]["conclusion"] == "success"
+            if state == "not run" or not green or not _fresh(job, jobs[run], now):
+                continue
+            if run not in trees:
+                trees[run] = _tested_tree(repo, head, list(jobs[run]), api)
+            if trees[run] == tree:
+                proven[job] = str(runs[run]["html_url"])
+                break
     return proven
 
 
@@ -319,7 +336,8 @@ def main(argv: list[str] | None = None) -> int:
         # An answer of another shape than expected is no proof either.
         reason = f"{type(exc).__name__}: {exc}"
     jobs = " ".join(sorted(planned - set(proven))) or "none"
-    lines = f"jobs={jobs}\nproven={json.dumps(proven, sort_keys=True)}\n"
+    # `jobs` last: without that line the workflow starts the full plan.
+    lines = f"proven={json.dumps(proven, sort_keys=True)}\njobs={jobs}\n"
     if args.github_output is not None:
         with args.github_output.open("a", encoding="utf-8") as fh:
             fh.write(lines)
