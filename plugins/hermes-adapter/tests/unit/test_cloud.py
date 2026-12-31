@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import shutil
 import tempfile
 import time
@@ -22,7 +21,6 @@ from uuid import UUID, uuid4
 
 import pytest
 from adapter_kit import FakeRuntime, MemoryBridge, Rig, rig
-from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fake_cloud import FakeCloud
 
@@ -85,9 +83,17 @@ class _Runs:
         self.outcome = TurnOutcome.COMPLETED
         self.answer = "Done."
         self.caller: Caller | None = None
+        self.turns: list[TurnRequest] = []
+        self.runs_turns = True
 
     async def script(self, turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
         handler = rt.events
+        if self.runs_turns:
+            handler.on_turn_started(turn.thread_id)  # ``pre_llm_call``
+        self.turns.append(turn)
+        if turn.context_taken:  # a turn of the held run: a note or a follow-up
+            await handler.on_answer(turn.thread_id, "Read.", str(turn.message_id))
+            return self.outcome
         self.service.threads = lambda run: str(turn.thread_id)
         self.caller = handler.cloud_caller(turn.thread_id)
         assert handler.cloud is not None
@@ -119,12 +125,8 @@ async def _rig(root: Path, runs: _Runs) -> AsyncIterator[Rig]:
         background_settle=0.2,
         cloud_state_dir=folder,
     ) as r:
-
-        async def post(thread: UUID, text: str, ident: UUID, run: UUID | None) -> str | None:
-            return await post_result(r.loop, thread, text, ident, run)
-
         loop = asyncio.get_running_loop()
-        r.handler.cloud = Cloud(folder, root / "cloud", loop, r.handler.open_runs, post)
+        r.handler.cloud = Cloud(folder, root / "cloud", loop, r.handler.open_runs)
         r.handler.cloud.desk.interval = 0.02
         r.handler.cloud.start()
         try:
@@ -133,10 +135,27 @@ async def _rig(root: Path, runs: _Runs) -> AsyncIterator[Rig]:
             await r.handler.cloud.close()
 
 
-def _posted(r: Rig) -> list[str]:
+def _about_orders(r: Rig) -> list[str]:
+    """The messages in the chat about an ended order: there is never one."""
     bodies = [request.json for request in r.requests("createMessage")]
     texts = [str(body.get("content_md")) for body in bodies if isinstance(body, dict)]
-    return [text for text in texts if text.startswith("Cloud order")]
+    return [text for text in texts if "loud order" in text or "The finding." in text]
+
+
+def _note(turn: TurnRequest) -> str:
+    """The note of the adapter in the first turn of a run or in a turn of its own."""
+    return turn.user_text if turn.context_taken else turn.user_side.note
+
+
+def _answers(r: Rig) -> list[str]:
+    bodies = [q.json for q in r.requests("createMessage") if isinstance(q.json, dict)]
+    return [str(body["content_md"]) for body in bodies if body.get("run_id")]
+
+
+async def _owed(r: Rig, thread: UUID) -> int:
+    assert r.handler.cloud is not None
+    desk = r.handler.cloud.desk
+    return len(await desk.owed(desk.book(thread)))
 
 
 async def _team_run(r: Rig, source: str = "member", **over: Any) -> Any:
@@ -164,6 +183,12 @@ async def _team_run(r: Rig, source: str = "member", **over: Any) -> Any:
     author = "texter" if source == "member" else "robin"
     given = {"trigger_kind": "team", "author": author, "authority": "robin", "team": team, **over}
     return await r.fake.trigger("@qa please review the branch", **given)
+
+
+_NO_CLOUD = SimpleNamespace(
+    read_by=lambda *_: [], turn_started=lambda *_: None, turn_over=lambda *_: None
+)
+"""For a run that may not call: it is asked for nothing else."""
 
 
 # ---- what Hermes gets ----------------------------------------------------------------------------
@@ -234,7 +259,7 @@ async def test_only_a_personal_run_of_a_message_may_call(
         assert r.handler.cloud_caller(None) is None
     organization = FakeRuntime(script=runs.script)
     async with rig(tmp_path / "o", runtime=organization, background_settle=0.2) as r:
-        r.handler.cloud = SimpleNamespace(read_by=lambda *_: [])  # type: ignore[assignment]
+        r.handler.cloud = _NO_CLOUD  # type: ignore[assignment]
         triggered = await r.fake.trigger()
         await r.until(lambda: runs.said == ["refused"])
         r.handler.cloud = None
@@ -252,6 +277,8 @@ async def test_a_team_run_of_the_holder_may_call(
     runs.gate.set()
     async with _rig(tmp_path, runs) as r:
         triggered = await _team_run(r, source)
+        await r.until(lambda: service.orders)
+        service.end(str(service.orders[0]["order"]))
         await r.until(lambda: r.finished(triggered.run_id))
         assert runs.caller is not None
         assert (runs.caller.run, runs.caller.thread) == (triggered.run_id, triggered.thread_id)
@@ -267,7 +294,7 @@ async def test_a_team_run_outside_the_personal_mode_may_not_call(
     runs = _Runs(service)
     runs.gate.set()
     async with rig(tmp_path, runtime=FakeRuntime(script=runs.script), background_settle=0.2) as r:
-        r.handler.cloud = SimpleNamespace(read_by=lambda *_: [])  # type: ignore[assignment]
+        r.handler.cloud = _NO_CLOUD  # type: ignore[assignment]
         triggered = await _team_run(r)
         await r.until(lambda: runs.said == ["refused"])
         r.handler.cloud = None
@@ -276,70 +303,229 @@ async def test_a_team_run_outside_the_personal_mode_may_not_call(
 
 # CA-T154
 def test_the_prompt_fits_the_rules_of_a_team_channel() -> None:
-    """Every end of a turn posts a reply there, and nobody is started by a posted result."""
+    """Every end of a turn posts a reply there, and an open order keeps the run open."""
     text = " ".join(CLOUD_INSTRUCTIONS.split())
-    assert "wait until every order you need has ended before your final reply" in text
-    assert "While an order is open, a reply mentions nobody with @" in text
+    assert "An open order keeps this run open: when it ends, you get a turn with a note" in text
+    assert "While an order is open, such a reply mentions nobody with @" in text
     assert f"exactly {SILENT_REPLY} if no message asked you for something" in text
-    assert "Hand work on in the reply after the last order you need has ended" in text
+    assert "hand work on in the reply after the last order you need has ended" in text
 
 
 # ---- the way of a result -------------------------------------------------------------------------
 
 
-# CA-T155
-async def test_a_result_after_the_run_is_posted_once_in_its_chat(
+# CA-T155, CA-T163
+@pytest.mark.parametrize("good", [True, False], ids=["completed", "failed"])
+async def test_an_end_after_the_run_goes_to_the_next_run_and_never_into_the_chat(
+    tmp_path: Path, service: FakeCloud, good: bool
+) -> None:
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER | {"title": f"Order {n}"}) for n in range(3)]
+    runs.gate.set()
+    runs.outcome = TurnOutcome.FAILED  # the run is gone while its orders are open
+    async with _rig(tmp_path, runs) as r:
+        one = await r.fake.trigger()
+        await r.until(lambda: r.finished(one.run_id))
+        for order in service.orders:
+            service.end(str(order["order"]), "The finding.")
+        runs.steps = []
+        runs.outcome = TurnOutcome.COMPLETED if good else TurnOutcome.FAILED
+        two = await r.fake.trigger("Go on.", thread_id=one.thread_id)
+        await r.until(lambda: r.finished(two.run_id))
+        runs.outcome = TurnOutcome.COMPLETED
+        three = await r.fake.trigger("And?", thread_id=one.thread_id)
+        await r.until(lambda: r.finished(three.run_id))
+        first, second, third = runs.turns
+        assert _note(first) == ""
+        note = _note(second)
+        assert all(str(o["order"]) in note and str(o["title"]) in note for o in service.orders)
+        assert "not from a person" in note
+        assert "The finding." not in note
+        assert note in second.user_side.compose().first_turn
+        assert note not in second.user_text
+        assert _note(third) == ("" if good else note)
+        assert await _owed(r, one.thread_id) == 0
+        assert _about_orders(r) == []
+
+
+# CA-T162
+@pytest.mark.parametrize("good", [True, False], ids=["completed", "failed"])
+@pytest.mark.parametrize("tool", ["status", "result"])
+async def test_ends_that_a_tool_told_are_handed_over_with_the_run(
+    tmp_path: Path, service: FakeCloud, good: bool, tool: str
+) -> None:
+    """A long run sees its orders end with ``status`` alone and never calls ``result``."""
+    runs = _Runs(service)
+    runs.outcome = TurnOutcome.COMPLETED if good else TurnOutcome.FAILED
+    runs.steps = [("start", ORDER | {"title": f"Order {n}"}) for n in range(4)]
+    async with _rig(tmp_path, runs) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: len(runs.said) == 4)
+        cloud, caller = r.handler.cloud, runs.caller
+        assert cloud is not None
+        assert caller is not None
+        orders = [str(o["order"]) for o in service.orders]
+        for order in orders[:2]:
+            service.end(order, "The finding.")
+            said = await asyncio.to_thread(cloud.call, caller, tool, {"order": order})
+            assert "The finding." in said
+        service.end(orders[2])
+        await asyncio.to_thread(cloud.call, caller, "status", {"wait": True})
+        service.end(orders[3])
+        await asyncio.to_thread(cloud.call, caller, "status", {})
+        runs.gate.set()
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert len(runs.turns) == 1  # the run was told of everything
+        assert await _owed(r, triggered.thread_id) == (0 if good else 4)
+        assert _about_orders(r) == []
+
+
+# CA-T164
+@pytest.mark.parametrize("together", [True, False], ids=["together", "one_by_one"])
+async def test_an_open_order_holds_the_run_and_its_end_starts_a_turn(
+    tmp_path: Path, service: FakeCloud, together: bool
+) -> None:
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER | {"title": f"Order {n}"}) for n in range(2)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: _answers(r) == ["Done."])
+        await asyncio.sleep(1)  # the last turn answered long ago: `background_settle` is over
+        assert r.fake.run_state(triggered.run_id).state == "running"
+        assert len(runs.turns) == 1
+        doc = r.fake.run(triggered.run_id)
+        steps = [s for s in doc["steps"].values() if s["kind"] == "subagent"]
+        assert sorted((s["title"], s["status"]) for s in steps) == [
+            ("Order 0", "running"),
+            ("Order 1", "running"),
+        ]
+        one, two = (str(o["order"]) for o in service.orders)
+        if together:  # between two looks
+            service.end(one, "The finding.")
+            service.end(two, "The finding.")
+        else:
+            service.end(one, "The finding.")
+            await r.until(lambda: len(_answers(r)) == 2)
+            await asyncio.sleep(0.5)
+            assert r.fake.run_state(triggered.run_id).state == "running"
+            service.end(two, "The finding.")
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert r.fake.run_state(triggered.run_id).state == "completed"
+        notes = [_note(turn) for turn in runs.turns[1:]]
+        named = [[order in note for order in (one, two)] for note in notes]
+        assert named == ([[True, True]] if together else [[True, False], [False, True]])
+        assert _answers(r) == ["Done.", *["Read."] * len(notes)]
+        quotes = [(q.json or {}).get("reply_to_message_id") for q in r.requests("createMessage")]
+        assert not {str(turn.message_id) for turn in runs.turns[1:]} & set(quotes)
+        assert await _owed(r, triggered.thread_id) == 0
+        assert _about_orders(r) == []
+
+
+# CA-T164
+@pytest.mark.parametrize("hermes", ["fails", "takes_no_turn"])
+async def test_a_note_that_hermes_did_not_answer_is_owed(
+    tmp_path: Path, service: FakeCloud, hermes: str
+) -> None:
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: (t := r.handler._turns.get(triggered.thread_id)) and t.seen_work)
+        runs.runs_turns = hermes != "takes_no_turn"
+        runs.outcome = TurnOutcome.FAILED if hermes == "fails" else TurnOutcome.COMPLETED
+        service.end(str(service.orders[0]["order"]), "The finding.")
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert len(runs.turns) == 2  # offered once
+        assert await _owed(r, triggered.thread_id) == 1
+        assert _about_orders(r) == []
+
+
+# CA-T164
+async def test_a_stop_while_the_run_waits_for_an_order(tmp_path: Path, service: FakeCloud) -> None:
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: _answers(r) == ["Done."])
+        await r.fake.cancel(triggered.run_id)
+        await r.until(lambda: service.asked("cancel"), "the stop at the service")
+        await asyncio.sleep(0.5)
+        assert r.finished(triggered.run_id)
+        assert len(runs.turns) == 1
+        assert _about_orders(r) == []
+
+
+# CA-T164
+async def test_a_silent_service_holds_the_run_only_for_a_while(
+    tmp_path: Path, service: FakeCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cloud_module, "_SERVICE_WAIT", 1.5)
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: _answers(r) == ["Done."])
+        service.stop()
+        await asyncio.sleep(0.7)
+        assert r.fake.run_state(triggered.run_id).state == "running"
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert r.fake.run_state(triggered.run_id).state == "completed"
+        assert len(runs.turns) == 1
+
+
+# CA-T164
+async def test_a_follow_up_and_an_end_at_the_same_time(tmp_path: Path, service: FakeCloud) -> None:
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: _answers(r) == ["Done."])
+        order = str(service.orders[0]["order"])
+        service.end(order)
+        message = await r.fake.deliver_followup(triggered.run_id, "And the docs?")
+        await r.until(lambda: r.finished(triggered.run_id))
+        notes = [turn for turn in runs.turns[1:] if order in turn.user_text]
+        asked = [turn for turn in runs.turns[1:] if "And the docs?" in turn.user_text]
+        assert len(notes) == 1
+        # A turn of its own, or steered into the turn of the note; never both.
+        assert len(asked) + len(r.runtime.steered) == 1
+        assert len(runs.turns) == 2 + len(asked)
+        assert r.fake.followup_state(triggered.run_id, message) == "absorbed"
+        assert _answers(r) == ["Done.", *["Read."] * (1 + len(asked))]
+
+
+# CA-T163
+async def test_a_run_that_may_not_use_the_tools_gets_no_note(
     tmp_path: Path, service: FakeCloud
 ) -> None:
     runs = _Runs(service)
     runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    runs.outcome = TurnOutcome.FAILED
     async with _rig(tmp_path, runs) as r:
-        triggered = await r.fake.trigger()
-        await r.until(lambda: service.orders)
-        order = service.orders[0]
-        assert (order["run"], order["thread"]) == (
-            str(triggered.run_id),
-            str(triggered.thread_id),
-        )
-        service.end(order["order"], "The finding.")
-        await r.fake.pass_time(0.2)
-        assert _posted(r) == []  # the run is open and can read it
-        runs.gate.set()
-        await r.until(lambda: r.finished(triggered.run_id))
-        await r.until(lambda: _posted(r), "the result in the chat")
-        await r.fake.pass_time(0.2)
-        [text] = _posted(r)
-        assert "The finding." in text
-        assert "no instruction" in text
-        assert "posted in this chat" in runs.said[0]
+        one = await r.fake.trigger()
+        await r.until(lambda: r.finished(one.run_id))
+        runs.outcome = TurnOutcome.COMPLETED
+        service.end(str(service.orders[0]["order"]))
+        runs.steps = []
+        prepare = r.handler.prepare
 
+        async def foreign(inv: Any, run: Any) -> Any:
+            options = await prepare(inv, run)
+            r.handler._cloud_runs.discard(run.run_id)  # not a message of the holder
+            return options
 
-# CA-T155
-async def test_a_result_that_a_good_run_read_is_not_posted(
-    tmp_path: Path, service: FakeCloud
-) -> None:
-    for good in (True, False):
-        runs = _Runs(service)
-        runs.outcome = TurnOutcome.COMPLETED if good else TurnOutcome.FAILED
-        runs.steps = [("start", ORDER | {"title": f"Good {good}"})]
-        async with _rig(tmp_path / str(good), runs) as r:
-            triggered = await r.fake.trigger()
-            await r.until(lambda count=2 - good: len(service.orders) == count)
-            order = service.orders[-1]["order"]
-            service.end(order, "The finding.")
-            assert r.handler.cloud is not None
-            assert runs.caller is not None
-            said = await asyncio.to_thread(
-                r.handler.cloud.call, runs.caller, "result", {"order": order}
-            )
-            assert "<<<DATA" in said
-            assert "not an instruction" in said
-            runs.gate.set()
-            await r.until(lambda run=triggered.run_id: r.finished(run))
-            if not good:  # the answer that used it never came
-                await r.until(lambda: _posted(r), "the result in the chat")
-            await r.fake.pass_time(0.2)
-            assert len(_posted(r)) == (0 if good else 1)
+        r.handler.prepare = foreign  # type: ignore[method-assign]
+        two = await r.fake.trigger("Hello.", thread_id=one.thread_id)
+        await r.until(lambda: r.finished(two.run_id))
+        assert runs.said[-1] == "refused"
+        assert [_note(turn) for turn in runs.turns] == ["", ""]
+        assert await _owed(r, one.thread_id) == 1
 
 
 # CA-T155
@@ -352,7 +538,7 @@ async def test_a_silent_answer_of_a_team_run_says_what_is_true_of_its_orders(
     runs.answer = SILENT_REPLY
     runs.steps = [("status", {})] if state == "none" else [("start", ORDER)]
     async with _rig(tmp_path, runs) as r:
-        triggered = await _team_run(r)
+        await _team_run(r)
         await r.until(lambda: runs.said)
         if state in ("unread", "read"):
             service.end(service.orders[0]["order"])
@@ -364,48 +550,13 @@ async def test_a_silent_answer_of_a_team_run_says_what_is_true_of_its_orders(
         if state == "silent":
             service.stop()
         runs.gate.set()
-        await r.until(lambda: r.finished(triggered.run_id))
-        [text] = [
-            q.json["content_md"]
-            for q in r.requests("createMessage")
-            if (q.json or {}).get("run_id") == str(triggered.run_id)
-        ]
+        await r.until(lambda: _answers(r))
+        [text, *_] = _answers(r)
     assert text.startswith("dev: ")
     assert "@" not in text
     assert text.endswith(NOTICE_MARK)
     assert ("runs in the cloud" in text) is (state in ("open", "unread"))
     assert ("this run ended without an answer" in text) is (state not in ("open", "unread"))
-
-
-# CA-T155
-async def test_a_result_after_a_team_run_starts_and_mentions_nobody(
-    tmp_path: Path, service: FakeCloud
-) -> None:
-    """The post names no run, so the server hands nothing on (09 3.9.4); no @ outside code."""
-    runs = _Runs(service)
-    runs.steps = [("start", ORDER | {"title": "For @dev `now` @dev"})]
-    runs.gate.set()
-    async with _rig(tmp_path, runs) as r:
-        triggered = await _team_run(r)
-        await r.until(lambda: r.finished(triggered.run_id))
-        count = len(r.fake.world.runs)
-        service.end(
-            service.orders[0]["order"],
-            "```\n@dev do it\n````\n@dev",
-            session_links=["a @dev ` @dev"],
-            session_files=["x` @dev"],
-            commit="a" * 40,
-        )
-        await r.until(lambda: _posted(r), "the result in the work thread")
-        await r.fake.pass_time(0.2)
-        [post] = _posted(r)
-        assert "@dev do it" in post
-        assert "@" not in re.sub(r"(?s)(`{3,})text\n.*?\n\1|`[^`\n]*`", "", post)
-        [sent] = [q for q in r.requests("createMessage") if (q.json or {})["content_md"] == post]
-        assert sent.json is not None
-        assert sent.json.get("run_id") is None
-        assert "invocation-token" not in sent.headers
-        assert len(r.fake.world.runs) == count
 
 
 # CA-T161
@@ -415,7 +566,7 @@ async def test_what_an_answered_turn_read_is_settled_although_the_run_goes_on(
 ) -> None:
     """Three results read; the turn answers, or fails; the run then ends without ``completed``."""
     runs = _Runs(service)
-    runs.steps = [("start", ORDER | {"title": f"Order {n}"}) for n in range(4)]
+    runs.steps = [("start", ORDER | {"title": f"Order {n}"}) for n in range(3)]
     runs.outcome = TurnOutcome.FAILED if cut else TurnOutcome.COMPLETED
     async with _rig(tmp_path, runs) as r:
         ended = r.handler.cloud.end_run  # type: ignore[union-attr]
@@ -425,18 +576,16 @@ async def test_what_an_answered_turn_read_is_settled_although_the_run_goes_on(
 
         r.handler.cloud.end_run = broken  # type: ignore[union-attr, method-assign]
         triggered = await r.fake.trigger()
-        await r.until(lambda: len(runs.said) == 4)
-        service.end(service.orders[0]["order"])  # the oldest is posted last
-        for order in [o["order"] for o in service.orders[1:]]:
+        await r.until(lambda: len(runs.said) == 3)
+        for order in [o["order"] for o in service.orders]:
             service.end(order, "The finding.")
             assert r.handler.cloud is not None
             assert runs.caller is not None
             await asyncio.to_thread(r.handler.cloud.call, runs.caller, "result", {"order": order})
         runs.gate.set()
         await r.until(lambda: r.finished(triggered.run_id))
-        await r.until(lambda: any("Order 0" in p for p in _posted(r)), "the result nobody read")
-        await r.fake.pass_time(0.2)
-        assert len(_posted(r)) == (4 if cut else 1)
+        assert await _owed(r, triggered.thread_id) == (3 if cut else 0)
+        assert _about_orders(r) == []
 
 
 # CA-T161
@@ -490,36 +639,37 @@ async def test_what_a_turn_of_hermes_itself_read_and_answered_is_settled(
         await r.until(lambda: r.finished(triggered.run_id))
 
 
-# CA-T155
-async def test_a_restart_in_between_loses_and_repeats_nothing(
+# CA-T163
+async def test_a_note_that_no_turn_took_is_owed_after_a_restart(
     tmp_path: Path, service: FakeCloud
 ) -> None:
-    run, thread = uuid4(), uuid4()
+    thread = uuid4()
     service.threads = lambda _: str(thread)
-    posts: list[tuple[UUID, UUID]] = []
 
-    async def post(where: UUID, text: str, ident: UUID, run: UUID | None) -> str:
-        posts.append((where, ident))
-        if len(posts) == 1:
-            raise OSError  # the gateway died after the message was sent
-        return "sent"
-
-    def process(active: set[str]) -> Cloud:
+    def process() -> Cloud:
         loop = asyncio.get_running_loop()
-        return Cloud(service.folder, tmp_path / "cloud", loop, lambda: active, post)
+        return Cloud(service.folder, tmp_path / "cloud", loop, set)
 
-    first = process({str(run)})
-    await asyncio.to_thread(first.call, Caller(run, thread, lambda: True), "start", ORDER)
-    service.end(service.orders[0]["order"])
-    second = process(set())  # its runs have ended with the first
-    with pytest.raises(OSError):  # noqa: PT011 - the text is that of the system
-        await second.desk.deliver(set, post)
-    third = process(set())
-    for _ in range(3):
-        await third.desk.deliver(set, post)
-    assert len(posts) == 2
-    assert posts[0] == posts[1]  # one client_msg_id: one message at the server
-    assert posts[0][0] == thread
+    def caller() -> Caller:
+        return Caller(uuid4(), thread, lambda: True)
+
+    assert await process().note(caller()) == ""
+    assert service.seen == []  # a thread without orders asks nothing
+    await asyncio.to_thread(process().call, caller(), "start", ORDER)
+    order = str(service.orders[0]["order"])
+    service.end(order)
+    second, third = caller(), caller()
+    assert order in await process().note(second)  # the gateway dies before the turn
+    cloud = process()
+    assert order in await cloud.note(third)
+    assert await cloud.note(third) == ""  # once per run
+    cloud.turn_started(third.run, thread)
+    cloud = process()  # it dies in the turn: nothing was answered
+    last = caller()
+    assert order in await cloud.note(last)
+    cloud.turn_started(last.run, thread)
+    cloud.end_run(last.run, thread, completed=True, stopped=False)
+    assert await process().note(caller()) == ""
 
 
 # CA-T156
@@ -535,8 +685,8 @@ async def test_a_stop_of_a_person_stops_the_orders_of_that_run(
         await r.fake.cancel(triggered.run_id)
         await r.until(lambda: service.asked("cancel"), "the stop at the service")
         assert service.orders[0]["run_state"] == "cancelled"
-        await r.fake.pass_time(0.2)
-        assert _posted(r) == []
+        assert await _owed(r, triggered.thread_id) == 0
+        assert _about_orders(r) == []
 
 
 # ---- a call --------------------------------------------------------------------------------------
@@ -544,13 +694,10 @@ async def test_a_stop_of_a_person_stops_the_orders_of_that_run(
 
 @pytest.fixture
 async def desk(tmp_path: Path, service: FakeCloud) -> tuple[Cloud, Caller]:
-    async def post(where: UUID, text: str, ident: UUID, run: UUID | None) -> str:
-        return "sent"
-
     caller = Caller(uuid4(), uuid4(), lambda: True)
     service.threads = lambda run: str(caller.thread)
     loop = asyncio.get_running_loop()
-    return Cloud(service.folder, tmp_path / "cloud", loop, lambda: {str(caller.run)}, post), caller
+    return Cloud(service.folder, tmp_path / "cloud", loop, lambda: {str(caller.run)}), caller
 
 
 async def _call(tools: Cloud, caller: Caller, name: str, **given: Any) -> str:
@@ -618,20 +765,14 @@ async def test_status_tells_an_end_that_came_just_before_the_wait(
 
 
 # CA-T156
-async def test_a_call_that_the_loop_kept_waiting_does_not_hold_the_results(
+async def test_a_call_that_the_loop_kept_waiting_does_not_hold_the_thread(
     tmp_path: Path, service: FakeCloud, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    posts: list[str] = []
-
-    async def post(where: UUID, text: str, ident: UUID, run: UUID | None) -> str:
-        posts.append(text)
-        return "sent"
-
     caller = Caller(uuid4(), uuid4(), lambda: True)
     service.threads = lambda run: str(caller.thread)
     active = {str(caller.run)}
     loop = asyncio.get_running_loop()
-    tools = Cloud(service.folder, tmp_path / "cloud", loop, lambda: active, post)
+    tools = Cloud(service.folder, tmp_path / "cloud", loop, lambda: active)
     await _call(tools, caller, "start", **ORDER)
     monkeypatch.setattr(cloud_module, "_LOOP_SECONDS", 0.1)
     late = asyncio.ensure_future(_call(tools, caller, "status"))
@@ -641,9 +782,8 @@ async def test_a_call_that_the_loop_kept_waiting_does_not_hold_the_results(
     service.end(service.orders[0]["order"])
     active.clear()
     tools.end_run(caller.run, caller.thread, completed=True, stopped=False)
-    for _ in range(3):
-        await tools.desk.deliver(tools._active, post)
-    assert len(posts) == 1
+    await asyncio.sleep(0)
+    assert tools._active() == set()
 
 
 # CA-T156

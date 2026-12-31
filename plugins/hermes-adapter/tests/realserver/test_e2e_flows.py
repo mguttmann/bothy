@@ -20,7 +20,6 @@ from uuid import UUID
 
 import pytest
 from adapter_kit import FakeRuntime, card_script, rig
-from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.sdkserver import RealServer, m4a
 from real_kit import agent_texts, consumer, ended, heartbeat, messages, ok, post, until
@@ -602,10 +601,10 @@ def _async(check: Any) -> Any:
     return run
 
 
-# ---- the result of a cloud order after its run (CA-TEAM-RESULT) -------------------------------
+# ---- the result of an ended run (CA-TEAM-RESULT) -------------------------------
 
 
-async def test_the_result_of_an_order_goes_out_with_the_token_of_its_ended_run(
+async def test_the_result_of_an_ended_run_goes_out_with_the_token_of_its_ended_run(
     real: RealServer, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level("INFO", logger="bothy_sdk")
@@ -614,10 +613,14 @@ async def test_the_result_of_an_order_goes_out_with_the_token_of_its_ended_run(
         assert (await ended(real, first.run_id)).state == "completed"
         message = uuid7()
         for _ in range(2):
-            state = await post_result(
-                r.loop, first.thread_id, "The finding.", message, first.run_id
-            )
-            assert state == "sent"
+            with r.loop.client.unbound():
+                entry = await r.loop.outbox.send_message(
+                    first.thread_id,
+                    "The finding.",
+                    client_msg_id=message,
+                    result_of_run_id=first.run_id,
+                )
+            assert entry.state.value == "sent"
     texts = [m["content_md"] for m in await messages(real, first.thread_id)]
     assert texts.count("The finding.") == 1
     assert "goes out without the run" not in caplog.text  # the server took it with the run

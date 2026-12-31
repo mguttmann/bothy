@@ -66,7 +66,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Final
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from bothy_sdk.adapter import ActualBilling, AgentHandler, Invocation, StartOptions
@@ -116,7 +116,7 @@ from bothy_sdk.sources import Envelope
 
 from bothy_hermes_adapter import cards
 from bothy_hermes_adapter.actual_mode import UNKNOWN, ActualMode, determine
-from bothy_hermes_adapter.cloud import Caller, Cloud
+from bothy_hermes_adapter.cloud import Caller, Cloud, Work
 from bothy_hermes_adapter.computer import Binding, ComputerTools
 from bothy_hermes_adapter.config import AdapterSettings
 from bothy_hermes_adapter.context_format import (
@@ -361,8 +361,12 @@ class _Turn:
     answers: dict[str, tuple[UUID, int]] = field(default_factory=dict)
     # Whether one of them answers the run's request; the answer to a follow-up does not (D-HAF-3).
     request_answered: bool = False
-    # The results of cloud orders that the last answer in the thread came after (28 19.6).
+    # The ends of cloud orders that the last answer in the thread came after, and the turns the
+    # adapter started with a note of such ends (28 19.6).
     cloud_read: list[Mark] = field(default_factory=list)
+    cloud_turns: set[UUID] = field(default_factory=set)
+    # Whether an end that Hermes was not told of waits for such a turn (28 19.6).
+    cloud_due: bool = False
     edits: dict[str, str] = field(default_factory=dict)
     # The text each answer has on the server now (an edit to the same text is never sent), and
     # the previews of Hermes' edit transport not posted yet: key -> (last text, reply_to).
@@ -1185,7 +1189,11 @@ class HermesHandler(AgentHandler):
         if turn.session_command is not None:
             outcome = await self._session_command(turn, request, turn.session_command)
         else:
+            if note := await self._cloud_note(turn):
+                request = replace(request, user_side=replace(request.user_side, note=note))
             outcome = await self.runtime.start_turn(request)
+            if self.cloud is not None:
+                self.cloud.turn_over(turn.run_id)
             await self._never_silent(turn, outcome)
         await self._end_turn(turn, outcome)
 
@@ -1332,6 +1340,58 @@ class HermesHandler(AgentHandler):
             return
         await handle.finish("failed", reason="runtime_error", metrics=metrics, costs=costs)
 
+    async def _cloud_note(self, turn: _Turn) -> str:
+        """The note of ended cloud orders for the next turn, if the run may use their tools."""
+        caller = self.cloud_caller(turn.thread_id) if self.cloud is not None else None
+        return "" if self.cloud is None or caller is None else await self.cloud.note(caller)
+
+    def _start_cloud_turn(self, turn: _Turn) -> None:
+        """While the run is held: a turn of Hermes with the note of ended orders (28 19.6)."""
+        turn.cloud_due = False
+        caller = self.cloud_caller(turn.thread_id)
+        if self.cloud is None or caller is None or turn.user_id is None:
+            return
+        note = self.cloud.take(caller)
+        if not note:
+            return
+        request = TurnRequest(
+            run_id=turn.run_id,
+            thread_id=turn.thread_id,
+            channel_id=turn.channel_id,
+            user_id=turn.user_id,
+            user_name=turn.user_name,
+            message_id=uuid4(),
+            user_text=note,
+            user_side=turn.built.user_side,
+            context_taken=True,
+        )
+        turn.cloud_turns.add(request.message_id)
+        turn.own_turns += 1
+        self._spawn(self._cloud_turn(turn, request))
+
+    async def _cloud_turn(self, turn: _Turn, request: TurnRequest) -> None:
+        turn.final_reply = False
+        self._touch(turn)
+        outcome = TurnOutcome.FAILED
+        try:
+            outcome = await self.runtime.start_turn(request)
+        finally:
+            turn.own_turns -= 1
+            self._own_turn_ended(turn)
+            self._touch(turn)
+            if self.cloud is not None:
+                self.cloud.turn_over(turn.run_id)
+        if _gone(turn):
+            return
+        if turn.live is not None:
+            turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
+        await self._said_out(turn)
+        await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
+        if outcome is TurnOutcome.COMPLETED:
+            self._cloud_answered(turn)
+        else:
+            turn.failed_turn = True
+
     def _results_answered(self, turn: _Turn) -> None:
         """An answer is in the thread: it covers every result the run has read so far (28 19.6).
 
@@ -1391,6 +1451,8 @@ class HermesHandler(AgentHandler):
                 # turn Hermes started itself runs, and not after one failed (the follow-on run
                 # takes it).
                 self._start_followup(turn, turn.pending.pop(0))
+            elif turn.cloud_due and idle and not turn.failed_result:
+                self._start_cloud_turn(turn)
             now = time.monotonic()
             if turn.failed_result and idle:
                 if now - turn.last_busy >= settings.background_settle:
@@ -1459,7 +1521,10 @@ class HermesHandler(AgentHandler):
         self._touch(turn)
 
     async def _poll_work(self, turn: _Turn) -> bool:
-        """Read the thread's background work and show it; returns whether a unit is open."""
+        """Read the thread's background work and show it; returns whether a unit is open.
+
+        The cloud orders of the thread are such units too (28 19.6).
+        """
         try:
             tasks = list(await self.runtime.background_work(turn.thread_id, turn.started_wall))
         except Exception as exc:  # unreadable registries: nothing to hold (logged)
@@ -1470,9 +1535,12 @@ class HermesHandler(AgentHandler):
         job_tasks = await self._job_tasks(turn)
         if job_tasks is not None:
             tasks += job_tasks
+        cloud = await self._cloud_work(turn)
+        tasks += cloud.tasks
         if turn.dropped:
             return False
-        if tasks:
+        turn.cloud_due = cloud.due
+        if tasks or cloud.open:
             turn.seen_work = True
         with self._bound(turn):
             for task in tasks:
@@ -1480,7 +1548,14 @@ class HermesHandler(AgentHandler):
             if job_tasks is not None:
                 self._end_vanished_jobs(turn, {t.task_id for t in job_tasks})
             self._count_work(turn, tasks)
-        return any(task.open for task in tasks)
+        return cloud.open or any(task.open for task in tasks)
+
+    async def _cloud_work(self, turn: _Turn) -> Work:
+        """The cloud orders of the thread, if the run may use their tools (28 19.6)."""
+        caller = self.cloud_caller(turn.thread_id) if self.cloud is not None else None
+        if self.cloud is None or caller is None:
+            return Work([], open=False, due=False)
+        return await self.cloud.work(caller)
 
     async def _job_tasks(self, turn: _Turn) -> list[BackgroundTask] | None:
         """The run's registered external jobs (17.12 point 8); ``None`` when not readable."""
@@ -3316,6 +3391,8 @@ class HermesHandler(AgentHandler):
             return
         turn.hermes_open = True
         turn.hermes_ran = True
+        if self.cloud is not None:
+            self.cloud.turn_started(turn.run_id, thread_id)
         _close_followup(turn)
         turn.reply_text, turn.owed = "", 0
         # The same words in a later turn are an answer of that turn; what is still on its way is
@@ -3502,10 +3579,10 @@ def _quote(turn: _Turn, reply_to: str | None) -> UUID | None:
     Hermes names the message of the turn's event: the triggering message, which may lie in the
     main thread while the run lives in its auto thread (`_Turn.quotes` is then false), or a
     follow-up passed into the turn, which always lies in the run's thread. A turn without a
-    triggering message (a command run) quotes nothing.
+    triggering message (a command run, or a note of the adapter) quotes nothing.
     """
     target = _uuid_or_none(reply_to)
-    if target is None or not turn.anchored:
+    if target is None or not turn.anchored or target in turn.cloud_turns:
         return None
     if target in turn.steered:
         return target

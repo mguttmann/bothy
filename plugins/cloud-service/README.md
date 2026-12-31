@@ -76,7 +76,7 @@ The service reads only order files whose fields it knows, so an older version ma
 files of a newer one. Before you start it, stop the service, keep a copy of its state folder and
 remove from each `order.json` the fields that the older version lacks. Compare the classes `Order`
 and `FollowUp` in `src/bothy_cloud_service/orders.py` of both versions. The last such field is `run`
-in the entries of `messages` (CA-TEAM-RESULT); without it the results are posted as before. Without
+in the entries of `messages` (CA-TEAM-RESULT); no runtime needs it for the hand-over of a result. Without
 `others` an order loses its further repositories.
 
 ## Cloud environment

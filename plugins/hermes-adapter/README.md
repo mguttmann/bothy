@@ -461,8 +461,9 @@ profile that reported `chat` before: only an owner can start its runs then.
 **Set it only in a profile that the owner alone uses.** The orders run on the owner's subscription.
 The profile must be in billing mode `personal`, and only a run that its holder started with a message
 of their own, or a run of a team channel (also one that another member's input started), can call the
-tools. A cron job, a subagent and a skill command cannot. In a team channel the agent should wait
-for its orders before its final reply: a result posted after the run reaches no other member.
+tools. A cron job, a subagent and a skill command cannot. An open order keeps
+the run open, and its end starts a turn of the agent in this run. The chat gets no message about an
+ended order: what ended while no run was open is told to the agent at the start of the next run.
 
 Steps for a test profile:
 
@@ -474,11 +475,11 @@ Steps for a test profile:
    what is missing.
 4. Start the gateway.
 5. In a chat, ask for a small report on a repository of the service. The agent names the order; the
-   report comes as an answer, or as a message `Cloud order ... ended` when the run ended first.
+   run stays open until the order has ended, and then the agent answers with what the report says.
 
 To take it back, remove the key and restart the gateway. Do it also before a rollback to a version
 without these tools: that one refuses a key it does not know, and the profile would not connect.
-Orders that are open go on in the service; their results are then not posted.
+Orders that are open go on in the service; the agent is then not told of their end.
 
 The adapter adds a section on how to use the tools to each turn. That development work has to go
 there is the owner's rule; a text for the profile (Hermes' `SOUL.md`, or a channel prompt):
@@ -492,7 +493,8 @@ checks against real systems stay with you. If a tool answers that the cloud is n
 and ask before you do the work here.
 ```
 
-An end after the run posts a message and starts no new turn: write to the agent to go on.
+When the gateway restarts while an order is open, its run is gone and the end starts no new one: write
+to the agent to go on.
 
 ## Billing mode
 

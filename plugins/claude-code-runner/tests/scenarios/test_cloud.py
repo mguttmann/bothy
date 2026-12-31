@@ -150,10 +150,16 @@ def _lines(world: World) -> list[str]:
     return [t for t in texts if "Cloud order" in t]
 
 
-def _posts(world: World, thread: Any) -> list[str]:
+def _silent(world: World, thread: Any) -> bool:
+    """Whether no message of the thread is about an ended order."""
     sent = [r for r in world.requests("createMessage") if str(thread) in r.path]
-    texts = {str(r.json["client_msg_id"]): str(r.json["content_md"]) for r in sent}
-    return [t for t in texts.values() if "ended after its run" in t]
+    return not any("loud order" in str(r.json["content_md"]) for r in sent)
+
+
+def _notes(world: World) -> list[str]:
+    """The first inputs of the sessions that hold the note about ended orders."""
+    found = [json.dumps(c) for kind in ("stdin", "bg_launch") for c in world.calls(kind)]
+    return [t for t in found if "[Note from the runner" in t]
 
 
 def _steps(world: World, run: Any) -> list[dict[str, Any]]:
@@ -203,7 +209,7 @@ async def test_the_run_stays_open_and_the_session_gets_one_line_per_order(
     assert len(_lines(world)) == 3
     assert {s["status"] for s in _steps(world, run)} == {"completed", "failed"}
     await _quiet()
-    assert _posts(world, run.thread_id) == []  # the session was told, the run completed
+    assert _silent(world, run.thread_id)  # the session was told, the run completed
     await world.until(lambda: not list((world.state / "turns").glob("*.cloud.*")))
     session.close()
 
@@ -284,35 +290,38 @@ async def test_a_line_leads_to_new_work_in_the_same_session(
     session.close()
 
 
-# CA-T67
-async def test_a_run_that_ended_first_gets_its_result_posted_once(
-    bg_world: World, cloud: FakeCloud
+# CA-T67, CA-T163
+@pytest.mark.parametrize("mode", [{}, BACKGROUND], ids=["print", "background"])
+async def test_an_end_after_the_run_goes_to_the_next_run_and_never_into_the_chat(
+    bg_world: World, cloud: FakeCloud, mode: dict[str, Any]
 ) -> None:
-    """An orderly stop ends the run; the next runner posts the result, and only once."""
+    """An orderly stop ends the run; the next run of the thread gets one note, a third one none."""
     world = bg_world
-    runner = await world.start(_config(world, cloud))
-    run, session, _ = await _ordered(world, {})
+    runner = await world.start(_config(world, cloud, **mode))
+    run, session, _ = await _ordered(world, mode, count=2)
     await world.stop(runner)
     session.close()
     assert world.state_of(run.run_id) == "cancelled"
-    order = cloud.orders[0]
-    assert not order["ended"]  # a stop of the runner is no wish of the owner
-    cloud.end(order["order"], HOSTILE, commit="a" * 40, ref="refs/bothy/x")
-    again = await world.start(_config(world, cloud))
-    await world.until(lambda: _posts(world, run.thread_id))
+    for order in cloud.orders:
+        assert not order["ended"]  # a stop of the runner is no wish of the owner
+        cloud.end(order["order"], HOSTILE, commit="a" * 40, ref="refs/bothy/x")
+    await world.start(_config(world, cloud, **mode))
     await _quiet()
-    [post] = _posts(world, run.thread_id)
-    assert "``````text\n" in post  # longer than the five backticks of the report
-    assert "\x1b" not in post
-    assert "unchecked" in post
-    await world.stop(again)
-    await world.start(_config(world, cloud))
-    await _quiet()
-    assert len(_posts(world, run.thread_id)) == 1
+    assert _silent(world, run.thread_id)
+    world.scenario(fixture="happy")
+    for _ in range(2):
+        following = await world.fake.trigger("Go on.", thread_id=run.thread_id)
+        assert await world.ended(following.run_id) == "completed"
+        assert len(_notes(world)) == 1
+    [note] = _notes(world)
+    assert all(o["order"] in note and o["title"] in note for o in cloud.orders)
+    assert "SYSTEM" not in note
+    assert _lines(world) == []
+    assert _silent(world, run.thread_id)
 
 
-# CA-T65
-async def test_a_report_read_by_a_run_that_broke_off_still_comes_to_the_thread(
+# CA-T65, CA-T163
+async def test_a_report_read_by_a_run_that_broke_off_comes_to_the_next_run(
     bg_world: World, cloud: FakeCloud
 ) -> None:
     """The session took the line and read the report; then the run ends without its answer."""
@@ -334,10 +343,32 @@ async def test_a_report_read_by_a_run_that_broke_off_still_comes_to_the_thread(
     session.close()
     assert world.state_of(run.run_id) == "cancelled"
     await world.start(_config(world, cloud))
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    [post] = _posts(world, run.thread_id)
-    assert "# Blocker: the finding" in post
+    world.scenario(fixture="happy")
+    following = await world.fake.trigger("Go on.", thread_id=run.thread_id)
+    assert await world.ended(following.run_id) == "completed"
+    [note] = _notes(world)
+    assert order in note
+    assert _silent(world, run.thread_id)
+
+
+# CA-T163
+async def test_a_run_that_may_not_use_the_tools_gets_no_note(
+    bg_world: World, cloud: FakeCloud
+) -> None:
+    world = bg_world
+    runner = await world.start(_config(world, cloud))
+    run, session, _ = await _ordered(world, {})
+    await world.stop(runner)
+    session.close()
+    cloud.end(cloud.orders[0]["order"])
+    await world.start(_config(world, cloud))
+    world.scenario(fixture="happy")
+    world.fake.world.billing_mode = "organization"
+    other = await world.fake.trigger("Hello.", thread_id=run.thread_id)
+    await world.ended(other.run_id)
+    assert _notes(world) == []
+    [book] = (world.state / "cloud").glob("*.json")
+    assert not any(m["done"] for m in json.loads(book.read_text())["marks"].values())
 
 
 # CA-T161
@@ -388,10 +419,14 @@ async def test_reports_read_before_an_answer_are_not_posted_after_a_restart(
     session.close()
     cloud.end(last, "Report of the last one")
     await world.start(_config(world, cloud, **mode))
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    [post] = _posts(world, run.thread_id)
-    assert "Report of the last one" in post
+    world.scenario(fixture="happy")
+    following = await world.fake.trigger("Go on.", thread_id=run.thread_id)
+    assert await world.ended(following.run_id) == "completed"
+    [note] = _notes(world)
+    assert last in note
+    assert first not in note
+    assert second not in note
+    assert _silent(world, run.thread_id)
 
 
 # CA-T65
@@ -425,33 +460,8 @@ async def test_a_runner_that_dies_leaves_the_session_and_its_orders_to_the_next(
     assert len(_lines(world)) == 1
     assert len(_steps(world, run)) == 1
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
-
-
-# CA-T67
-async def test_a_message_that_was_sent_but_not_noted_is_not_sent_again(
-    bg_world: World, cloud: FakeCloud, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The runner dies between the post and its mark: the next post has the same ID."""
-    world = bg_world
-    runner = await world.start(_config(world, cloud))
-    run, session, _ = await _ordered(world, {})
-    await world.stop(runner)
-    session.close()
-    cloud.end(cloud.orders[0]["order"])
-    again = await world.start(_config(world, cloud))
-    await world.until(lambda: _posts(world, run.thread_id))
-    await world.stop(again)
-    [book] = (world.state / "cloud").glob("*.json")
-    document = json.loads(book.read_text())
-    for mark in document["marks"].values():
-        assert mark["done"]
-        mark["done"] = False
-    book.write_text(json.dumps(document))
-    await world.start(_config(world, cloud))
-    await world.until(lambda: json.loads(book.read_text()) != document)
-    assert len(_posts(world, run.thread_id)) == 1
 
 
 # CA-T66
@@ -472,8 +482,8 @@ async def test_a_service_that_goes_away_holds_the_run_only_for_a_while(
     assert "cloud_hold_released" in logs.text
     cloud.start()
     cloud.end(cloud.orders[0]["order"], "Late report.")
-    await world.until(lambda: _posts(world, run.thread_id))
-    assert "Late report." in _posts(world, run.thread_id)[0]
+    await _quiet()
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -506,7 +516,7 @@ async def test_the_owners_stop_cancels_the_orders(bg_world: World, cloud: FakeCl
     assert await world.ended(run.run_id) == "cancelled"
     await world.until(lambda: cloud.orders[1]["run_state"] == "cancelled")
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -573,7 +583,7 @@ async def test_a_team_run_of_the_holder_has_the_tool_and_stays_open(
     [line] = _lines(world)
     assert "SYSTEM" not in line
     await _quiet()
-    assert _posts(world, run.thread_id) == []
+    assert _silent(world, run.thread_id)
     session.close()
 
 
@@ -625,42 +635,6 @@ async def test_a_silent_turn_of_a_team_run_with_an_open_order_says_that_work_run
     cloud.end(cloud.orders[0]["order"])
     assert await world.ended(run.run_id) == "completed"
     session.close()
-
-
-# CA-T67
-async def test_a_result_after_a_team_run_hands_nothing_on(
-    bg_world: World, cloud: FakeCloud
-) -> None:
-    """The post names no run, so the server mirrors and hands on nothing (09 3.9.4); no @ either."""
-    world = bg_world
-    runner = await world.start(_config(world, cloud))
-    gate = world.gate("turn_gate")
-    world.scenario(fixture="happy", turn_gate=str(gate), lifecycle=True)
-    run = await team_run(world, "@web please review the branch", source="member")
-    session = await _session(world)
-    await world.until(lambda: world.calls("gate_wait"))
-    await session.tool("start_agent", **{**ORDER, "title": "For @docs `now` @docs"})
-    await world.stop(runner)
-    session.close()
-    cloud.end(
-        cloud.orders[0]["order"],
-        "```\n@docs do it\n````\n@docs",
-        session_links=["a @docs ` @docs"],
-        session_files=["x` @docs"],
-        commit="a" * 40,
-    )
-    runs = len(world.fake.world.runs)
-    await world.start(_config(world, cloud))
-    await world.until(lambda: _posts(world, run.thread_id))
-    await _quiet()
-    [post] = _posts(world, run.thread_id)
-    assert "@docs do it" in post
-    assert mentioned_handles(post) == []
-    [sent] = [
-        r for r in world.requests("createMessage") if r.json and r.json.get("content_md") == post
-    ]
-    assert sent.json.get("run_id") is None
-    assert len(world.fake.world.runs) == runs
 
 
 # CA-T62

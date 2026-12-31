@@ -767,6 +767,7 @@ class RunTurn:
             self._computer_start(adopt=False)
             await self._computer_list()
             await self._cloud_start(adopt=False)
+            await self._cloud_note()
             first = _Attempt(resume=self.session.resume, new_reference=self.state.left_cloud)
             await self._drive(first, precheck=False)
         except asyncio.CancelledError:
@@ -1193,6 +1194,20 @@ class RunTurn:
                 self.cloud = watch
         except (OSError, StateDirError) as err:  # the run goes on without the tool
             _warn("cloud_unavailable", error=type(err).__name__, **self.ids)
+
+    async def _cloud_note(self) -> None:
+        """Put the note about ended orders that no run was told into the first input (28 19.2).
+
+        It stands before the trigger part, so the words of the person and the owner check stay
+        the end of the message.
+        """
+        note = await self.cloud.note() if self.cloud is not None else ""
+        if not note:
+            return
+        items = [item["text"] for item in json.loads(self.prompt_line)["message"]["content"]]
+        items.insert(1, note)
+        self.prompt_line, _ = user_line(items, self.own_uuid)
+        write_private(self._paths().input, self.prompt_line + "\n")
 
     async def _cloud_line(self, text: str, line_uuid: str) -> bool:
         """Write the line of an ended order, only into a turn process (never a compaction)."""
@@ -3568,6 +3583,7 @@ class RunTurn:
         self.launch_checked = True  # the check of this start counts for its first launch
         await self._reload_context()
         await self._open_turn()
+        await self._cloud_note()
         first = _Attempt(resume=self.session.resume, new_reference=self.state.left_cloud)
         await self._drive(first, precheck=False)
 

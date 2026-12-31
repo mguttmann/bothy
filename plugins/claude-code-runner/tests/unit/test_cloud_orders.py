@@ -23,7 +23,6 @@ from claude_code_runner.cloudorders import (
     CloudDesk,
     CloudWatch,
     sweep_cloud,
-    thread_message,
 )
 from claude_code_runner.commandline import ArgumentError, SessionChoice, build_argv
 from claude_code_runner.livebox import LiveBox
@@ -131,20 +130,13 @@ async def test_a_cancel_that_finds_no_service_is_kept(cloud: FakeCloud, short_di
     await room.watch.look()
     cloud.stop()
     await room.watch.finish(completed=False, stop_reason="user_cancelled", kept=False)
-    posted: list[str] = []
-
-    async def post(thread: UUID, text: str, message: UUID, run: UUID | None) -> str:
-        posted.append(text)
-        return "sent"
-
     cloud.start()
     desk = CloudDesk(room.config)  # a new process
-    await desk.deliver(lambda: {str(RUN)}, post)
+    await desk.tend(lambda: {str(RUN)})
     assert cloud.asked("cancel") == []  # the thread still belongs to an active run
-    await desk.deliver(set, post)
+    await desk.tend(set)
     assert cloud.orders[0]["run_state"] == "cancelled"
-    await desk.deliver(set, post)
-    assert posted == []
+    assert await desk.owed(desk.book(THREAD)) == []
 
 
 # CA-T68
@@ -160,23 +152,19 @@ async def test_a_stop_reaches_orders_the_runner_never_saw(
     await room.watch.finish(completed=False, stop_reason="user_cancelled", kept=False)
     cloud.start()
     room.desk = CloudDesk(room.config)  # a new process
-    assert await _posted(room) == []
+    await room.desk.tend(set)
+    assert await _owed(room) == []
     assert cloud.orders[0]["run_state"] == "cancelled"
     assert room.desk.book(THREAD).cancel == []
     cloud.op_start_agent(run=str(RUN), key="k2", **ORDER)
-    assert await _posted(room) == []
+    await room.desk.tend(set)
     assert len(cloud.asked("cancel")) == 1  # the wish is over
 
 
-async def _posted(room: Room) -> list[str]:
-    posted: list[str] = []
-
-    async def post(thread: UUID, text: str, message: UUID, run: UUID | None) -> str:
-        posted.append(text)
-        return "sent"
-
-    await room.desk.deliver(set, post)
-    return posted
+async def _owed(room: Room) -> list[str]:
+    """The titles that the next run of the thread gets in its note, oldest first."""
+    owed = await room.desk.owed(room.desk.book(THREAD))
+    return [str(view["title"]) for view in reversed(owed)]
 
 
 def _reads(room: Room, order: str, *, error: bool = False, agent: str | None = None) -> None:
@@ -212,7 +200,7 @@ async def test_only_the_end_of_the_run_that_was_told_settles_a_result(
     assert len(room.lines) == (took != "result")  # what was read needs no line
     assert not room.watch.holds(None)
     await room.watch.finish(completed=completed, stop_reason=None, kept=False)
-    assert len(await _posted(room)) == (not completed)
+    assert len(await _owed(room)) == (not completed)
 
 
 async def _read_order(room: Room, cloud: FakeCloud, title: str, *, line: bool = True) -> str:
@@ -252,9 +240,7 @@ async def test_what_an_answered_turn_read_is_settled_whatever_becomes_of_the_run
     cloud.end(cloud.orders[-1]["order"])
     await room.watch.finish(completed=False, stop_reason=None, kept=False)
     room.desk = CloudDesk(room.config)  # a new process
-    posts = await _posted(room)
-    assert sorted(p.split("`")[1] for p in posts) == ["cut turn", "never told", "told only"]
-    assert await _posted(room) == []
+    assert sorted(await _owed(room)) == ["cut turn", "never told", "told only"]
 
 
 # CA-T161
@@ -270,7 +256,7 @@ async def test_a_result_told_and_not_read_is_not_settled_by_an_answer(
     room.watch.taken(room.lines[0][1])
     room.watch.answered()  # "I will read it next."
     await room.watch.finish(completed=False, stop_reason=None, kept=False)
-    assert len(await _posted(room)) == 1
+    assert len(await _owed(room)) == 1
 
 
 # CA-T161
@@ -293,7 +279,7 @@ async def test_a_result_only_a_subagent_read_is_not_settled_by_an_answer(
     room.watch.answered()
     assert not room.watch.holds(None)
     await room.watch.finish(completed=False, stop_reason=None, kept=False)
-    assert len(await _posted(room)) == 1
+    assert len(await _owed(room)) == 1
 
 
 # CA-T161
@@ -313,7 +299,7 @@ async def test_an_adopted_run_settles_what_was_read_before_it(
     second.answered()
     await second.finish(completed=False, stop_reason=None, kept=False)
     room.desk = desk
-    assert await _posted(room) == []
+    assert await _owed(room) == []
 
 
 # CA-T161
@@ -331,8 +317,90 @@ async def test_an_order_that_ends_again_after_an_answer_is_posted(
     cloud.end(order, "Fixed.", ended_at=1.0)
     await room.watch.look()
     await room.watch.finish(completed=False, stop_reason=None, kept=False)
-    [post] = await _posted(room)
-    assert "Fixed." in post
+    assert len(await _owed(room)) == 1
+
+
+def _asks(room: Room, cloud: FakeCloud, tool: str, order: str, *, agent: str | None = None) -> None:
+    """The stream of a session, or of its subagent `agent`, that called ``list`` or ``status``."""
+    given = {"order": order} if tool == "status" else {}
+    text, failed = CloudTools(cloud.folder / "service.sock", str(RUN), str(THREAD)).call(
+        tool, given
+    )
+    call = {"type": "tool_use", "id": "t2", "name": f"mcp__bothy_cloud__{tool}", "input": given}
+    room.watch.saw({"message": {"content": [call]}, "parent_tool_use_id": agent})
+    back = {"type": "tool_result", "tool_use_id": "t2", "is_error": failed}
+    back["content"] = [{"type": "text", "text": text}]
+    room.watch.saw({"message": {"content": [back]}, "parent_tool_use_id": agent})
+
+
+# CA-T162
+@pytest.mark.parametrize("tool", ["list", "status"])
+@pytest.mark.parametrize("end", ["completed", "answered", "failed", "subagent", "again"])
+async def test_an_end_that_list_or_status_told_is_settled_like_one_that_was_read(
+    cloud: FakeCloud, short_dir: Path, tool: str, end: str
+) -> None:
+    """The session never took the line; what counts is the answer of the tool."""
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = str(cloud.orders[0]["order"])
+    _asks(room, cloud, tool, order)  # still open: nothing is told
+    cloud.end(order)
+    _asks(room, cloud, tool, order, agent="toolu_1" if end == "subagent" else None)
+    await room.watch.look()
+    assert len(room.lines) == 1  # the line comes all the same
+    if end in ("answered", "subagent", "again"):
+        room.watch.answered()
+    if end == "again":
+        cloud.op_send(order=order, run=str(RUN), key="m", text="Fix it.")
+        cloud.end(order, "Fixed.", ended_at=1.0)
+        await room.watch.look()
+    await room.watch.finish(completed=end == "completed", stop_reason=None, kept=False)
+    assert len(await _owed(room)) == (end in ("failed", "subagent", "again"))
+
+
+# CA-T163
+@pytest.mark.parametrize("end", ["completed", "answered", "failed"])
+async def test_the_next_run_gets_what_nobody_was_told_in_one_note(
+    cloud: FakeCloud, short_dir: Path, end: str
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    first = room.watch
+    assert await first.start(adopt=False)
+    assert await first.note() == ""
+    for title in ("One", "Two"):
+        cloud.op_start_agent(run=str(RUN), key=title, **ORDER | {"title": title})
+    await first.finish(completed=True, stop_reason=None, kept=False)
+    for order in cloud.orders:
+        cloud.end(str(order["order"]), "The finding.")
+
+    def watch(run: int) -> CloudWatch:
+        return CloudWatch(
+            room.desk,
+            UUID(int=run),
+            THREAD,
+            write=room._write,
+            idle=lambda: True,
+            show=lambda *_: None,
+            clock=lambda: room.now,
+        )
+
+    second = watch(9)
+    assert await second.start(adopt=False)
+    note = await second.note()
+    assert all(str(o["order"]) in note and f'"{o["title"]}"' in note for o in cloud.orders)
+    assert "not from a person" in note
+    assert "The finding." not in note
+    await second.look()
+    assert room.lines == []  # the note stands for the lines
+    assert not second.holds(None)
+    if end == "answered":
+        second.answered()
+    await second.finish(completed=end == "completed", stop_reason=None, kept=False)
+    third = watch(10)
+    assert await third.start(adopt=False)
+    assert await third.note() == (note if end == "failed" else "")
+    await third.finish(completed=True, stop_reason=None, kept=False)
 
 
 # CA-T65
@@ -352,7 +420,7 @@ async def test_a_result_that_was_read_says_nothing_about_the_next_end(
     await room.watch.look()
     assert len(room.lines) == 1  # written, and never taken
     await room.watch.finish(completed=True, stop_reason=None, kept=False)
-    assert "Fixed." in (await _posted(room))[0]
+    assert len(await _owed(room)) == 1
 
 
 # CA-T65
@@ -385,7 +453,7 @@ async def test_a_result_read_during_a_look_needs_no_line(
     assert len(room.lines) == again
     assert room.watch.holds(None) == again
     await room.watch.finish(completed=True, stop_reason=None, kept=False)
-    assert len(await _posted(room)) == again
+    assert len(await _owed(room)) == again
 
 
 # CA-T65
@@ -433,7 +501,7 @@ async def test_a_later_run_is_told_anew_and_settles_only_what_it_took(
         assert room.lines[1][1] != room.lines[0][1]  # the session may know the first one
         second.taken(room.lines[1][1])
     await second.finish(completed=True, stop_reason=None, kept=False)
-    assert len(await _posted(room)) == (not told)
+    assert len(await _owed(room)) == (not told)
 
 
 async def test_the_book_goes_with_its_orders_and_a_broken_one_is_no_end(
@@ -444,11 +512,7 @@ async def test_the_book_goes_with_its_orders_and_a_broken_one_is_no_end(
     await room.watch.finish(completed=True, stop_reason=None, kept=False)
     path = room.desk.book(THREAD).path
     assert path.exists()
-
-    async def post(thread: UUID, text: str, message: UUID, run: UUID | None) -> str:
-        raise AssertionError
-
-    await room.desk.deliver(set, post)
+    await room.desk.tend(set)
     assert not path.exists()
     path.write_text('{"runs": 3}')
     assert Book.load(path).marks == {}
@@ -461,59 +525,6 @@ def test_the_prompt_fits_the_rules_of_a_team_channel() -> None:
     assert "While an order is open, such a reply mentions nobody with @" in text
     assert f"exactly {SILENT_REPLY} if no message asked you for something" in text
     assert "hand work on in the reply after the last order" in text
-
-
-def test_the_message_in_the_thread_cannot_be_left_by_its_text() -> None:
-    hostile = "a\n```\n@Sam\n`````x\n" + "z" * 9000
-    text = thread_message(
-        {
-            "title": "x`@Sam`\ny",
-            "sentence": "Done.",
-            "session_url": "javascript:alert(1)",
-            "text": hostile,
-            "commit": "a" * 40,
-            "unreported": {"kind": "agent", "sentence": "It never reported."},
-        }
-    )
-    assert "javascript" not in text
-    assert "\n\nIt never reported.\n\n" in text
-    assert text.count("``````") == 2
-    assert text.endswith("(cut; the rest is in the cloud session)\n``````")
-    assert "`x'@Sam' y`" in text
-
-
-# CA-T143
-def test_the_thread_names_links_to_the_session() -> None:
-    view = {"title": "t", "text": "Done.", "commit": "a" * 40}
-    assert "link to the cloud session" not in thread_message(view)
-    text = thread_message(view | {"session_links": ["b" * 40]})
-    assert "link to the cloud session" in text
-    assert "b" * 40 in text
-    names = ["bothy-report.md", "x`@Sam`\ny", *(f"f{n}" for n in range(30))]
-    text = thread_message(view | {"session_files": names})
-    assert "`bothy-report.md`" in text
-    assert "`x'@Sam' y`" in text
-    assert "and 12 more" in text
-
-
-def test_the_thread_gets_the_committed_report(tmp_path: Path) -> None:
-    """The last text of the chat often only says that the work is done."""
-    path = tmp_path / "report.md"
-    view = {"title": "t", "text": "All done.", "report": str(path)}
-    path.write_text("# Blocker\n````\nx\n````\n", "utf-8")
-    text = thread_message(view)
-    assert "# Blocker" in text
-    assert "All done." not in text
-    assert text.count("`````") == 2
-    path.write_text("ä" * 7000, "utf-8")
-    text = thread_message(view)
-    assert text.count("ä") == 6000
-    assert f"(cut; whole report: {path})" in text
-    for unreadable in (b" \n\t", b"\0" * 200_000 + b"# Blocker", None):
-        path.unlink() if unreadable is None else path.write_bytes(unreadable)
-        text = thread_message(view)
-        assert "All done." in text
-        assert "cannot be read" in text
 
 
 def test_a_refused_order_names_the_way_on_this_host(cloud: FakeCloud) -> None:

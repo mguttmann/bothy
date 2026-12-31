@@ -2,9 +2,9 @@
 """Agents in the cloud in a run of the pinned Hermes (docs/spec/28-cloud-agents.md 19.6, CA-21).
 
 The gateway loads the adapter with ``hermes_adapter.cloud_state_dir`` and the fake of the cloud
-service (`bothy_sdk.testing.fake_cloud`). The model calls the five tools: an order that outlives
-its run is posted in the chat, a follow-up, a stop, a refusal of the service; and what is not a
-run of the owner gets nothing.
+service (`bothy_sdk.testing.fake_cloud`). The model calls the five tools: an open order holds its
+run and its end starts a turn, one that outlives its run is told to the next run, a follow-up, a
+stop, a refusal of the service; and what is not a run of the owner gets nothing.
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ ORDER = {
 }
 FIRST = "0" * 15 + "1"
 """The ID that the fake gives its first order."""
+NOTE = "these cloud orders of this thread have ended"
 OAUTH = "mcp__"
 """Hermes puts this in front of every tool name on the route of a subscription."""
 PERSONAL = {"dotenv": {"anthropic_oauth": "oauth"}}
@@ -90,8 +91,20 @@ def _results(rig: HermesRig) -> str:
     return json.dumps(found)
 
 
+def _texts(rig: HermesRig) -> list[str]:
+    """The answers in the chat; the messages of a run belong to it."""
+    return [str(m["content_md"]) for m in rig.fake.messages if m.get("run_id")]
+
+
 def _posted(rig: HermesRig) -> list[dict[str, Any]]:
-    return [m for m in rig.fake.messages if str(m["content_md"]).startswith("Cloud order")]
+    """Messages in the chat about an ended order: there is never one."""
+    texts = [(m, str(m["content_md"])) for m in rig.fake.messages]
+    return [m for m, text in texts if "loud order" in text or "# The finding" in text]
+
+
+def _notes(rig: HermesRig) -> int:
+    """How often one request to the model, with its history, holds the note of the adapter."""
+    return max((json.dumps(body).count(NOTE) for body in rig.model.raw), default=0)
 
 
 async def _until(rig: HermesRig, what: str, predicate: Any) -> None:
@@ -101,12 +114,15 @@ async def _until(rig: HermesRig, what: str, predicate: Any) -> None:
         raise AssertionError(gateway_log(rig)) from None
 
 
-# CA-T158
+# CA-T158, CA-T164
 async def test_orders_of_a_run_of_the_owner(world: HermesWorld) -> None:
     script = [
         ScriptTurn(tool_calls=(_use("start", **ORDER),)),
         ScriptTurn(text=("The review is ordered.",)),
-        # The second run, after the result was posted.
+        # The turn that the end of the order starts, in the same run.
+        ScriptTurn(tool_calls=(_use("result", order=FIRST),)),
+        ScriptTurn(text=("The review has one finding.",)),
+        # The second run.
         ScriptTurn(tool_calls=(_use("send", order=FIRST, text="Also the docs."),)),
         ScriptTurn(tool_calls=(_use("status", order=FIRST),)),
         ScriptTurn(tool_calls=(_use("stop", order=FIRST),)),
@@ -126,23 +142,23 @@ async def test_orders_of_a_run_of_the_owner(world: HermesWorld) -> None:
         try:
             await _start(rig, cloud)
             one = await rig.fake.trigger("Have it reviewed.", session_mode="new")
-            await _until(rig, "the end of the first run", lambda: rig.finished(one.run_id))
-            assert rig.fake.run_state(one.run_id).state == "completed", gateway_log(rig)
+            await _until(rig, "the first answer", lambda: _texts(rig))
+            await asyncio.sleep(5)  # the turn is over, and only the order holds the run
+            assert rig.fake.run_state(one.run_id).state == "running", gateway_log(rig)
             [first, *_] = [r["tools"] for r in rig.model_requests() if r.get("tools")]
             offered = [name.removeprefix(OAUTH) for name in first]
             assert sorted(n for n in offered if n.startswith("bothy_cloud_")) == sorted(TOOLS)
             assert "## Cloud agents" in json.dumps(rig.model.raw)
             [order] = cloud.orders
             assert (order["run"], order["thread"]) == (str(one.run_id), str(one.thread_id))
-            assert _posted(rig) == []
+            assert _notes(rig) == 0
 
             cloud.end(FIRST, report="# The finding")
-            await _until(rig, "the result in the chat", lambda: _posted(rig))
-            [message] = _posted(rig)
-            assert message.get("run_id") is None
-            sent = rig.requests("createMessage")[-1]
-            assert sent.path.endswith(f"/threads/{one.thread_id}/messages")
-            assert "# The finding" in message["content_md"]
+            await _until(rig, "the end of the first run", lambda: rig.finished(one.run_id))
+            assert rig.fake.run_state(one.run_id).state == "completed", gateway_log(rig)
+            assert _texts(rig) == ["The review is ordered.", "The review has one finding."]
+            assert _notes(rig) == 1
+            assert "# The finding" in _results(rig)
 
             two = await rig.fake.trigger("Go on.", thread_id=one.thread_id, session_mode="resume")
             await asyncio.to_thread(rig.model.wait_held, "last")
@@ -162,7 +178,8 @@ async def test_orders_of_a_run_of_the_owner(world: HermesWorld) -> None:
         results = _results(rig)
         assert "The cloud session works" in results
         assert "Refused (unknown_repository)" in results
-        assert len(_posted(rig)) == 1  # the stopped order leaves no second message
+        assert _notes(rig) == 1  # in the history of the session; the stopped order adds none
+        assert _posted(rig) == []
 
 
 # CA-T158
@@ -220,7 +237,9 @@ async def test_a_team_run_that_a_member_started_orders_and_hands_on(world: Herme
             assert rig.fake.run_state(run.run_id).state == "completed", gateway_log(rig)
         finally:
             cloud.stop()
-        assert "In a team channel wait until every order" in json.dumps(rig.model.raw)
+        assert "In a team channel every turn you end posts its reply there" in json.dumps(
+            rig.model.raw
+        )
         assert "# The finding" in _results(rig)
         answers = [
             m["content_md"] for m in rig.fake.messages if "Reviewed." in str(m["content_md"])
@@ -231,11 +250,12 @@ async def test_a_team_run_that_a_member_started_orders_and_hands_on(world: Herme
 
 # CA-T161
 @pytest.mark.parametrize("asked", [False, True], ids=["plain", "asked"])
-async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
+async def test_an_end_that_a_turn_of_hermes_read_is_told_to_nobody_again(
     world: HermesWorld, asked: bool
 ) -> None:
     """The turn for a finished process reads and answers; other work holds the run (09 17.12).
 
+    The end that this turn read starts no turn of its own, and no run is told of it again.
     ``asked``: a person writes during that turn, and its last reply repeats the short answer.
     """
 
@@ -252,7 +272,7 @@ async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
             )
         ),
         ScriptTurn(text=("Ordered.",)),
-        ScriptTurn(tool_calls=(_use("result", order=FIRST),), hold="read" if asked else None),
+        ScriptTurn(tool_calls=(_use("result", order=FIRST),), hold="read"),
         *[ScriptTurn(text=("One broken link.",), tool_calls=(_use("status"),))] * asked,
         ScriptTurn(text=("One broken link.",)),
         *[ScriptTurn(text=("Later.",))] * 4,
@@ -275,18 +295,18 @@ async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
             await _start(rig, cloud)
             run = await rig.fake.trigger("Have it reviewed.", session_mode="new")
             await _until(rig, "the first answer", lambda: rig.fake.messages)
-            cloud.end(FIRST, report="# The finding")
             for folder in (rig.homes.home, rig.homes.work):
                 (folder / "one-done").touch()
+            await asyncio.to_thread(rig.model.wait_held, "read")
+            cloud.end(FIRST, report="# The finding")
             if asked:
-                await asyncio.to_thread(rig.model.wait_held, "read")
                 message = await rig.fake.deliver_followup(run.run_id, "And?")
                 await _until(
                     rig,
                     "the steered follow-up",
                     lambda: rig.fake.followup_state(run.run_id, message) == "delivered",
                 )
-                rig.model.release("read")
+            rig.model.release("read")
             await _until(
                 rig,
                 "the second answer",
@@ -299,7 +319,47 @@ async def test_a_restart_after_a_turn_hermes_started_posts_nothing_again(
             await asyncio.sleep(5)
         finally:
             cloud.stop()
-        assert _posted(rig) == [], gateway_log(rig)
+        assert _notes(rig) == 0, gateway_log(rig)
+        assert _posted(rig) == []
+
+
+# CA-T163
+async def test_an_end_after_a_restart_is_told_to_the_next_run(world: HermesWorld) -> None:
+    """The run is gone with the gateway while its order is open; the chat stays quiet."""
+    script = [
+        ScriptTurn(tool_calls=(_use("start", **ORDER),)),
+        ScriptTurn(text=("The review is ordered.",)),
+        ScriptTurn(tool_calls=(_use("result", order=FIRST),)),
+        ScriptTurn(text=("The review has one finding.",)),
+    ]
+    async with hermes_rig(
+        world,
+        script,
+        start=False,
+        tool_class="host",
+        billing_mode="personal",
+        profile=Profile(**PERSONAL),
+    ) as rig:
+        cloud = _service(rig)
+        try:
+            await _start(rig, cloud)
+            one = await rig.fake.trigger("Have it reviewed.", session_mode="new")
+            await _until(rig, "the first answer", lambda: _texts(rig))
+            await asyncio.to_thread(rig.gateway.stop)
+            rig.fake.set_run_state(one.run_id, "failed", "interrupted")
+            cloud.end(FIRST, report="# The finding")
+            await _start_gateway(rig)
+            await asyncio.sleep(5)
+            assert _texts(rig) == ["The review is ordered."]
+            two = await rig.fake.trigger("Go on.", thread_id=one.thread_id, session_mode="resume")
+            await _until(rig, "the end of the second run", lambda: rig.finished(two.run_id))
+            assert rig.fake.run_state(two.run_id).state == "completed", gateway_log(rig)
+        finally:
+            cloud.stop()
+        assert _notes(rig) == 1
+        assert "# The finding" in _results(rig)
+        assert _texts(rig)[-1] == "The review has one finding."
+        assert _posted(rig) == []
 
 
 # CA-T158

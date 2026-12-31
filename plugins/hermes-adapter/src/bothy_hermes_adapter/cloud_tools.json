@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "start",
-      "description": "Start an agent in a cloud session of its own, instead of a local subagent. Use it for development work that does not need this computer: code, audits, reviews, tests, builds. It is a delegation: goal and context in text, the report comes back in this chat and as a file. Several can run at once: call it once per piece of work. It returns at once with the ID of the order.",
+      "description": "Start an agent in a cloud session of its own, instead of a local subagent. Use it for development work that does not need this computer: code, audits, reviews, tests, builds. It is a delegation: goal and context in text, and you read the report with bothy_cloud_result. Several can run at once: call it once per piece of work. It returns at once with the ID of the order.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -114,7 +114,7 @@
     },
     {
       "name": "status",
-      "description": "Where the orders of this chat stand; with order only that one, with the end of what its session wrote last. With wait it answers when an open order has ended or the owner has written, at the latest after five minutes; then call it again.",
+      "description": "Where the orders of this chat stand; with order only that one, with the end of what its session wrote last. With wait it answers when an open order has ended or the owner has written, at the latest after five minutes; then call it again. Read the report of an ended order with bothy_cloud_result.",
       "inputSchema": {
         "type": "object",
         "properties": {

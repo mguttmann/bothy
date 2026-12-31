@@ -9,14 +9,14 @@ runner does about the orders of such a run:
   open order counts as background work, so the run stays open (`CloudWatch.holds`), also without a
   process when the session went away; at its end the session gets one line, and the step of the
   order follows its state.
-* `CloudDesk` belongs to the process: it keeps one `Book` per thread and posts the result of an
-  order whose run has ended in the thread (`bothy_sdk.cloud_desk.Desk`, shared with the Hermes
-  adapter).
+* `CloudDesk` belongs to the process: it keeps one `Book` per thread. An end that no run was told
+  goes to the next run of the thread in the first input (`CloudWatch.note`), never into the chat
+  (`bothy_sdk.cloud_desk.Desk`, shared with the Hermes adapter).
 
 The service is the only one that knows the orders; the runner asks and remembers only what it has
 handed over. That is the book, a private file ``<runner.state_dir>/cloud/<thread_id>.json`` that is
-written before every step: a line keeps its ``uuid`` and a message its ``client_msg_id``, so a
-runner that died in between repeats the step without a second effect. The line to the session names
+written before every step: a line keeps its ``uuid``, so a runner that died in between repeats the
+step without a second effect. The line to the session names
 the order by its ID and holds nothing a cloud session wrote.
 """
 
@@ -35,8 +35,15 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from bothy_sdk.cloud import SOCKET_NAME, RefusedError, SilentError, readable
-from bothy_sdk.cloud_desk import Book, Desk, Mark, thread_message
+from bothy_sdk.cloud import (
+    SOCKET_NAME,
+    RefusedError,
+    SilentError,
+    end_of,
+    ends_told,
+    readable,
+)
+from bothy_sdk.cloud_desk import Book, Desk, Mark, owed_note
 
 from claude_code_runner.cloudguard import MATCHER
 from claude_code_runner.cloudmcp import SERVER_NAME
@@ -56,7 +63,6 @@ __all__ = [
     "guard_settings",
     "mcp_document",
     "sweep_cloud",
-    "thread_message",
 ]
 
 _LOG = logging.getLogger("claude_code_runner")
@@ -70,6 +76,7 @@ _GUARD_SECONDS = 15
 _LINE_TRIES = 2
 _ORDERING = tuple(f"mcp__{SERVER_NAME}__{tool}" for tool in ("start_agent", "send"))
 _RESULT = f"mcp__{SERVER_NAME}__result"
+_TELLING = tuple(f"mcp__{SERVER_NAME}__{tool}" for tool in ("list", "status"))
 _STEP_STATUS = {
     "queued": "pending",
     "running": "running",
@@ -197,6 +204,14 @@ def _socket(config: RunnerConfig) -> Path:
 # ---- the process ---------------------------------------------------------------------------------
 
 
+def _text(content: object) -> str:
+    """The text of a ``tool_result``: a string or a list of blocks."""
+    if isinstance(content, str):
+        return content
+    blocks = content if isinstance(content, list) else []
+    return "\n".join(str(b.get("text")) for b in blocks if isinstance(b, Mapping))
+
+
 def ended_line(view: Mapping[str, Any]) -> str:
     """The line the session gets at the end of an order: nothing in it is foreign text."""
     state = view.get("run_state")
@@ -277,6 +292,10 @@ class CloudWatch:
         self._read: dict[str, float] = {}
         """Orders whose result was read since the last look, with `_answers` at that moment; never
         answered (`_BY_AGENT`) for a subagent, whose reading the session may not know yet."""
+        self._listing: set[str] = set()
+        """Calls of ``list`` and ``status`` without an answer yet."""
+        self._told: dict[str, tuple[str, float]] = {}
+        """Ends that these answers named: the end (`end_of`) by order, and `_answers` as above."""
         self._answers = 0
         """Answers of this run that reached the thread."""
         self._released = False
@@ -311,6 +330,26 @@ class CloudWatch:
         self._waiting = set(self.book.opened)
         self._task = asyncio.ensure_future(self._loop())
         return True
+
+    async def note(self) -> str:
+        """The note about ends that no run was told, for the first input of the run (28 19.2).
+
+        They count as told to this run, so its answer or its good end settles them; after any other
+        end the next run gets the note again. Call it again when the first input is made anew.
+
+        Returns:
+            The text, empty when nothing is owed or the service does not answer.
+        """
+        async with self._looking:
+            try:
+                owed = await self.desk.owed(self.book)
+            except SilentError:
+                return ""
+            if not owed:
+                return ""
+            self.book.told(self.ids["run_id"], owed)
+            _log("cloud_orders_noted", orders=len(owed), **self.ids)
+            return owed_note(owed, "runner", f"the tool result of {SERVER_NAME}")
 
     def settings_file(self) -> Path:
         """Write the settings file of a print mode turn: the guard and nothing else."""
@@ -354,6 +393,7 @@ class CloudWatch:
         An order counts until a look has shown it. Without that a service that dies right after it
         took an order would look like one that has none, and the run would end. A result counts as
         read when the call came back without an error: the service cannot say which run read it.
+        An end that an answer of ``list`` or ``status`` names was told to the run (`_settle_told`).
 
         Args:
             message: An ``assistant`` or ``user`` message of the stream.
@@ -368,12 +408,22 @@ class CloudWatch:
             given = item.get("input")
             if item.get("name") == _RESULT and isinstance(given, Mapping):
                 self._calls[str(item.get("id"))] = str(given.get("order"))
+            if item.get("name") in _TELLING:
+                self._listing.add(str(item.get("id")))
             if item.get("type") == "tool_result":
-                order = self._calls.pop(str(item.get("tool_use_id")), None)
+                call = str(item.get("tool_use_id"))
+                order, listing = self._calls.pop(call, None), call in self._listing
+                self._listing.discard(call)
+                inner = message.get("parent_tool_use_id") is not None
+                at = _BY_AGENT if inner else self._answers
                 if order is not None and item.get("is_error") is not True:
-                    inner = message.get("parent_tool_use_id") is not None
-                    self._read[order] = _BY_AGENT if inner else self._answers
+                    self._read[order] = at
                     self._kick.set()
+                if listing and item.get("is_error") is not True:
+                    for name, end in ends_told(_text(item.get("content"))).items():
+                        known = self._told.get(name)
+                        first = known[1] if known is not None and known[0] == end else at
+                        self._told[name] = (end, min(first, at))
 
     def taken(self, line: object) -> None:
         """Note the echo of an input line of the session."""
@@ -386,11 +436,30 @@ class CloudWatch:
     def answered(self) -> None:
         """Note that a turn ended normally and its answer is in the thread.
 
-        What the session has read by then is handed over, whatever becomes of the run. The next
-        look settles a reading that no look has seen yet.
+        What the session has read or was told by a tool by then is handed over, whatever becomes of
+        the run. The next look settles a reading that no look has seen yet.
         """
         self._answers += 1
         self.book.hand_over(self.book.read_by(self.ids["run_id"]))
+        self._settle_told()
+
+    def _settle_told(self, *, over: bool = False, completed: bool = False) -> None:
+        """Settle the ends that ``list`` or ``status`` told, by the rules of a result that was read.
+
+        The line about an end is written all the same, so its mark waits for the echo.
+
+        Args:
+            over: The run ends: no echo comes any more.
+            completed: It ends ``completed``, which settles also what no answer followed.
+        """
+        settled = []
+        for order, (end, at) in self._told.items():
+            mark = self.book.marks.get(order)
+            if mark is None or mark.done or end_of(mark.ended_at) != end:
+                continue
+            if (over or mark.taken) and (completed or self._answers > at):
+                settled.append(mark)
+        self.book.hand_over(settled)
 
     async def look(self) -> None:
         """Ask once and act on the answer: steps, lines, what is still open."""
@@ -411,6 +480,7 @@ class CloudWatch:
                     self._step(view)
                 if view.get("ended") is not True or await self._hand_over(view, read):
                     waiting.add(str(view["order"]))
+            self._settle_told()
             self.seen = self.seen or bool(waiting)
             self._waiting, self._released = waiting, False
             self._asked = asked
@@ -433,8 +503,9 @@ class CloudWatch:
         if stop_reason in CANCELLING_STOPS:
             self.book.cancel = list(self.book.runs)
             self.book.save()
-            with contextlib.suppress(SilentError):  # `CloudDesk.deliver` tries it again
+            with contextlib.suppress(SilentError):  # `CloudDesk.tend` tries it again
                 await self.desk.orders(self.book)
+        self._settle_told(over=True, completed=completed)
         self.book.settle(self.ids["run_id"], completed=completed)
         self.files.remove()
         self.desk.wake.set()
@@ -459,13 +530,13 @@ class CloudWatch:
         """
         order, before = str(view["order"]), dict(self.book.marks)
         mark, own = self.book.mark(view), self.ids["run_id"]
-        if not mark.done and not mark.post and mark.run != own:
+        if not mark.done and mark.run != own:
             # What an earlier run was told ended with that run: this one is told anew.
             mark.run, mark.line, mark.tries, mark.taken = own, "", 0, False
         changed = before.get(order) is not mark
         if view.get("fetched") is True:  # it is of this end: new work takes it back
             changed = self._note_read(mark, self._read.pop(order, read.get(order))) or changed
-        if mark.done or mark.taken or mark.post:
+        if mark.done or mark.taken:
             if changed:
                 self.book.save()
             return False
@@ -477,7 +548,7 @@ class CloudWatch:
             if now - since < self.config.followup_grace or not self._idle():
                 return True
             if mark.tries >= _LINE_TRIES:
-                return False  # the session never took it: the thread gets the result
+                return False  # the session never took it: the next run is told
         mark.line = mark.line or str(uuid.uuid4())
         mark.tries += 1
         self.book.save()  # before the write: a next runner writes the same line, not another

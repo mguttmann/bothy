@@ -75,7 +75,6 @@ from typing import TYPE_CHECKING, Any, Final
 from bothy_sdk.adapter import AdapterConfig
 from bothy_sdk.auth import Credentials, FileDpopKey
 from bothy_sdk.client import Client
-from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.api.me import get_me
 from bothy_sdk.generated.models import Me
@@ -502,7 +501,6 @@ class ServerPlatform(BasePlatformAdapter):
                 state_dir / "cloud",
                 self._loop,
                 self.handler.open_runs,
-                self._post_cloud_result,
             )
         config = AdapterConfig(
             base_url=settings.server_url,
@@ -548,14 +546,6 @@ class ServerPlatform(BasePlatformAdapter):
             self._mark_connected()
             if self.handler is not None and self.handler.cloud is not None:
                 self.handler.cloud.start()
-
-    async def _post_cloud_result(
-        self, thread: uuid.UUID, text: str, client_msg_id: uuid.UUID, run: uuid.UUID | None
-    ) -> str | None:
-        """Post the result of a cloud order in its thread, outside every run (28 19.6)."""
-        if self._sdk is None:
-            raise RuntimeError("not connected")
-        return await post_result(self._sdk, thread, text, client_msg_id, run)
 
     def _skills_or_none(self) -> Mapping[str, str]:
         """The skill commands to declare; an unreadable skill list declares none (logged)."""

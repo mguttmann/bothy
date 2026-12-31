@@ -117,6 +117,7 @@ class UserSideContext:
         channel: The operator's channel instruction lines.
         team: The team channel lines of a ``team`` run (`bothy_hermes_adapter.team`), after
             the channel instructions in every turn of the run.
+        note: A note of the adapter before the context, in the run's first turn only (28 19.6).
         run_context: The run context of a message run, ``None`` for a command run.
         file_texts: The fetched attachment texts by file.
         boundary: The data block boundary; only for tests.
@@ -127,6 +128,7 @@ class UserSideContext:
     file_texts: Mapping[UUID, str] = field(default_factory=dict, repr=False)
     boundary: str | None = field(default=None, repr=False)
     team: tuple[str, ...] = field(default=(), repr=False)
+    note: str = field(default="", repr=False)
 
     def compose(self, profile_prompt: str = "", max_chars: int | None = None) -> ComposedUserSide:
         """The user side within ``max_chars`` characters, the newest context first (D-FHUSC-3).
@@ -148,9 +150,10 @@ class UserSideContext:
         instructions = "\n\n".join(sections)
         if self.run_context is None:
             return ComposedUserSide(instructions, "")
-        room = None if max_chars is None else max_chars - len(instructions) - 2
+        note = f"{self.note}\n\n" if self.note else ""
+        room = None if max_chars is None else max_chars - len(instructions) - 2 - len(note)
         return ComposedUserSide(
-            instructions, self._context_within(self.run_context, room, max_chars)
+            instructions, note + self._context_within(self.run_context, room, max_chars)
         )
 
     def _context_within(self, ctx: RunContext, room: int | None, max_chars: int | None) -> str:
