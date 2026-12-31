@@ -393,6 +393,8 @@ class _Turn:
     # latter is posted by the adapter (`_post_final`, D-ADAPTER-INTERIM-3).
     final_text: str | None = None
     final_at: float = 0.0
+    # Whether Hermes passed on an answer or a file since it named that text (`_unsent_final`).
+    passed_on: bool = False
     withheld: set[str] = field(default_factory=set)
     sent: list[tuple[str, str, int]] = field(default_factory=list)
     # The follow-ups of a person that Hermes read, counted: the newest one, the newest one that
@@ -1307,6 +1309,8 @@ class HermesHandler(AgentHandler):
             turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
         await self._said_out(turn)
         await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
+        if outcome is TurnOutcome.COMPLETED:
+            await self._unsent_final(turn)
         await self._report_session(turn)
         if outcome is TurnOutcome.COMPLETED and turn.abort_reason is None:
             self._cloud_answered(turn)
@@ -1844,6 +1848,8 @@ class HermesHandler(AgentHandler):
             turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
         await self._said_out(turn)
         await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
+        if outcome is TurnOutcome.COMPLETED:
+            await self._unsent_final(turn)
         if outcome is TurnOutcome.COMPLETED:
             self._cloud_answered(turn)
             turn.read.add(message_id)
@@ -2744,6 +2750,7 @@ class HermesHandler(AgentHandler):
                 text = text.strip()  # as the adapter would post it
                 said = _Said(seen, waits[1], answer=True)
             entry = await self._send(turn, text, said, _quote(turn, reply_to))
+            turn.passed_on = True  # stored: whatever the server says, it is the outbox's now
             if said is not None:
                 turn.said.append(said)
                 self._settled(turn, said, entry.state)
@@ -2770,6 +2777,24 @@ class HermesHandler(AgentHandler):
         if final is not None:
             turn.withheld.discard(_words(final))  # one attempt: from here on it is the outbox's
             await self._post_answer(turn, final, None)
+
+    async def _unsent_final(self, turn: _Turn) -> None:
+        """Post the final text of a turn of the adapter that ended well without any send of it.
+
+        A safety net without a known cause: Hermes named the text and passed on nothing since,
+        neither an answer nor a file, and no answer of the turn holds it (D-ADAPTER-INTERIM-3).
+        """
+        final = _words(turn.final_text or "")
+        if turn.passed_on or not final or turn.abort_reason is not None or turn.dropped:
+            return
+        if any(final in body for body, _, _ in turn.sent):
+            return
+        text = (self.runtime.visible_text(turn.final_text or "") or "").strip()
+        if text:
+            _LOG.warning(
+                "run %s: final text posted by the adapter code=final_not_sent", turn.run_id
+            )
+            await self._post_answer(turn, text, None)
 
     def _missing_final(self, turn: _Turn) -> str | None:
         """Hermes' final text if it was withheld as progress and no answer holds it since."""
@@ -3122,6 +3147,7 @@ class HermesHandler(AgentHandler):
             code = entry.problem_code or "not_sent"
             _LOG.info("run %s: file not sent code=%s", turn.run_id, code)
             return FileSent(None, code)
+        turn.passed_on = True
         return FileSent(str(entry.message_id))
 
     async def _upload_limit(self, turn: _Turn) -> int | None:
@@ -3379,7 +3405,7 @@ class HermesHandler(AgentHandler):
         if missing is not None:
             # The turn before ended with a text nobody got, and Hermes runs the next one already.
             self._say(turn, _Said(missing, turn.owed))
-        turn.final_text = None
+        turn.final_text, turn.passed_on = None, False
         turn.withheld.clear()
         turn.sent.clear()
         turn.reply_text, turn.owed = "", 0
@@ -3408,6 +3434,7 @@ class HermesHandler(AgentHandler):
         turn = self._turns.get(thread_id)
         if turn is not None and not turn.dropped and not turn.waiting:
             turn.final_text = self._as_sent(text)
+            turn.passed_on = False
             turn.final_at = time.monotonic()
 
     def on_turn_ended(self, thread_id: UUID, *, failed: bool = False) -> None:

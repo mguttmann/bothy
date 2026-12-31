@@ -973,6 +973,34 @@ async def test_the_text_hermes_ends_its_turn_with_arrives_once(tmp_path: Path) -
             assert [m["content_md"] for m in r.fake.messages] == [wanted], way
 
 
+@pytest.mark.parametrize("way", ["never", "sent", "edited", "before", "failed"])
+async def test_a_final_text_hermes_never_sent_is_posted_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, way: str
+) -> None:
+    """The safety net of D-ADAPTER-INTERIM-3: a run never ends ``completed`` without the text
+    Hermes named, and never has it twice."""
+    final, other = "The build passed.", "The picture of the build."
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        events.on_turn_started(thread)
+        events.on_model_reply(thread, 0, final)
+        if way == "before":
+            assert await events.on_answer(thread, final, None)
+        events.on_final_text(thread, final)
+        events.on_turn_ended(thread)
+        if way in ("sent", "edited"):  # Hermes may change the text, or take a picture out of it
+            assert await events.on_answer(thread, final if way == "sent" else other, None)
+        return TurnOutcome.FAILED if way == "failed" else TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+        await r.until(lambda: r.finished(triggered.run_id))
+    wanted = {"edited": [other], "failed": []}.get(way, [final])
+    assert [m["content_md"] for m in r.fake.messages] == wanted
+    assert ("code=final_not_sent" in caplog.text) is (way == "never")
+
+
 async def test_a_withheld_final_text_is_posted_before_the_next_hermes_turn(tmp_path: Path) -> None:
     """Hermes runs a queued message in the same processing: the first turn's text is not lost, and
     the same words of the next turn are an answer of their own (D-ADAPTER-INTERIM-3)."""

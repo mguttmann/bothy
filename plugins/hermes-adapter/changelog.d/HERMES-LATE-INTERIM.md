@@ -8,6 +8,8 @@
   model adds nothing after it (an empty reply or only `NO_REPLY` or `[SILENT]`), says the same words
   again, or runs into the iteration limit. With streaming on it could be lost, and with streaming off
   it could carry a note about failed formatting (D-ADAPTER-INTERIM-3).
+- When a turn ends well and Hermes sent nothing for its final text, the adapter posts that text once and
+  logs `final_not_sent` (D-ADAPTER-INTERIM-3).
 - On a busy machine a text no longer arrives as a message because Hermes sends it before the adapter
   has heard of the reply; an answer to a follow-up no longer arrives twice for this reason.
 - In a run that a team member's request started, the model gets the rule for `bothy_message` as soon
