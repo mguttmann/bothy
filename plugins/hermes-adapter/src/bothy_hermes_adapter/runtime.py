@@ -421,6 +421,14 @@ class Runtime(Protocol):
         """
         ...
 
+    def silence_notice(self, text: str) -> bool:
+        """Tell whether a text is the notice Hermes sends in place of a model's silence.
+
+        Args:
+            text: The text Hermes sends.
+        """
+        ...
+
     def session_title(self, thread_id: UUID) -> str | None:
         """Return the title Hermes gave the thread's session, if any.
 

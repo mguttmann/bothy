@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -30,6 +31,7 @@ from fake_hermes_kit import (
     gateway_log,
     hermes_rig,
 )
+from followup_kit import QUESTION, REPLY, STREAMING, TODO, delivered, followup_profile
 from hermes_harness.fake_model import ScriptTurn
 
 pytestmark = pytest.mark.anyio
@@ -465,4 +467,73 @@ async def test_a_note_that_the_model_never_answered_comes_to_the_next_run(
                 assert _notes(rig) == left
         finally:
             cloud.stop()
+        assert _posted(rig) == []
+
+
+def _last(text: str, *calls: dict[str, Any]) -> ScriptTurn:
+    return ScriptTurn(text=(text,), tool_calls=calls, paced=True)
+
+
+EARLIER = "The build is OK so far. I'll now check the log."
+ASKED = ScriptTurn(tool_calls=(TODO,), hold="asked")
+NOTICE = "\u26a0\ufe0f The model returned only a silence marker"
+"""How Hermes' notice begins that replaces the silence on a message of a person."""
+# The replies of the turn with the note, and the messages that the person gets from it. Hermes
+# makes a text beside its task list the answer of the turn, but not one beside a cloud tool.
+QUIET: dict[str, tuple[list[ScriptTurn], list[str]]] = {
+    "no-reply": ([_last("NO_REPLY")], []),
+    "silent": ([_last("[SILENT]")], []),
+    "short": ([_last(EARLIER), _last("OK", TODO), _last("NO_REPLY")], [EARLIER, "OK"]),
+    "long": ([_last(REPLY, TODO), _last("NO_REPLY")], [REPLY]),
+    "answered": ([ASKED, _last(REPLY, _use("status")), _last("NO_REPLY")], [REPLY]),
+    "unanswered": ([ASKED, _last("NO_REPLY")], [NOTICE]),
+}
+
+
+# CA-T167
+@pytest.mark.parametrize("case", list(QUIET))
+@pytest.mark.parametrize("way", list(STREAMING))
+async def test_a_turn_with_the_note_that_ends_with_a_marker(
+    world: HermesWorld, way: str, case: str
+) -> None:
+    """Every answer arrives once, the silence never, and the end is told for good.
+
+    ``answered`` and ``unanswered``: a person writes into that turn. Only a person who got no
+    answer sees the notice of Hermes.
+    """
+    replies, expected = QUIET[case]
+    if case == "short" and way == "commentary":
+        expected = ["OK"]  # not streamed, Hermes marks the announcement as interim
+    order = [ScriptTurn(tool_calls=(_use("start", **ORDER),)), ScriptTurn(text=("Ordered.",))]
+    async with hermes_rig(
+        world,
+        [*order, *replies, _last("Later.")],
+        start=False,
+        tool_class="host",
+        billing_mode="personal",
+        profile=replace(followup_profile(way), **PERSONAL),
+    ) as rig:
+        cloud = _service(rig)
+        try:
+            await _start(rig, cloud)
+            one = await rig.fake.trigger("Have it reviewed.", session_mode="new")
+            await _until(rig, "the first answer", lambda: _texts(rig))
+            cloud.end(FIRST, report="# The finding")
+            if ASKED in replies:
+                await asyncio.to_thread(rig.model.wait_held, "asked")
+                message = await rig.fake.deliver_followup(one.run_id, QUESTION)
+                await _until(rig, "the steered follow-up", lambda: delivered(rig, message))
+                rig.model.release("asked")
+            await _until(rig, "the end of the run", lambda: rig.finished(one.run_id))
+            assert rig.fake.run_state(one.run_id).state == "completed", gateway_log(rig)
+            assert _notes(rig) == 1
+            got = [NOTICE if text.startswith(NOTICE) else text for text in _texts(rig)]
+            assert got == ["Ordered.", *expected], gateway_log(rig)
+            rig.model.raw.clear()
+            two = await rig.fake.trigger("Go on.", thread_id=one.thread_id, session_mode="new")
+            await _until(rig, "the end of the next run", lambda: rig.finished(two.run_id))
+        finally:
+            cloud.stop()
+        assert _notes(rig) == 0
+        assert _texts(rig)[-1] == "Later."
         assert _posted(rig) == []

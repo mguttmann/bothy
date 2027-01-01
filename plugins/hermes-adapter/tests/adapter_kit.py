@@ -61,6 +61,10 @@ async def answer_script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
     return TurnOutcome.COMPLETED
 
 
+SILENCE_NOTICE = "The model returned only a silence marker."
+"""What the fake Hermes sends in place of a silence marker on a message of a person."""
+
+
 def noted(text: str) -> str:
     """A person's follow-up as Hermes gets it: the text and the adapter's note (09 17.5)."""
     return f"{text}\n\n{FOLLOWUP_NOTE}"
@@ -229,6 +233,9 @@ class FakeRuntime:
 
     def visible_text(self, text: str) -> str | None:
         return self.clean(text)
+
+    def silence_notice(self, text: str) -> bool:
+        return text == SILENCE_NOTICE
 
     def session_title(self, thread_id: UUID) -> str | None:
         return self.titles.get(thread_id)

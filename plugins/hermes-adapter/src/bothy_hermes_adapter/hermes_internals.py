@@ -56,6 +56,7 @@ __all__ = [
     "fallbacks_used",
     "gateway_accepted",
     "is_public",
+    "is_silence_notice",
     "missing",
     "plugin_api_entries",
     "resolve",
@@ -209,6 +210,9 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     # What Hermes takes out of a final text before it sends it (D-ADAPTER-INTERIM-3).
     _i("gateway.response_filters:is_intentional_silence_response", required=False),
     _i("gateway.response_filters:strip_trailing_silence_marker", required=False),
+    # The notice Hermes sends instead of a silence marker on a message that needs a reply, in the
+    # language of the profile (D-FIX-CLOUD-RESULT-SPAM-13); without it that notice is posted.
+    _i("gateway.run_turn:_unexpected_silence_reply", required=False),
     # How Hermes shows a model reply (an answer to a follow-up, D-HAF-2); without them the handler
     # removes the usual thinking tags.
     _i("agent.agent_runtime_helpers:strip_think_blocks", required=False),
@@ -515,6 +519,17 @@ def without_silence_marker(text: str) -> str:
     if silent is not None and silent(text):
         return ""
     return text if strip is None else str(strip(text))
+
+
+def is_silence_notice(text: str) -> bool:
+    """Whether a text is the notice Hermes sends when the model returned only a silence marker.
+
+    Args:
+        text: The text Hermes sends; its runtime footer may stand behind the notice.
+    """
+    reply = resolve_optional("gateway.run_turn:_unexpected_silence_reply")
+    notice = "" if reply is None else str(reply()).strip()
+    return bool(notice) and text.strip().startswith(notice)
 
 
 def connect_missing(runner_type: Any, adapter: Any) -> list[str]:

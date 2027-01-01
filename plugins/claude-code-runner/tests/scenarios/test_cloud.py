@@ -1131,6 +1131,7 @@ def _settled(world: World) -> dict[str, bool]:
 async def test_an_end_the_session_knows_from_a_tool_does_not_wake_it_again(
     bg_world: World,
     cloud: FakeCloud,
+    logs: LogLines,
     monkeypatch: pytest.MonkeyPatch,
     count: int,
     tool: str,
@@ -1139,10 +1140,19 @@ async def test_an_end_the_session_knows_from_a_tool_does_not_wake_it_again(
     """Told in a turn that answered; the line never reached the session, which then went away."""
     world = bg_world
     watches = _watches(monkeypatch)
+    opened, started = asyncio.Event(), RunTurn._session_started
+
+    async def starts(turn: RunTurn, process: BgSession) -> None:
+        await started(turn, process)
+        opened.set()
+
+    monkeypatch.setattr(RunTurn, "_session_started", starts)
     await world.start(_config(world, cloud, **BACKGROUND))
     retire = world.gate("bg_retire_gate")
     run, session, gate = await _ordered(world, BACKGROUND, count, bg_retire_gate=str(retire))
     await world.until(lambda: len(_steps(world, run)) == count)
+    # Before that the runner writes no line, and it tries again only when the turn is over.
+    await world.until(opened.is_set)
     tried: list[bytes] = []
 
     async def lost(_: BgSession, data: bytes) -> bool:
@@ -1160,9 +1170,14 @@ async def test_an_end_the_session_knows_from_a_tool_does_not_wake_it_again(
     monkeypatch.undo()
     if count == 2:
         await world.until(lambda: _settled(world) == {ids[0]: True})
+        await world.until(lambda: "cloud_wait_without_session" in logs.text)
         await _quiet()
         assert world.state_of(run.run_id) == "running"
         assert len(launches(world)) == 1
+        record = json.loads((world.state / "turns" / f"{run.run_id}.json").read_text())
+        dropped = {json.loads(data)["uuid"] for data in tried}
+        # A next runner would resume the session with every input the record names.
+        assert not dropped & {given["uuid"] for given in record["inputs"]}
         cloud.end(ids[1])
     assert await world.ended(run.run_id) == "completed"
     assert len(launches(world)) == count

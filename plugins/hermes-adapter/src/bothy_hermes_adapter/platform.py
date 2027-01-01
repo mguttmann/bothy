@@ -1097,6 +1097,10 @@ class ServerPlatform(BasePlatformAdapter):
         """`Runtime.visible_text` with Hermes' own functions."""
         return _hi.visible_text(text)
 
+    def silence_notice(self, text: str) -> bool:
+        """`Runtime.silence_notice` with Hermes' own text."""
+        return _hi.is_silence_notice(text)
+
     def session_title(self, thread_id: uuid.UUID) -> str | None:
         """The title of the thread's session from Hermes's session store, if it has one."""
         session_id = self._sessions.get(thread_id)

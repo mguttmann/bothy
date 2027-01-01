@@ -365,8 +365,12 @@ class _Turn:
     # adapter started with a note of such ends (28 19.6).
     cloud_read: list[Mark] = field(default_factory=list)
     cloud_turns: set[UUID] = field(default_factory=set)
-    # Whether an end that Hermes was not told of waits for such a turn (28 19.6).
+    # Whether an end that Hermes was not told of waits for such a turn (28 19.6), and whether such
+    # a turn runs.
     cloud_due: bool = False
+    noting: bool = False
+    # Whether what a turn of the adapter left unsent is on its way (`_post_rest`).
+    resting: bool = False
     # Whether Hermes reported the adapter's last turn failed; the gateway calls it a success and
     # sends the error text as its answer.
     loop_failed: bool = False
@@ -1312,18 +1316,31 @@ class HermesHandler(AgentHandler):
             return None
         return await self.runtime.switch_session(request, "bind", turn.session_ref)
 
+    async def _post_rest(self, turn: _Turn, outcome: TurnOutcome) -> None:
+        """Every turn of the adapter ends with this: what it said and is not in the thread yet.
+
+        A held run stays open until it is done: the server refuses a message of an ended run.
+        """
+        good = outcome is TurnOutcome.COMPLETED
+        turn.resting = True
+        try:
+            if turn.live is not None:
+                turn.live.end(failed=not good)
+            await self._said_out(turn)
+            await self._flush_edits(turn, completed=good)
+            if good:
+                await self._unsent_final(turn)
+        finally:
+            turn.resting = False
+            turn.wake.set()
+
     async def _end_turn(self, turn: _Turn, outcome: TurnOutcome) -> None:
         handle = turn.handle
         if turn.dropped or handle.finished:
             return
         turn.own_turns -= 1
         self._own_turn_ended(turn)
-        if turn.live is not None:
-            turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
-        await self._said_out(turn)
-        await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
-        if outcome is TurnOutcome.COMPLETED:
-            await self._unsent_final(turn)
+        await self._post_rest(turn, outcome)
         await self._report_session(turn)
         if outcome is TurnOutcome.COMPLETED and turn.abort_reason is None:
             self._cloud_answered(turn)
@@ -1385,6 +1402,7 @@ class HermesHandler(AgentHandler):
             user_text=note,
             user_side=turn.built.user_side,
             context_taken=True,
+            person=turn.person,
         )
         turn.cloud_turns.add(request.message_id)
         turn.own_turns += 1
@@ -1394,9 +1412,11 @@ class HermesHandler(AgentHandler):
         turn.final_reply = False
         self._touch(turn)
         outcome = TurnOutcome.FAILED
+        turn.noting = True
         try:
             outcome = await self.runtime.start_turn(request)
         finally:
+            turn.noting = False
             turn.own_turns -= 1
             self._own_turn_ended(turn)
             self._touch(turn)
@@ -1404,10 +1424,7 @@ class HermesHandler(AgentHandler):
                 self.cloud.turn_over(turn.run_id)
         if _gone(turn):
             return
-        if turn.live is not None:
-            turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
-        await self._said_out(turn)
-        await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
+        await self._post_rest(turn, outcome)
         if outcome is TurnOutcome.COMPLETED:
             self._cloud_answered(turn)
         else:
@@ -1470,7 +1487,7 @@ class HermesHandler(AgentHandler):
         while not (turn.dropped or turn.abort_reason is not None or turn.failed_turn):
             open_work = await self._poll_work(turn)
             self._watch_session(turn)
-            idle = turn.own_turns == 0 and not turn.internal
+            idle = turn.own_turns == 0 and not turn.internal and not turn.resting
             if turn.seen_work and idle and turn.pending and not turn.failed_result:
                 # A follow-up the first turn did not take, or one written while the run holds
                 # work: a turn of its own, one after the other (17.12 point 5); never while a
@@ -1485,7 +1502,7 @@ class HermesHandler(AgentHandler):
             if turn.failed_result and idle:
                 if now - turn.last_busy >= settings.background_settle:
                     return
-            elif open_work or turn.own_turns > 0 or turn.internal:
+            elif open_work or turn.own_turns > 0 or turn.internal or turn.resting:
                 turn.last_busy = now
             elif not turn.seen_work or now - turn.last_busy >= settings.background_settle:
                 return
@@ -1929,12 +1946,7 @@ class HermesHandler(AgentHandler):
             self._touch(turn)
         if turn.dropped or turn.handle.finished:
             return
-        if turn.live is not None:
-            turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
-        await self._said_out(turn)
-        await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
-        if outcome is TurnOutcome.COMPLETED:
-            await self._unsent_final(turn)
+        await self._post_rest(turn, outcome)
         if outcome is TurnOutcome.COMPLETED:
             self._cloud_answered(turn)
             turn.read.add(message_id)
@@ -2786,7 +2798,22 @@ class HermesHandler(AgentHandler):
             with self._bound(turn):
                 turn.live.draft(text)
             return key
+        silent = turn.noting and turn.final_text == "" and self.runtime.silence_notice(text)
+        if silent and not await self._unanswered(turn):
+            # Hermes takes the note of an ended order for a person's message and replaces the
+            # model's silence. Silence answers a note, so the end is told (28 19.6).
+            _LOG.info("run %s: the turn about ended cloud orders stayed silent", turn.run_id)
+            self._results_answered(turn)
+            return str(uuid4())
         return await self._post_answer(turn, text, reply_to)
+
+    async def _unanswered(self, turn: _Turn) -> bool:
+        """Whether a person's follow-up waited at the last reply and got no message of the run."""
+        await self._said_out(turn)
+        return turn.owed > 0 and not any(
+            said.question == turn.owed and said.state is not OutboxState.FAILED
+            for said in turn.said
+        )
 
     async def _post_answer(self, turn: _Turn, text: str, reply_to: str | None) -> str | None:
         """Post one answer of Hermes; returns its key, ``None`` when nothing was stored.

@@ -405,6 +405,45 @@ async def test_without_a_session_only_an_end_it_was_not_told_itself_keeps_its_li
     assert len(await _owed(room)) == 1  # no turn answered it
 
 
+# CA-T166
+async def test_without_a_session_an_end_after_the_one_it_was_told_keeps_its_line(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run=str(RUN), key="k", **ORDER)
+    order = str(cloud.orders[0]["order"])
+    cloud.end(order)
+    await room.watch.look()
+    _asks(room, cloud, "list", order)
+    cloud.op_send(order=order, run=str(RUN), key="m", text="Fix it.")
+    cloud.end(order, "Fixed.", ended_at=1.0)
+    await room.watch.look()
+    [(_, old), (_, new)] = room.lines
+    assert old != new
+    assert room.watch.stale_lines() == [old]
+    assert room.watch.holds(None)
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+
+
+# CA-T166
+async def test_without_a_session_the_mark_of_another_run_stays_as_it_is(
+    cloud: FakeCloud, short_dir: Path
+) -> None:
+    """Its line went to that run; the next look tells this one anew."""
+    room = Room(cloud, short_dir / "s")
+    assert await room.watch.start(adopt=False)
+    cloud.op_start_agent(run="earlier", key="k", **ORDER)
+    order = str(cloud.orders[0]["order"])
+    cloud.end(order)
+    mark = room.desk.book(THREAD).mark(cloud.orders[0])
+    mark.run, mark.line = "earlier", "line-1"
+    _asks(room, cloud, "list", order)
+    assert room.watch.stale_lines() == []
+    assert (mark.run, mark.line, mark.taken, mark.done) == ("earlier", "line-1", False, False)
+    await room.watch.finish(completed=False, stop_reason=None, kept=False)
+
+
 # CA-T163
 @pytest.mark.parametrize("end", ["completed", "answered", "failed"])
 async def test_the_next_run_gets_what_nobody_was_told_in_one_note(

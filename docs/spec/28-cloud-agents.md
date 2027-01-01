@@ -700,6 +700,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T163 | An end that no run was told of; a next run that completes, fails, may not use the tool or never takes the turn; a restart in between | one note with ID, title and outcome and without the report; not again; again; none, still owed; still owed; no message in the thread in any case (19.2, 19.6) |
 | CA-T164 | A Hermes run that answered while its orders are open: one end, two at once, one after the other, one that a tool told, a stop, a silent service, a follow-up at the same time, a turn that fails | the run stays open; one turn per look with every end in it; none for one that was told; the stop cancels the orders; the hold ends after its limit; the follow-up and the end are answered once each; what failed is owed (19.6) |
 | CA-T165 | A model request that fails for good (`429`, `400`) in the turn with the note, in the held run or at the start of the next run; then a later end, a follow-up or nothing | the error text of Hermes once in the thread; no second turn for the same end; a later end starts a turn whose note names both; an answer to the follow-up settles nothing; the next run gets the note, the one after it does not (19.6) |
+| CA-T167 | A Hermes turn with the note that ends with `NO_REPLY` or `[SILENT]`: alone, after a short or a long text beside a tool call, after a person wrote into it and got an answer or none; a later turn of the run that is refused; a last text whose send is slow, with an order that ended before the run was held; streamed as draft or edit, and not streamed | nothing in the thread, or each text once; the warning of Hermes only for the person without an answer; no run is told of the end again (19.6) |
 
 ## 14. Tickets
 
@@ -1363,7 +1364,8 @@ the Bothy server for the run itself (20.3).
 - **Settled.** An end is told to a run by its line, by the note below, or by any answer of the tool that
   shows the order as ended: `list`, `status` and `result`. An end that such an answer or the note
   told is settled for good when a turn of that run ended normally afterwards and the server took its
-  answer; what becomes of the run later changes nothing. An end that only its line told, or that a
+  answer; what becomes of the run later changes nothing. A turn of Hermes that the note started also
+  settles it by silence (19.6). An end that only its line told, or that a
   subagent alone read, is settled when that very run completed. Everything else, such as an end told
   in a turn that was cut before any answer, is still owed. An order that ends again after a new message
   is a new end. `fetched` of the service settles nothing, because it does not say who read. What an
@@ -1498,6 +1500,11 @@ this section.
   again. It starts no further turn of this run by itself. The note about a later end names it too, or
   else the next run gets it. A turn that the gateway itself reports as failed makes the run fail, as
   a turn for a follow-up does.
+- **Silence.** The model may answer the note with a silence marker (`NO_REPLY`, `[SILENT]`). Then
+  nothing appears in the chat, also not the warning that Hermes sends in place of the marker, and the
+  end is settled. Only a person who wrote into this turn and got no answer sees that warning. Every
+  other text of the turn is posted by the rules of all turns (09 17.3)
+  ([D-FIX-CLOUD-RESULT-SPAM-13](../decisions.d/FIX-CLOUD-RESULT-SPAM.md)).
 - **Note to the next run.** What is owed when the run is gone, after a failure or a restart of the
   gateway, is in the note at the start of the next run of the thread that may call the tools. The
   chat gets no message. The end starts no new run: see "Open" in

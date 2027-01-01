@@ -344,3 +344,20 @@ def test_hermes_is_imported_only_for_the_type_checker_and_declared() -> None:
         # `from tools import slash_confirm` names the module tools.slash_confirm.
         normal = {"tools.slash_confirm" if t == "tools:slash_confirm" else t for t in typed}
         assert normal <= declared, (path.name, sorted(normal - declared))
+
+
+def test_only_the_notice_of_hermes_is_its_notice_about_a_silence_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its own text in the language of the profile, also with the runtime footer behind it."""
+    notice = "Only a silence marker came back."
+    _module(monkeypatch, "gateway")
+    run_turn = _module(monkeypatch, "gateway.run_turn", _unexpected_silence_reply=lambda: notice)
+    assert hi.is_silence_notice(notice)
+    assert hi.is_silence_notice(f"{notice}\n\nmodel-1 | 12%")
+    for other in ("HTTP 429", "NO_REPLY", f"Hermes says: {notice}", ""):
+        assert not hi.is_silence_notice(other)
+    run_turn._unexpected_silence_reply = lambda: ""  # type: ignore[attr-defined]
+    assert not hi.is_silence_notice("An answer.")
+    del run_turn._unexpected_silence_reply  # type: ignore[attr-defined]
+    assert not hi.is_silence_notice(notice)

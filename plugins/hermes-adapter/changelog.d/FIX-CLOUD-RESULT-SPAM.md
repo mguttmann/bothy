@@ -8,3 +8,7 @@
 - No message about an ended cloud order appears in the chat any more. An end that the agent saw with
   `bothy_cloud_status` counts as told, and what ended while no run was open is told to the agent at the
   start of the next run. That holds also when the model could not answer, for example at a usage limit.
+- When the agent has nothing to say about the end of a cloud order, the chat stays empty: the warning of
+  Hermes about "only a silence marker" no longer appears there, and the end counts as told.
+- A run no longer ends while the last answer of a turn about an ended cloud order is still being sent;
+  the server refused that answer before.
