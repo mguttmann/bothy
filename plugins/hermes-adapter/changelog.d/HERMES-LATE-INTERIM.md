@@ -7,8 +7,10 @@
 - An answer the agent writes beside a tool call such as its task list arrives, exactly once, when the
   model adds nothing after it (an empty reply or only `NO_REPLY` or `[SILENT]`), says the same words
   again, or runs into the iteration limit. With streaming on it could be lost, and with streaming off
-  it could carry a note about failed formatting (D-ADAPTER-INTERIM-3). This also holds for a short
-  answer whose words are part of an earlier one, and for a person who writes again meanwhile.
+  it could carry a note about failed formatting (D-ADAPTER-INTERIM-3). This also holds for a very
+  short answer, with a file or a footer behind it, and for a person who writes again meanwhile.
+- An answer no longer arrives twice when the server takes a few seconds for it, nor with a copy "Response
+  formatting failed" when the server is away for a moment (D-ADAPTER-INTERIM-3).
 - When a turn ends well and Hermes sent nothing for its final text, the adapter posts that text once and
   logs `final_not_sent` (D-ADAPTER-INTERIM-3).
 - On a busy machine a text no longer arrives as a message because Hermes sends it before the adapter
