@@ -1901,7 +1901,10 @@ acknowledges such an answer like every other follow-up: `delivered` when it hand
 the runtime, `absorbed` once the runtime took it. An answer it did not hand over stays `queued`
 and falls under the table above. Without the acknowledgement the end of the run would defer an
 answer the turn took already and start a follow-on run with the same text (addendum of
-2026-11-11, AUD-plugin-hermes-adapter-01).
+2026-11-11, AUD-plugin-hermes-adapter-01). For the same reason an `absorbed` goes out before the
+end: while the server did not answer its patch, the adapter sends that patch again in front of
+every try of `run.finish` and keeps the run until then. A patch the server refuses never holds the
+end, and neither does any other unsent change of the live box (D-HAF-13).
 
 Control commands (section 10.1) are never follow-ups.
 

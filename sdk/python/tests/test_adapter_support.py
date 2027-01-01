@@ -618,6 +618,32 @@ async def test_an_end_not_stored_after_a_cancellation_goes_out_again(
     assert fake.run_state(run_id).state_reason == reason
 
 
+@pytest.mark.parametrize("by", ["stop of the adapter", "person"])
+async def test_an_unsent_absorbed_never_holds_a_stop(fake: FakeServer, by: str) -> None:
+    """The end waits for the patch, a shutdown does not (D-HAF-13)."""
+
+    class Absorbs(RecordingHandler):
+        async def execute(self, inv: Invocation, run: RunHandle) -> None:
+            await super().execute(inv, run)
+            run.patch.followup_absorbed(await fake.deliver_followup(run.run_id))
+            if by == "person":
+                await asyncio.Event().wait()
+
+    # The server is away for the patch alone: nothing else holds the end.
+    fake.inject("patchRun", Fault.proxy_error(503), times=10_000)
+    handler = Absorbs()
+    adapter = _adapter(fake, handler, f"absorbed-{by[:4]}")
+    async with _running(fake, adapter):
+        run_id = (await fake.trigger()).run_id
+        await _until(fake, lambda: handler.count("execute") == 1)
+        if by == "person":
+            await fake.cancel(run_id)
+        await _until(fake, lambda: adapter._runs[run_id].handle.finish_pending)
+        assert fake.run_state(run_id).state == "running"
+        assert run_id in adapter._runs
+    assert not [r for r in fake.requests if r.operation_id == "finishRun"]
+
+
 @pytest.mark.parametrize("cancel", [False, True])
 async def test_a_refused_answer_wakes_a_handler_that_waits_for_the_end_of_the_run(
     fake: FakeServer, cancel: bool

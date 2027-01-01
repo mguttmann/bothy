@@ -464,6 +464,14 @@ class RunPatcher:
         """
         self._followup(message_id, "absorbed")
 
+    @property
+    def absorbed_unsent(self) -> bool:
+        """Whether an ``absorbed`` still waits to be sent (D-HAF-13)."""
+        return any(
+            path.startswith("/followups/") and value == "absorbed"
+            for path, (_, value) in self._pending.items()
+        )
+
     # ---- sending -------------------------------------------------------------------------
 
     def use_gateway(self, gateway: Any) -> None:
@@ -719,8 +727,9 @@ class RunHandle:
     def finish_pending(self) -> bool:
         """Whether `finish` was called and the server did not store the end.
 
-        No answer arrived, or it answered ``5xx``, ``401`` or ``429``: the run is still running
-        on the server. The adapter keeps the run and sends the end again (`retry_finish`).
+        No answer arrived, or it answered ``5xx``, ``401`` or ``429``, to the end or to the
+        ``absorbed`` of a follow-up in front of it: the run is still running on the server. The
+        adapter keeps the run and sends the end again (`retry_finish`).
         """
         return self._end is not None and not self.finished
 
@@ -898,6 +907,12 @@ class RunHandle:
         The end is decided once the pending patches are out (`effective_end`), so a refusal of the
         run's token by the last of them counts too.
 
+        Losing the last live-box update is acceptable, losing the end is not. Only the
+        ``absorbed`` of a follow-up goes first: without it the server would answer the follow-up
+        again in a follow-on run. While it is unsent because the server did not answer
+        (`end_not_stored`), the end is not sent and stays pending; a refused patch never holds it
+        (D-HAF-13).
+
         Args:
             state: ``completed``, ``failed`` or ``cancelled``.
             reason: The reason code (for example ``runtime_error``).
@@ -912,14 +927,23 @@ class RunHandle:
         if self.finished:
             return
         self.finished = True
-        if self._end is None:
-            if self._patch is not None:
-                # Losing the last live-box update is acceptable, losing the end is not.
-                with contextlib.suppress(ProblemError, httpx.TransportError):
-                    await self._patch.flush()
-                await self._patch.aclose()
+        patch = self._patch
+        if self._end is None or (patch is not None and patch.absorbed_unsent):
+            unsent: Exception | None = None
+            if patch is not None:
+                try:
+                    await patch.flush()
+                except (ProblemError, httpx.TransportError) as exc:
+                    if patch.absorbed_unsent and end_not_stored(exc):
+                        unsent = exc
+                await patch.aclose()
+            if self._end is not None:
+                state, reason, summary, metrics, costs = self._end
             state, reason = self.effective_end(state, reason)
             self._end = (state, reason, summary, metrics, tuple(costs))
+            if unsent is not None:
+                self.finished = False
+                raise unsent
         state, reason, summary, metrics, costs = self._end
         try:
             await self._send_finish(state, reason, summary, metrics, costs)

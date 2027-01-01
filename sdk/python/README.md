@@ -142,7 +142,9 @@ The end of a run: `RunHandle.finish` counts as done once the server
 answered. When `finishRun` gets no answer, or a `5xx`, `401` or `429`, after the retries of the
 client, the server still holds the run as running: `finish` raises, `finished` stays `False` and
 `finish_pending` is `True`. The first end asked for stays the run's end, so a later `finish` sends
-that end again, whatever it asks for (`retry_finish` sends it again). The `Adapter` keeps such a
+that end again, whatever it asks for (`retry_finish` sends it again). The `absorbed` of a follow-up
+that got no answer, a `5xx` or a `429` holds the end in the same way: each try sends its patch first,
+and the end goes out once the server took or refused it (D-HAF-13). The `Adapter` keeps such a
 run in `active_runs` of its heartbeat, so the server does not end it as `interrupted` (09 5.5),
 and sends the end again with waits that double from `sync.reconnect_backoff_base` up to
 `sync.reconnect_backoff_cap`, until the server stores or refuses it. A run of an adapter that

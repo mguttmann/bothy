@@ -1476,13 +1476,13 @@ class HermesHandler(AgentHandler):
         elif self.cloud is not None and read:
             self.cloud.answered(turn.thread_id, read)
 
-    @staticmethod
-    def _absorb(turn: _Turn) -> None:
+    def _absorb(self, turn: _Turn) -> None:
         """Report the answered follow-ups ``absorbed``; a repeat changes nothing (D-HAF-11).
 
         The one place that does. A follow-up is answered when the turn that read it ended well. It
-        is reported only while no turn works and every answer is on the server: else the answer
-        could still be lost, and the server starts no run for an absorbed one.
+        is reported only while no turn works and every answer is on the server, also one Hermes
+        named and has not begun to send: else the answer could still be lost, and the server
+        starts no run for an absorbed one.
         """
         on_their_way = any(
             (said.sending is not None and not said.sending.done())
@@ -1490,6 +1490,8 @@ class HermesHandler(AgentHandler):
             for said in turn.said
         )
         if turn.own_turns or turn.internal or turn.resting or on_their_way:
+            return
+        if self._missing_final(turn, unsent=True) is not None:
             return
         for message_id in turn.steered:
             if message_id in turn.done:

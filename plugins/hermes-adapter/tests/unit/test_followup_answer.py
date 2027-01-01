@@ -1093,7 +1093,7 @@ async def test_a_turn_hermes_begins_before_the_first_answer_is_posted_is_of_the_
 async def test_a_followup_is_absorbed_when_the_server_has_its_answer(tmp_path: Path) -> None:
     gate, held = asyncio.Event(), HoldGate()
     rt = FakeRuntime(script=_writes_first(gate), reads=False)
-    async with rig(tmp_path, runtime=rt, **KEPT) as r:
+    async with rig(tmp_path, runtime=rt, **{**KEPT, "background_settle": 1.5}) as r:
         triggered = await r.fake.trigger()
         run, thread = triggered.run_id, triggered.thread_id
         await r.until(lambda: rt.turns, "the first turn")
@@ -1105,7 +1105,11 @@ async def test_a_followup_is_absorbed_when_the_server_has_its_answer(tmp_path: P
         r.handler.on_turn_started(thread)
         r.handler.on_text_read(thread, rt.steered[0][1])
         r.handler.on_model_reply(thread, 0, REPLY)
+        r.handler.on_final_text(thread, REPLY)
         r.handler.on_turn_ended(thread)
+        for _ in range(10):  # the run looks several times before Hermes begins to send
+            await asyncio.sleep(0.02)
+        assert r.fake.followup_state(run, followup) == "delivered"
         sent = asyncio.ensure_future(r.handler.on_answer(thread, REPLY, None))
         await r.until(held.reached.is_set, "the answer on its way")
         for _ in range(40):
