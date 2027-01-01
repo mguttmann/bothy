@@ -251,6 +251,9 @@ TOOL_UNANSWERED: Final = (
 """The message of a tool call refused because a person waits for an answer (09 17.5, D-HAF-6)."""
 _MAX_REFUSED: Final = 3
 """Model replies whose tool calls are refused for one follow-up; then the gate opens."""
+_MAX_RETRY_PAUSE: Final = 30.0
+"""The longest pause in seconds between two tries of an answer at the end of a run."""
+_FORBIDDEN: Final = 403
 _POST_SECONDS: Final = 10.0
 """The longest wait of a tool call for the messages that are on their way to the server."""
 MESSAGE_SENT: Final = (
@@ -320,7 +323,8 @@ class _Said:
     once the server has the text. ``state`` is the outbox's: ``None`` before the first attempt
     ended, ``pending`` while nobody knows whether the server has it. ``client_msg_id`` stays, so
     another attempt is never another message; ``key`` is the name Hermes edits an answer under,
-    ``code`` the problem code of a refused one.
+    ``code`` the problem code of a refused one. ``barred`` tells that the server said no to the
+    last attempt (403) and the outbox keeps the text all the same: no run waits for it.
     ``late`` tells that Hermes had named the turn's final text before, ``past`` that it was still
     on its way when a later Hermes turn began, whose answers it does not cover.
     """
@@ -337,6 +341,12 @@ class _Said:
     code: str | None = None
     sending: asyncio.Task[Any] | None = None
     past: bool = False
+    barred: bool = False
+
+    @property
+    def aside(self) -> bool:
+        """Whether it is only a ``bothy_message``: the model heard what became of it."""
+        return self.tool and not self.answer
 
 
 @dataclass
@@ -2124,9 +2134,10 @@ class HermesHandler(AgentHandler):
         self._notices.discard(turn.run_id)
         self._cloud_runs.discard(turn.run_id)
         lost = [said for said in turn.said if said.state is not OutboxState.SENT]
-        if any(said.state is OutboxState.FAILED or turn.handle.finished for said in lost):
+        missed = [said for said in lost if not said.aside]
+        if any(said.state is OutboxState.FAILED or turn.handle.finished for said in missed):
             # Else the adapter stops, and the outbox keeps the answer for its next start.
-            code = next((said.code for said in lost if said.code), "not_sent")
+            code = next((said.code for said in missed if said.code), "not_sent")
             _LOG.warning("run %s: the person did not get an answer code=%s", turn.run_id, code)
         if self.cloud is not None:
             end = turn.handle.decided_end
@@ -3018,6 +3029,7 @@ class HermesHandler(AgentHandler):
                 self._settled(turn, said, state)
                 return
             text = _MENTION.sub("", said.text)
+            said.barred = False
             try:
                 if state is None:
                     await self.store.put_answer(turn.thread_id, said.text)
@@ -3028,6 +3040,9 @@ class HermesHandler(AgentHandler):
                             turn.thread_id, text, client_msg_id=said.client_msg_id
                         )
                     said.code = entry.problem_code
+                if entry.problem is not None:
+                    said.code = entry.problem.code
+                    said.barred = entry.problem.status == _FORBIDDEN
                 state = entry.state
             except Exception as exc:  # only what the outbox did not store may be said again
                 _LOG.warning("run %s: message not sent: %s", turn.run_id, type(exc).__name__)
@@ -3061,6 +3076,12 @@ class HermesHandler(AgentHandler):
         """
         said.state = state or OutboxState.FAILED
         if state is OutboxState.SENT:
+            # The person has the text now, so an earlier refusal of the same one is no loss.
+            turn.said = [
+                s
+                for s in turn.said
+                if s.state is not OutboxState.FAILED or not _same(s.text, said.text)
+            ]
             if said.settles:
                 turn.answered = max(turn.answered, said.question)
             self._results_answered(turn)
@@ -3071,14 +3092,19 @@ class HermesHandler(AgentHandler):
         Args:
             turn: The run's turn.
             last: The run ends now, and the server refuses a message of an ended run: one it did
-                not take yet is tried again until it takes or refuses it, or the run is over.
+                not take yet is tried again, more and more rarely, until it takes or refuses it,
+                or the run is over.
 
         Returns:
-            Whether the server has every message that was tried again.
+            Whether the server has every answer that was tried again.
         """
         tried: list[_Said] = []
+        clock, tick = turn.handle.client.clock, self.settings.background_poll_interval
+        pause, due = tick, clock.monotonic()
         while True:
-            pending = [s for s in turn.said if last and s.state is OutboxState.PENDING]
+            pending = []
+            if last and clock.monotonic() >= due:
+                pending = [s for s in turn.said if s.state is OutboxState.PENDING]
             tried += [s for s in pending if s not in tried]
             for said in pending:
                 self._say(turn, said)
@@ -3087,11 +3113,14 @@ class HermesHandler(AgentHandler):
             }
             if sending:
                 await asyncio.wait(sending)
-            left = last and any(s.state is OutboxState.PENDING for s in turn.said)
+            left = last and any(s.state is OutboxState.PENDING and not s.barred for s in turn.said)
             over = turn.handle.finished or self._active(turn.thread_id) is not turn
             if over or not left:
-                return all(s.state is OutboxState.SENT for s in tried)
-            await turn.handle.client.clock.sleep(self.settings.background_poll_interval)
+                return all(s.state is OutboxState.SENT or s.aside for s in tried)
+            if pending:
+                due = clock.monotonic() + pause
+                pause = min(2 * pause, max(tick, _MAX_RETRY_PAUSE))
+            await clock.sleep(tick)  # a stop is seen after one tick, however long the pause
 
     def _as_sent(self, text: str) -> str:
         """A text of Hermes in the form of the adapter's own ones, to compare it with them.

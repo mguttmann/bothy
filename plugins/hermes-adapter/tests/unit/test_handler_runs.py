@@ -22,6 +22,7 @@ from bothy_sdk.ids import uuid7
 from bothy_sdk.inbox import EntryState
 from bothy_sdk.sources import Envelope
 from bothy_sdk.testing import fingerprint
+from bothy_sdk.testing._patience import eventually
 from bothy_sdk.testing.doubles import KEEP
 from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage, FakeServer
 from bothy_sdk.testing.faults import Fault, HoldGate
@@ -1193,10 +1194,167 @@ async def test_an_answer_the_server_refuses_in_the_end_makes_the_run_fail(tmp_pa
             await r.until(lambda: not r.handler.open_runs())
         assert r.fake.run_state(triggered.run_id).state == "failed"
         assert not [m for m in r.fake.messages if m.get("run_id")]
-    warned = [line for line in logs.text().splitlines() if "did not get an answer" in line]
-    assert warned == [
+    assert _warned(logs) == [
         f"run {triggered.run_id}: the person did not get an answer code=validation_failed"
     ]
+
+
+def _warned(logs: Any) -> list[str]:
+    return [line for line in logs.text().splitlines() if "did not get an answer" in line]
+
+
+@pytest.mark.parametrize("answers", [1, 2])
+@pytest.mark.parametrize("code", ["forbidden", "feature_disabled"])
+async def test_a_server_that_says_no_ends_the_run_at_once(
+    tmp_path: Path, code: str, answers: int
+) -> None:
+    """The outbox keeps the entry after a 403, but nobody waits for the server to change that."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        for n in range(answers):
+            rt.events.on_turn_started(turn.thread_id)
+            rt.events.on_model_reply(turn.thread_id, 0, f"Answer {n}.")
+            await rt.events.on_answer(turn.thread_id, f"Answer {n}.", None)
+            rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        r.fake.inject("createMessage", Fault.problem(code), times=10_000)
+        with captured_logs() as logs:
+            before = r.fake.clock.monotonic()
+            triggered = await r.fake.trigger("Hello @Lotse, fix it")
+            await r.until(lambda: r.finished(triggered.run_id))
+            assert r.fake.clock.monotonic() - before < 5
+            await r.until(lambda: not r.handler.open_runs())
+        assert r.fake.run_state(triggered.run_id).state == "failed"
+    assert _warned(logs) == [
+        f"run {triggered.run_id}: the person did not get an answer code={code}"
+    ]
+
+
+@pytest.mark.parametrize("first", ["unauthenticated", "disconnect", "forbidden"])
+async def test_the_run_waits_for_a_server_that_did_not_say_no(tmp_path: Path, first: str) -> None:
+    """Also when the server is away now and said no only before that."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        if first != "forbidden":
+            return await _done(turn, rt)
+        rt.events.on_turn_started(turn.thread_id)
+        rt.events.on_model_reply(turn.thread_id, 1, "")
+        await rt.events.on_message(turn.thread_id, "Done.")
+        rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    no_login = first == "unauthenticated"
+    away = Fault.problem(first) if no_login else Fault.disconnect()
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        if first == "forbidden":
+            r.fake.inject("createMessage", Fault.problem("forbidden"))
+        r.fake.inject("createMessage", away, times=10_000)
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        await r.until(lambda: r.requests("createMessage"))
+        back = r.fake.clock.monotonic() + 20
+        await r.until(lambda: r.fake.clock.monotonic() >= back)
+        assert r.fake.run_state(triggered.run_id).state == "running"
+        r.fake._faults.clear()
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert r.fake.run_state(triggered.run_id).state == "completed"
+        assert [m["content_md"] for m in r.fake.messages if m.get("run_id")] == ["Done."]
+
+
+@pytest.mark.parametrize("end", ["back", "gateway", "person"])
+async def test_the_tries_get_rarer_while_the_server_is_away(tmp_path: Path, end: str) -> None:
+    """Up to one in about 30 s; a stop does not wait for the next one."""
+    async with rig(tmp_path, runtime=FakeRuntime(script=_done)) as r:
+        now, attempts = r.fake.clock.monotonic, r.fake.sdk_settings.retry_max_attempts
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        await _away(r)
+        # The wait in a task that no stop cancels, as after a card: it has to end by itself.
+        turn = r.handler._turns[triggered.thread_id]
+        wait = asyncio.ensure_future(r.handler._said_out(turn, last=True))
+
+        async def tries(seconds: float) -> float:
+            sent, until = len(r.requests("createMessage")), now() + seconds
+            await eventually(lambda: now() >= until, "time", step=lambda: r.fake.pass_time(0.5))
+            return (len(r.requests("createMessage")) - sent) / attempts
+
+        assert await tries(10) >= 2  # soon after a short outage
+        await tries(60)
+        assert 3 <= await tries(150) <= 15  # of both waits and the outbox itself
+        before = now()
+        if end == "back":
+            r.fake._faults.clear()
+            await r.until(lambda: r.finished(triggered.run_id))
+            assert now() - before < 32
+            assert r.fake.run_state(triggered.run_id).state == "completed"
+        elif end == "person":
+            await r.fake.cancel(triggered.run_id)
+            await r.until(lambda: r.finished(triggered.run_id))
+            await r.until(wait.done, "the end of the wait")
+            assert now() - before < 4
+            assert not wait.result()
+        else:
+            await r.loop.stop()
+            await r.until(lambda: not r.handler.open_runs(), "the end of the work")
+            assert now() - before < 2
+        wait.cancel()
+
+
+@pytest.mark.parametrize("when", ["at once", "in the wait"])
+async def test_a_refused_message_of_the_tool_is_no_missing_answer(
+    tmp_path: Path, when: str
+) -> None:
+    """The model heard of it and answered; the final answer arrived."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        rt.events.on_turn_started(turn.thread_id)
+        rt.events.on_model_reply(turn.thread_id, 1, "")
+        await rt.events.on_message(turn.thread_id, "I look into it.")
+        rt.events.on_model_reply(turn.thread_id, 0, "Done.")
+        await rt.events.on_answer(turn.thread_id, "Done.", None)
+        rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        with captured_logs() as logs:
+            if when == "at once":
+                r.fake.inject("createMessage", Fault.problem("validation_failed"))
+            triggered = await r.fake.trigger("Hello @Lotse, fix it")
+            if when == "in the wait":
+                await _away(r)
+                r.fake._faults.clear()
+                r.fake.inject("createMessage", Fault.problem("validation_failed"))
+            await r.until(lambda: r.finished(triggered.run_id))
+            await r.until(lambda: not r.handler.open_runs())
+        assert r.fake.run_state(triggered.run_id).state == "completed"
+        assert [m["content_md"] for m in r.fake.messages if m.get("run_id")] == ["Done."]
+    assert not _warned(logs)
+
+
+@pytest.mark.parametrize("queued", [False, True], ids=["alone", "silent-next-turn"])
+@pytest.mark.parametrize("again", [False, True], ids=["refused", "sent-again"])
+async def test_the_warning_of_a_refused_answer(tmp_path: Path, again: bool, queued: bool) -> None:
+    """It survives a silent Hermes turn, and does not come when the same text arrived later."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        rt.events.on_turn_started(turn.thread_id)
+        rt.events.on_model_reply(turn.thread_id, 0, "Done.")
+        assert await rt.events.on_answer(turn.thread_id, "Done.", None) is None
+        if again:
+            assert await rt.events.on_answer(turn.thread_id, "Done.", None)
+        rt.events.on_turn_ended(turn.thread_id)
+        if queued:
+            rt.events.on_turn_started(turn.thread_id)
+            rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        r.fake.inject("createMessage", Fault.problem("validation_failed"))
+        with captured_logs() as logs:
+            triggered = await r.fake.trigger("Hello @Lotse, fix it")
+            await r.until(lambda: r.finished(triggered.run_id))
+            await r.until(lambda: not r.handler.open_runs())
+    assert len(_warned(logs)) == (not again)
 
 
 async def test_a_withheld_final_text_is_posted_before_the_next_hermes_turn(tmp_path: Path) -> None:

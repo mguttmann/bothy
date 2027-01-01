@@ -619,8 +619,11 @@ async def test_the_run_ends_after_the_text_that_the_adapter_posts_for_the_turn(
 
 
 # CA-T167
+@pytest.mark.parametrize(
+    ("code", "state"), [("validation_failed", "completed"), ("forbidden", "failed")]
+)
 async def test_an_end_whose_answer_the_server_refused_is_told_again(
-    tmp_path: Path, service: FakeCloud
+    tmp_path: Path, service: FakeCloud, code: str, state: str
 ) -> None:
     runs = _Runs(service)
     runs.steps = [("start", ORDER)]
@@ -629,11 +632,11 @@ async def test_an_end_whose_answer_the_server_refused_is_told_again(
         triggered = await r.fake.trigger()
         await r.until(lambda: _answers(r) == ["Done."])
         await r.until(lambda: (t := r.handler._turns.get(triggered.thread_id)) and t.seen_work)
-        r.fake.inject("createMessage", Fault.problem("validation_failed"))
+        r.fake.inject("createMessage", Fault.problem(code), times=1 if state == "completed" else 99)
         service.end(str(service.orders[0]["order"]))
         await r.until(lambda: r.finished(triggered.run_id))
         await r.until(lambda: not r.handler.open_runs())
-        assert r.fake.run_state(triggered.run_id).state == "completed"
+        assert r.fake.run_state(triggered.run_id).state == state
         assert len(r.fake.messages) == 1
         assert await _owed(r, triggered.thread_id) == 1
 

@@ -428,6 +428,26 @@ async def test_transient_failure_stays_pending(answer: int | str) -> None:
     assert server.keys(str(THREAD_A)) == [entry.key] * (attempts + 1)
 
 
+@pytest.mark.parametrize("status", [401, 403, 503])
+async def test_a_pending_entry_names_the_refusal_that_keeps_it(status: int) -> None:
+    """Also one behind it in the thread, and only the refusal of this attempt."""
+    server = _Server()
+    server.answers[str(THREAD_A)] = [status, status, "network"]
+    async with _client(server) as client:
+        outbox = Outbox(client)
+        first = await outbox.send_message(THREAD_A, "first")
+        second = await outbox.send_message(THREAD_A, "second")
+        again = await outbox.send_message(THREAD_A, "second", client_msg_id=UUID(second.key))
+    for entry in (first, second):
+        assert entry.state is OutboxState.PENDING
+        assert entry.problem is not None
+        assert entry.problem.status == status
+        assert entry.problem_code is None
+    assert again.state is OutboxState.PENDING
+    assert again.problem is None
+    assert server.keys(str(THREAD_A)) == [first.key] * 3
+
+
 # Restart ---------------------------------------------------------------------------------------
 
 

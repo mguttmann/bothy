@@ -123,9 +123,10 @@ class OutboxEntry:
         created: The message a reply created, on the entry `send_message` returns after a
             successful send (its ``id``, ``version`` and ``components`` serve a later
             ``updateMessage`` or ``updateComponent``); not stored, ``None`` otherwise.
-        problem: The refusal of the server on the entry a send returns after it failed now
-            (its ``reason`` and ``errors`` let a caller decide on a fallback); not stored,
-            ``None`` otherwise.
+        problem: The problem the server answered now, on the entry a send returns: the refusal
+            of a failed entry (its ``reason`` and ``errors`` let a caller decide on a fallback),
+            or what keeps a pending one, also when an earlier entry of the thread got it; not
+            stored, ``None`` otherwise (for a pending entry: no answer came).
         created_at: When the entry was stored, in seconds since the epoch (wall time of the
             outbox's clock); its age decides `EXPIRED`. ``None`` never expires.
     """
@@ -540,8 +541,9 @@ class Outbox:
         Returns:
             The entry after the send attempt: ``sent`` (with `OutboxEntry.created`),
             ``failed`` (with `OutboxEntry.problem` when the server refused it now) or
-            ``pending`` (stored; it goes out later with the same ``client_msg_id``). Once the
-            entry is stored, no error is raised.
+            ``pending`` (stored; it goes out later with the same ``client_msg_id``; with
+            `OutboxEntry.problem` when the server answered one now). Once the entry is stored,
+            no error is raised.
         """
         if client_msg_id is not None:
             existing = await self.store.by_key(str(client_msg_id))
@@ -643,7 +645,7 @@ class Outbox:
         """Send the pending entries of one thread in order; stop at the first transient error.
 
         Returns the state of ``until`` after the attempt (it stays pending when an earlier
-        entry of the thread is still pending).
+        entry of the thread is still pending, and carries the problem of that one).
         """
         result = until
         async with self._lock(thread_id):
@@ -661,6 +663,8 @@ class Outbox:
                     result = sent
                 if sent.state is OutboxState.PENDING:
                     self._left_pending.set()
+                    if result is not None:
+                        result = replace(result, problem=sent.problem)
                     break
         return result
 
@@ -727,7 +731,7 @@ class Outbox:
             if _permanent(entry, exc):
                 return await self._fail(entry, exc.code, exc)
             _LOG.info("outbox entry %d stays pending code=%s", entry.entry_id, exc.code)
-            return entry
+            return replace(entry, problem=exc)
         except httpx.TransportError as exc:
             _LOG.info("outbox entry %d stays pending: %s", entry.entry_id, type(exc).__name__)
             return entry
