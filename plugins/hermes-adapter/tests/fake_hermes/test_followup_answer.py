@@ -12,6 +12,7 @@ import json
 from typing import Any
 
 import pytest
+from bothy_sdk.testing.faults import Fault, HoldGate
 from fake_hermes_kit import (
     BoundTurn,
     HermesRig,
@@ -169,13 +170,32 @@ async def test_the_person_has_the_answer_whatever_hermes_does_with_the_text(
     assert not rig.requests("updateMessage")
 
 
+class _Slow(HoldGate):
+    """A server that needs ``seconds`` to store each message."""
+
+    def __init__(self, seconds: float) -> None:
+        super().__init__()
+        self.seconds = seconds
+
+    async def hold(self) -> None:
+        await asyncio.sleep(self.seconds)
+
+
+@pytest.mark.parametrize("delay", [0, 0.3, 1])
 @pytest.mark.parametrize("rig", list(STREAMING), indirect=True)
-async def test_a_message_at_the_start_of_a_turn_is_answered_once(rig: HermesRig) -> None:
-    """Hermes queues a text that comes before its agent works, as its next turn (D-HAF-10)."""
+async def test_a_message_at_the_start_of_a_turn_is_answered_once(
+    rig: HermesRig, delay: float
+) -> None:
+    """Hermes queues a text that comes before its agent works, as its next turn (D-HAF-10).
+
+    Without streaming it begins that turn before the post of the first answer has returned
+    (D-HAF-11), so the server is slow too; the second answer takes longer than that post.
+    """
+    rig.fake.inject("createMessage", Fault.hold(_Slow(delay)), times=2)
     # Whether Hermes queues the text or still steers it, the first reply does not know it.
     script = [
         BoundTurn(text=(FINAL,), hold="first", paced=True, without_text=QUESTION),
-        BoundTurn(text=(REPLY,), paced=True, requires_text=QUESTION),
+        BoundTurn(text=(REPLY,), hold="second", paced=True, requires_text=QUESTION),
     ]
     rig.play(script)
     triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
@@ -185,6 +205,12 @@ async def test_a_message_at_the_start_of_a_turn_is_answered_once(rig: HermesRig)
     await asyncio.to_thread(rig.model.wait_held, "first")
     await until(rig, lambda: delivered(rig, message), "the passed follow-up")
     rig.model.release("first")
+    await asyncio.to_thread(rig.model.wait_held, "second")
+    await until(rig, lambda: texts(rig) == [FINAL], "the first answer")
+    await asyncio.sleep(0.5)  # the adapter has looked at the end of the first turn
+    assert rig.fake.run_state(run).state == "running", gateway_log(rig)
+    assert rig.fake.followup_state(run, message) == "delivered"
+    rig.model.release("second")
     await until(rig, lambda: rig.finished(run), "the end of the run")
     assert rig.fake.run_state(run).state == "completed", gateway_log(rig)
     assert texts(rig) == [FINAL, REPLY], gateway_log(rig)

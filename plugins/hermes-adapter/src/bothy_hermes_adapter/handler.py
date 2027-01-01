@@ -401,9 +401,12 @@ class _Turn:
     usage: list[Usage] = field(default_factory=list)
     steered: list[UUID] = field(default_factory=list)
     # The follow-ups passed to Hermes, with their text, that no turn has read yet (the run does not
-    # end before, `_hold`), and those one has: a turn that ends well absorbs only those (09 17.12).
+    # end before, `_hold`); those that the turn of the adapter and the one Hermes started itself
+    # have read; and those whose turn ended well, which `_absorb` reports (09 17.12, D-HAF-11).
     passed: dict[UUID, tuple[Message, str]] = field(default_factory=dict)
     read: set[UUID] = field(default_factory=set)
+    read_internal: set[UUID] = field(default_factory=set)
+    done: set[UUID] = field(default_factory=set)
     card: OpenCard | None = None
     card_versions: dict[UUID, int] = field(default_factory=dict)
     # Open cards under the newest one, oldest first, each with its component versions: two
@@ -461,6 +464,9 @@ class _Turn:
     seen_work: bool = False
     own_turns: int = 1
     internal: bool = False
+    # A turn of the adapter has not reached ``pre_llm_call`` yet: the next start is that one's.
+    # Every other start is a turn of Hermes itself (D-HAF-11).
+    starting: bool = True
     # The run waits for the thread's busy Hermes session before its turn (17.6): what that
     # session's turn does meanwhile has no run (no tool, no answer, no card).
     waiting: bool = False
@@ -1332,6 +1338,9 @@ class HermesHandler(AgentHandler):
 
         A held run stays open until it is done: the server refuses a message of an ended run.
         """
+        if turn.internal:  # what is live and unsent is that of the next turn, which Hermes runs
+            await self._said_out(turn)
+            return
         good = outcome is TurnOutcome.COMPLETED
         turn.resting = True
         try:
@@ -1349,13 +1358,11 @@ class HermesHandler(AgentHandler):
         handle = turn.handle
         if turn.dropped or handle.finished:
             return
-        turn.own_turns -= 1
-        self._own_turn_ended(turn)
+        self._own_turn_ended(turn, outcome)
         await self._post_rest(turn, outcome)
         await self._report_session(turn)
         if outcome is TurnOutcome.COMPLETED and turn.abort_reason is None:
             self._cloud_answered(turn)
-            self._absorb(turn)
             # The run covers the work its turn left running (09 17.12, R-AG-44).
             await self._hold(turn)
             if turn.failed_turn or turn.failed_result:
@@ -1368,6 +1375,8 @@ class HermesHandler(AgentHandler):
         try:
             if not await self._said_out(turn, last=True):
                 outcome = TurnOutcome.FAILED  # as for an answer the server refuses at once
+            elif turn.held:
+                self._absorb(turn)
             if _gone(turn) and not handle.finished:
                 return  # a stop: its handler ends the run (`_abandon`)
             turn.ended = True
@@ -1385,7 +1394,6 @@ class HermesHandler(AgentHandler):
             await handle.finish("failed", reason=turn.abort_reason, metrics=metrics, costs=costs)
             return
         if outcome is TurnOutcome.COMPLETED:
-            self._absorb(turn)  # the answer to a card of a turn the hold ran
             if turn.session_mode == "new":
                 await self._set_title(turn)
             await handle.finish("completed", metrics=metrics, costs=costs)
@@ -1420,6 +1428,7 @@ class HermesHandler(AgentHandler):
         )
         turn.cloud_turns.add(request.message_id)
         turn.own_turns += 1
+        turn.starting = True
         self._spawn(self._cloud_turn(turn, request))
 
     async def _cloud_turn(self, turn: _Turn, request: TurnRequest) -> None:
@@ -1431,8 +1440,7 @@ class HermesHandler(AgentHandler):
             outcome = await self.runtime.start_turn(request)
         finally:
             turn.noting = False
-            turn.own_turns -= 1
-            self._own_turn_ended(turn)
+            self._own_turn_ended(turn, outcome)
             self._touch(turn)
             if self.cloud is not None:
                 self.cloud.turn_over(turn.run_id)
@@ -1469,21 +1477,24 @@ class HermesHandler(AgentHandler):
             self.cloud.answered(turn.thread_id, read)
 
     @staticmethod
-    def _absorb(turn: _Turn, *, read_only: bool = False) -> None:
-        """Report every follow-up the run's turns took ``absorbed``; a repeat changes nothing.
+    def _absorb(turn: _Turn) -> None:
+        """Report the answered follow-ups ``absorbed``; a repeat changes nothing (D-HAF-11).
 
-        One that was passed on and that no turn has read is never among them.
-
-        Args:
-            turn: The run's turn.
-            read_only: Only those the model has read: a turn of the held run ended well, and a
-                text that came during its last reply is the message of a next turn.
+        The one place that does. A follow-up is answered when the turn that read it ended well. It
+        is reported only while no turn works and every answer is on the server: else the answer
+        could still be lost, and the server starts no run for an absorbed one.
         """
+        on_their_way = any(
+            (said.sending is not None and not said.sending.done())
+            or (said.state is OutboxState.PENDING and not said.barred)
+            for said in turn.said
+        )
+        if turn.own_turns or turn.internal or turn.resting or on_their_way:
+            return
         for message_id in turn.steered:
-            if message_id in turn.passed or (read_only and message_id not in turn.read):
-                continue
-            with contextlib.suppress(ValueError):
-                turn.handle.patch.followup_absorbed(message_id)
+            if message_id in turn.done:
+                with contextlib.suppress(ValueError):
+                    turn.handle.patch.followup_absorbed(message_id)
 
     # ---- background work of the run (09 17.12, R-AG-44) -------------------------------------
 
@@ -1507,6 +1518,7 @@ class HermesHandler(AgentHandler):
         while not (turn.dropped or turn.abort_reason is not None or turn.failed_turn):
             open_work = await self._poll_work(turn)
             self._watch_session(turn)
+            self._absorb(turn)
             idle = turn.own_turns == 0 and not turn.internal and not turn.resting
             unread = idle and bool(turn.passed)
             if unread and not turn.seen_work:
@@ -1574,11 +1586,17 @@ class HermesHandler(AgentHandler):
         if turn.internal:
             self._internal_ended(turn, failed=turn.hermes_open)
 
-    def _own_turn_ended(self, turn: _Turn) -> None:
+    def _own_turn_ended(self, turn: _Turn, outcome: TurnOutcome) -> None:
         """A turn of the adapter returned: its ``pre_llm_call`` no longer counts as open.
 
         Only while the session is free: a busy session already runs the next turn.
         """
+        turn.own_turns -= 1
+        turn.starting = False
+        turn.seen_work = turn.seen_work or turn.internal  # Hermes' next turn works already
+        if outcome is TurnOutcome.COMPLETED:
+            turn.done |= turn.read
+        turn.read.clear()
         if self.runtime.turn_running(turn.thread_id) is False:
             turn.hermes_open = False
             _close_followup(turn)
@@ -1590,12 +1608,12 @@ class HermesHandler(AgentHandler):
         _close_followup(turn)
         if failed:
             turn.failed_result = True
-            turn.read.clear()  # what it read was not answered; a later good turn absorbs none of it
             _LOG.info("run %s: a turn Hermes started itself failed", turn.run_id)
         else:
             if not turn.failed_result:  # else the last text may be the error of a failed turn
                 self._cloud_answered(turn)
-            self._absorb(turn, read_only=True)
+            turn.done |= turn.read_internal
+        turn.read_internal.clear()  # what a failed one read was not answered: never absorbed
         if turn.live is not None and not turn.ended:
             with self._bound(turn):
                 turn.live.end(failed=failed)
@@ -1933,6 +1951,7 @@ class HermesHandler(AgentHandler):
     def _start_followup(self, turn: _Turn, message: Message) -> None:
         """Start a follow-up's own turn; the run counts it as running at once."""
         turn.own_turns += 1
+        turn.starting = True
         self._spawn(self._followup_turn(turn, message))
 
     async def _followup_turn(self, turn: _Turn, message: Message) -> None:
@@ -1946,6 +1965,7 @@ class HermesHandler(AgentHandler):
         run = turn.handle
         turn.final_reply = False
         turn.steered.append(message_id)
+        turn.read.add(message_id)
         self._touch(turn)
         author = message.author
         content = turn.prepared.pop(message_id, None)
@@ -1977,16 +1997,13 @@ class HermesHandler(AgentHandler):
                 run.patch.followup_delivered(message_id)
             outcome = await self.runtime.start_turn(request)
         finally:
-            turn.own_turns -= 1
-            self._own_turn_ended(turn)
+            self._own_turn_ended(turn, outcome)
             self._touch(turn)
         if turn.dropped or turn.handle.finished:
             return
         await self._post_rest(turn, outcome)
         if outcome is TurnOutcome.COMPLETED:
             self._cloud_answered(turn)
-            turn.read.add(message_id)
-            self._absorb(turn, read_only=True)
         else:
             turn.failed_turn = True
 
@@ -2463,6 +2480,8 @@ class HermesHandler(AgentHandler):
             with contextlib.suppress(ValueError):
                 run.patch.followup_delivered(message.id)
             turn.steered.append(message.id)
+            if message.id not in turn.passed:  # the text of a question: the turn that asked has it
+                (turn.read_internal if turn.internal else turn.read).add(message.id)
             return
         code = content.later if content is not None and content.later else "card_answer_not_taken"
         _LOG.info("run %s: follow-up %s not steered code=%s", run.run_id, message.id, code)
@@ -3499,7 +3518,7 @@ class HermesHandler(AgentHandler):
             return
         for message_id in [m for m, (_, passed) in turn.passed.items() if passed.strip() in text]:
             del turn.passed[message_id]
-            turn.read.add(message_id)
+            (turn.read_internal if turn.internal else turn.read).add(message_id)
 
     def on_followup_read(self, thread_id: UUID, opens: bool = False) -> None:
         """Hermes put a person's follow-up into the conversation (FIX-HERMES-ANSWER-FIRST).
@@ -3625,10 +3644,11 @@ class HermesHandler(AgentHandler):
     def on_turn_started(self, thread_id: UUID) -> None:
         """Hermes started a turn of the thread (``pre_llm_call``).
 
-        While no turn of the adapter runs (the run holds background work, or its first turn just
-        returned), it is a turn Hermes started itself (the result of a delegation or a process): a
-        turn of the run (17.12). Without an open run the turn has no run; its tool calls are
-        refused (R-AG-44).
+        The adapter starts one turn at a time, and its first start is that turn. Every other one
+        is a turn Hermes started itself (the result of a delegation or a process, or a text it had
+        queued): a turn of the run (17.12), also when the turn of the adapter in front still waits
+        for the post of its answer (D-HAF-11). Without an open run the turn has no run; its tool
+        calls are refused (R-AG-44).
         """
         turn = self._active(thread_id)
         if turn is None:
@@ -3652,8 +3672,11 @@ class HermesHandler(AgentHandler):
         turn.said = [s for s in turn.said if s.state is not OutboxState.SENT]
         for said in turn.said:
             said.past = True
-        if turn.own_turns == 0:
+        if turn.starting:
+            turn.starting = False
+        else:
             turn.internal = True
+            turn.seen_work = turn.seen_work or turn.own_turns == 0
             turn.final_reply = False
         self._touch(turn)
 

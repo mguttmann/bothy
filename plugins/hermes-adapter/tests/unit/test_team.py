@@ -430,6 +430,7 @@ async def test_a_withheld_answer_hands_over_before_a_queued_turn(tmp_path: Path)
         events.on_turn_ended(thread)
         events.on_turn_started(thread)
         await events.on_answer(thread, "Next.", None)
+        events.on_turn_ended(thread)
         return TurnOutcome.COMPLETED
 
     async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:

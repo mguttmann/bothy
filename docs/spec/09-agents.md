@@ -3185,7 +3185,8 @@ next user turn inside the same processing, before `on_processing_complete`, so t
 covers it (measured in M2-33). A text that arrives before Hermes has put the turn's agent into its
 session (the preparation of the turn and up to 50 ms of its first model request) is not steered:
 Hermes queues it and runs it as its next turn, and the run stays open for it (17.12 point 4,
-D-HAF-10). After a model reply without tool calls (the answer, reported
+D-HAF-10). Without streaming Hermes begins that turn before the post of the answer in front of it
+has returned (17.12 point 3, D-HAF-11). After a model reply without tool calls (the answer, reported
 by `post_api_request` before Hermes drains its last steer) the adapter passes no further text
 into the turn; the follow-on run of section 7 takes it. Text Hermes sends before a tool call
 does not end the turn. The adapter reads the text of a follow-up (also the answer to an open
@@ -3708,7 +3709,10 @@ work of the runner (18.5) for Hermes:
    steps of the run, its usage counts into the run's costs, and its answer is a message of the
    run. It starts with its `pre_llm_call`, or when the gateway's running-turn slot of the
    thread's session is taken while no turn of the adapter runs (also a turn whose `pre_llm_call`
-   came before the hold or during a turn of the adapter). It ends with its `on_session_end`, or
+   came before the hold or during a turn of the adapter). The first `pre_llm_call` after the adapter
+   started a turn belongs to that turn, and every other one to a turn of Hermes, also while the post
+   of the adapter's answer has not returned yet (addendum of 2027-01-01, D-HAF-11).
+   It ends with its `on_session_end`, or
    when that slot is free again: a Hermes before `v1.0.5` returns from a turn that fails (a refused
    model request, exhausted retries, an interrupt, an exception) without `on_session_end`, and
    the slot ends on every path (addendum of 2026-11-06, FIX-hermes-result-turn-end).
@@ -3718,7 +3722,9 @@ work of the runner (18.5) for Hermes:
    passed to Hermes that no turn has read (17.5) is such work too, and it is not `absorbed` before a
    turn has read it: Hermes runs it as its next turn, and when no turn starts within `hermes_adapter.background_settle` the adapter takes it
    back from Hermes and gives it a turn of its own (point 5), once (addendum of 2027-01-01,
-   D-HAF-10). The answer to a card of
+   D-HAF-10). No follow-up is reported `absorbed` while a turn of the thread works or an answer of
+   the run is still on its way to the server (addendum of 2027-01-01, D-HAF-11).
+   The answer to a card of
    one of the run's turns, a click or a typed follow-up, resumes the run and never ends it: the
    run finishes by this rule alone, also when the card came before the work or during the hold
    (17.3, AUD-HA1/1). A turn of point 3 that
@@ -3731,7 +3737,7 @@ work of the runner (18.5) for Hermes:
    its answer, or at `queue`, 17.5) once the run holds work, is a turn of its own in the run, one
    after the other. While a turn of the run works, also one of point 3, `steer` passes it into that
    turn as in 17.5 (addendum of 2026-12-30, FIX-HERMES-ANSWER-FIRST), unless an earlier follow-up
-   waits; it is `absorbed` when a turn that has read it completed. The turn of its own: the person's text with the note of 17.5, the format rules and channel
+   waits; it is `absorbed` by point 4 once a turn that has read it completed. The turn of its own: the person's text with the note of 17.5, the format rules and channel
    instructions on the user side (the run context rode the first turn), `delivered` at its start and `absorbed` when it
    completed; a failed one ends the run `failed` (`runtime_error`). The files of such a
    follow-up ride its turn as media, as on a trigger (17.6); one with audio or with a file that
