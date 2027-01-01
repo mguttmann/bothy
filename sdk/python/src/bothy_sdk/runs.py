@@ -543,9 +543,9 @@ class RunPatcher:
                 raise
 
     def _restore(self, sent: dict[str, tuple[str, Any]]) -> None:
-        # Values set while the patch was on its way are newer and win.
-        for path, change in sent.items():
-            self._pending.setdefault(path, change)
+        # Values set while the patch was on its way are newer and win. The changes of the patch stay
+        # in front: a step is added before it is changed, else the server refuses all of them.
+        self._pending = {**sent, **self._pending}
 
     async def send_ops(self, ops: Sequence[JsonPatchOperation]) -> int:
         """Send raw RFC 6902 operations at once, after checking them against `PATCH_PATHS`.

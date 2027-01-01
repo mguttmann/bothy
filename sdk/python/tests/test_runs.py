@@ -655,3 +655,32 @@ async def test_every_refusal_of_the_token_of_the_run_wakes_its_handler(request_k
                 await handle.load_context()
     assert handle.cancelled.is_set()
     assert handle.token_refused
+
+
+@pytest.mark.anyio
+async def test_a_patch_sent_again_keeps_the_order_of_its_changes() -> None:
+    """The server refuses a whole patch that changes a step before it adds it."""
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if n == 1:  # the run goes on while the patch is on its way
+            patcher.update_step(step, status="completed")
+            patcher.set_status_line("done")
+            patcher.followup_absorbed(RUN_ID)
+            raise httpx.ConnectError("away")
+        return httpx.Response(200, json={"version": 2})
+
+    rec = Recorder(answer)
+    patcher = RunPatcher(_client(rec, retry_max_attempts=1), RUN_ID, 1)
+    patcher.set_status_line("working")
+    step = patcher.add_step("tool_call", "tool", status="running")
+    with pytest.raises(httpx.ConnectError):
+        await patcher.flush()
+    await patcher.flush()
+    ops = [(op["op"], op["path"], op.get("value")) for op in rec.requests[-1][2]["ops"]]
+    assert ops[0] == ("replace", "/status_line", "done")  # the newer value wins
+    assert [path for _, path, _ in ops[1:]] == [
+        f"/steps/{step}",
+        f"/steps/{step}/status",
+        f"/followups/{RUN_ID}/state",
+    ]
+    await patcher.aclose()
