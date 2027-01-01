@@ -55,6 +55,8 @@ _ASK_SECONDS = 60.0
 _TRIES = 3
 _ENDED_MOST = 10
 """So many ended orders `list` shows, the newest."""
+_REFUSAL_MOST = 1000
+"""Characters of a refusal; the one of an unknown repository lists the known ones."""
 _COMMIT = re.compile(r"[0-9a-f]{40,64}")
 _TOLD = re.compile(r"^order ([0-9a-f]{16}): .*\nstate: .*, ended (\S+)\)$", re.MULTILINE)
 """An ended order in an answer of the tools, see `_line`."""
@@ -224,7 +226,7 @@ _ORDER_RULES = (
     "The agent sees only this text, the files and the repositories at the commits you name, not"
     " this conversation and nothing uncommitted. So give the goal and the whole context: what to"
     " read first, the steps, the limits, what counts as done, which tests to run. A commit need"
-    " not be pushed, but the repository the service is configured with must hold it: fetch one of"
+    " not be pushed, but the clone that the service uses must hold it: fetch one of"
     " a bundle or another clone into it first (git fetch <bundle> <ref>:refs/heads/<name>). Every"
     " result comes back as a commit, the report too: do not write 'make no commits', say which"
     " files must stay as they are. The session has none of the owner's logins: pushing, pull"
@@ -257,8 +259,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
                 "repository": {
                     "type": "string",
                     "description": (
-                        "The name of the main repository in the service's configuration; the answer"
-                        " to a wrong name lists the right ones."
+                        "The main repository: the name of its project folder, the name of its"
+                        " GitHub repository or the absolute path of the clone. Where the service"
+                        " is set up for it, a new one is taken by itself; if the answer is"
+                        " repository_checking, make the same call again in about a minute."
                     ),
                 },
                 "base": {
@@ -290,7 +294,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
                     "items": {
                         "type": "object",
                         "properties": {
-                            "repository": {"type": "string", "description": "Its name."},
+                            "repository": {
+                                "type": "string",
+                                "description": "Its name or path, as for the main one.",
+                            },
                             "base": {"type": "string", "description": "Its branch or commit."},
                         },
                         "required": ["repository", "base"],
@@ -415,6 +422,18 @@ class Words(NamedTuple):
     """After a refused start; ``{code}`` is the name of the reason."""
 
 
+_MEND = (
+    "No agent was started. Mend the call, or tell the person now what is missing, and do not do the"
+    " work on this computer before they agree."
+)
+_REPOSITORY_WORDS = {
+    "repository_checking": "No agent was started yet.",  # the service says what to do
+    "repository_check_failed": _MEND,
+    "unknown_repository": _MEND,
+}
+"""In place of `Words.refused`: an order for a repository never becomes local work by itself."""
+
+
 class _ToolError(Exception):
     """A call that ends with an error text for the session."""
 
@@ -488,9 +507,10 @@ class CloudTools:
                     f"The cloud service is older than the tool {name}: ask the owner to update it.",
                     True,
                 )
-            text = f"Refused ({code}): {readable(str(refused), 300)}"
+            text = f"Refused ({code}): {readable(str(refused), _REFUSAL_MOST)}"
             if name == "start_agent":
-                text += "\n" + self._words.refused.format(code=code)
+                words = _REPOSITORY_WORDS.get(code, self._words.refused)
+                text += "\n" + words.format(code=code)
             return text, True
         except SilentError:
             return (

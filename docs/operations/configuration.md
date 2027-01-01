@@ -1203,6 +1203,7 @@ Source: [28-cloud-agents.md](../spec/28-cloud-agents.md), section 12.
 | `cloud.work_rules_file` |  | Cloud service |  | empty | file with the working rules for every launch folder (18.3) |  |
 | `cloud.work_ssh_key` |  | Cloud service |  | empty | file with the key of the host for an ssh address |  |
 | `cloud.work_repository` |  | Cloud service |  | empty | `module:function` of another work repository, instead of the four above |  |
+| `cloud.repository_command` |  | Cloud service |  | empty | absolute path of a program of the operator that finds and checks a repository which is not in `[repositories]` (20.3); without it only those can be ordered |  |
 | `cloud.git_timeout` |  | Cloud service |  | `600s` | longest git call on the host (18) |  |
 | `cloud.stop_check_interval` |  | Cloud service |  | `60s` | shortest time between two looks of a session at its stop branch (18.4) |  |
 | `cloud.file_max_bytes` |  | Cloud service |  | `99614720` | largest file of an order or of a result (18.5) |  |

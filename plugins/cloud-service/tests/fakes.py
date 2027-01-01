@@ -31,6 +31,7 @@ from bothy_cloud_service.marker import markers_of
 from bothy_cloud_service.orders import Order, Orders
 from bothy_cloud_service.ports import AccountState, Grant, Hold, OwnerRun, Refused, Wait, WorkOrder
 from bothy_cloud_service.reader import ReadError
+from bothy_cloud_service.repositories import Repositories
 from bothy_cloud_service.wishes import Wishes
 from bothy_cloud_service.workrepo import Finding, Imported, Prepared, Refusal
 from bothy_cloud_service.workrepo import Refused as RefusedResult
@@ -380,7 +381,7 @@ class Service:
         self.config = replace(self.config, limits=replace(self.config.limits, **more))
         self.restart()
 
-    def restart(self) -> None:
+    def restart(self, repositories: Repositories | None = None) -> None:
         clock = HostClock(lambda: self.now + self.skew, lambda: self.now)
         if self.real is not None:
             self.work = self.real(self.config)
@@ -390,11 +391,16 @@ class Service:
         def wishes() -> Wishes:
             return self.wishes
 
+        self.repositories = repositories or Repositories(self.config)
         self.engine = Engine(
-            *(self.config, self.orders, self.accounts, self.work, clock), wishes=wishes
+            *(self.config, self.orders, self.accounts, self.work, clock),
+            repositories=self.repositories,
+            wishes=wishes,
         )
         self.desk = Desk(
-            *(self.config, self.orders, self.runs, clock, self.engine.wake), wishes=wishes
+            *(self.config, self.orders, self.runs, clock, self.engine.wake),
+            repositories=self.repositories,
+            wishes=wishes,
         )
         self.inline = Inline()
 

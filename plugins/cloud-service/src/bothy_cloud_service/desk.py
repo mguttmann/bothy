@@ -11,6 +11,7 @@ import inspect
 import json
 import re
 import shutil
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
@@ -23,6 +24,7 @@ from bothy_cloud_service.inputfiles import InputError, InputLimits, copy_inputs
 from bothy_cloud_service.journal import note
 from bothy_cloud_service.orders import DAY, NEW_WORK, FollowUp, Order, Orders, Phase
 from bothy_cloud_service.ports import Refused, RunCheck
+from bothy_cloud_service.repositories import Repositories, RepositoryError
 from bothy_cloud_service.secretscan import secrets_in
 from bothy_cloud_service.states import STATES
 from bothy_cloud_service.wishes import Wishes
@@ -57,10 +59,12 @@ _MENDABLE = frozenset(
     {
         *("bad_base", "bad_file", "bad_key", "bad_other", "bad_request", "bad_text", "bad_title"),
         *("bad_want", "file_limit", "key_conflict", "other_limit"),
+        *("repository_check_failed", "repository_checking"),
         *("secret_in_request", "unknown_base"),
     }
 )
-"""Refusals that another request of the same run can avoid; they say nothing about the next one."""
+"""Refusals that another request of the same run can avoid, or the same one a little later; they say
+nothing about the next one."""
 _COUNTED = frozenset({"clock_unknown", "day_limit", "run_limit"})
 """Refusals that `Desk.health` works out anew, because the owner can change their limits."""
 _FOR_ALL = frozenset({"run_not_confirmed_now", "run_check_missing"})
@@ -87,11 +91,13 @@ class Desk:
         clock: HostClock,
         wake: Callable[[str], None],
         *,
+        repositories: Repositories,
         wishes: Callable[[], Wishes] = Wishes,
     ) -> None:
         """Serve requests on `orders`; `wake` tells the loop that an order changed."""
         self._config, self._orders, self._runs = config, orders, runs
         self._clock, self._wake, self._wishes = clock, wake, wishes
+        self._repositories = repositories
         self._refusals: dict[str, tuple[str, float]] = {}
         """The last refused start per run, or of every run under "": code and steady time."""
 
@@ -145,6 +151,8 @@ class Desk:
     def _refused_start(self, run: object, code: str) -> None:
         if code in _MENDABLE | _COUNTED or not isinstance(run, str):
             return
+        if code == "unknown_repository" and self._config.repository_command:
+            return  # every repository can be ordered, so this is no reason for a local agent
         self._refusals["" if code in _FOR_ALL else run] = (code, self._clock.steady())
 
     def health(self) -> dict[str, Any]:
@@ -163,7 +171,7 @@ class Desk:
         orders = self._orders.all()
         if self._config.starts_paused or self._wishes().starts_paused:
             blocked = "starts_paused"
-        elif not self._config.repositories:
+        elif self._repositories.none():
             blocked = "no_repository"
         elif not self._clock.trusted():
             blocked = "clock_unknown"
@@ -209,8 +217,10 @@ class Desk:
             raise RequestRefusedError("clock_unknown", STATES["clock_unknown"].sentence)
         self._check_limits(self._orders.all(), run)
         thread = self._confirm(run)
+        until = time.monotonic() + self._repositories.wait
+        repository = self._repository(repository, until)
         commit = self._commit(repository, base)
-        further = self._others(others or [], repository)
+        further = self._others(others or [], repository, until)
         folder = self._orders.new_folder()
         try:
             names = self._copy(asked[-1], folder / "files")
@@ -480,7 +490,7 @@ class Desk:
             raise RequestRefusedError("key_conflict", "This key was used for another message.")
         return known is not None
 
-    def _others(self, given: object, main: str) -> tuple[tuple[str, str], ...]:
+    def _others(self, given: object, main: str, until: float) -> tuple[tuple[str, str], ...]:
         """The further repositories of an order, each with the commit its base names now."""
         if not isinstance(given, list) or not all(isinstance(one, dict) for one in given):
             raise _bad_request()
@@ -492,20 +502,27 @@ class Desk:
             name, base = one.get("repository"), one.get("base")
             if set(one) != {"repository", "base"} or not isinstance(name, str):
                 raise _bad_request()
+            name = self._repository(name, until)
             if name == main or name in found:
                 raise RequestRefusedError("bad_other", "A repository stands twice in the order.")
             found[name] = self._commit(name, base)
         return tuple(found.items())
 
+    def _repository(self, asked: str, until: float) -> str:
+        """The name of the repository that a caller means; a search may last until `until`."""
+        try:
+            return self._repositories.find(asked, until)
+        except RepositoryError as error:
+            raise RequestRefusedError(error.code, str(error)) from None
+
     def _commit(self, repository: str, base: object) -> str:
-        """The commit that `base` names in a repository of the configuration."""
-        if repository not in self._config.repositories:
-            known = ", ".join(sorted(self._config.repositories)) or "none"
-            text = f"This repository is not configured. Configured are: {known}."
-            raise RequestRefusedError("unknown_repository", text)
+        """The commit that `base` names in a known repository."""
         if not isinstance(base, str) or not _BASE.fullmatch(base):
             raise RequestRefusedError("bad_base", "The base is no branch and no commit.")
-        return _commit_of(self._config.repositories[repository], base)
+        source = self._repositories.known().get(repository)
+        if source is None:  # another clone took its place in this moment
+            raise _unknown_base()
+        return _commit_of(source, base)
 
     def _copy(self, paths: list[str], folder: Path) -> tuple[str, ...]:
         """Copy the files of an order, because the originals may change before the launch."""
@@ -587,6 +604,10 @@ def _bad_request() -> RequestRefusedError:
     return RequestRefusedError("bad_request", text)
 
 
+def _unknown_base() -> RequestRefusedError:
+    return RequestRefusedError("unknown_base", "The repository does not have this base.")
+
+
 def _unknown_order() -> RequestRefusedError:
     return RequestRefusedError("unknown_order", "There is no such order.")
 
@@ -632,5 +653,5 @@ def _commit_of(source: Path, base: str) -> str:
     ended = process.run([*argv, f"{base}^{{commit}}"], environment, folder, timeout=20.0)
     commit = ended.output.decode("ascii", "replace").strip()
     if ended.code != 0 or not _COMMIT.fullmatch(commit):
-        raise RequestRefusedError("unknown_base", "The repository does not have this base.")
+        raise _unknown_base()
     return commit

@@ -22,7 +22,7 @@ from typing import Any
 from bothy_cloud_service.settings import ClientSettings, Silence
 from bothy_cloud_service.workrepo import WorkRepoSettings
 
-__all__ = ["ConfigError", "Limits", "ServiceConfig", "load_config"]
+__all__ = ["REPOSITORY_NAME", "ConfigError", "Limits", "ServiceConfig", "load_config"]
 
 
 class ConfigError(Exception):
@@ -91,12 +91,14 @@ _TEXTS = {
     "server_token_file": "",  # nosec B105 - the name of a path, no secret
     "accounts": "",
     "work_repository": "",
+    "repository_command": "",
     **dict.fromkeys(_WORK_TEXTS, ""),
 }
 _NEEDED = ("client", "state_dir", "model")
 # An https address with a name in front of the host could hold a token.
 _ADDRESS = re.compile(r"https://[^@\s]+|ssh://\S+|[A-Za-z0-9._-]+@[^\s:]+:\S+|/\S+")
-_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+REPOSITORY_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+"""The name of a repository, in the configuration and from `cloud.repository_command`."""
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,8 @@ class ServiceConfig:
         work_session_url: its address for the sessions.
         work_rules_file: file with the working rules of the operator.
         work_ssh_key: key of the host for `work_host_url`, empty when it needs none.
+        repository_command: absolute path of the program that finds and checks a repository that is
+            not in `repositories`; empty: only those can be ordered.
         starts_paused: whether no new session is started.
         limits: the limits of the service.
         client_values: the values of the client layer that the file sets.
@@ -145,6 +149,7 @@ class ServiceConfig:
     work_session_url: str = ""
     work_rules_file: str = ""
     work_ssh_key: str = ""
+    repository_command: str = ""
     starts_paused: bool = False
     limits: Limits = field(default_factory=Limits)
     client_values: Mapping[str, Any] = field(default_factory=dict)
@@ -214,11 +219,11 @@ def load_config(path: Path) -> ServiceConfig:
     if made.order_retention < 2 * 86400:
         raise ConfigError("cloud.order_retention must be at least two days (cloud.orders_per_day)")
     _check_work(texts)
-    for name in ("client", "state_dir"):
-        if not Path(texts[name]).is_absolute():
+    for name in ("client", "state_dir", "repository_command"):
+        if texts[name] and not Path(texts[name]).is_absolute():
             raise ConfigError(f"cloud.{name} must be an absolute path")
     for name, place in repositories.items():
-        if not _NAME.fullmatch(name) or not isinstance(place, str) or place[:1] != "/":
+        if not REPOSITORY_NAME.fullmatch(name) or not isinstance(place, str) or place[:1] != "/":
             raise ConfigError("a repository needs a short lower case name and an absolute path")
     return ServiceConfig(
         **(texts | {"client": Path(texts["client"]), "state_dir": Path(texts["state_dir"])}),

@@ -12,11 +12,11 @@
           },
           "text": {
             "type": "string",
-            "description": "The whole task. The agent sees only this text, the files and the repositories at the commits you name, not this conversation and nothing uncommitted. So give the goal and the whole context: what to read first, the steps, the limits, what counts as done, which tests to run. A commit need not be pushed, but the repository the service is configured with must hold it: fetch one of a bundle or another clone into it first (git fetch <bundle> <ref>:refs/heads/<name>). Every result comes back as a commit, the report too: do not write 'make no commits', say which files must stay as they are. The session has none of the owner's logins: pushing, pull requests, reading CI and checks against real systems stay here. Split such an order: build, test and review there, then a short local step. Cut work of more than about two hours into several orders, or go on with send: a session is told to finish after two hours and is stopped after four."
+            "description": "The whole task. The agent sees only this text, the files and the repositories at the commits you name, not this conversation and nothing uncommitted. So give the goal and the whole context: what to read first, the steps, the limits, what counts as done, which tests to run. A commit need not be pushed, but the clone that the service uses must hold it: fetch one of a bundle or another clone into it first (git fetch <bundle> <ref>:refs/heads/<name>). Every result comes back as a commit, the report too: do not write 'make no commits', say which files must stay as they are. The session has none of the owner's logins: pushing, pull requests, reading CI and checks against real systems stay here. Split such an order: build, test and review there, then a short local step. Cut work of more than about two hours into several orders, or go on with send: a session is told to finish after two hours and is stopped after four."
           },
           "repository": {
             "type": "string",
-            "description": "The name of the main repository in the service's configuration; the answer to a wrong name lists the right ones."
+            "description": "The main repository: the name of its project folder, the name of its GitHub repository or the absolute path of the clone. Where the service is set up for it, a new one is taken by itself; if the answer is repository_checking, make the same call again in about a minute."
           },
           "base": {
             "type": "string",
@@ -45,7 +45,7 @@
               "properties": {
                 "repository": {
                   "type": "string",
-                  "description": "Its name."
+                  "description": "Its name or path, as for the main one."
                 },
                 "base": {
                   "type": "string",

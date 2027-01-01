@@ -149,6 +149,24 @@ def test_the_words_are_those_of_the_program_around(cloud: FakeCloud) -> None:
     assert text.endswith("\nNot started (run_limit).")
 
 
+# CA-T171
+def test_a_refused_repository_never_sends_the_work_to_this_computer(cloud: FakeCloud) -> None:
+    for words in (None, Words(refused="Do it here ({code}).")):
+        tools = _tools(cloud, words=words)
+        for code, said in (
+            ("repository_checking", "No agent was started yet."),
+            ("repository_check_failed", "Mend the call, or tell the person now"),
+            ("unknown_repository", "Mend the call, or tell the person now"),
+        ):
+            cloud.refuse = code
+            text, failed = tools.call("start_agent", ORDER)
+            assert failed
+            assert f"Refused ({code})" in text
+            assert said in text
+            assert "here" not in text
+            assert "local:" not in text
+
+
 def test_an_older_service_is_named(cloud: FakeCloud, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(FakeCloud, "op_list", None)
     text, failed = _tools(cloud).call("list", {})

@@ -1103,6 +1103,10 @@ async def test_follow_up_stop_and_a_refused_order(
     assert text.startswith("Error: Refused (unknown_repository)")
     assert "tell the person now" in text
     assert "do not do the work on this computer before they agree" in text
+    service.refuse = "repository_checking"
+    text = await _call(tools, caller, "start", **ORDER | {"repository": "private"})
+    assert text.startswith("Error: Refused (repository_checking)")
+    assert "tell the person" not in text
     assert "Unknown arguments" in await _call(tools, caller, "start", **ORDER, run="other")
     assert "does not exist" in await _call(tools, caller, "delete")
     stranger = caller._replace(thread=uuid4())

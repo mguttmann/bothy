@@ -30,6 +30,7 @@ folder of its own, never in the everyday one.
 | `handover` | which commit a session's own transcript names (18.5) |
 | `resultcheck`, `treecount`, `secretscan`, `gitrun` | what a returned commit may hold, how many paths it has, known forms of secrets, and git without settings of the user (18.5) |
 | `config`, `service`, `__main__` | the configuration file, start, lock and end of the program (20.7) |
+| `repositories` | the repositories an order can name, and the search for a new one (20.3) |
 | `server`, `desk` | the Unix socket and what is accepted (20.2, 20.3) |
 | `orders`, `engine` | the orders on disk and the loop that carries them through (20.1, 20.4) |
 | `clientslots` | how many clients run at the same time (20.4) |
@@ -70,7 +71,33 @@ nobody can answer a question of ssh. The token of the sessions is never in this 
 [Cloud environment](#cloud-environment)). The template for launchd is
 [launchd/com.example.bothy-cloud-service.plist](launchd/com.example.bothy-cloud-service.plist).
 
+## Repositories
+
+An order can name the repositories of the table `[repositories]`. With `repository_command` in `[cloud]`,
+the absolute path of a program of the operator, it can name every other one on the host too, by the name
+of its project folder, of its GitHub repository or the absolute path of the clone. The service runs
+`<repository_command> <asked>` once for a new one, a path with its links resolved, and keeps the answer in `repositories.json` in the state
+folder; nobody changes the configuration or restarts anything. When the clone is gone or another one
+stands in its place, it is searched again. Another path to a clone than its own, such as that of a
+worktree, is asked each time. The program finds the clone, searches its
+whole history for credentials and says:
+
+| Exit code | Standard output | Meaning |
+|---|---|---|
+| 0 | `{"name": "example", "path": "/path/to/example-repository"}` | taken; the name is unique, short and in lower case |
+| 3 | `{"refused": "one sentence for the agent"}` | refused, for example not found or a possible credential |
+| other | | the program failed; the next order tries again |
+
+It gets no input and only `PATH`, `HOME`, `USER`, `LOGNAME` and `LANG`, and is ended after 15 minutes. An
+order waits 10 seconds for it, then it is refused with `repository_checking` and can be repeated. To have
+one searched again, stop the service and remove it from `repositories.json`. Without the key only the
+table counts, also for what was taken before. Rules: 28 section 20.3.
+
 ## Going back to an older version
+
+An older version does not know `repository_command`: remove the key, and add a taken repository that open
+orders still need to `[repositories]`.
+
 
 The service reads only order files whose fields it knows, so an older version may not start with the
 files of a newer one. Before you start it, stop the service, keep a copy of its state folder and

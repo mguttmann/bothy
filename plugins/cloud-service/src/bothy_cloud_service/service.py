@@ -31,6 +31,7 @@ from bothy_cloud_service.ports import (
     RunCheck,
 )
 from bothy_cloud_service.report import Pace, Reporter
+from bothy_cloud_service.repositories import Repositories
 from bothy_cloud_service.server import SocketServer
 from bothy_cloud_service.serverlink import ServerLink
 from bothy_cloud_service.store import private_folder, write_private
@@ -98,16 +99,20 @@ def _serve(config: ServiceConfig, stop: threading.Event) -> None:
     accounts: Accounts = _part(config, config.accounts, _one_account)
     reporter = _reporter(config, orders, accounts)
     wishes = Wishes if reporter is None else lambda: reporter.wishes
+    repositories = Repositories(config)
     engine = Engine(
         config,
         orders,
         accounts,
         _part(config, config.work_repository, _shipped_work_repository),
         clock,
+        repositories=repositories,
         wishes=wishes,
     )
     runs: RunCheck = _part(config, config.run_check, _no_run_check)
-    desk = Desk(config, orders, runs, clock, engine.wake, wishes=wishes)
+    desk = Desk(
+        *(config, orders, runs, clock, engine.wake), repositories=repositories, wishes=wishes
+    )
     try:
         server = SocketServer(config.socket, desk.handle)
     except (OSError, ValueError):

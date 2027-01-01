@@ -517,6 +517,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.work_rules_file` | Cloud service | empty | file with the working rules for every launch folder (18.3) |
 | `cloud.work_ssh_key` | Cloud service | empty | file with the key of the host for an ssh address |
 | `cloud.work_repository` | Cloud service | empty | `module:function` of another work repository, instead of the four above |
+| `cloud.repository_command` | Cloud service | empty | absolute path of a program of the operator that finds and checks a repository which is not in `[repositories]` (20.3); without it only those can be ordered |
 | `cloud.git_timeout` | Cloud service | `600s` | longest git call on the host (18) |
 | `cloud.stop_check_interval` | Cloud service | `60s` | shortest time between two looks of a session at its stop branch (18.4) |
 | `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order or of a result (18.5) |
@@ -701,6 +702,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T164 | A Hermes run that answered while its orders are open: one end, two at once, one after the other, one that a tool told, a stop, a silent service, a follow-up at the same time, a turn that fails | the run stays open; one turn per look with every end in it; none for one that was told; the stop cancels the orders; the hold ends after its limit; the follow-up and the end are answered once each; what failed is owed (19.6) |
 | CA-T165 | A model request that fails for good (`429`, `400`) in the turn with the note, in the held run or at the start of the next run; then a later end, a follow-up or nothing | the error text of Hermes once in the thread; no second turn for the same end; a later end starts a turn whose note names both; an answer to the follow-up settles nothing; the next run gets the note, the one after it does not (19.6) |
 | CA-T167 | A Hermes turn with the note that ends with `NO_REPLY` or `[SILENT]`: alone, after a short or a long text beside a tool call, after a person wrote into it and got an answer or none; a later turn of the run that is refused; a turn that is slow to post its last text, with an order that ended before the run was held; an answer written while the server is away, and one the server refuses; streamed as draft or edit, and not streamed | nothing in the thread, or each text once; the warning of Hermes only for the person without an answer; no run is told of the end again, except after the refused answer (19.6) |
+| CA-T168 | An order, or a further repository of one, for a repository that the configuration does not name; its other names, capitals, path and a link to it; a restart; a clone that moved; a name that is configured since; without `cloud.repository_command` | taken and ordered in one call under its one name; searched once; still known; searched again; the configuration wins, and the other clone is never mistaken for it; refused as before (20.3) |
+| CA-T169 | A search that takes longer than a request waits, other requests meanwhile, the same call again; two calls at once | `repository_checking` and no order; answered; the order with the same key, one search; one search (20.3) |
+| CA-T170 | The command refuses, also with a secret in its sentence or after the caller left; it fails, hangs, is missing or writes anything else; a name that is none | `unknown_repository` with the sentence and the known names, never the secret, told to the next call; `repository_check_failed`, one log line without a name, and the next call tries again; the command is not started (20.3) |
+| CA-T171 | The answer of the tool to an order refused for its repository, in the runner and in Hermes | make the call again, or mend it or tell the person; never a word to do the work on this computer (19.1) |
+| CA-T172 | A link that leads to another clone later; a clone in place of a removed worktree, also while its search runs or before its outcome was told; `..` behind a link; another clone in place of a taken one, bare too, also while an order waits; a store without marks | the repository that the path leads to now; searched again under every old name; `not_prepared`; searched again (20.3) |
 
 ## 14. Tickets
 
@@ -766,6 +772,7 @@ service.
 | R-CA-44 | The service works without the server and reports later; the last wishes of the owner hold meanwhile. | Work under way must not hang on a server that restarts, and an outage must not lift a pause. |
 | R-CA-45 | There is no limit on all sessions together. Bounded are the sessions per account and the clients at the same time. | The owner's number of sessions follows from his accounts; what loads the host are the clients. |
 | R-CA-46 | An order whose background work fell silent is not finished; it waits for a report, a message or its limit of time. | A workflow can report after many hours, and a clean-up would take away what it still needs. |
+| R-CA-47 | A repository that the configuration does not name is taken when an order names it, after the check of the operator's command, without a question. | The order is the authorization. A refusal made agents work on the host or ask for a permission they had. |
 | R-CA-61 | A session has the tool only while everything it needs is there; otherwise it does not see it. | A tool that always refuses costs attention and invites detours. |
 | R-CA-62 | The end of an order is one line, or a line of a note that also names the title of the order; the report comes only by the call `result`. | A report that arrived as an input would stand where the owner's word stands. |
 | R-CA-63 | The end of an order goes to the open run by itself, or else to the next run, decided by a record; it is never a message in the thread. | The result is for the agent. Nothing may be lost or told twice when the runner dies. |
@@ -1327,7 +1334,9 @@ the Bothy server for the run itself (20.3).
   instruction, takes out control characters and cuts it at 40,000 characters with the path of the
   whole file.
 - **Refused.** The answer to a refused `start_agent` names the code and the line `local: <reason>`
-  that lets a local agent do the work instead (19.4).
+  that lets a local agent do the work instead (19.4). Not so for a repository: with
+  `repository_checking` the agent makes the same call again, with `unknown_repository` and
+  `repository_check_failed` it mends the call or tells the person (20.3).
 - **A commit is fetched, not checked out.** For a branch, `result` names the commit, the
   `git fetch` from the local bare repository into a branch of its own (`cloud/<order>-<commit>`),
   the `git diff` for the review, for each further repository the `git am` of its patch (18.7) and the changed paths
@@ -1481,8 +1490,8 @@ this section.
   message of their own or it is a run of a team channel, also one that a member's input started on
   the owner's authority (19.1, "Team runs"). A run of a skill command has no such message and is
   refused. The service then asks the server once more (20.3).
-- **Which repositories.** The allowed list of the service (20.7), as for the runner. The adapter has
-  no list of its own. The refusal of an unknown name lists those that are allowed.
+- **Which repositories.** Those of the service (20.3), as for the runner. The adapter has no list of
+  its own. The refusal of an unknown name lists those that are known.
 - **Never in the way.** One request takes at most 30 seconds, one `wait` five minutes. A wait also
   ends when the run is stopped or a person writes. A service that is missing or older is answered
   with a sentence.
@@ -1551,7 +1560,7 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 
 | `op` | Members | Answer |
 |---|---|---|
-| `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once |
+| `start_agent` | `run`, `key`, `title`, `text`, `repository` (a name, or the absolute path of its clone, 20.3), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once |
 | `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) and `others` (the further repositories with their commits) |
 | `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
@@ -1592,9 +1601,37 @@ environment.
    owner begins a new run; the owner reads it once per run in the log (20.8).
 4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
    order is taken, since both may change before the launch. The same holds for `others`. A commit
-   that was never pushed is fine, as long as the configured local repository holds it.
-5. **Repositories of the configuration.** Every other name is refused with `unknown_repository`, and
-   the sentence names those that are allowed.
+   that was never pushed is fine, as long as the local repository of the service holds it.
+5. **Known repositories.** Those of the configuration, and with `cloud.repository_command` every
+   other one of the host that this command lets pass. Without the command every other name is refused
+   with `unknown_repository`, and the sentence names those that are configured. With it:
+
+    - **What can be asked.** The name of a project folder or of its GitHub repository, or the absolute
+      path of a clone; for the main repository and for each of `others`. Capitals in a name do not count.
+    - **The command.** For a repository that is not known yet the service runs
+      `<repository_command> <asked>`, a path with its links resolved: no shell, nothing on the standard input, an environment built from
+      nothing (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`), at most 15 minutes. It finds the clone and
+      searches its whole history for credentials. Exit code 0 with the JSON object
+      `{"name": "...", "path": "/..."}` on the standard output takes the repository; the name follows the
+      rule of the configuration (at most 64 of `a-z`, `0-9`, `.`, `_`, `-`, the first a letter or a digit)
+      and the path is an existing folder. Exit code 3 with `{"refused": "one sentence for the agent"}`
+      refuses it. Everything else is a failure of the command. Its output has at most 64 KiB and is data.
+    - **Kept.** A repository that was taken stands in `repositories.json` in the state folder with the
+      names it was asked by, so a name is searched once. A path is never kept: it is resolved each time,
+      with its links, and is either a known clone or a question for the command. An order holds its one name. For the same name the
+      configuration wins. A name that already belongs to another clone is refused, so an order never
+      works on another repository than the one it named. Device and inode of the git folder (of a bare
+      clone, of the clone itself) stand with each entry. When a taken clone is gone from its
+      place, or another one stands there, it is searched again, and an order that still waits to be
+      prepared ends as `not_prepared` rather than use the other one. The configuration counts as it is.
+    - **Waiting.** One search per repository runs at a time, and others who ask for it wait with it. A
+      request waits at most 10 seconds in all, because its callers give up after 30 (Hermes) and 60
+      seconds (runner). Then it is refused with `repository_checking`: the repository is being taken, no
+      permission is needed, the same call again in about a minute. The search goes on, no order is
+      stored, the key stays free. What came of a search is kept for the next call for 10 minutes.
+    - **Refused.** When the command refuses, the code is `unknown_repository` with its sentence, which is
+      searched for secrets as one line and cut, and the known names. When it failed, the code is
+      `repository_check_failed` with one line in the log, and the next call tries again.
 6. **No login and no packed file among the files.** A path can name a file or a whole folder, which
    goes along under its own name. These never go: logins and keys, everything below folders such as
    `.ssh`, below `.hermes` everything but plain texts, and packed files and bundles, since nobody
@@ -1800,7 +1837,7 @@ takes a result only from the line of 18.5, together with the tree that the line 
 
 - `bothy-cloud-service run --config <file>` and `check-config`. The file is TOML with the table
   `[cloud]` (section 12, times in seconds) and the table `[repositories]` (name = local path). Only
-  the user may be able to change it. A template for launchd lies beside the program in
+  the user may be able to change it. Repositories taken later (20.3) need no change and no restart. A template for launchd lies beside the program in
   `plugins/cloud-service/launchd/`.
 - An orderly stop finishes the steps under way; a hard one is what 20.1 is made for.
 - `health.json` in the state folder: time, version, process, whether the clock is believed, orders per
@@ -1813,7 +1850,7 @@ takes a result only from the line of 18.5, together with the tree that the line 
   `no_repository`, `clock_unknown`, `day_limit`, or a refusal every run would get, such as
   `run_not_confirmed_now`), `runs` per run (`run_limit`, or the code of its last refusal). Limits and
   pauses are worked out anew each time. Another refusal counts for ten minutes or until an order is
-  taken; one that another request avoids, such as `bad_title` or `secret_in_request`, does not count.
+  taken; one that another request avoids, such as `bad_title` or `secret_in_request`, or the same one a little later (`repository_checking`, `repository_check_failed`), does not count, and with `cloud.repository_command` neither does `unknown_repository`.
   With a server the file has the time of the last report and the failures since. An old time means a dead service. After a
   failed start it says `running: false` with the reason.
 - `service.log` in the state folder: one JSON object per line, at most four files of 5 MB. Members

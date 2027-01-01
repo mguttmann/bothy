@@ -467,7 +467,7 @@ session before its next run, and the tools show (and refuse) on the profile's ot
 With `hermes_adapter.cloud_state_dir` (the absolute path of the state folder of the cloud service,
 its `cloud.state_dir`) the agent can order work in cloud sessions of the owner, instead of local
 subagents: `bothy_cloud_start`, `_send`, `_status`, `_result` and `_stop`
-(docs/spec/28-cloud-agents.md 19.6). An order names a repository of the service's configuration at a
+(docs/spec/28-cloud-agents.md 19.6). An order names a repository on the host of the service at a
 branch or commit, up to three further repositories, and files or folders to send along. Without the
 key nothing changes for a profile. With it the adapter reports the tool class `host`, also for a
 profile that reported `chat` before: only an owner can start its runs then.
