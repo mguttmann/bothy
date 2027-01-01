@@ -17,6 +17,10 @@
   off, and `MEDIA:` tags are removed. A text that cannot be cleaned is not posted.
 - A message of `bothy_message` no longer hides the same final answer of a later Hermes turn, nor a final
   answer with a mention, which hands work to a team member.
+- A message written in the first moments of a turn no longer stays without an answer. Hermes keeps such
+  a message for its next turn; the run now waits for that turn (D-HAF-10), also when Hermes does not
+  stream and the server needs a moment to store the answer in front of it (D-HAF-11).
+  A message counts as answered only once the server has the answer.
 
 ### Added
 

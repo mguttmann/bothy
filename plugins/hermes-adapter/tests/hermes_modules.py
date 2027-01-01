@@ -41,6 +41,7 @@ HERMES_TOP_LEVEL: Final = frozenset(
         "hermes_state_registry",
         "hermes_time",
         "hermes_yaml",
+        "home_retirement",
         "lineage_adoption",
         "model_tools",
         "persistence",

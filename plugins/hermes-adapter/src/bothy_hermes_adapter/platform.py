@@ -46,11 +46,13 @@ of 17.3 to `bothy_hermes_adapter.handler.HermesHandler` on the adapter's event l
   handler, which keeps the run open while they run; stop interrupts and kills them. The hooks
   ``pre_llm_call`` and ``on_session_end`` tell the start and end of a turn of a thread, also of
   one Hermes starts by itself with a result; the gateway's running-turn slot of the session
-  (``turn_running``) tells its end also where a failed turn skips ``on_session_end``; and
+  (``turn_running``) tells its end also where a failed turn skips ``on_session_end`` (Hermes
+  before ``v1.0.5``); and
   ``pre_tool_call`` refuses every tool call of a thread without an open run, and those of a model
   reply that leaves a person without an answer (17.5). External jobs a
   tool call registered (`bothy_hermes_adapter.jobs`, 17.12 point 8) live in ``jobs`` of the state
   directory; the handler reads them with the registries and watches them for jobs without a run.
+* ``post_llm_call`` names the text a turn ends with (`HermesHandler.on_final_text`).
 * Session IDs and usage come from the plugin hooks ``pre_llm_call``, ``on_session_reset`` and
   ``post_api_request`` (``pre_llm_call`` also answers with the turn's user side); the thread of
   a hook or of ``set_status_text`` is the session's thread variable of the turn
@@ -69,13 +71,13 @@ import functools
 import logging
 import uuid
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from bothy_sdk.adapter import AdapterConfig
 from bothy_sdk.auth import Credentials, FileDpopKey
 from bothy_sdk.client import Client
-from bothy_sdk.cloud_desk import post_result
 from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.api.me import get_me
 from bothy_sdk.generated.models import Me
@@ -162,6 +164,7 @@ from bothy_hermes_adapter.defaults import (
     FOLLOWUP_NOTE,
     MESSAGE_NO_RUN,
     MESSAGE_TOOL,
+    MESSAGE_TOOLSET,
     NO_SPLIT_LENGTH,
 )
 from bothy_hermes_adapter.handler import (
@@ -411,7 +414,7 @@ class ServerPlatform(BasePlatformAdapter):
         # The user side of each thread's current run, and whether its first turn took the
         # context (D-FHUSC-4). Written on the adapter's loop, read by Hermes' agent thread. Once
         # the first turn took the context or ended, only the rules stay (no message or file text).
-        self._user_sides: dict[uuid.UUID, tuple[ComposedUserSide, bool]] = {}
+        self._user_sides: dict[uuid.UUID, tuple[ComposedUserSide, bool, str]] = {}
 
     # ---- lifecycle ---------------------------------------------------------------------------
 
@@ -502,7 +505,6 @@ class ServerPlatform(BasePlatformAdapter):
                 state_dir / "cloud",
                 self._loop,
                 self.handler.open_runs,
-                self._post_cloud_result,
             )
         config = AdapterConfig(
             base_url=settings.server_url,
@@ -548,14 +550,6 @@ class ServerPlatform(BasePlatformAdapter):
             self._mark_connected()
             if self.handler is not None and self.handler.cloud is not None:
                 self.handler.cloud.start()
-
-    async def _post_cloud_result(
-        self, thread: uuid.UUID, text: str, client_msg_id: uuid.UUID, run: uuid.UUID | None
-    ) -> str | None:
-        """Post the result of a cloud order in its thread, outside every run (28 19.6)."""
-        if self._sdk is None:
-            raise RuntimeError("not connected")
-        return await post_result(self._sdk, thread, text, client_msg_id, run)
 
     def _skills_or_none(self) -> Mapping[str, str]:
         """The skill commands to declare; an unreadable skill list declares none (logged)."""
@@ -787,7 +781,10 @@ class ServerPlatform(BasePlatformAdapter):
         _remember(self._turn_messages, event_id, turn.run_id)
         event = self._event(turn.thread_id, turn.user_text, message_id=event_id, control=False)
         side = self._user_side(turn)
-        _remember(self._user_sides, turn.thread_id, (side, turn.context_taken))
+        # The rules of a later turn of the run, once a person writes into it (D-HERMES-V1-12).
+        rules = side if turn.person else self._user_side(replace(turn, person=True))
+        person = rules.instructions
+        _remember(self._user_sides, turn.thread_id, (side, turn.context_taken, person))
         if turn.new_session:
             event.text = self._with_bound_skills(turn, event)
         self._attach(event, turn.media)
@@ -799,7 +796,7 @@ class ServerPlatform(BasePlatformAdapter):
             # Later turns of the run take the rules only: the context leaves the process.
             entry = self._user_sides.get(turn.thread_id)
             if entry is not None and entry[0] is side:
-                self._user_sides[turn.thread_id] = (_rules_only(side), True)
+                self._user_sides[turn.thread_id] = (_rules_only(side), True, person)
 
     def _user_side(self, turn: TurnRequest) -> ComposedUserSide:
         """The turn's user side with the profile's ``channel_prompts`` entry of the thread.
@@ -812,6 +809,7 @@ class ServerPlatform(BasePlatformAdapter):
         """
         prompt = resolve_channel_prompt(self._extra(), str(turn.thread_id), str(turn.channel_id))
         limit = hermes_config.hook_context_limit()
+        message = turn.person and self._message_tool_on()
         # What the tools of the adapter need the model to know joins the rules of every turn
         # (27 10.6, 28 19.6).
         parts = []
@@ -820,21 +818,34 @@ class ServerPlatform(BasePlatformAdapter):
         if self.settings is not None and self.settings.cloud_state_dir is not None:
             parts.append(cloud.CLOUD_INSTRUCTIONS.strip())
         if not parts:
-            return turn.user_side.compose(prompt or "", limit)
+            return turn.user_side.compose(prompt or "", limit, message_tool=message)
         extra = "\n\n".join(parts)
         room = None if limit is None else limit - len(extra) - 2
-        side = turn.user_side.compose(prompt or "", room)
+        side = turn.user_side.compose(prompt or "", room, message_tool=message)
         return ComposedUserSide(f"{side.instructions}\n\n{extra}", side.context)
+
+    def _message_tool_on(self) -> bool:
+        """Whether Hermes offers ``bothy_message`` to this platform (a profile can disable it)."""
+        try:
+            return MESSAGE_TOOLSET in self.loaded_toolsets()
+        except Exception as exc:  # an unreadable list never stops the turn
+            _LOG.warning("toolsets not readable: %s", type(exc).__name__)
+            return False
 
     def _user_side_context(self, thread: uuid.UUID) -> dict[str, str] | None:
         """``pre_llm_call``'s answer: the run's first turn gets the context, each turn the rules."""
         entry = self._user_sides.get(thread)
         if entry is None:
             return None
-        side, taken = entry
+        side, taken, person = entry
         if taken:
-            return {"context": side.instructions}
-        self._user_sides[thread] = (_rules_only(side), True)
+            waits = (
+                person != side.instructions
+                and self.handler is not None
+                and self._ask_loop(self.handler.person_waits, thread)
+            )
+            return {"context": person if waits else side.instructions}
+        self._user_sides[thread] = (_rules_only(side), True, person)
         return {"context": side.first_turn}
 
     def _with_bound_skills(self, turn: TurnRequest, event: MessageEvent) -> str:
@@ -897,6 +908,16 @@ class ServerPlatform(BasePlatformAdapter):
         await self.handle_message(
             self._event(thread_id, text, message_id=str(message_id), control=False)
         )
+
+    def drop_steer(self, thread_id: uuid.UUID) -> None:
+        """Empty the steer buffer of the thread's idle agent: its next turn would read it (17.5)."""
+        source = self._thread_source(thread_id)
+        if self.gateway_runner is None or source is None:
+            return
+        try:
+            _hi.drop_steer(self.gateway_runner, source)
+        except Exception as exc:  # the follow-up gets its turn in any case
+            _LOG.warning("thread %s: steer not taken back: %s", thread_id, type(exc).__name__)
 
     async def interrupt(self, thread_id: uuid.UUID) -> None:
         """``/stop`` through ``handle_message`` (17.10 ``interrupt_outcome``)."""
@@ -1086,6 +1107,10 @@ class ServerPlatform(BasePlatformAdapter):
         """`Runtime.visible_text` with Hermes' own functions."""
         return _hi.visible_text(text)
 
+    def silence_notice(self, text: str) -> bool:
+        """`Runtime.silence_notice` with Hermes' own text."""
+        return _hi.is_silence_notice(text)
+
     def session_title(self, thread_id: uuid.UUID) -> str | None:
         """The title of the thread's session from Hermes's session store, if it has one."""
         session_id = self._sessions.get(thread_id)
@@ -1265,6 +1290,15 @@ class ServerPlatform(BasePlatformAdapter):
         else:
             loop.call_soon_threadsafe(fn, *args)
 
+    @staticmethod
+    async def _heard() -> None:
+        """Let the hooks Hermes called before a send reach the handler first.
+
+        `_post` queues them on the loop. On a loop that came late, Hermes' stream consumer may
+        stand in front of them with the same reply: the send would be judged without it.
+        """
+        await asyncio.sleep(0)
+
     async def send(
         self,
         chat_id: str,
@@ -1313,6 +1347,7 @@ class ServerPlatform(BasePlatformAdapter):
         if job_id and reply_to is None:
             # A cron job of Hermes' scheduler: never a turn's answer, always collected (17.9).
             return await self._report(chat_id, metadata, content, str(job_id))
+        await self._heard()
         interim = bool((metadata or {}).get("_interim_send"))
         # Hermes' edit transport sends a preview it edits up to the final text (D-TCA-8).
         preview = bool((metadata or {}).get("expect_edits"))
@@ -1409,6 +1444,7 @@ class ServerPlatform(BasePlatformAdapter):
         thread = self._thread(chat_id)
         if thread is not None and thread in self._control:
             return SendResult(success=True, message_id=message_id)
+        await self._heard()
         ok = (
             thread is not None
             and self.handler is not None
@@ -1704,7 +1740,7 @@ class ServerPlatform(BasePlatformAdapter):
             taken = str(kwargs.get(read) or "")
             self._post(self.handler.on_text_read, thread, taken)
             if FOLLOWUP_NOTE in taken:
-                self._post(self.handler.on_followup_read, thread)
+                self._post(self.handler.on_followup_read, thread, name == "pre_llm_call")
         if name == "pre_llm_call":
             session_id = kwargs.get("session_id")
             if session_id:
@@ -1720,6 +1756,12 @@ class ServerPlatform(BasePlatformAdapter):
                 self._sessions[thread] = str(new_id)
                 self._parents.pop(thread, None)
                 self._post(self._persist_session, thread)
+        elif name == "post_llm_call" and self.handler is not None:
+            final = kwargs.get("assistant_response")
+            if isinstance(final, str):
+                muted = _hi.reply_muted(str(kwargs.get("session_id") or ""))
+                final = "" if muted else _hi.without_silence_marker(final)
+                self._post(self.handler.on_final_text, thread, final)
         elif name == "post_api_request" and self.handler is not None:
             count = kwargs.get("assistant_tool_call_count")
             calls = count if isinstance(count, int) and not isinstance(count, bool) else None
@@ -1817,7 +1859,8 @@ class ServerPlatform(BasePlatformAdapter):
         """Ask the handler on the adapter's loop, from Hermes' agent thread.
 
         The loop takes the question after every hook that came before (`_post`), so the answer
-        knows them all. A loop that does not answer in time refuses nothing.
+        knows them all. A loop that does not answer in time counts as "no": the tool gate refuses
+        nothing, and the turn gets the rules of a run no person waits for.
         """
         answer: concurrent.futures.Future[bool] = concurrent.futures.Future()
 
@@ -1831,9 +1874,9 @@ class ServerPlatform(BasePlatformAdapter):
         try:
             self._post(ask)
             return answer.result(_LOOP_SECONDS)
-        except Exception as exc:  # the loop is closed or busy: the tool runs as before
+        except Exception as exc:  # the loop is closed or busy
             answer.cancel()
-            _LOG.warning("thread %s: gate not asked: %s", thread, type(exc).__name__)
+            _LOG.warning("thread %s: handler not asked: %s", thread, type(exc).__name__)
             return False
 
     def _refused(self, handler: HermesHandler, thread: uuid.UUID) -> bool:

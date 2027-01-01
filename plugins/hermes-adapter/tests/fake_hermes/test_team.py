@@ -17,6 +17,7 @@ from bothy_sdk.ids import uuid7
 from fake_hermes_kit import HermesRig, HermesWorld, Profile, gateway_log, hermes_rig
 from hermes_harness.fake_model import ScriptTurn
 
+from bothy_hermes_adapter.context_format import MESSAGE_RULE
 from bothy_hermes_adapter.team import member_label
 
 pytestmark = pytest.mark.anyio
@@ -209,3 +210,5 @@ async def test_a_mention_the_message_left_out_is_handed_on_by_the_final_answer(
             "The login test passed. dev please merge.",
             text,
         ], gateway_log(rig)
+        # The tool refused until the person wrote, so the turn has no rule for it (D-HERMES-V1-11).
+        assert MESSAGE_RULE not in json.dumps(rig.model.raw)

@@ -320,6 +320,10 @@ class PendingFollowups:
                 continue
             written = out.add(message_id, line_uuid, b"")
             written.echoed = bool(item.get("echoed"))
+            # Whether that patch went out is not known. The echo in a further process of the
+            # run must say ``absorbed`` in any case: a follow-up that stays ``delivered`` is
+            # deferred by the server and answered twice (the server also takes it from ``queued``).
+            written.delivered = True
         return out
 
     def to_record(self) -> list[dict[str, Any]]:

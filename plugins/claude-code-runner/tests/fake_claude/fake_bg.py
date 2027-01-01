@@ -1026,6 +1026,7 @@ class Player:
         self.plain("queue-operation", operation="dequeue")
         self.status("busy")
         self.user(notice, {"kind": "task-notification", "producer": "session-task"})
+        self.gate("notice_gate")
         if text is None or self.account_down():
             if text is not None:
                 self.fake.record("account_refused", line="")
@@ -1104,7 +1105,22 @@ class Player:
             line = self.next_line(0.01)
             if line is not None:
                 self.followup_turn(line)
+            elif not self.job_running and self.retired():
+                self.end("retired")
         self.end("orphaned")
+
+    def retired(self) -> bool:
+        """The supervisor retires the idle session (``bg_retire_gate``), once per gate file.
+
+        Like the supervisor of the pinned CLI about an hour after the last turn (its log:
+        ``bg retire <id>: idle-prompt``, ``bg settled <id> (done)``): the process ends by itself
+        and the entry stays without one. A session with a background task is not retired.
+        """
+        gate = self.scenario.get("bg_retire_gate")
+        if not gate or not Path(str(gate)).exists():
+            return False
+        Path(str(gate)).unlink()
+        return True
 
     def replace(self) -> None:
         """The session list names another process for the session (a supervisor restart)."""
@@ -1147,7 +1163,7 @@ class Player:
                     if entry is not None and entry.get("pid") == os.getpid():
                         for key in ("pid", "status", "waitingFor"):
                             entry.pop(key, None)
-                        entry["state"] = "stopped"
+                        entry["state"] = "done" if reason == "retired" else "stopped"
             self.fake.record("bg_player_end", reason=reason)
             os._exit(0)
 

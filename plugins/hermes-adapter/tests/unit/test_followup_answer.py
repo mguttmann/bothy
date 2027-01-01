@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from adapter_kit import FakeRuntime, MemoryBridge, card_script, rig
+from adapter_kit import SILENCE_NOTICE, FakeRuntime, MemoryBridge, card_script, rig
 from bothy_sdk.ids import uuid7
-from bothy_sdk.testing.faults import Fault
+from bothy_sdk.testing.faults import Fault, HoldGate
 
 import bothy_hermes_adapter.handler as handler_module
 from bothy_hermes_adapter.cloud import CLOUD_INSTRUCTIONS
@@ -55,15 +55,18 @@ def _texts(r: Any) -> list[str]:
     return [m["content_md"] for m in r.fake.messages]
 
 
-async def _run(tmp_path: Path, body: Callable[[HermesHandler, TurnRequest], Any]) -> Any:
+async def _run(
+    tmp_path: Path, body: Callable[[HermesHandler, TurnRequest], Any], **settings: Any
+) -> Any:
     """One run whose Hermes turn is ``body``; returns the rig after the run ended."""
 
     async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
         rt.events.on_turn_started(turn.thread_id)
         await body(rt.events, turn)
+        rt.events.on_turn_ended(turn.thread_id)  # Hermes ends the last turn it started
         return TurnOutcome.COMPLETED
 
-    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+    async with rig(tmp_path, runtime=FakeRuntime(script=script), **settings) as r:
         triggered = await r.fake.trigger("Hello @Lotse, watch the build")
         await r.until(lambda: r.finished(triggered.run_id))
     # An assertion that fails in the body fails the run.
@@ -372,8 +375,10 @@ async def test_the_gate_ends_with_its_hermes_turn(tmp_path: Path, end: str) -> N
         assert not ev.answer_due(thread)
         ev.on_model_reply(thread, 1, "")
         assert not await ev.refuse_tool(thread)
+        if end == "next":
+            ev.on_turn_ended(thread)  # the run waits for that turn too (D-HAF-11)
 
-    await _run(tmp_path, body)
+    await _run(tmp_path, body, background_settle=0.2)
 
 
 @pytest.mark.parametrize("how", ["stopped", "failed"])
@@ -498,6 +503,25 @@ async def test_a_refused_message_leaves_the_followup_open(tmp_path: Path, how: s
 
     r = await _faulty(tmp_path, body)
     assert _texts(r) == [REPLY]
+
+
+async def test_a_notice_on_its_way_is_no_answer_to_the_followup(tmp_path: Path) -> None:
+    """A notice of the gateway that Hermes does not mark, while the server is slow."""
+    gate = HoldGate()
+
+    async def body(ev: HermesHandler, turn: TurnRequest, r: Any) -> None:
+        thread = turn.thread_id
+        r.fake.inject("createMessage", Fault.hold(gate))
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 1, "")
+        notice = asyncio.ensure_future(ev.on_answer(thread, "Your credits run low.", None))
+        await gate.reached.wait()
+        ev.on_model_reply(thread, 1, REPLY)
+        gate.open()
+        await notice
+
+    r = await _faulty(tmp_path, body)
+    assert _texts(r) == ["Your credits run low.", REPLY]
 
 
 @pytest.mark.parametrize("later", ["the same", "another"])
@@ -914,3 +938,186 @@ async def test_the_message_tool_raises_no_tool_class(tmp_path: Path) -> None:
     rt = FakeRuntime(toolsets=frozenset({"todo", MESSAGE_TOOLSET}))
     async with rig(tmp_path, runtime=rt) as r:
         assert r.handler.actual_tool_class().value == "chat"
+
+
+# ---- a follow-up that Hermes keeps for later (D-HAF-10) ------------------------------------
+
+KEPT: dict[str, Any] = {"background_poll_interval": 0.02, "background_settle": 0.3}
+
+
+def _writes_first(gate: asyncio.Event) -> Any:
+    """A first turn that ends at ``gate``; a turn of a follow-up's own answers it."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        rt.events.on_turn_started(turn.thread_id)
+        if len(rt.turns) > 1:
+            await rt.events.on_answer(turn.thread_id, REPLY, str(turn.message_id))
+            return TurnOutcome.COMPLETED
+        await gate.wait()
+        await rt.events.on_answer(turn.thread_id, FINAL, str(turn.message_id))
+        rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    return script
+
+
+@pytest.mark.parametrize("silent", [False, True], ids=["ends", "silent-after-the-answer"])
+async def test_the_run_waits_for_the_turn_hermes_queued_for_a_followup(
+    tmp_path: Path, silent: bool
+) -> None:
+    """Hermes queues a text that comes before its agent works, and runs it after the turn."""
+    gate = asyncio.Event()
+    rt = FakeRuntime(script=_writes_first(gate), reads=False)
+    async with rig(tmp_path, runtime=rt, **KEPT) as r:
+        triggered = await r.fake.trigger()
+        run, thread = triggered.run_id, triggered.thread_id
+        await r.until(lambda: rt.turns, "the first turn")
+        followup = await r.fake.deliver_followup(run, "How far are you?")
+        await r.until(lambda: rt.steered, "the text passed to Hermes")
+        gate.set()
+        await r.until(lambda: r.fake.messages, "the first answer")
+        await asyncio.sleep(0.1)
+        assert r.fake.run_state(run).state == "running"
+        assert r.fake.followup_state(run, followup) == "delivered"
+        r.handler.on_turn_started(thread)
+        r.handler.on_text_read(thread, rt.steered[0][1])
+        r.handler.on_followup_read(thread, opens=True)
+        r.handler.on_model_reply(thread, int(silent), REPLY)
+        if silent:  # a reply beside a tool call was the answer; the last one has no text
+            await r.until(lambda: len(r.fake.messages) == 2, "the answer")
+            r.handler.on_model_reply(thread, 0, "NO_REPLY")
+            r.handler.on_final_text(thread, "")
+            r.handler.on_turn_ended(thread)
+            assert await r.handler.on_answer(thread, SILENCE_NOTICE, None) is not None
+        else:
+            assert await r.handler.on_answer(thread, REPLY, None) is not None
+            r.handler.on_turn_ended(thread)
+        await r.until(lambda: r.finished(run), "the end of the run")
+        assert r.fake.followup_state(run, followup) == "absorbed"
+        assert r.fake.run_state(run).state == "completed"
+    assert _texts(r) == [FINAL, REPLY]
+    assert (len(rt.turns), rt.dropped) == (1, [])
+
+
+async def test_a_followup_hermes_never_runs_gets_one_turn_of_its_own(tmp_path: Path) -> None:
+    """It stays in the buffer of an agent without a turn: taken back, then run once."""
+    gate = asyncio.Event()
+    rt = FakeRuntime(script=_writes_first(gate), reads=False)
+    async with rig(tmp_path, runtime=rt, **KEPT) as r:
+        triggered = await r.fake.trigger()
+        run = triggered.run_id
+        await r.until(lambda: rt.turns, "the first turn")
+        shot = r.fake.add_file(b"\xff\xd8\xff\xe0 shot", name="shot.jpg", mime="image/jpeg")
+        followup = await r.fake.deliver_followup(run, "How far are you?", files=[shot])
+        await r.until(lambda: rt.steered, "the text passed to Hermes")
+        gate.set()
+        await r.until(lambda: r.fake.messages, "the first answer")
+        await r.until(lambda: len(rt.turns) == 2, "the follow-up's own turn")
+        await r.until(lambda: r.finished(run), "the end of the run")
+        assert r.fake.followup_state(run, followup) == "absorbed"
+        assert r.fake.run_state(run).state == "completed"
+    assert _texts(r) == [FINAL, REPLY]
+    assert (len(rt.turns), rt.dropped) == (2, [triggered.thread_id])
+    assert rt.turns[1].message_id == followup
+    assert "How far are you?" in rt.turns[1].user_text
+
+
+# ---- the next turn of Hermes begins while the answer of the one in front is posted (D-HAF-11) --
+
+
+def _overlaps(begun: asyncio.Event, returns: asyncio.Event) -> Any:
+    """A first turn whose post has not returned when Hermes begins the turn it queued."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        rt.events.on_turn_started(turn.thread_id)
+        await begun.wait()
+        rt.events.on_model_reply(turn.thread_id, 0, FINAL)
+        rt.events.on_final_text(turn.thread_id, FINAL)
+        rt.events.on_turn_ended(turn.thread_id)
+        await rt.events.on_answer(turn.thread_id, FINAL, str(turn.message_id))
+        await returns.wait()
+        return TurnOutcome.COMPLETED
+
+    return script
+
+
+@pytest.mark.parametrize("end", ["after", "before", "failed"])
+async def test_a_turn_hermes_begins_before_the_first_answer_is_posted_is_of_the_run(
+    tmp_path: Path, end: str
+) -> None:
+    """``end``: the queued turn ends after or before the post in front returned, or it fails."""
+    gate, returns = asyncio.Event(), asyncio.Event()
+    rt = FakeRuntime(script=_overlaps(gate, returns), reads=False)
+    async with rig(tmp_path, runtime=rt, **KEPT) as r:
+        triggered = await r.fake.trigger()
+        run, thread = triggered.run_id, triggered.thread_id
+        await r.until(lambda: rt.turns, "the first turn")
+        followup = await r.fake.deliver_followup(run, "How far are you?")
+        await r.until(lambda: rt.steered, "the text passed to Hermes")
+        gate.set()
+        await r.until(lambda: r.fake.messages, "the first answer")
+        r.handler.on_turn_started(thread)
+        r.handler.on_text_read(thread, rt.steered[0][1])
+        r.handler.on_followup_read(thread, opens=True)
+        if end == "after":
+            # Streamed as edits: the first turn's end must not post what the next one has so far.
+            key = await r.handler.on_answer(thread, "The build is", None, preview=True)
+            assert key is not None
+            returns.set()
+            await asyncio.sleep(0.2)
+            assert r.fake.run_state(run).state == "running"
+            assert r.fake.followup_state(run, followup) == "delivered"
+            assert _texts(r) == [FINAL]
+        r.handler.on_model_reply(thread, 0, REPLY)
+        if end == "failed":
+            r.handler.on_turn_ended(thread, failed=True)
+            returns.set()
+        elif end == "before":
+            r.handler.on_final_text(thread, REPLY)
+            r.handler.on_turn_ended(thread)
+            returns.set()
+            await r.until(lambda: len(r.fake.messages) == 2, "the text of the ended turn")
+            await r.handler.on_answer(thread, REPLY, None)  # Hermes sends it a moment later
+        else:
+            r.handler.on_final_text(thread, REPLY)
+            await r.handler.on_edit(thread, key, REPLY, finalize=True)
+            r.handler.on_turn_ended(thread)
+        await r.until(lambda: r.finished(run), "the end of the run")
+        state = (r.fake.run_state(run).state, r.fake.followup_state(run, followup))
+        failed = end == "failed"
+        assert state == (("failed", "delivered") if failed else ("completed", "absorbed"))
+    assert _texts(r) == ([FINAL] if failed else [FINAL, REPLY])
+    assert (len(rt.turns), rt.dropped) == (1, [])
+
+
+async def test_a_followup_is_absorbed_when_the_server_has_its_answer(tmp_path: Path) -> None:
+    gate, held = asyncio.Event(), HoldGate()
+    rt = FakeRuntime(script=_writes_first(gate), reads=False)
+    async with rig(tmp_path, runtime=rt, **{**KEPT, "background_settle": 1.5}) as r:
+        triggered = await r.fake.trigger()
+        run, thread = triggered.run_id, triggered.thread_id
+        await r.until(lambda: rt.turns, "the first turn")
+        followup = await r.fake.deliver_followup(run, "How far are you?")
+        await r.until(lambda: rt.steered, "the text passed to Hermes")
+        gate.set()
+        await r.until(lambda: r.fake.messages, "the first answer")
+        r.fake.inject("createMessage", Fault.hold(held))
+        r.handler.on_turn_started(thread)
+        r.handler.on_text_read(thread, rt.steered[0][1])
+        r.handler.on_model_reply(thread, 0, REPLY)
+        r.handler.on_final_text(thread, REPLY)
+        r.handler.on_turn_ended(thread)
+        for _ in range(10):  # the run looks several times before Hermes begins to send
+            await asyncio.sleep(0.02)
+        assert r.fake.followup_state(run, followup) == "delivered"
+        sent = asyncio.ensure_future(r.handler.on_answer(thread, REPLY, None))
+        await r.until(held.reached.is_set, "the answer on its way")
+        for _ in range(40):
+            await r.fake.pass_time(0.05)
+            await asyncio.sleep(0.02)
+        assert r.fake.followup_state(run, followup) == "delivered"
+        held.open()
+        assert await sent is not None
+        await r.until(lambda: r.finished(run), "the end of the run")
+        assert r.fake.followup_state(run, followup) == "absorbed"
+    assert _texts(r) == [FINAL, REPLY]

@@ -1004,7 +1004,7 @@ triggering person ([07-permissions.md](07-permissions.md), SR9; [06-api.md](06-a
 | Acknowledge follow-up | `run.update` on `/followups/<message_id>/state` | state only forward | `delivered`, then `absorbed` |
 | Finish run | `run.finish` | same end state repeated = `200` | Body: `state`, `reason`, `summary` (cut to `run.summary_max_chars`, 5.3), `costs` (4.10) |
 | Send reply | `message.create` | `client_msg_id` | `origin = agent`; the adapter stores the ID before sending. Optional `run_id`, only for an active run (`queued`, `running`, `waiting_input`) of the agent itself in the target thread; otherwise `400 validation_failed` with `errors[].code` `run_mismatch` (also for a person or app, an unknown run, a run of another thread or agent, one body for all), or for an own ended run `409 conflict` with `reason` `run_not_active`. `run_id` is checked, not stored, and not part of the canonical request of `client_msg_id`. The adapter sends its replies before `run.finish` (04 16.5); a reply refused after the end of the run it sends again without `run_id`, with the same `client_msg_id` (M2-19). |
-| Post the result of an ended run | `message.create` | `client_msg_id` | The result of a cloud order that ended after its run ([28-cloud-agents.md](28-cloud-agents.md) 19.2; [CA-TEAM-RESULT.md](../decisions.d/CA-TEAM-RESULT.md)). `result_of_run_id` names the run, and the request carries the invocation token of exactly that run (07 SR9). Only an agent, only `kind = text`, not together with `run_id` (`errors[].code` `invalid`). The run belongs to the agent and lies in the target thread (`400 validation_failed` with `run_mismatch`, one body for a missing token, a person or app, an unknown run and one of another thread or agent), and it ended at most 9 days ago, `completed`, or `failed` or `cancelled` with `interrupted`, `stale`, `runtime_error`, `adapter_error`, `runtime_not_authenticated`, `usage_limited` or `adapter_stopped`, without a stored cancel request; otherwise, and for an active run, `409 conflict` with `reason` `run_result_refused`. The message is linked to the run (03 `run_answers`) and is no reply: it is neither mirrored nor handed on and starts nothing. The member is checked, not stored, and not part of the canonical request of `client_msg_id`, so the adapter sends a refused result again without it and without the token. |
+| Post the result of an ended run | `message.create` | `client_msg_id` | A message with the result of a run that has ended ([CA-TEAM-RESULT.md](../decisions.d/CA-TEAM-RESULT.md)); no adapter of this repository sends one since [FIX-CLOUD-RESULT-SPAM.md](../decisions.d/FIX-CLOUD-RESULT-SPAM.md). `result_of_run_id` names the run, and the request carries the invocation token of exactly that run (07 SR9). Only an agent, only `kind = text`, not together with `run_id` (`errors[].code` `invalid`). The run belongs to the agent and lies in the target thread (`400 validation_failed` with `run_mismatch`, one body for a missing token, a person or app, an unknown run and one of another thread or agent), and it ended at most 9 days ago, `completed`, or `failed` or `cancelled` with `interrupted`, `stale`, `runtime_error`, `adapter_error`, `runtime_not_authenticated`, `usage_limited` or `adapter_stopped`, without a stored cancel request; otherwise, and for an active run, `409 conflict` with `reason` `run_result_refused`. The message is linked to the run (03 `run_answers`) and is no reply: it is neither mirrored nor handed on and starts nothing. The member is checked, not stored, and not part of the canonical request of `client_msg_id`, so the adapter sends a refused result again without it and without the token. |
 | Send file | `file.upload`, then `message.create` | upload session, `client_msg_id` | needs `+upload` and the feature `files_out` |
 | Question, approval | `message.create` with `kind = card` and components | `client_msg_id` | then `run.finish` with `waiting_input` (section 11) |
 | Change components | `component.update` | `version` | only own messages |
@@ -1901,7 +1901,10 @@ acknowledges such an answer like every other follow-up: `delivered` when it hand
 the runtime, `absorbed` once the runtime took it. An answer it did not hand over stays `queued`
 and falls under the table above. Without the acknowledgement the end of the run would defer an
 answer the turn took already and start a follow-on run with the same text (addendum of
-2026-11-11, AUD-plugin-hermes-adapter-01).
+2026-11-11, AUD-plugin-hermes-adapter-01). For the same reason an `absorbed` goes out before the
+end: while the server did not answer its patch, the adapter sends that patch again in front of
+every try of `run.finish` and keeps the run until then. A patch the server refuses never holds the
+end, and neither does any other unsent change of the live box (D-HAF-13).
 
 Control commands (section 10.1) are never follow-ups.
 
@@ -3039,7 +3042,7 @@ newer release is tagged (D-HERMES-V1-1).
 | `connect()` | Gateway `identify` (token, `consumer` = `hermes_adapter.consumer`), load JWKS, reconcile commands, start heartbeat, load allowlist (17.7). The server connection starts after the gateway's startup restore, at most `hermes_adapter.ready_timeout` (a gateway without the restore flag counts as restoring; past the wait the loop fails as below), and Hermes shows the platform connected only once the server's event source is ready, not when `connect()` returns: from a successful `connect()` until then the adapter reports `send_path_degraded`, so Hermes' start and its reconnect stamp the platform `retrying` with Hermes' own degraded notice (its log says `connected (degraded)`), and the adapter stamps `connected` at the first ready of the source; a `disconnect()` ends the restore wait at once. At `connect()` the adapter checks the Hermes internals it uses beyond the stubbed functions (the gateway runner's restore flag, `_session_key_for_source`, `_is_session_running` and `_enrich_message_with_transcription`, the event's accepted flag, the platform's processing tasks per session, the skill loader's `_load_skill_payload` and `_build_skill_message`, the display clean-up and forced redaction of the texts the adapter posts itself (17.5, D-HAF-9), and, on a Hermes with profile-scoped secrets, the owner secret scope binding of the reads outside a turn, `tui_gateway.launch_profile_policy.owner_secret_scope` with `is_process_home`, D-HERMES-V1-7 and 8); a missing one is named in a warning and every heartbeat reports `degraded` with `runtime_version_untested`, while the uses fail closed (an event without the accepted flag counts as dropped). When the SDK loop fails after `connect` returned (the discovery or the first JWKS fetch fails, or a defect), the adapter logs the error with its stack (never the exception's text) and reports a retryable fatal error `bothy_adapter_loop_failed` to Hermes, which reconnects the platform in the background; a stop of the loop with a close code (another process took the consumer over, `4015`; another instance than configured) is logged as a warning and not retried |
 | `disconnect()` | close the connection with `1000`; the next heartbeat no longer reports open runs |
 | Inbound (`agent.invocation`, `agent.followup`) | check the token (4.5), `run.start`, then `MessageEvent` via `build_source` and `handle_message` (17.6) |
-| `send(chat_id, content, reply_to, metadata)` | Three cases (as built in HERMES-CRON-COMMANDS); a send without `reply_to` whose metadata carries Hermes' `job_id` is a cron job's report and goes to the collect channel at once (17.9, addendum of 2026-11-30). A send whose `reply_to` names a running control command is that command's reply (row "Hermes commands"). A send whose `reply_to` names a message the adapter handed to Hermes is decided by that message, because Hermes sends a turn's final answer after it cleared its session variable: a turn's message makes it the answer of the run that turn belongs to, and it fails when that run is no longer active (cancelled, aborted, ended or replaced by a later run); an ended adapter command's message makes it fail. Otherwise, a send that belongs to a turn of its thread is the turn's answer: `message.create` (`origin = agent`, `run_id` of the run) in the thread from `chat_id`/`thread_id`, `client_msg_id` from the adapter outbox, quoting (`reply_to_message_id`) only a message that lies in the run's thread (03 `messages`: a reply names a message of its own thread, else `400 validation_failed` `not_in_thread`): the triggering message when it lies there, which the adapter reads once before the start (`message.read`), and a follow-up passed into the turn; with `auto_thread` the trigger stays in the main thread while the run lives in the thread opened on it (3.4 point 5), so that answer quotes nothing (addendum of 2026-10-30, HERMES-E2E-REAL-SERVER); inside a turn (Hermes' session variable names a thread) only that thread's own sends count, outside any turn only a thread whose run is active; a late send of a thread whose run has ended fails and is never posted. A send of a turn that is progress, not the answer, replaces `/last_text_excerpt` like a draft and fails, so Hermes never counts it as delivered, and it is never a message: Hermes marks it `_interim_send` (commentary that is not streamed, heartbeats, mid-turn notices), or Hermes' agent loop of the thread is open (`pre_llm_call` without `on_session_end`), its last model reply asked for tools and the sent text is part of that reply (text in front of a tool call, which Hermes finalizes with a plain send when it streams drafts); the error or limit text the gateway sends when a model request fails is no model reply and stays the answer, also because such a turn ends without `on_session_end` (D-ADAPTER-INTERIM-1). One exception: the first text the model writes after it read a person's follow-up is a message of the run, also in front of a tool call; the adapter posts it itself, and Hermes' send of it stays progress (17.5, FIX-HERMES-ANSWER-FIRST). A send that carries the notice of Hermes' delivery ledger ("Recovered reply", a reply Hermes sends again after a failed send or a restart) whose reply the adapter took over as an answer in that thread is acknowledged as delivered and never posted: the adapter's outbox delivers that answer, also after a restart, and an answer the server refused ended its run with the error; the adapter keeps a digest of each answer (thread and text, never the text) for longer than Hermes keeps a delivery obligation (addendum of 2026-10-30). Every other send is a report without a run (17.9): a cron job of the gateway's scheduler, a send into another channel or thread, and the answer of a turn Hermes ran in the thread while no run of the adapter was open there (17.12: such a turn could call no tool, and its text is posted so that nothing it says is hidden); the result of background work a turn started is no report but a turn of that run (17.12, addendum of 2026-11-06); a turn's answer above `hermes_adapter.max_message_bytes` is one message with the head and the rest as one attachment `answer.txt` (`bothy_sdk.long_answers`, 01 6.13) |
+| `send(chat_id, content, reply_to, metadata)` | Three cases (as built in HERMES-CRON-COMMANDS); a send without `reply_to` whose metadata carries Hermes' `job_id` is a cron job's report and goes to the collect channel at once (17.9, addendum of 2026-11-30). A send whose `reply_to` names a running control command is that command's reply (row "Hermes commands"). A send whose `reply_to` names a message the adapter handed to Hermes is decided by that message, because Hermes sends a turn's final answer after it cleared its session variable: a turn's message makes it the answer of the run that turn belongs to, and it fails when that run is no longer active (cancelled, aborted, ended or replaced by a later run); an ended adapter command's message makes it fail. Otherwise, a send that belongs to a turn of its thread is the turn's answer: `message.create` (`origin = agent`, `run_id` of the run) in the thread from `chat_id`/`thread_id`, `client_msg_id` from the adapter outbox, quoting (`reply_to_message_id`) only a message that lies in the run's thread (03 `messages`: a reply names a message of its own thread, else `400 validation_failed` `not_in_thread`): the triggering message when it lies there, which the adapter reads once before the start (`message.read`), and a follow-up passed into the turn; with `auto_thread` the trigger stays in the main thread while the run lives in the thread opened on it (3.4 point 5), so that answer quotes nothing (addendum of 2026-10-30, HERMES-E2E-REAL-SERVER); inside a turn (Hermes' session variable names a thread) only that thread's own sends count, outside any turn only a thread whose run is active; a late send of a thread whose run has ended fails and is never posted. A send of a turn that is progress, not the answer, replaces `/last_text_excerpt` like a draft and fails, so Hermes never counts it as delivered, and it is never a message: Hermes marks it `_interim_send` (commentary that is not streamed, heartbeats, mid-turn notices), or it is text in front of a tool call, which Hermes finalizes with a plain send when it streams drafts: the text of a model reply of the same Hermes turn that asked for tools. Hermes sends it from a queue of its own, so it stays progress when it comes after the next reply or after the end of the agent loop (`on_session_end`), also when the next model request failed (D-ADAPTER-INTERIM-3); a part of such a text is progress only while the loop is open and the reply is the last one. The answer is the text Hermes names as the end of its turn (`post_llm_call`), also when it is an earlier text in front of a tool call; until then it is the last reply without tool calls. When Hermes sends such an earlier text no more, because it counts it as delivered, the adapter posts it, once (D-ADAPTER-INTERIM-3); the run does not end before the server took or refused each answer, because it refuses a message of an ended run: while the server is away, the adapter tries again, first after `hermes_adapter.background_poll_interval` and then more and more rarely, up to once in 30 s, and an answer refused then, also with a 403, ends the run `failed`; the error or limit text the gateway sends when a model request fails is no model reply and stays the answer (D-ADAPTER-INTERIM-1). One exception: the first text the model writes after it read a person's follow-up is a message of the run, also in front of a tool call; the adapter posts it itself, and Hermes' send of it stays progress (17.5, FIX-HERMES-ANSWER-FIRST). A send that carries the notice of Hermes' delivery ledger ("Recovered reply", a reply Hermes sends again after a failed send or a restart) whose reply the adapter took over as an answer in that thread is acknowledged as delivered and never posted: the adapter's outbox delivers that answer, also after a restart, and an answer the server refused ended its run with the error; the adapter keeps a digest of each answer (thread and text, never the text) for longer than Hermes keeps a delivery obligation (addendum of 2026-10-30). Every other send is a report without a run (17.9): a cron job of the gateway's scheduler, a send into another channel or thread, and the answer of a turn Hermes ran in the thread while no run of the adapter was open there (17.12: such a turn could call no tool, and its text is posted so that nothing it says is hidden); the result of background work a turn started is no report but a turn of that run (17.12, addendum of 2026-11-06); a turn's answer above `hermes_adapter.max_message_bytes` is one message with the head and the rest as one attachment `answer.txt` (`bothy_sdk.long_answers`, 01 6.13) |
 | `edit_message(..., finalize)` | own reply message: buffer the content, a `message.update` only on `finalize=True` or at the end of the run; reason: every edit would be a durable event and a revision. Measured: without draft streaming Hermes first sends the reply as `send` with a typing cursor, edits it with `finalize=False` and closes it with exactly one `edit_message(finalize=True)` carrying the finished text; with draft streaming there is no `finalize=True`. If `send_draft` is off, the buffered content is the source of `/last_text_excerpt`. Since 2026-11-21 (17.14, D-TCA-8) a first send Hermes marks `expect_edits` is no message yet: it is the draft until the edit with `finalize=True`, which posts the answer once with the finished text, and an edit to the text an answer already has is not sent, so an answer is not edited without need (an edited answer is never handed on in a team channel, 3.9.4) |
 | `supports_draft_streaming()` = true, `send_draft(...)` | draft text of a running turn as `run.update` on `/last_text_excerpt`; the finished reply comes via `send`. Measured: the text is cumulative (each draft contains the previous one), the last draft equals the reply except for leading spaces; after a tool it starts with a paragraph |
 | `supports_status_text` = true, `set_status_text(chat_id, text)` | `run.update` on `/status_line`. Measured: Hermes sets a status sentence when a tool starts and `None` when it ends; that is the only signal about tool steps. The adapter creates the step `tool_call` at the status sentence, takes the text verbatim as the step title (never parsed, D-L7) and completes it at `None`, at the next status sentence, at the next draft or the reply, or at `on_processing_complete`, whichever comes first |
@@ -3055,6 +3058,7 @@ newer release is tagged (D-HERMES-V1-1).
 | Interaction (`interaction.created`) | the SDK resumes the run with the interaction's token; the adapter passes the callback ID to the Hermes resolver exactly once per prompt (a stored record of resolved IDs, so a redelivery resolves nothing) and answers with `interaction.respond` (`acknowledged`, the chosen label as `response.text`; `rejected` with the reason when Hermes' clarify or approval no longer waits, D-HAM-2, D-FWW-3). No `component.update` after an interaction: the server disables the other single-use components of the card in the same transaction (11.3). Every card is a message `kind = card` of the run with `single_use` components, followed by `run.await_input` with the question's first line as status line. The SDK ends a resumed run `completed`, without usage, as soon as the adapter's handler of the answer (an interaction or a follow-up, 17.5) returns while the run neither ended nor waits; that handler therefore returns only after the run's own `run.finish` went out or the run waits for its next card, so the title, `costs` and the hold of 17.12 are those of the run's own end (addendum of 2026-11-11, AUD-HA1/1) |
 | `on_processing_start(event)` | no operation (the start is already `run.start`) |
 | Plugin hooks `pre_llm_call` and `on_session_end` | the start and the end of a turn of the thread, also of a turn Hermes starts by itself (17.12); `pre_llm_call` also answers with the turn's user side (17.6) |
+| Plugin hook `post_llm_call` | the text the turn ends with, before `on_session_end`: the answer (row `send`, D-ADAPTER-INTERIM-3) |
 | Plugin hook `pre_tool_call` | refuses every tool call of a session of the platform whose thread has no open run of the adapter, and of a session whose thread cannot be told, with a message that names the reason (17.12, R-AG-44); also the calls of a model reply that leaves a person without an answer (17.5) |
 | Tool `bothy_message` | sends a finished answer to the person as a message of the run while the run goes on (17.5) |
 | Plugin hooks of other platforms | `pre_llm_call`, `post_llm_call`, `post_tool_call` and `on_session_end` of a session of a platform `hermes_adapter.mirror_platforms` lists go to the session mirror (17.13, R-AG-57); without a mirror nothing happens |
@@ -3181,7 +3185,11 @@ after the current one in `v2026.9.24` and `f7e2898aaefc` and steers like `steer`
 `followups = queue` the adapter passes no follow-up into a turn at all (the follow-on run of
 section 7 takes it), so this difference does not reach the server. A steer that arrives after the last tool batch becomes Hermes'
 next user turn inside the same processing, before `on_processing_complete`, so the run still
-covers it (measured in M2-33). After a model reply without tool calls (the answer, reported
+covers it (measured in M2-33). A text that arrives before Hermes has put the turn's agent into its
+session (the preparation of the turn and up to 50 ms of its first model request) is not steered:
+Hermes queues it and runs it as its next turn, and the run stays open for it (17.12 point 4,
+D-HAF-10). Without streaming Hermes begins that turn before the post of the answer in front of it
+has returned (17.12 point 3, D-HAF-11). After a model reply without tool calls (the answer, reported
 by `post_api_request` before Hermes drains its last steer) the adapter passes no further text
 into the turn; the follow-on run of section 7 takes it. Text Hermes sends before a tool call
 does not end the turn. The adapter reads the text of a follow-up (also the answer to an open
@@ -3234,7 +3242,8 @@ the adapter logs a warning. The end of the turn, its failure and a stop end the 
 A finished answer does not wait for the end of the run (D-HAF-7). The Hermes tool `bothy_message` with the
 parameter `text` sends it at once, as the answer above: a message of the run without a quote and
 without mentions, the same text once per Hermes turn, and once more for a new follow-up. It answers a waiting
-follow-up. Every profile has it. A final answer with the same text as such a message, or as the answer
+follow-up. Every profile has it, and the turn's user side says when to use it (17.6), because Hermes
+may list a tool by its name only. A final answer with the same text as such a message, or as the answer
 to a follow-up, of the same Hermes turn is not posted again; every other final answer is, also one with
 a mention whose `@` the message left out. Files go with the final reply, and the tool's result says so.
 It is refused without an open run of the calling session, for an empty text, and in a run that a team
@@ -3299,7 +3308,7 @@ sequenceDiagram
     S-->>P: 200 running
     P->>G: handle_message(MessageEvent with build_source and the person's text)
     G->>P: pre_llm_call
-    P-->>G: context: format rules, channel instructions, marked run context
+    P-->>G: context: format rules, rule for bothy_message, channel instructions, marked run context
     G->>P: format_tool_event, set_status_text, send_draft
     P->>S: run.update (steps, status line, last text)
     G->>P: send (reply)
@@ -3349,7 +3358,11 @@ and the carrier stays for the reasons above. The user side holds, in
 this order:
 
 1. The format rules for replies of 4.11 (`bothy_sdk.message_format`), under the line
-   "Message format of every reply in this chat:", on every turn, also of a command run.
+   "Message format of every reply in this chat:", on every turn, also of a command run. Behind them
+   the rule when to use `bothy_message` (17.5, D-HERMES-V1-11): send a finished result at once, no
+   progress, and do not repeat it in the closing answer. A turn gets it only when the tool can send
+   in it: the profile has the toolset on, and a person waits for the run; in a run a member started
+   that is every turn after a person's text went in, also one Hermes starts itself (D-HERMES-V1-12).
 2. "Channel instructions" when set: the channel prompt of `agent.config.read` and the channel's
    skills (`ChannelBehavior.skills`, in order, as the skills to use in this channel, which Hermes
    loads with its own skill tools). Both come from a person with `manage` (R-AZ-09). Then the
@@ -3627,7 +3640,16 @@ it, a row that names `a8b0bc15053c` holds unchanged since that commit. Evidence 
 `plugins/hermes-adapter/tests/fixtures/recording/`; `observations.json` computes the verdict of
 every row from the facts, and a test keeps table and evidence equal.
 
-Current pin: upstream release `v1.1.0` (commit `064c0c9df2d1`), recorded on 2026-12-24 (D-HERMES-V1-1).
+Current pin: upstream release `v1.1.2` (commit `d8778557d325`), recorded on 2026-12-31 (D-HERMES-V1-1).
+
+The pinned Hermes opens two TCP ports of its own on `127.0.0.1` in every gateway process, and no
+setting turns them off: its runtime API, whose sessions need a ticket of its control socket, and since
+`v1.1.2` the RoomLink listener for group chats on other machines, which serves the RoomLink routes
+only and refuses every request without a signed room grant with `401`
+(https://github.com/NousResearch/hermes-agent/blob/d8778557d325ba4ad5c7da02ec9717c7e7b72e66/gateway/room_link_listener.py
+and https://github.com/NousResearch/hermes-agent/blob/d8778557d325ba4ad5c7da02ec9717c7e7b72e66/gateway/platforms/api_server_room_link.py,
+retrieved 2026-12-31). The recording accepts exactly these two, by the port Hermes names for each on
+its control socket, and checks the refusal; any other listener fails it (D-HERMES-V1-10).
 
 | Item | Result | Evidence | Consequence |
 |---|---|---|---|
@@ -3676,7 +3698,8 @@ work of the runner (18.5) for Hermes:
    A unit is open while it is live (`running`, `stalling`, `finalizing`) or while Hermes has not
    admitted the turn that reports its result (`delivery_state` `pending`), a process while it
    runs. The adapter reads both registries every
-   `hermes_adapter.background_poll_interval`.
+   `hermes_adapter.background_poll_interval`. An open cloud order of the thread is a unit too, and its
+   end starts a turn of the adapter's own ([28-cloud-agents.md](28-cloud-agents.md) 19.6).
 2. When the run's turn completed, the run stays `running`, with its stop button, while a unit is
    open. Each delegation unit is a step `subagent` (name `delegate_task`, title its goal) and each
    process a step `background_job` (name `terminal`, title its command), both one line and at most
@@ -3689,13 +3712,22 @@ work of the runner (18.5) for Hermes:
    steps of the run, its usage counts into the run's costs, and its answer is a message of the
    run. It starts with its `pre_llm_call`, or when the gateway's running-turn slot of the
    thread's session is taken while no turn of the adapter runs (also a turn whose `pre_llm_call`
-   came before the hold or during a turn of the adapter). It ends with its `on_session_end`, or
-   when that slot is free again: the pinned version returns from a turn that fails (a refused
+   came before the hold or during a turn of the adapter). The first `pre_llm_call` after the adapter
+   started a turn belongs to that turn, and every other one to a turn of Hermes, also while the post
+   of the adapter's answer has not returned yet (addendum of 2027-01-01, D-HAF-11).
+   It ends with its `on_session_end`, or
+   when that slot is free again: a Hermes before `v1.0.5` returns from a turn that fails (a refused
    model request, exhausted retries, an interrupt, an exception) without `on_session_end`, and
    the slot ends on every path (addendum of 2026-11-06, FIX-hermes-result-turn-end).
 4. The run finishes when no unit is open, no turn of the thread runs, and, after the run saw
    background work, `hermes_adapter.background_settle` passed without a turn's start, status
-   sentence or answer; a run that saw none finishes at once, as before. The answer to a card of
+   sentence or answer; a run that saw none finishes at once, as before. A follow-up
+   passed to Hermes that no turn has read (17.5) is such work too, and it is not `absorbed` before a
+   turn has read it: Hermes runs it as its next turn, and when no turn starts within `hermes_adapter.background_settle` the adapter takes it
+   back from Hermes and gives it a turn of its own (point 5), once (addendum of 2027-01-01,
+   D-HAF-10). No follow-up is reported `absorbed` while a turn of the thread works or an answer of
+   the run is still on its way to the server (addendum of 2027-01-01, D-HAF-11).
+   The answer to a card of
    one of the run's turns, a click or a typed follow-up, resumes the run and never ends it: the
    run finishes by this rule alone, also when the card came before the work or during the hold
    (17.3, AUD-HA1/1). A turn of point 3 that
@@ -3708,7 +3740,7 @@ work of the runner (18.5) for Hermes:
    its answer, or at `queue`, 17.5) once the run holds work, is a turn of its own in the run, one
    after the other. While a turn of the run works, also one of point 3, `steer` passes it into that
    turn as in 17.5 (addendum of 2026-12-30, FIX-HERMES-ANSWER-FIRST), unless an earlier follow-up
-   waits; it is `absorbed` when a turn that has read it completed. The turn of its own: the person's text with the note of 17.5, the format rules and channel
+   waits; it is `absorbed` by point 4 once a turn that has read it completed. The turn of its own: the person's text with the note of 17.5, the format rules and channel
    instructions on the user side (the run context rode the first turn), `delivered` at its start and `absorbed` when it
    completed; a failed one ends the run `failed` (`runtime_error`). The files of such a
    follow-up ride its turn as media, as on a trigger (17.6); one with audio or with a file that
@@ -4999,10 +5031,11 @@ above, after the release (18.6). While the run works, `/cost` is priced from `me
 above. A session process that was killed hard writes no totals: the run then books what its
 `assistant` messages reported (with the 1-hour part of `message.usage.cache_creation`), priced
 with the start prices like the cost display, and logs
-`costs_priced_without_totals`. Not booked are the requests the CLI sends for a background session
-on its own account (a short summary for its agent view at every turn end and a check at the
-session's start); they use the small-model alias of the host user's Claude Code settings and are
-in no transcript.
+`costs_priced_without_totals`. In a run of several processes this holds for each process without
+totals, beside the difference of the totals the others wrote. Not booked are the requests the CLI
+sends for a background session on its own account (a short summary for its agent view at every turn
+end and a check at the session's start); they use the small-model alias of the host user's Claude
+Code settings and are in no transcript.
 
 ### 18.8 Done
 
@@ -5042,7 +5075,8 @@ signal name. stderr is read only to match fragments; its text never reaches a st
 a finish body. No end other than a full context, a missing session or an existing session starts
 a process (section 1 point 5, R-AG-17), apart from the one retry after a request without the
 login in background mode (18.3, addendum of 2026-11-24; a session
-is first kept for one such request, addenda of 2026-12-26 and 2026-12-27); every further process of a run uses the environment,
+is first kept for one such request, addenda of 2026-12-26 and 2026-12-27) and the resume for the
+end of a cloud order after a process that ended well (28 19.2); every further process of a run uses the environment,
 flags, pre-check and counter-check of 18.2 and 18.3 and the run's slot of
 `runner.max_parallel_runs`.
 
@@ -5285,6 +5319,7 @@ Crash of the runner in background mode (addendum of 2026-11-16): the turn record
 socket, the `uuid` of the input the session was launched with, the `uuid` of every input line
 the runner gave the session process (`own`, 18.5 "Whose input"), whether the counter-check of
 18.3 has passed (`login`), how many requests in a row lacked the login (`unlisted`, 18.3), the
+`uuid` of each input of the launch that is still to be written behind the prompt (`unwritten`), the
 process id with its start time, the launch offset and the stored offset of the transcript, and
 the run's model, tools and billing mode. `own` and `login` are written before what they speak
 of can show in the transcript, and a runner that adopts the turn believes only the record: one
@@ -5301,8 +5336,11 @@ recorded one is stopped first and counts as gone. No process: the run is finishe
 transcript when the end of a turn follows the stored offset or the record holds a decided end
 (an answer is posted once, by the invariants above), else the record is removed and the server
 ends the run `interrupted`. The end of an adopted turn is classified without a recovery: no
-process is ever started for an adopted run (R-AG-17). An orderly stop of the runner stops an
-adopted background turn like an own one (18.6).
+process is started for an adopted run (R-AG-17), except that a run whose turn ended well and that
+waits for a cloud order resumes its session for the end of that order (28 19.2), after
+`run.launch.check` (R-AG-48). An orderly stop of the runner stops an
+adopted background turn like an own one (18.6); only a run whose launch check cannot
+reach the server then is left to the next runner, which ends it (28 19.2).
 
 ### 18.10 File rules for reply attachments
 
@@ -6397,7 +6435,7 @@ PostgreSQL. Each test asserts what is stored, logged and shown.
 | R-AG-14 | Autocomplete never calls a model and answers empty after the timeout. | Typing costs nothing and never hangs. |
 | R-AG-15 | Placeholder detection at creation decides `auto` or `manual`. | Real titles are never overwritten, placeholders are. |
 | R-AG-16 | Voice input: the agent transcribes, otherwise the server port, otherwise a visible rejection. | No silent loss of a voice message. |
-| R-AG-17 | No automatic retry after `interrupted`, `stale`; button "Send again". Amended 2026-11-06 (AR-01, D-AR-01-6): the recovery run of 18.19.9 is a new run that only lists the lost work and repeats nothing; the next attempt of an adopted run by the adoption rule of 18.19.6 is no retry of an `interrupted` or `stale` run (the run is still `running`) and repeats no answered input. | Side effects of the runtime must not happen twice; informing the agent repeats none. |
+| R-AG-17 | No automatic retry after `interrupted`, `stale`; button "Send again". Amended 2026-11-06 (AR-01, D-AR-01-6): the recovery run of 18.19.9 is a new run that only lists the lost work and repeats nothing; the next attempt of an adopted run by the adoption rule of 18.19.6 is no retry of an `interrupted` or `stale` run (the run is still `running`) and repeats no answered input. Amended 2026-12-31 (D-FIX-RUNNER-CLOUD-RESUME-1): so is the resume of a session, whose last turn ended well, for the end of a cloud order (28 19.2). | Side effects of the runtime must not happen twice; informing the agent repeats none. |
 | R-AG-18 | Hermes: tool display as run steps, drafts into the box, replies as a message only when finished. | No flood of revisions, one live box instead of progress bubbles. |
 | R-AG-19 | Hermes: allowlist in the adapter from the server; Hermes' own list only with `personal`. | Three layers without a restart on every grant. |
 | R-AG-20 | Runner: reported mode by a pre-check with a controlled environment, `apiKeySource` only as a cross-check. | `apiKeySource = none` does not distinguish subscription and other ways. |

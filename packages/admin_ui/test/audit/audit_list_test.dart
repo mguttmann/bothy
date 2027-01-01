@@ -328,7 +328,8 @@ void main() {
   });
 
   testWidgets('a day of the time range can be picked', (tester) async {
-    await pumpAudit(tester, repository);
+    // In UTC the day begins on the same date, also on the first day of a year.
+    await pumpAudit(tester, repository, timeZone: 'UTC');
 
     await tester.tap(find.byKey(const ValueKey('audit.filter.from.pick')));
     await tester.pumpAndSettle();
@@ -340,9 +341,6 @@ void main() {
         .controller!
         .text;
     expect(parseDay(from), isNotNull);
-    expect(
-      repository.auditRequests.last,
-      contains('from=${from.substring(0, 4)}'),
-    );
+    expect(repository.auditRequests.last, contains('from=${from}T00:00'));
   });
 }

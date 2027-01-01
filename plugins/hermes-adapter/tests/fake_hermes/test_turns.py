@@ -3,10 +3,21 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
-from fake_hermes_kit import ErrorTurn, HermesWorld, Profile, gateway_log, hermes_rig
+import yaml
+from fake_hermes_kit import (
+    ErrorTurn,
+    HermesRig,
+    HermesWorld,
+    Profile,
+    _start_gateway,
+    gateway_log,
+    hermes_rig,
+)
+from followup_kit import FINAL, FIRST, QUESTION, WORKS, delivered, followup_profile, texts, until
 from hermes_harness.fake_model import ScriptTurn
 
 pytestmark = pytest.mark.anyio
@@ -30,7 +41,6 @@ def _ops(rig: object) -> list[str]:
 
 async def test_failed_discovery_is_retried_by_hermes(world: HermesWorld) -> None:
     from bothy_sdk.testing.faults import Fault
-    from fake_hermes_kit import _start_gateway
 
     async with hermes_rig(world, [], start=False) as rig:
         # The SDK loop of the first connect fails; Hermes reconnects the platform only because
@@ -137,8 +147,9 @@ async def test_interim_text_before_a_tool_call_is_no_message(
 async def test_error_text_of_a_failed_request_is_the_message(
     world: HermesWorld, after_tool: bool
 ) -> None:
-    """A model request Hermes gives up on ends the loop without ``on_session_end``; the error
-    text the gateway then sends is the turn's message, never interim (D-ADAPTER-INTERIM-1)."""
+    """The error text the gateway sends when Hermes gives up on a model request is the turn's
+    message, never interim (D-ADAPTER-INTERIM-1). Before ``v1.0.5`` such a loop ended without
+    ``on_session_end``."""
     refused = ErrorTurn(message="the fake provider refused the request")
     tool = ScriptTurn(text=(INTERIM,), tool_calls=(TODO,), paced=True)
     script = ([tool] if after_tool else []) + [refused] * 5
@@ -450,3 +461,124 @@ async def test_platform_binds_the_old_module_names_of_an_older_hermes(world: Her
         "transcription": True,
         "spill": True,
     }
+
+
+# Hermes' stream consumer sends the text in front of a tool call from a queue of its own, which the
+# gateway's loop drains when it comes to it. This plugin holds that send until Hermes' agent loop
+# reported its end, as a loaded machine does.
+_LATE_SEND = """
+import asyncio
+import bothy_hermes_adapter.platform as module
+
+send = module.ServerPlatform.send
+
+
+async def late(self, chat_id, content, reply_to=None, metadata=None):
+    if content.strip() == {interim!r}:
+        async with asyncio.timeout(30):
+            while any(turn.hermes_open for turn in self.handler._turns.values()):
+                await asyncio.sleep(0.01)
+        print("the interim text was held", flush=True)
+    return await send(self, chat_id, content, reply_to, metadata)
+
+
+def register(ctx):
+    module.ServerPlatform.send = late
+"""
+
+
+# A loaded loop comes to Hermes' stream consumer only when the whole reply is in its queue: the
+# adapter's hook for the reply then waits behind the consumer's send.
+_BUSY_LOOP = """
+import time
+from gateway.stream_consumer import GatewayStreamConsumer
+
+drain = GatewayStreamConsumer._drain_queue
+
+
+def busy(self):
+    time.sleep(0.3)
+    return drain(self)
+
+
+def register(ctx):
+    GatewayStreamConsumer._drain_queue = busy
+"""
+
+
+def _load_plugin(rig: HermesRig, code: str) -> None:
+    plugin = rig.home / "plugins" / "late_send"
+    plugin.mkdir()
+    (plugin / "plugin.yaml").write_text("name: late_send\nversion: 0.0.1\n", encoding="utf-8")
+    (plugin / "__init__.py").write_text(code, encoding="utf-8")
+    path = rig.home / "config.yaml"
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config["plugins"]["enabled"].append("late_send")
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
+@pytest.mark.parametrize("fails", [True, False], ids=["failed-request", "answer"])
+async def test_interim_text_sent_after_the_loop_ended_is_no_message(
+    world: HermesWorld, fails: bool
+) -> None:
+    """The text in front of a tool call stays progress when Hermes sends it only after the next
+    request failed or the last reply came (D-ADAPTER-INTERIM-3)."""
+    after = [ErrorTurn(message="the fake provider refused the request")] * 5
+    script = [ScriptTurn(text=(INTERIM,), tool_calls=(TODO,), paced=True)]
+    script += after if fails else [ScriptTurn(text=(ANSWER,), paced=True)]
+    async with hermes_rig(world, script, texts=[ASK, ANSWER], start=False) as rig:
+        _load_plugin(rig, _LATE_SEND.format(interim=INTERIM))
+        await _start_gateway(rig)
+        triggered = await rig.fake.trigger(ASK, session_mode="new")
+        try:
+            await rig.until(lambda: rig.finished(triggered.run_id), "the end of the run")
+        except AssertionError:
+            raise AssertionError(gateway_log(rig)) from None
+        assert "the interim text was held" in gateway_log(rig), gateway_log(rig)
+        sent = texts(rig)
+        assert all(INTERIM not in text for text in sent), gateway_log(rig)
+        wanted = "the fake provider refused the request" if fails else ANSWER
+        assert wanted in sent[-1], gateway_log(rig)
+        assert any(INTERIM in e for e in _excerpts(rig, triggered.run_id)), gateway_log(rig)
+
+
+async def test_interim_text_sent_before_the_adapter_heard_of_the_reply_is_no_message(
+    world: HermesWorld,
+) -> None:
+    """The send waits for what Hermes reported before it (D-ADAPTER-INTERIM-3)."""
+    script = [
+        ScriptTurn(text=(INTERIM,), tool_calls=(TODO,)),
+        ScriptTurn(text=(ANSWER,), paced=True),
+    ]
+    async with hermes_rig(world, script, texts=[ASK, ANSWER], start=False) as rig:
+        _load_plugin(rig, _BUSY_LOOP)
+        await _start_gateway(rig)
+        triggered = await rig.fake.trigger(ASK, session_mode="new")
+        try:
+            await rig.until(lambda: rig.finished(triggered.run_id), "the end of the run")
+        except AssertionError:
+            raise AssertionError(gateway_log(rig)) from None
+        assert [m["content_md"] for m in rig.fake.messages] == [ANSWER], gateway_log(rig)
+
+
+async def test_an_answer_to_a_followup_arrives_once_on_a_busy_loop(world: HermesWorld) -> None:
+    """Hermes sends a text without a tool call and goes on: the adapter, which posts it as the
+    answer to the follow-up, knows of the reply before the send (D-ADAPTER-INTERIM-3)."""
+    stalled = "The build is at step three. I'll now check the log."
+    script = [FIRST, ScriptTurn(text=(stalled,), hold="second"), WORKS, ScriptTurn(text=(FINAL,))]
+    profile = followup_profile("draft")
+    async with hermes_rig(
+        world, script, profile=profile, texts=[ASK, QUESTION], tool_class="host", start=False
+    ) as rig:
+        _load_plugin(rig, _BUSY_LOOP)
+        await _start_gateway(rig)
+        triggered = await rig.fake.trigger(ASK, session_mode="new")
+        await asyncio.to_thread(rig.model.wait_held, "first")
+        message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+        await until(rig, lambda: delivered(rig, message), "the steered follow-up")
+        rig.model.release("first")
+        await asyncio.to_thread(rig.model.wait_held, "second")
+        await asyncio.sleep(1.0)  # the consumer has drained the round before
+        rig.model.release("second")
+        await until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert texts(rig) == [stalled, FINAL], gateway_log(rig)

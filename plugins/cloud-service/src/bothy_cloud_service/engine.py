@@ -47,6 +47,7 @@ from bothy_cloud_service.ports import (
     WorkOrder,
     WorkRepository,
 )
+from bothy_cloud_service.repositories import Repositories
 from bothy_cloud_service.settings import CLOCK_SKEW
 from bothy_cloud_service.store import StoreError, write_private
 from bothy_cloud_service.wishes import Wishes
@@ -141,12 +142,14 @@ class Engine:
         work: WorkRepository,
         clock: HostClock,
         *,
+        repositories: Repositories,
         wishes: Callable[[], Wishes] = Wishes,
     ) -> None:
         """Work on `orders`; every order is due at once."""
         self._config, self._limits = config, config.limits
         self._orders, self._accounts, self._work = orders, accounts, work
         self._clock, self._wishes = clock, wishes
+        self._repositories = repositories
         self._lock = threading.Lock()
         self._event = threading.Event()
         self._due: dict[str, float] = {}
@@ -511,14 +514,14 @@ class Engine:
         if order.stop:
             return self._end(order.id, "stopped", None)
         files = self._orders.folder(order.id) / "files"
-        source = self._config.repositories.get(order.repository)
+        known = self._repositories.known()
+        source = known.get(order.repository)
         try:
             others = tuple(
-                Other(name, str(self._config.repositories.get(name) or ""), commit)
-                for name, commit in order.others
+                Other(name, str(known.get(name) or ""), commit) for name, commit in order.others
             )
             if source is None or not all(other.source for other in others):
-                raise ValueError("the repository is no longer configured")
+                raise ValueError("the repository is no longer known")
             prepared = self._work.prepare(
                 WorkOrder(order.id, order.text, str(source), others),
                 order.base,

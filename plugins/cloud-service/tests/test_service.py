@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -229,6 +230,33 @@ def test_killed_in_the_middle_of_a_sending_and_started_again(
         assert text not in json.dumps(health)
     for path in (program.state, *program.state.rglob("*")):
         assert path.stat().st_mode & 0o077 == 0, path
+
+
+# CA-T169
+def test_the_program_answers_others_while_it_takes_a_repository(program: Program) -> None:
+    """With the real times: the caller hears in time, well below the 30 seconds of Hermes."""
+    command, go = program.folder / "find", program.folder / "go"
+    found = json.dumps({"name": "website", "path": str(program.folder / "source")})
+    command.write_text(f"#!/bin/sh\nwhile [ ! -e '{go}' ]; do sleep 0.05; done\necho '{found}'\n")
+    command.chmod(0o755)
+    text = program.config.read_text().replace(
+        "[cloud]", f'[cloud]\nrepository_command = "{command}"'
+    )
+    program.config.write_text(text[: text.index("[repositories]")])
+    program.start()
+    order = START | {"repository": "Website"}
+    with ThreadPoolExecutor(1) as pool:
+        began = time.monotonic()
+        first = pool.submit(program.asks, order)
+        assert program.asks({"op": "list"}) == {"ok": True, "orders": []}
+        assert not first.done()
+        assert first.result(20)["error"]["code"] == "repository_checking"
+        assert 9 < time.monotonic() - began < 15
+    go.touch()
+    assert program.asks(order)["ok"]
+    program.end()
+    kept = json.loads((program.state / "repositories.json").read_text())
+    assert list(kept["taken"]) == ["website"]
 
 
 # CA-T43

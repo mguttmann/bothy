@@ -70,7 +70,7 @@ JOB_NAMES: dict[str, tuple[str, ...]] = {
         "test (SDKs and plugins, others)",
     ),
     "test-hermes-adapter": (
-        *(f"test (Hermes adapter, shard {i} of 3)" for i in range(1, 4)),
+        *(f"test (Hermes adapter, shard {i} of 4)" for i in range(1, 5)),
         "test (Hermes adapter coverage)",
     ),
     "test-adapters-e2e": ("test (adapters end to end)",),

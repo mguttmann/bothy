@@ -261,6 +261,7 @@ from claude_code_runner.turn import (
 from claude_code_runner.usage import (
     ModelUsage,
     UsageStore,
+    add_reports,
     claude_config_dir,
     context_windows,
     cost_reports,
@@ -611,7 +612,7 @@ class RunTurn:
         self._account_shown: tuple[float, int] | None = None
         """The wait for the account that ``/status_line`` shows now (its last time and count)."""
         self.process: Turn | KeeperGroup | BgSession | None = None
-        self.phase = "starting"  # starting, open, closed, ended
+        self.phase = "starting"  # starting, open, closed, waiting (`_await_orders`), ended
         self.attempt = _Attempt()
         self.ledger = TurnLedger.begin("turn", 0)
         """The recovery bookkeeping of the current process (design note 12 f)."""
@@ -667,6 +668,8 @@ class RunTurn:
         self.autonomous: set[str] = set()
         """Input lines written as autonomous inputs (a wake input, 5.8.6)."""
         self.handed_over = False
+        self.left_for_next = False
+        """A stop of the runner came during the launch check: the record stays (R-AG-48)."""
         self.retry_hint = False
         """The hint of a recorded retry after compaction (phase ``compaction_retry``)."""
         self.task: asyncio.Task[Any] | None = None
@@ -703,8 +706,9 @@ class RunTurn:
         """The run tried a turn again after a request without the login: never a second time
         (18.3, FIX-RUNNER-LOGIN-BLIP-RETRY)."""
         self.login_waiting = False
-        """The run waits for the retry after a request without the login: its stopped session
-        took the prompt, so a cancellation finishes the run like one during a launch."""
+        """The run waits without a process, for the retry after a request without the login or
+        for a cloud order (`_await_orders`): its session took the prompt, so a cancellation
+        finishes the run like one during a launch."""
         self._bg_withholding = False
         """The counter-check withholds the session's output while it waits for its account
         (`_counter_check`); for the log lines at the start and the end of that phase only."""
@@ -763,6 +767,7 @@ class RunTurn:
             self._computer_start(adopt=False)
             await self._computer_list()
             await self._cloud_start(adopt=False)
+            await self._cloud_note()
             first = _Attempt(resume=self.session.resume, new_reference=self.state.left_cloud)
             await self._drive(first, precheck=False)
         except asyncio.CancelledError:
@@ -814,7 +819,7 @@ class RunTurn:
         if notice:
             await self._status_line(notice)
 
-    async def _drive(  # noqa: PLR0911, PLR0912 - one branch per action
+    async def _drive(  # noqa: PLR0911, PLR0912, PLR0915 - one branch per action
         self,
         attempt: _Attempt,
         *,
@@ -844,6 +849,7 @@ class RunTurn:
                     await self._finish_cancelled()
                     return
                 if not (self.accepted or self.launch_checked) and not await self._launch_check():
+                    await self._stopped_unchecked()
                     return  # R-AG-48: an adopter launches only on allow
                 self.launch_checked = False
                 precheck = True
@@ -884,7 +890,12 @@ class RunTurn:
                 stop_reason=self.stop_reason,
             )
             if isinstance(action, Finish):
-                await self._complete()
+                resume = await self._await_orders()
+                if resume:
+                    attempt, outcome = _Attempt(resume=True, label="resume_same_reference"), None
+                    continue
+                if resume is not None:
+                    await self._complete()
                 return
             if isinstance(action, Cancelled):
                 await self._finish_cancelled()
@@ -984,6 +995,8 @@ class RunTurn:
             self._fed.cancel()
         if self.handed_over or self._handing_over():
             return  # the record and the files of a handed-over run stay (18.19.3)
+        if self.left_for_next:
+            return  # the next start ends the run
         if self.end_unsent:
             return  # the next start repeats the decided end of the record (issue 1230)
         if self.process is None:
@@ -1182,6 +1195,20 @@ class RunTurn:
         except (OSError, StateDirError) as err:  # the run goes on without the tool
             _warn("cloud_unavailable", error=type(err).__name__, **self.ids)
 
+    async def _cloud_note(self) -> None:
+        """Put the note about ended orders that no run was told into the first input (28 19.2).
+
+        It stands before the trigger part, so the words of the person and the owner check stay
+        the end of the message.
+        """
+        note = await self.cloud.note() if self.cloud is not None else ""
+        if not note:
+            return
+        items = [item["text"] for item in json.loads(self.prompt_line)["message"]["content"]]
+        items.insert(1, note)
+        self.prompt_line, _ = user_line(items, self.own_uuid)
+        write_private(self._paths().input, self.prompt_line + "\n")
+
     async def _cloud_line(self, text: str, line_uuid: str) -> bool:
         """Write the line of an ended order, only into a turn process (never a compaction)."""
         if self.ledger.kind != "turn":
@@ -1189,6 +1216,10 @@ class RunTurn:
         return await self.offer_input(text, line_uuid=line_uuid)
 
     def _cloud_idle(self) -> bool:
+        if self.phase == "waiting":
+            return True  # what the process left open ended with it
+        if not self.ledger.init_seen:
+            return False  # the process starts: a line it was launched with is not lost
         return not self.background.turn_open and not self.background.input_waiting
 
     def _cloud_step(self, order: str, title: str, status: str, detail: dict[str, Any]) -> None:
@@ -1205,6 +1236,67 @@ class RunTurn:
         if self.cloud.seen:
             self.background.seen = True
         return self.cloud.holds(self.ps.last_result_at)
+
+    def _orders_open(self) -> bool:
+        return self.cloud is not None and self.cloud.open
+
+    async def _await_orders(self) -> bool | None:
+        """The process ended well: wait while the run still owes its session the end of an order.
+
+        A session can go away between two turns: Claude Code retires an idle background session,
+        and a process can be killed. The run then goes on without a process (28 19.2,
+        FIX-RUNNER-CLOUD-RESUME). In the phase ``waiting`` the line of an ended order and a
+        follow-up are stored as inputs of the next process instead of being written, and the first
+        of them ends the wait. The wait has the bounds of the hold (`CloudWatch.holds`). An end
+        that a tool told the session before it went away needs no line and holds nothing
+        (`CloudWatch.stale_lines`).
+
+        Returns:
+            True when the session must be resumed with `retry_inputs`; False when nothing is owed
+            (any more); ``None`` when a stop or the server ended the run, which is finished here.
+        """
+        if self.cloud is None or not self.cloud.holds(self.ps.last_result_at):
+            return False
+        _log("cloud_wait_without_session", **self.ids)
+        if self.live is not None:
+            self.live.end_open_tasks()  # they ended with the process
+        self.adopted_record = self.adopted_group = None  # what comes next is an own process
+        self.login_waiting = True
+        self.phase = "waiting"
+        self._persist()
+        saved_at = self.monotonic()
+        while not (self._stop_requested() or self.server_ended or self.handle.patch.ended):
+            async with self.write_lock:
+                # Under the lock: an input is recorded for the next process, or held for it.
+                stale = set(self.cloud.stale_lines()) & set(self.ledger.unanswered())
+                for line_uuid in stale:
+                    self.ledger.unwritten(line_uuid)
+                if stale:
+                    self._persist()
+                inputs = [(u, self.lines[u]) for u in self.ledger.unanswered() if u in self.lines]
+                # A held follow-up is older than each that is offered now, and goes first.
+                held = bool(self.state.held)
+                ready = bool(inputs) and self.phase == "waiting" and not held
+                if ready:
+                    self.retry_inputs = inputs
+                    self.phase = "starting"
+                elif not self.followup_order.offered:
+                    self._offer_held()  # also one whose write to the gone session just failed
+            if ready:
+                _log("cloud_wait_ended", inputs=len(inputs), **self.ids)
+                return True
+            if not self.followup_order.offered and not self.cloud.holds(self.ps.last_result_at):
+                self.phase = "starting"
+                return False
+            if self.live is not None:
+                self.live.keepalive()
+            if self.monotonic() - saved_at >= self.handle.patch.settings.run_update_min_interval:
+                saved_at = self.monotonic()
+                await self._checkpoint(self.ledger.offset)
+            await asyncio.sleep(self.cfg.poll_interval)
+        self.phase = "starting"
+        await self._still_wanted()
+        return None
 
     async def _cloud_finish(self, *, kept: bool = False) -> None:
         """The run ends or stays for a next runner (28 19.2)."""
@@ -1258,9 +1350,10 @@ class RunTurn:
             await self._finish_cancelled()
 
     async def _cancelled_launch(self) -> None:
-        """A cancellation during a background launch or a login retry wait: ``cancelled``.
+        """A cancellation during a background launch or a wait without a process: ``cancelled``.
 
-        Also during the wait for a login retry (18.3), whose stopped session took the prompt.
+        The wait is one for a login retry (18.3) or for a cloud order (`_await_orders`), whose
+        session took the prompt.
         The session of the launch was stopped and removed (`_run_background`), but it may
         have taken the prompt already, so the run is not left for a start from the inbox,
         which would run the prompt again. Like a process the cancellation stopped, the run
@@ -1477,6 +1570,9 @@ class RunTurn:
         It carries the paragraph on relayed messages (18.5), and it does not lie in the
         session's folder, which moves when the runner learns the id the CLI made (18.1).
         """
+        path = bg_files(self._bg_state, self.handle.run_id).system_prompt
+        if not self.accepted and not attempt.hint and path.is_file():
+            return path  # an adopter keeps the run's own prompt, as in `_prompt_file`
         text = system_prompt(
             title_request=self.title_request,
             channel_prompt=self.state.channel_prompt,
@@ -1488,7 +1584,6 @@ class RunTurn:
         )
         if attempt.hint:
             text = text.rstrip() + "\n\n## Retry\n\n" + RETRY_HINT + "\n"
-        path = bg_files(self._bg_state, self.handle.run_id).system_prompt
         ensure_private_dir(path.parent)
         write_private(path, text)
         return path
@@ -1833,8 +1928,12 @@ class RunTurn:
         return True
 
     def _store_lines(self, inputs: Sequence[tuple[str, bytes]]) -> None:
-        """Keep input lines in the run's private lines file (a next runner writes them again)."""
-        if not self.handover or not inputs:
+        """Keep input lines in the run's private lines file (a next runner writes them again).
+
+        With the handover every line, else those taken in the phase ``waiting``: no session has
+        them yet, so nothing else holds their text (28 19.2).
+        """
+        if not (self.handover or self.phase == "waiting") or not inputs:
             return
         path = self.cfg.state_dir / "turns" / f"{self.handle.run_id}.lines"
         ensure_private_dir(path.parent)
@@ -2333,7 +2432,8 @@ class RunTurn:
                 before = None
             read: tuple[Message | None] | None = None
             prepared = order.prepared.pop(message_id, None)  # held in a recovery: prepared
-            if prepared is None and self.phase == "open" and message_id not in self.followups:
+            opened = self.phase in ("open", "waiting")
+            if prepared is None and opened and message_id not in self.followups:
                 if message_id in order.preparing:
                     # A redelivery of a follow-up that is being prepared: it is left, and keeps
                     # its place until the follow-up before it is written or left.
@@ -2359,29 +2459,28 @@ class RunTurn:
         """Hold, leave or write one follow-up under the write lock (design notes 2 to 4)."""
         message_id: UUID = ids["message_id"]
         async with self.write_lock:
-            if self._followups_moot() or self.phase == "closed":
+            closed = self.phase == "closed" and not self._orders_open()
+            if self._followups_moot() or closed:
                 _log("followup_not_deliverable", **ids)
                 return
-            if self.phase == "starting":
-                if message_id not in self.followups and all(
-                    getattr(h.payload, "message_id", None) != message_id for h in self.state.held
-                ):
-                    self.state.held.append(inv)
-                    if prepared is not None:
-                        self.followup_order.prepared[message_id] = prepared
-                _log("followup_held", **ids)
+            if self.phase in ("starting", "closed"):
+                self._hold_followup(inv, message_id, prepared, ids)
                 return
             if message_id in self.followups:
                 return
             message = read[0] if read is not None else await self._read_message(message_id, ids)
             if message is None:
                 return
-            process = self.process
+            process = self.process  # none in the phase waiting: the line starts the next one
             verdict, code = self._followup_verdict(inv, message_id, message, offered_at)
             if verdict is FollowupVerdict.SKIP:
                 _warn(code, **ids)
                 return
-            if verdict is not FollowupVerdict.WRITE or process is None:
+            waiting = self.phase == "waiting"
+            if verdict is not FollowupVerdict.WRITE or (process is None and not waiting):
+                return
+            if waiting and self.state.held:  # older ones: `_await_orders` offers all in order
+                self._hold_followup(inv, message_id, prepared, ids)
                 return
             line_uuid = str(uuid4())
             if prepared is None:  # the turn opened while it waited: prepared here
@@ -2398,18 +2497,19 @@ class RunTurn:
             ):
                 _log("followup_not_for_cloud", **ids)  # it becomes a run of its author (28 16.4)
                 return
-            line = self._followup_line(process, message, line_uuid, prepared)
+            session = process if process is not None else self._last_bg
+            line = self._followup_line(session, message, line_uuid, prepared)
             # The record knows the line before the CLI can: a runner that adopts the turn maps
             # its echo to the follow-up and patches it absorbed (design note 12 f 3).
             self.followups.add(message_id, line_uuid, line)
             self.lines[line_uuid] = line
             self._written(process, line_uuid)
+            self._store_lines([(line_uuid, line)])
             if self.handover:
                 # Recorded before it is written, marked written after its last byte (18.19.3).
-                self._store_lines([(line_uuid, line)])
                 self.input_write = {"uuid": line_uuid, "bytes": None}
             self._persist()
-            written = await process.write_bytes(line)
+            written = process is None or await process.write_bytes(line)
             if self.handed_over:
                 return  # the handover recorded the line with its byte count
             if self.handover:
@@ -2423,6 +2523,9 @@ class RunTurn:
                 if self.owner_codes is not None:
                     self.owner_codes.unwritten(line_uuid)
                 self._persist()
+                if self._orders_open():  # the session just went away, and the run goes on
+                    self._hold_followup(inv, message_id, prepared, ids)
+                    return
                 _log("followup_not_deliverable", **ids)
                 return
         _log("followup_written", **ids)
@@ -2432,6 +2535,22 @@ class RunTurn:
         # Only a follow-up that reached the turn gets the note; a deferred one is transcribed
         # again in its own run (issue 574).
         await self._note_untranscribed(prepared.missing)
+
+    def _hold_followup(
+        self,
+        inv: Invocation,
+        message_id: UUID,
+        prepared: _Prepared | None,
+        ids: Mapping[str, Any],
+    ) -> None:
+        """Keep a follow-up for the next process of the run (note 4 c)."""
+        if message_id not in self.followups and all(
+            getattr(h.payload, "message_id", None) != message_id for h in self.state.held
+        ):
+            self.state.held.append(inv)
+            if prepared is not None:
+                self.followup_order.prepared[message_id] = prepared
+        _log("followup_held", **ids)
 
     def _followup_line(
         self, process: object, message: Message, line_uuid: str, prepared: _Prepared
@@ -2507,7 +2626,8 @@ class RunTurn:
             claims=inv.claims,
             now=offered_at,
             leeway=self.cfg.sdk.invocation_token_leeway,
-            turn_started=self.process is not None and self.phase == "open",
+            turn_started=self.phase == "waiting"
+            or (self.process is not None and self.phase == "open"),
             run_id=self.handle.run_id,
             thread_id=self.state.thread_id,
             billing_mode=self.state.mode,
@@ -2617,7 +2737,7 @@ class RunTurn:
             message = await self._read_message(message_id, ids)
             if message is None or followup_files_final(message.attachments):
                 return message
-            if self._stop_requested() or self.phase != "open":
+            if self._stop_requested() or self.phase not in ("open", "waiting"):
                 return message
             if self.monotonic() >= deadline:
                 _log("followup_files_not_ready", **ids)
@@ -3002,6 +3122,11 @@ class RunTurn:
                 # The runtime counts again: the old amounts are no longer in its sums.
                 remaining = 0
             reports, remaining = subtract_baseline(reports, remaining)
+        priced = self.bg_priced.model_usage(self._prices)
+        if priced:  # a background process of the run ended without its totals (18.7)
+            reports = add_reports(reports, cost_reports(priced))
+            if warn:
+                _warn("costs_priced_without_totals", models=len(priced), **self.ids)
         return reports, current, remaining
 
     def _usage(self) -> tuple[list[CostReport], RunMetrics | None]:
@@ -3230,6 +3355,10 @@ class RunTurn:
                 "unlisted": self._unlisted_stored(),
                 "owner_codes": self.owner_lines.codes,
             }
+            if self.bg_priced.earlier:
+                part["priced"] = {m: u.to_json() for m, u in self.bg_priced.earlier.items()}
+            if self._bg_rest:  # `_session_started` still has to write them
+                part["unwritten"] = [line_uuid for line_uuid, _ in self._bg_rest]
             record.update(launch_mode="background", bg=part, run=self._run_part())
         elif self.handover:
             record.update(self._handover_part())
@@ -3308,11 +3437,14 @@ class RunTurn:
             line_uuid: The ``uuid`` of a line its caller stored before; a new one without it.
 
         Returns:
-            True once every byte reached the pipe; False when stdin is not open.
+            True once every byte reached the pipe, or once the line is recorded for the next
+            process (phase ``waiting``); False when stdin is not open.
         """
         async with self.write_lock:
-            process = self.process
-            if process is None or self.phase != "open" or self.stop_reason is not None:
+            waiting = self.phase == "waiting"
+            process = None if waiting else self.process
+            opened = waiting or (process is not None and self.phase == "open")
+            if not opened or self.stop_reason is not None:
                 return False
             line, line_uuid = user_line([text], line_uuid)
             data = line.encode("utf-8") + b"\n"
@@ -3321,11 +3453,11 @@ class RunTurn:
             if autonomous:
                 self.autonomous.add(line_uuid)
                 self.ps.flag_input(line_uuid, autonomous=True)
+            self._store_lines([(line_uuid, data)])
             if self.handover:
-                self._store_lines([(line_uuid, data)])
                 self.input_write = {"uuid": line_uuid, "bytes": None}
             self._persist()
-            written = await process.write_bytes(data)
+            written = process is None or await process.write_bytes(data)
             if self.handed_over:
                 return False
             self.input_write = None
@@ -3342,7 +3474,7 @@ class RunTurn:
         """
         if self.bg_adopted:
             # No channel of a background session belonged to the old runner (18.9).
-            return self.phase not in ("closed", "ended")
+            return self.phase != "ended" and (self.phase != "closed" or self._orders_open())
         if not self.handover or self.phase in ("closed", "ended"):
             return False
         launch = self.launch
@@ -3438,23 +3570,27 @@ class RunTurn:
             await self._on_error(exc)
             raise
         finally:
-            await self._cloud_finish()
-            await self._computer_finish()
+            await self._cloud_finish(kept=self.left_for_next)
+            await self._computer_finish(kept=self.left_for_next)
             self._end()
 
     async def _restart_transcribing(self) -> None:
         """No CLI ran for the run: started over after the launch check (18.19.6).
 
-        A stop that came first ends it cancelled; the launch check would return without a finish.
+        A stop that came first ends it cancelled; the launch check returns without a finish then.
         """
         if self._stop_requested():
             await self._finish_cancelled()
             return
-        if not await self._launch_check() or not await self._precheck_again():
+        if not await self._launch_check():
+            await self._stopped_unchecked()
+            return
+        if not await self._precheck_again():
             return
         self.launch_checked = True  # the check of this start counts for its first launch
         await self._reload_context()
         await self._open_turn()
+        await self._cloud_note()
         first = _Attempt(resume=self.session.resume, new_reference=self.state.left_cloud)
         await self._drive(first, precheck=False)
 
@@ -3698,6 +3834,19 @@ class RunTurn:
                 return False
             _log("launch_check_allowed", **self.ids)
             return True
+
+    async def _stopped_unchecked(self) -> None:
+        """End what a stop left of the launch check, which returns without a finish then.
+
+        A stop of the run finishes it. A stop of the runner keeps the record: the server may be
+        out of reach, and the next runner ends the run by the stop the record names.
+        """
+        if self.ledger.finishing is not None or self.server_ended:
+            return  # refused: the check ended the run
+        if self.stop_reason in (None, ADAPTER_STOPPED):  # None: a handover
+            self.left_for_next = True
+        else:
+            await self._finish_cancelled()
 
     # ---- background sessions (09 18.2 "Background mode") ------------------------------------
 
@@ -3961,6 +4110,7 @@ class RunTurn:
         for line_uuid, line in inputs:
             self.lines[line_uuid] = line
             self.ledger.written(line_uuid)
+        self.bg_priced.next_process(self._prices)
         self._bg_rest = list(inputs[1:])
         self._bg_cause = None
         # A new session process: only these lines are the runner's so far, and no request
@@ -4349,6 +4499,7 @@ class RunTurn:
                 await self._session_started(session)
         elif kind == "bg_totals":
             self.ledger.totals(message)
+            self.bg_priced.covered()
             self._settle_cost()
         elif kind == "assistant":
             self.bg_priced.add(message)
@@ -4644,8 +4795,9 @@ class RunTurn:
     async def _session_started(self, session: BgSession) -> None:
         """The session took the prompt: the further inputs of a recovery, then held follow-ups."""
         async with self.write_lock:
-            rest, self._bg_rest = self._bg_rest, []
-            for _, line in rest:
+            while self._bg_rest:
+                _, line = self._bg_rest.pop(0)
+                self._persist()  # before the write: a next runner never writes it again
                 await session.write_bytes(line)
             if self.phase == "starting" and self.stop_reason is None:
                 self.phase = "open"
@@ -4660,8 +4812,9 @@ class RunTurn:
         is driven like an own one: the transcript is read on from the stored offset after
         the replay of the per-turn state (18.19.7), follow-ups and retry lines go to its
         inbox socket, and a stop stops it. A session without a process is finished from its
-        transcript. Its end is classified without a recovery: no process is ever started
-        for an adopted run (R-AG-17).
+        transcript. Its end is classified without a recovery (R-AG-17), with one exception: a
+        run that still owes its session the end of a cloud order waits for it and resumes the
+        session, each launch behind ``run.launch.check`` (R-AG-48, `_await_orders`).
 
         Args:
             record: The turn record.
@@ -4669,6 +4822,7 @@ class RunTurn:
             known_steps: The status of each step of the server's run, by step id.
         """
         self.task = asyncio.current_task()
+        self.accepted = False
         self.adopted_record = record
         self.adopted_group = session
         self.bg_adopted = True
@@ -4727,7 +4881,7 @@ class RunTurn:
                 await self._ended_by_server()
             elif outcome is not None and not outcome.handled:
                 await self._end_adopted_background(outcome)
-            done = True
+            done = not self.left_for_next
         except Exception as exc:
             done = await self._on_error(exc, followed=True)
             raise
@@ -4772,6 +4926,10 @@ class RunTurn:
         self._bg_unlisted = [-1] * unlisted
         codes = part.pop("owner_codes", None)
         self.owner_lines = OwnerLines(codes if isinstance(codes, list) else ())
+        self.bg_priced.earlier = parse_model_usage({"modelUsage": part.pop("priced", None)})
+        self.lines = self._load_lines()
+        unwritten = part.pop("unwritten", None) or []
+        self._bg_rest = [(u, self.lines[u]) for u in unwritten if u in self.lines]
         self.ledger = TurnLedger.from_record(record)
         self.title = str(record.get("title") or "")
         self.title_request = bool(record.get("title_request"))
@@ -4810,13 +4968,18 @@ class RunTurn:
             stop_reason=self.stop_reason,
         )
         if isinstance(action, Finish):
-            await self._complete()
+            resume = await self._await_orders()
+            if resume:
+                again = _Attempt(resume=True, label="resume_same_reference")
+                await self._drive(again, precheck=True)
+            elif resume is not None:
+                await self._complete()
         elif isinstance(action, Cancelled):
             await self._finish_cancelled()
         elif isinstance(action, Fail):
             await self._fail_turn(action, "turn", outcome, end)
         else:
-            # A recovery would start a process, which an adopted run never does (R-AG-17).
+            # A recovery would start a process, which this end never does (R-AG-17).
             await self._fail("runtime_error", end.errors, end.exit_label)
 
     # ---- adoption (design note 12) ---------------------------------------------------------

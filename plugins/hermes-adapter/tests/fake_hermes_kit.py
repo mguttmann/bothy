@@ -465,7 +465,7 @@ class ErrorTurn(ScriptTurn):
 
 @dataclass(frozen=True)
 class BoundTurn(ScriptTurn):
-    """A script turn that answers only a request offering, or lacking, a tool.
+    """A script turn that answers only a request offering, or lacking, a tool or a text.
 
     A delegation's subagent asks the model at the same time as its parent; the subagent's
     requests do not offer ``delegate_task``, so the turns of each side can be told apart.
@@ -473,15 +473,23 @@ class BoundTurn(ScriptTurn):
     Attributes:
         requires_tool: Answer only a request that offers this tool.
         without_tool: Answer only a request that does not offer this tool.
+        requires_text: Answer only a request that holds this text of the rig's ``texts``.
+        without_text: Answer only a request that does not hold it.
     """
 
     requires_tool: str | None = None
     without_tool: str | None = None
+    requires_text: str | None = None
+    without_text: str | None = None
 
 
-def _fits(turn: ScriptTurn, tools: Sequence[str]) -> bool:
+def _fits(turn: ScriptTurn, tools: Sequence[str], texts: Sequence[str]) -> bool:
     if not isinstance(turn, BoundTurn):
         return True
+    if turn.requires_text is not None and turn.requires_text not in texts:
+        return False
+    if turn.without_text is not None and turn.without_text in texts:
+        return False
     if turn.requires_tool is not None and turn.requires_tool not in tools:
         return False
     return turn.without_tool is None or turn.without_tool not in tools
@@ -512,11 +520,12 @@ class RawFakeModel(FakeModel):
         turn: ScriptTurn | None = None
         with self._lock:
             tools = list(shape["tools"] or ())
+            texts = shape.get("scenario_texts") or []
             index = next(
                 (
                     i
                     for i, candidate in enumerate(self._script)
-                    if i not in self._used and _fits(candidate, tools)
+                    if i not in self._used and _fits(candidate, tools, texts)
                 ),
                 None,
             )

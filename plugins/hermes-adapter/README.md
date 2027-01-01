@@ -41,7 +41,7 @@ installation.
 | `src/bothy_hermes_adapter/handler.py` | the runtime side of the SDK loop: start, turn, end, follow-ups, interactions |
 | `src/bothy_hermes_adapter/actual_mode.py`, `tool_class.py` | the actual billing mode (17.8) and the tool class (17.11) |
 | `src/bothy_hermes_adapter/media.py` | files of the answer (check, upload session, message kind), the audio attachments to transcribe and the other attachments for Hermes' media cache with the note for one not passed on (17.3, 17.6) |
-| `src/bothy_hermes_adapter/context_format.py` | format rules, channel instructions and the run context for the user side of a turn (17.6) |
+| `src/bothy_hermes_adapter/context_format.py` | format rules, the rule for `bothy_message`, channel instructions and the run context for the user side of a turn (17.6) |
 | `src/bothy_hermes_adapter/team.py` | team runs: the member `team` of the invocation, who wrote an input (owner or member), the team lines of the user side and the member label (17.14) |
 | `src/bothy_hermes_adapter/hermes_commands.py` | the command table of the pinned version, the control and skill commands the adapter declares (17.3) |
 | `src/bothy_hermes_adapter/mirror.py` | the mirror of sessions of other platforms into a forum (17.13), imported at the first such hook |
@@ -228,8 +228,8 @@ restart the gateway after a change.
 
 ### Size of the turn's context
 
-The format rules, the channel instructions, the note and the run context the server delivers
-reach Hermes as one hook context, and Hermes takes at most `hooks.output_spill.max_chars`
+The format rules, the rule for `bothy_message`, the channel instructions, the note and the run
+context the server delivers reach Hermes as one hook context, and Hermes takes at most `hooks.output_spill.max_chars`
 characters of it (Hermes' default, 100000 since `v1.1.0` and 10000 before, unless the profile's `config.yaml` sets it) before it spills the rest
 to a file. The adapter keeps the context within that limit: it keeps the rules and the channel
 instructions whole and leaves out the oldest messages first (channel messages before thread
@@ -240,6 +240,20 @@ first run of a long thread it may see only the newest ones. Raise
 `hooks.output_spill.max_chars` in the profile to give the agent more context. When even the bare
 trigger does not fit, the gateway log shows the warning `user side above the hook limit without
 older messages and file texts` and Hermes spills (09 17.6, D-FHUSC-3, D-FHUSC-7).
+
+### Local ports of Hermes `v1.1.2`
+
+Every gateway process of Hermes opens two TCP ports on `127.0.0.1` with random numbers: its runtime
+API (since `v0.22`) and, since `v1.1.2`, the RoomLink listener, through which a bot joins a group
+chat on another machine. The adapter uses neither, and no setting of Hermes turns them off. Another
+user of the same host can connect to them. Without a ticket the runtime API serves that user the
+paths Hermes lists in `hermes_cli/dashboard_auth/public_paths.py`: the status page (`/api/status`:
+profile names, paths, process ID, platform states), the model with its provider, the list of the
+dashboard plugins and themes, and the defaults and the schema of the configuration, no secret.
+Sessions and the profile's own configuration need a ticket of the control socket, which only the
+gateway's own user can open. RoomLink answers `401` without a room grant, which Hermes signs for one
+profile when someone invites its bot. A configured `api_server` platform takes the place of the
+RoomLink listener; it serves more, so do not add it for this reason (D-HERMES-V1-10).
 
 ### Scheduled jobs and Hermes `v1.1.0`
 
@@ -453,7 +467,7 @@ session before its next run, and the tools show (and refuse) on the profile's ot
 With `hermes_adapter.cloud_state_dir` (the absolute path of the state folder of the cloud service,
 its `cloud.state_dir`) the agent can order work in cloud sessions of the owner, instead of local
 subagents: `bothy_cloud_start`, `_send`, `_status`, `_result` and `_stop`
-(docs/spec/28-cloud-agents.md 19.6). An order names a repository of the service's configuration at a
+(docs/spec/28-cloud-agents.md 19.6). An order names a repository on the host of the service at a
 branch or commit, up to three further repositories, and files or folders to send along. Without the
 key nothing changes for a profile. With it the adapter reports the tool class `host`, also for a
 profile that reported `chat` before: only an owner can start its runs then.
@@ -461,8 +475,9 @@ profile that reported `chat` before: only an owner can start its runs then.
 **Set it only in a profile that the owner alone uses.** The orders run on the owner's subscription.
 The profile must be in billing mode `personal`, and only a run that its holder started with a message
 of their own, or a run of a team channel (also one that another member's input started), can call the
-tools. A cron job, a subagent and a skill command cannot. In a team channel the agent should wait
-for its orders before its final reply: a result posted after the run reaches no other member.
+tools. A cron job, a subagent and a skill command cannot. An open order keeps
+the run open, and its end starts a turn of the agent in this run. The chat gets no message about an
+ended order: what ended while no run was open is told to the agent at the start of the next run.
 
 Steps for a test profile:
 
@@ -474,11 +489,11 @@ Steps for a test profile:
    what is missing.
 4. Start the gateway.
 5. In a chat, ask for a small report on a repository of the service. The agent names the order; the
-   report comes as an answer, or as a message `Cloud order ... ended` when the run ended first.
+   run stays open until the order has ended, and then the agent answers with what the report says.
 
 To take it back, remove the key and restart the gateway. Do it also before a rollback to a version
 without these tools: that one refuses a key it does not know, and the profile would not connect.
-Orders that are open go on in the service; their results are then not posted.
+Orders that are open go on in the service; the agent is then not told of their end.
 
 The adapter adds a section on how to use the tools to each turn. That development work has to go
 there is the owner's rule; a text for the profile (Hermes' `SOUL.md`, or a channel prompt):
@@ -492,7 +507,8 @@ checks against real systems stay with you. If a tool answers that the cloud is n
 and ask before you do the work here.
 ```
 
-An end after the run posts a message and starts no new turn: write to the agent to go on.
+When the gateway restarts while an order is open, its run is gone and the end starts no new one: write
+to the agent to go on.
 
 ## Billing mode
 
@@ -566,6 +582,7 @@ When the model calls tools and the server has no such message, the hook `pre_too
 asks for the answer; after a limited number of refused replies the tools run again and the log has a warning. An answer that
 takes work comes as soon as it is ready: every profile has the Hermes tool `bothy_message`, with which
 the model sends a message of the run at once (not for progress, no mentions, no files, the same text once in a Hermes turn and again for a new question).
+Each turn that can use the tool tells the model when to use it, so the profile needs no rule of its own; one in its `SOUL.md` does no harm and can go.
 The note is never in the message people see. Sent as the answer to an
 open question, a message with files answers it with their paths; one with a voice message only
 releases the card and is left to the follow-on run.
@@ -652,7 +669,7 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
 - The recording of M2-32 has no scenario for files and voice: Hermes' calls are proven by the
   Fake-Hermes tests against the same pin (D-HERMES-MEDIA-5).
 - Not proven: the newest Hermes release (`pytest --hermes-version=latest`, or
-  `--hermes-canary <checkout> --hermes-python <interpreter>` for a local checkout's HEAD, is a
+  `--hermes-canary=<checkout> --hermes-python=<interpreter>` for a local checkout's HEAD, is a
   manual switch with an unpinned download, never part of `make check`; it takes the highest version tag and ranks
   every version tag above the date tags Hermes used before `v0.22`), the adapter against the real
   server, a send of a turn into another channel or thread (Hermes `v0.22` has no agent tool for
@@ -697,4 +714,5 @@ throwaway environment; checkout and installed files are unchanged after the run.
 process gets an environment from an allow-list, its own homes, an empty keyring, refusing
 programs for the keychain and services, and a proxy that rejects everything; on macOS the process
 tree also runs in `sandbox-exec`. The harness opens only ports on `127.0.0.1` with port 0 and ends
-only its own process group.
+only its own process group. A listener of Hermes fails the run, except the two Hermes names as its
+own over its control socket.

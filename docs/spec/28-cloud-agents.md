@@ -517,6 +517,7 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | `cloud.work_rules_file` | Cloud service | empty | file with the working rules for every launch folder (18.3) |
 | `cloud.work_ssh_key` | Cloud service | empty | file with the key of the host for an ssh address |
 | `cloud.work_repository` | Cloud service | empty | `module:function` of another work repository, instead of the four above |
+| `cloud.repository_command` | Cloud service | empty | absolute path of a program of the operator that finds and checks a repository which is not in `[repositories]` (20.3); without it only those can be ordered |
 | `cloud.git_timeout` | Cloud service | `600s` | longest git call on the host (18) |
 | `cloud.stop_check_interval` | Cloud service | `60s` | shortest time between two looks of a session at its stop branch (18.4) |
 | `cloud.file_max_bytes` | Cloud service | `99614720` | largest file of an order or of a result (18.5) |
@@ -638,10 +639,11 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T61 | Runner without the keys, or a service that does not answer at the start | command line, prompt, settings and environment exactly as before; no tool |
 | CA-T62 | Run of a person who is no owner, billing mode `api` or `organization`, a tool class below `host`, the last three also as a team run; a team run of the holder, started by the owner's message or by a member's input | no tool, no hook; the team run of the holder has tool, hook and prompt, stays open for its order and gets one line |
 | CA-T63 | Three orders at once, print and background mode | the run stays open; one line per order; the report only through `result`; steps with state and link |
-| CA-T64 | Report that imitates the runner, the owner, the data marks and a code fence | stays inside the data block and inside the message of the thread |
-| CA-T65 | The runner dies or restarts while an order is open | the end reaches the session of a run that completes once, or the thread once; what a run took or read that broke off comes to the next run or the thread |
-| CA-T66 | The service goes away while an order is open, also right after `start_agent` | the run stays open for `runner.cloud_service_wait`; after that the thread gets the result when the service is back |
-| CA-T67 | Run that ended before its order, also a team run whose order and result hold an `@handle` | one message in the thread, also after a post without an answer; it belongs to no run, names the ended one only as `result_of_run_id` (19.2) and mentions no member |
+| CA-T64 | Report that imitates the runner, the owner, the data marks and a code fence | stays inside the data block |
+| CA-T65 | The runner dies or restarts while an order is open | the end reaches the session of a run that completes once; what a run took or read that broke off comes to the next run; the chat gets nothing |
+| CA-T66 | The service goes away while an order is open, also right after `start_agent` | the run stays open for `runner.cloud_service_wait`; after that the next run gets the note when the service is back |
+| CA-T67 | Run that ended before its order | no message in the thread; the next run gets the note (19.2) |
+| CA-T166 | A session that goes away while its order is open: retired once and twice, killed, in both modes; two ends together; an end or a follow-up while the next process starts; a runner killed in the wait; an end that a tool told the session before; a stop, a silent service, a refused start | the run goes on once with the line in the same session; or it ends, and the next run gets the note, but none about an end that a tool told (19.2) |
 | CA-T68 | Cancel by the session, stop by a person | the order is cancelled; a stop without the service is made up for later, also for an order the runner never saw |
 | CA-T69 | The tools against the real socket and rules of the cloud service | same answers of the service and of the fake of the tests; the committed report, not the chat; a run of somebody else and an order of another thread are refused |
 | CA-T70 | Hook: each stage, no place, nothing can start, no service, a hanging service, a call from a subagent, `local: <reason>`, `claude -p` and `claude --bg` in every usual form, a broken call | refused only as in 19.4; everything in doubt passes; the log holds no text of the call |
@@ -688,13 +690,23 @@ value for this chapter, `retention.cloud` ([20](20-privacy.md) 13).
 | CA-T152 | A result with a further repository; the printed commands in real repositories | a branch of its own, the working copy untouched, the patch taken by `git am` (19.1, 18.7) |
 | CA-T153 | The tools of Hermes against those of the runner; a profile without the key | one text for both; no tool, no class `host`, no section (19.6) |
 | CA-T154 | A run of another person, an agent, an import, another billing mode, also as a team run, an ended run; a team run of the holder, started by the owner's message or by a member's input | no call reaches the service; the team run of the holder orders, and the rules of the turn name the team channel (19.6) |
-| CA-T155 | An order that ends after its run; one that was read by a run that ended well, or not; a new process in between; a team run whose order and result hold an `@handle`; its silent answer with an order that is open, unread, read, stopped or missing, or a silent service | posted once in the thread; not posted, or posted; the same `client_msg_id`; the post belongs to no run, names the ended one only as `result_of_run_id` (19.2) and mentions no member; the text that replaces the silent answer names cloud work only while there is some (19.6) |
+| CA-T155 | An order that ends after its run is gone; the silent answer of a team run with an order that is open, unread, read, stopped or missing, or a silent service | no message in the thread, the next run gets the note; the text that replaces the silent answer names cloud work only while there is some (19.6) |
 | CA-T156 | `wait`, follow-up, stop, a refused order, a person's stop of the run, no place for the record | answers at an end, also one just before it, a message or the limit; only the orders of that run are stopped; nothing is ordered without a record (19.6) |
 | CA-T157 | `check` with a service that is ready, missing, silent, blocked or full | one line with the one reason (19.6) |
-| CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; order, post after the run, follow-up, stop, refusal; nothing for a subagent; a team run that a member started waits, reads and only then hands on; without the key as before (19.6) |
+| CA-T158 | The pinned Hermes with the adapter and a fake service | lists the five tools; an order holds the run and its end starts one turn that answers; follow-up, stop, refusal; nothing for a subagent; a team run that a member started waits, reads and only then hands on; without the key as before (19.6) |
 | CA-T159 | A script with CRLF in a further repository, the main one with `text` and `eol` attributes; a rebuilt machine | the same bytes after `git am --keep-cr` and after `restore` (18.7) |
 | CA-T160 | Names of logins and keys with prefixes, suffixes and backup endings, with capitals inside a word, state and values of Terraform, settings of rclone and WireGuard; code and documents with the same words | left out and listed, `bad_file` when named; the others go (20.3) |
-| CA-T161 | A run that read several results and answered, then a restart; read in a turn that was cut; told and not read; read by a subagent only; never told; ended again after the answer; read before and answered after a change of the runner; a record of an earlier version | nothing that was read and answered is posted; each of the others once; the new end is posted; the form of the record is the same (19.2, 19.6) |
+| CA-T161 | A run that read several results and answered, then a restart; read in a turn that was cut; told and not read; read by a subagent only; ended again after the answer; read before and answered after a change of the runner; a record of an earlier version | what was read and answered is owed to nobody; each of the others once to the next run; the new end is told; the form of the record is the same (19.2, 19.6) |
+| CA-T162 | Ends that a run saw only in `list` or `status`, also with `wait`; the run answered or completed, failed or was cancelled; a data block that imitates an ended order | settled; still owed; the imitation tells nothing (19.2, 19.6) |
+| CA-T163 | An end that no run was told of; a next run that completes, fails, may not use the tool or never takes the turn; a restart in between | one note with ID, title and outcome and without the report; not again; again; none, still owed; still owed; no message in the thread in any case (19.2, 19.6) |
+| CA-T164 | A Hermes run that answered while its orders are open: one end, two at once, one after the other, one that a tool told, a stop, a silent service, a follow-up at the same time, a turn that fails | the run stays open; one turn per look with every end in it; none for one that was told; the stop cancels the orders; the hold ends after its limit; the follow-up and the end are answered once each; what failed is owed (19.6) |
+| CA-T165 | A model request that fails for good (`429`, `400`) in the turn with the note, in the held run or at the start of the next run; then a later end, a follow-up or nothing | the error text of Hermes once in the thread; no second turn for the same end; a later end starts a turn whose note names both; an answer to the follow-up settles nothing; the next run gets the note, the one after it does not (19.6) |
+| CA-T167 | A Hermes turn with the note that ends with `NO_REPLY` or `[SILENT]`: alone, after a short or a long text beside a tool call, after a person wrote into it and got an answer or none, read in this turn or as the next one; a later turn of the run that is refused; a turn that is slow to post its last text, with an order that ended before the run was held; an answer written while the server is away, and one the server refuses; streamed as draft or edit, and not streamed | nothing in the thread, or each text once; the warning of Hermes only for the person without an answer; no run is told of the end again, except after the refused answer (19.6) |
+| CA-T168 | An order, or a further repository of one, for a repository that the configuration does not name; its other names, capitals, path and a link to it; a restart; a clone that moved; a name that is configured since; without `cloud.repository_command` | taken and ordered in one call under its one name; searched once; still known; searched again; the configuration wins, and the other clone is never mistaken for it; refused as before (20.3) |
+| CA-T169 | A search that takes longer than a request waits, other requests meanwhile, the same call again; two calls at once | `repository_checking` and no order; answered; the order with the same key, one search; one search (20.3) |
+| CA-T170 | The command refuses, also with a secret in its sentence or after the caller left; it fails, hangs, is missing or writes anything else; a name that is none | `unknown_repository` with the sentence and the known names, never the secret, told to the next call; `repository_check_failed`, one log line without a name, and the next call tries again; the command is not started (20.3) |
+| CA-T171 | The answer of the tool to an order refused for its repository, in the runner and in Hermes | make the call again, or mend it or tell the person; never a word to do the work on this computer (19.1) |
+| CA-T172 | A link that leads to another clone later; a clone in place of a removed worktree, also while its search runs or before its outcome was told; `..` behind a link; another clone in place of a taken one, bare too, also while an order waits; a store without marks | the repository that the path leads to now; searched again under every old name; `not_prepared`; searched again (20.3) |
 
 ## 14. Tickets
 
@@ -760,9 +772,10 @@ service.
 | R-CA-44 | The service works without the server and reports later; the last wishes of the owner hold meanwhile. | Work under way must not hang on a server that restarts, and an outage must not lift a pause. |
 | R-CA-45 | There is no limit on all sessions together. Bounded are the sessions per account and the clients at the same time. | The owner's number of sessions follows from his accounts; what loads the host are the clients. |
 | R-CA-46 | An order whose background work fell silent is not finished; it waits for a report, a message or its limit of time. | A workflow can report after many hours, and a clean-up would take away what it still needs. |
+| R-CA-47 | A repository that the configuration does not name is taken when an order names it, after the check of the operator's command, without a question. | The order is the authorization. A refusal made agents work on the host or ask for a permission they had. |
 | R-CA-61 | A session has the tool only while everything it needs is there; otherwise it does not see it. | A tool that always refuses costs attention and invites detours. |
-| R-CA-62 | The end of an order is one line without any foreign text; the report comes only by the call `result`. | A report that arrived as an input would stand where the owner's word stands. |
-| R-CA-63 | The end of an order goes to the session or to the thread, decided by a record that is written first. | Nothing may be lost or told twice when the runner dies. |
+| R-CA-62 | The end of an order is one line, or a line of a note that also names the title of the order; the report comes only by the call `result`. | A report that arrived as an input would stand where the owner's word stands. |
+| R-CA-63 | The end of an order goes to the open run by itself, or else to the next run, decided by a record; it is never a message in the thread. | The result is for the agent. Nothing may be lost or told twice when the runner dies. |
 | R-CA-65 | A cloud session is left only on the clear word that no owner triggered the run; in doubt the run ends. | A new session in its place would lose the owner's conversation, and going on could spend the owner's subscription for somebody else. |
 | R-CA-64 | The hook lets every call in doubt through. | A session must never be left without agents because the cloud is away. |
 | R-CA-11 | The switch is read when a session starts, and an existing session keeps its place. | A session cannot move, and work that runs must not change under the owner's hands. |
@@ -1303,8 +1316,8 @@ the Bothy server for the run itself (20.3).
 | Tool | Does |
 |---|---|
 | `start_agent` | orders a cloud session and returns at once with the ID |
-| `status` | one order with the end of its last text, and background work that has not reported (20.4) |
-| `list` | the orders of this thread |
+| `status` | one order with the end of its last text, and background work that has not reported (20.4); an ended one with the time of its end |
+| `list` | the orders of this thread, the same way |
 | `send` | a follow-up, or the owner's word on a message in doubt |
 | `result` | the report, background work that never reported and, for a branch, how to fetch its commit |
 | `cancel` | stops an order |
@@ -1321,7 +1334,9 @@ the Bothy server for the run itself (20.3).
   instruction, takes out control characters and cuts it at 40,000 characters with the path of the
   whole file.
 - **Refused.** The answer to a refused `start_agent` names the code and the line `local: <reason>`
-  that lets a local agent do the work instead (19.4).
+  that lets a local agent do the work instead (19.4). Not so for a repository: with
+  `repository_checking` the agent makes the same call again, with `unknown_repository` and
+  `repository_check_failed` it mends the call or tells the person (20.3).
 - **A commit is fetched, not checked out.** For a branch, `result` names the commit, the
   `git fetch` from the local bare repository into a branch of its own (`cloud/<order>-<commit>`),
   the `git diff` for the review, for each further repository the `git am` of its patch (18.7) and the changed paths
@@ -1334,27 +1349,47 @@ the Bothy server for the run itself (20.3).
   ([09](09-agents.md) 18.5), so the run stays open. It does so from the call of `start_agent` or
   `send` on, before the first look at the service. While the service does not answer, the run is
   held for `runner.cloud_service_wait` at the longest.
+- **Session gone.** An idle session can go away while its run waits: Claude Code retires an idle
+  background session, and a process can be killed. When the last turn had ended well, the run does
+  not end with it. It waits without a process, within the same bounds, and stays in `active_runs`.
+  The line of an ended order, or a follow-up, is recorded as input, and the runner then resumes the
+  same session in the same run with what is recorded, behind the checks of every start. The line
+  keeps its `uuid`. The text of such an input lies in the private file
+  `<runner.state_dir>/turns/<run_id>.lines` until the run ends, so a next runner gives it too. A
+  stop ends the wait like a stop between two turns. An end that a tool told the session before it
+  went away wakes it no more and does not hold the run. When the resume is refused, or the runner
+  stops in order, the run ends and the end of the order stays owed to the next run of the thread; a
+  runner that stops while its launch check cannot reach the server leaves the end of the run to the
+  next one. A next runner takes the wait over
+  ([09](09-agents.md) 18.9); in print mode only with `runner.turn_handover`, without it the run is
+  finished and the next run gets the note ([ruling](../decisions.d/FIX-RUNNER-CLOUD-RESUME.md)).
 - **One line.** When an order ends, the session gets one input line: the ID, the state and that the
   report is read with `result`. It holds no title and no text of the order or of its session. A line
   without an echo is written again once after `runner.followup_grace` while the session is idle, with
   the same `uuid`.
 - **Record.** Per thread a file `<runner.state_dir>/cloud/<thread_id>.json` holds which runs have
-  orders, the `uuid` of each line before it is written, the run it went to, whether the session of that
-  run took it or read the result, and the `client_msg_id` of a message before it is posted. A next
-  runner goes on with the same IDs.
-- **Settled.** An end is settled for good as soon as the session has read its result and an answer of
-  that run went to the thread afterwards, that is when a turn ended normally and the server took its
-  answer. What becomes of the run later changes nothing: after a restart no old report is posted. An
-  end that was told and not read, or read by a subagent only, is settled when that very run
-  completed. Everything else, such as a result read in a turn that was cut before any answer, has
-  not reached the owner: the next run of the thread is told anew with a line of its own, or else the
-  thread gets the result. An order that ends again after a new message is a new end. `fetched` of the service
-  settles nothing, because it does not say who read. That a session read a result is seen in its
-  stream: a call of `result` that came back without an error.
-- **Thread.** When no run of the thread is active, the runner posts the result once: the title, the
-  sentence of the service, the link, the commit and the committed report as quoted material of at most
-  6,000 characters, with the path of the file when it is cut. A new run of the thread takes over what
-  is still open.
+  orders, the `uuid` of each line before it is written, the run an end was told to and whether the
+  session of that run took it. A next runner goes on with the same IDs.
+- **Settled.** An end is told to a run by its line, by the note below, or by any answer of the tool that
+  shows the order as ended: `list`, `status` and `result`. An end that such an answer or the note
+  told is settled for good when a turn of that run ended normally afterwards and the server took its
+  answer; what becomes of the run later changes nothing. A turn of Hermes that the note started also
+  settles it by silence (19.6). An end that only its line told, or that a
+  subagent alone read, is settled when that very run completed. Everything else, such as an end told
+  in a turn that was cut before any answer, is still owed. An order that ends again after a new message
+  is a new end. `fetched` of the service settles nothing, because it does not say who read. What an
+  answer told is seen in the stream of the session: a call that came back without an error.
+- **Note to the next run.** Results are for the agent and never for the chat: no message about an ended
+  order is posted in the thread, also no short one (owner decision of 2026-12-31,
+  [FIX-CLOUD-RESULT-SPAM.md](../decisions.d/FIX-CLOUD-RESULT-SPAM.md)).
+  What is owed when no run of the thread is active stays in the record. The next run of the thread
+  that has the tool gets one note in front of its first input: per order the ID, the title and the
+  outcome, and that the report is read with `result`. The note is marked as text of the runner and not
+  of a person, and holds no text of a report. A first input that is made anew, because the runner
+  died before a session had it, gets the note anew; when the service is silent then, the end is told
+  by its line. When that run fails or is cancelled before it
+  answered, the next one gets the note again. A record of an earlier version keeps its form: an end whose
+  message was posted counts as settled, one whose message was prepared and not sent is owed.
 - **Stop.** A stop by a person, and a channel that became read-only, cancel the open orders of the
   thread. The wish is stored for the runs, not for single orders, so that a service that was silent
   at the stop later also gets it for an order the runner never saw. A stop or restart of the runner
@@ -1365,18 +1400,6 @@ the Bothy server for the run itself (20.3).
   prompt says that a reply while an order is open mentions nobody, and that the result and the
   hand-over follow after the last order. Where the runner replaces a silent first reply to a request,
   it says while an order is open that work runs in the cloud, and not that the run ended.
-- **After a team run.** The result that the runner posts names the ended run that gave the order in
-  `result_of_run_id` and carries the invocation token of that run (09 4.7), so a later run that reads
-  it knows for whom it speaks (09 3.9.4). It is no reply: the server neither mirrors such a message nor
-  hands it on, whatever handle it holds, so it stands in the work thread only and starts no run. The
-  runner names the run only when the server lists `message.result_of_run` in the discovery and when
-  no other run wrote to the session of the order (`fed_by`, 20.2). While the server does not know
-  the end of the run yet, the result waits for at most 20 minutes. When the server refuses it with
-  the run, the same message goes out without it. A message without a run speaks for no person: a run
-  that begins a new session of the work thread with it in its context window cannot hand on
-  (`team_source_not_owner`), nor can the later runs of that session. This is left for a run that a
-  person stopped, a result later than 9 days after its run, an order that several runs wrote to, and
-  an older server or service ([CA-TEAM-RESULT.md](../decisions.d/CA-TEAM-RESULT.md)).
 
 ### 19.3 Steps
 
@@ -1467,23 +1490,38 @@ this section.
   message of their own or it is a run of a team channel, also one that a member's input started on
   the owner's authority (19.1, "Team runs"). A run of a skill command has no such message and is
   refused. The service then asks the server once more (20.3).
-- **Which repositories.** The allowed list of the service (20.7), as for the runner. The adapter has
-  no list of its own. The refusal of an unknown name lists those that are allowed.
+- **Which repositories.** Those of the service (20.3), as for the runner. The adapter has no list of
+  its own. The refusal of an unknown name lists those that are known.
 - **Never in the way.** One request takes at most 30 seconds, one `wait` five minutes. A wait also
   ends when the run is stopped or a person writes. A service that is missing or older is answered
   with a sentence.
-- **The end of an order.** An open order does not hold the run, since Hermes starts no turn for it.
-  While a run is open the session waits with `bothy_cloud_status` and reads with
-  `bothy_cloud_result`. A result that a run read counts as handed over when the turn ends
-  normally and its answer is in the thread, whatever becomes of the run later (19.2), or when the run
-  ends `completed`. That holds also for a turn that Hermes started itself while background work held
-  the run. Every other one is posted once in the thread as a message of the agent, as in 19.2,
-  as soon as no run of this kind is open there, also after a restart of the gateway or of the
-  service. The message starts no run: the agent goes on when the owner writes again.
-- **In a team channel.** As in 19.2 the rules of each turn say that a reply while an order is open
-  mentions nobody. Since an open order does not hold the run here, they also say to wait for every
-  order that is needed before the final reply: a result posted later is no reply, so it stands in
-  the work thread only and starts and reaches no member. For whom it speaks is as in 19.2. Where
+- **The end of an order.** An open order of the thread counts as background work of its open run (09
+  17.12), so the run stays open, with a step per order (19.3). When an order ends, the adapter starts a
+  turn of Hermes in this run, also when the last turn answered long ago. The text of this turn is the
+  note of 19.2; it names every end that is ready. A turn or a follow-up that runs comes first, and an
+  end that the run was already told by an answer of a tool starts no turn. The run ends when no
+  order is open and nothing is owed to it. While the service does not answer, an open order
+  holds the run for 15 minutes at the longest, the default of `runner.cloud_service_wait`.
+- **Settled** as in 19.2, also by a turn that Hermes started itself while background work held the run.
+  When the model request of a turn fails for good (a usage limit, a refused request), Hermes sends
+  its error text as the answer of this turn, and the person sees that text once. The run does not
+  fail for it, but the text settles nothing: what the run was told and had not answered is owed
+  again. It starts no further turn of this run by itself. The note about a later end names it too, or
+  else the next run gets it. A turn that the gateway itself reports as failed makes the run fail, as
+  a turn for a follow-up does. A run waits at its end until the server took its answer (09 17.3); an
+  answer that the server never took settles nothing.
+- **Silence.** The model may answer the note with a silence marker (`NO_REPLY`, `[SILENT]`). Then
+  nothing appears in the chat, also not the warning that Hermes sends in place of the marker, and the
+  end is settled. Only a person who wrote into this turn and got no answer sees that warning, in this
+  turn or in the next one, when Hermes reads the message only there (09 17.5). Every
+  other text of the turn is posted by the rules of all turns (09 17.3)
+  ([D-FIX-CLOUD-RESULT-SPAM-13](../decisions.d/FIX-CLOUD-RESULT-SPAM.md)).
+- **Note to the next run.** What is owed when the run is gone, after a failure or a restart of the
+  gateway, is in the note at the start of the next run of the thread that may call the tools. The
+  chat gets no message. The end starts no new run: see "Open" in
+  [FIX-CLOUD-RESULT-SPAM.md](../decisions.d/FIX-CLOUD-RESULT-SPAM.md).
+- **In a team channel.** As in 19.2: the rules of each turn say that a reply while an order is open
+  mentions nobody, and that the result and the hand-over follow after the last order. Where
   the adapter replaces a silent first answer to a request, it says that work runs in the cloud when
   the service names an order of the run that is open or whose end the run was not told. While the
   service is silent it says as before that the run ended without an answer.
@@ -1523,7 +1561,7 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 
 | `op` | Members | Answer |
 |---|---|---|
-| `start_agent` | `run`, `key`, `title`, `text`, `repository` (name from the configuration), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once |
+| `start_agent` | `run`, `key`, `title`, `text`, `repository` (a name, or the absolute path of its clone, 20.3), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once |
 | `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) and `others` (the further repositories with their commits) |
 | `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
 | `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
@@ -1564,9 +1602,38 @@ environment.
    owner begins a new run; the owner reads it once per run in the log (20.8).
 4. **A fixed base and fixed files.** `base` becomes a commit ID and the files are copied when the
    order is taken, since both may change before the launch. The same holds for `others`. A commit
-   that was never pushed is fine, as long as the configured local repository holds it.
-5. **Repositories of the configuration.** Every other name is refused with `unknown_repository`, and
-   the sentence names those that are allowed.
+   that was never pushed is fine, as long as the local repository of the service holds it.
+5. **Known repositories.** Those of the configuration, and with `cloud.repository_command` every
+   other one of the host that this command lets pass. Without the command every other name is refused
+   with `unknown_repository`, and the sentence names those that are configured. With it:
+
+    - **What can be asked.** The name of a project folder or of its GitHub repository, or the absolute
+      path of a clone; for the main repository and for each of `others`. Capitals in a name do not count.
+    - **The command.** For a repository that is not known yet the service runs
+      `<repository_command> <asked>`, a path with its links resolved: no shell, nothing on the standard input, an environment built from
+      nothing (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`), at most 15 minutes. It finds the clone and
+      searches its whole history for credentials. Exit code 0 with the JSON object
+      `{"name": "...", "path": "/..."}` on the standard output takes the repository; the name follows the
+      rule of the configuration (at most 64 of `a-z`, `0-9`, `.`, `_`, `-`, the first a letter or a digit)
+      and the path is an existing folder. Exit code 3 with `{"refused": "one sentence for the agent"}`
+      refuses it. Everything else is a failure of the command. Its output has at most 64 KiB and is data.
+    - **Kept.** A repository that was taken stands in `repositories.json` in the state folder with the
+      names it was asked by, so a name is searched once. A path is never kept: it is resolved each time,
+      with its links, and is either a known clone or a question for the command. An order holds its one name. For the same name the
+      configuration wins. A name that already belongs to another clone is refused, so an order never
+      works on another repository than the one it named. Device and inode of the git folder (of a bare
+      clone, of the clone itself) and the time of its file `description`, which git writes once, stand
+      with each entry. When a taken clone is gone from its
+      place, or another one stands there, it is searched again, and an order that still waits to be
+      prepared ends as `not_prepared` rather than use the other one. The configuration counts as it is.
+    - **Waiting.** One search per repository runs at a time, and others who ask for it wait with it. A
+      request waits at most 10 seconds in all, because its callers give up after 30 (Hermes) and 60
+      seconds (runner). Then it is refused with `repository_checking`: the repository is being taken, no
+      permission is needed, the same call again in about a minute. The search goes on, no order is
+      stored, the key stays free. What came of a search is kept for the next call for 10 minutes; a refusal is told once.
+    - **Refused.** When the command refuses, the code is `unknown_repository` with its sentence, which is
+      searched for secrets as one line and cut, and the known names. When it failed, the code is
+      `repository_check_failed` with one line in the log, and the next call tries again.
 6. **No login and no packed file among the files.** A path can name a file or a whole folder, which
    goes along under its own name. These never go: logins and keys, everything below folders such as
    `.ssh`, below `.hermes` everything but plain texts, and packed files and bundles, since nobody
@@ -1772,7 +1839,7 @@ takes a result only from the line of 18.5, together with the tree that the line 
 
 - `bothy-cloud-service run --config <file>` and `check-config`. The file is TOML with the table
   `[cloud]` (section 12, times in seconds) and the table `[repositories]` (name = local path). Only
-  the user may be able to change it. A template for launchd lies beside the program in
+  the user may be able to change it. Repositories taken later (20.3) need no change and no restart. A template for launchd lies beside the program in
   `plugins/cloud-service/launchd/`.
 - An orderly stop finishes the steps under way; a hard one is what 20.1 is made for.
 - `health.json` in the state folder: time, version, process, whether the clock is believed, orders per
@@ -1785,7 +1852,7 @@ takes a result only from the line of 18.5, together with the tree that the line 
   `no_repository`, `clock_unknown`, `day_limit`, or a refusal every run would get, such as
   `run_not_confirmed_now`), `runs` per run (`run_limit`, or the code of its last refusal). Limits and
   pauses are worked out anew each time. Another refusal counts for ten minutes or until an order is
-  taken; one that another request avoids, such as `bad_title` or `secret_in_request`, does not count.
+  taken; one that another request avoids, such as `bad_title` or `secret_in_request`, or the same one a little later (`repository_checking`, `repository_check_failed`), does not count, and with `cloud.repository_command` neither does `unknown_repository`.
   With a server the file has the time of the last report and the failures since. An old time means a dead service. After a
   failed start it says `running: false` with the reason.
 - `service.log` in the state folder: one JSON object per line, at most four files of 5 MB. Members

@@ -1244,12 +1244,28 @@ class PricedUsage:
 
     The session's totals come from the ``cost-state`` record the CLI writes when a session
     process ends. A process that was killed hard writes none; the run then books what its
-    messages reported, priced with the start prices like the cost display.
+    messages reported, priced with the start prices like the cost display. A run can have
+    several processes, each with or without that record: this counts what no record covers.
     """
 
     def __init__(self) -> None:
         """Start without a message."""
         self._messages: dict[str, tuple[str, Mapping[str, Any]]] = {}
+        self.earlier: dict[str, ModelUsage] = {}
+        """The usage of the run's earlier processes that wrote no totals (in the turn record)."""
+
+    def covered(self) -> None:
+        """The process wrote its totals: they hold its messages, but not `earlier`.
+
+        A process counts on from the last record of the transcript, which lacks every process
+        that wrote none.
+        """
+        self._messages.clear()
+
+    def next_process(self, prices: PriceTable) -> None:
+        """A further process of the run starts: what is open now stays without totals."""
+        self.earlier = self.model_usage(prices)
+        self._messages.clear()
 
     def add(self, message: Mapping[str, Any]) -> None:
         """Take one mapped ``assistant`` message (a message counts once, with its newest usage).
@@ -1273,7 +1289,17 @@ class PricedUsage:
         Returns:
             The values per model name of the price table (empty without a message).
         """
-        sums: dict[str, list[int]] = {}
+        sums: dict[str, list[int]] = {
+            model: [
+                u.input_tokens,
+                u.output_tokens,
+                u.cache_read,
+                u.cache_creation,
+                int(u.cost_usd * 1_000_000),
+                u.cache_creation_1h,
+            ]
+            for model, u in self.earlier.items()
+        }
         for model, usage in self._messages.values():
             name = base_model(model)
             row = sums.setdefault(name, [0, 0, 0, 0, 0, 0])

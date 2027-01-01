@@ -182,6 +182,7 @@ class TurnRequest:
             then carries the format rules and channel instructions only.
         retry: Whether an earlier run already gave Hermes this triggering message as a turn (09
             5.7): the turn then needs an ID of its own in Hermes.
+        person: Whether a person waits for the run; without one ``bothy_message`` refuses (17.5).
     """
 
     run_id: UUID
@@ -196,6 +197,7 @@ class TurnRequest:
     new_session: bool = False
     context_taken: bool = False
     retry: bool = False
+    person: bool = True
 
 
 @dataclass(frozen=True)
@@ -329,6 +331,14 @@ class Runtime(Protocol):
         """
         ...
 
+    def drop_steer(self, thread_id: UUID) -> None:
+        """Take a text back that Hermes got by `steer` after its turn and still keeps.
+
+        Args:
+            thread_id: The thread.
+        """
+        ...
+
     async def interrupt(self, thread_id: UUID) -> None:
         """Interrupt the running turn of a thread (09 8, 17.3 ``/stop``).
 
@@ -416,6 +426,14 @@ class Runtime(Protocol):
 
         Returns:
             The text without file tags and with secrets masked, ``None`` when that failed.
+        """
+        ...
+
+    def silence_notice(self, text: str) -> bool:
+        """Tell whether a text is the notice Hermes sends in place of a model's silence.
+
+        Args:
+            text: The text Hermes sends.
         """
         ...
 

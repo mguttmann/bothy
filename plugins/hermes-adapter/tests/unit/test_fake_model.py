@@ -456,3 +456,9 @@ def test_script_turns_can_be_bound_to_a_tool(creds: FakeCredentials) -> None:
         assert m.next_turn({"tools": ["delegate_task", "todo_list"]}) is parent
         assert m.next_turn({"tools": []}) is None
     assert [r["turn"] for r in m.requests()] == [2, 3, None, 1, None]
+    before = BoundTurn(text=("before",), without_text="And now?")
+    after = BoundTurn(text=("after",), requires_text="And now?")
+    with RawFakeModel([after, before, before], creds) as m:
+        assert m.next_turn({"tools": ["todo_list"], "scenario_texts": []}) is before
+        assert m.next_turn({"tools": ["todo_list"], "scenario_texts": ["And now?"]}) is after
+        assert m.next_turn({"tools": ["todo_list"], "scenario_texts": ["And now?"]}) is None

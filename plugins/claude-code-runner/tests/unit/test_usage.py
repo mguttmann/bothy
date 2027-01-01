@@ -16,6 +16,7 @@ from claude_code_runner.livecost import load_prices
 from claude_code_runner.usage import (
     ModelUsage,
     UsageStore,
+    add_reports,
     claude_config_dir,
     context_windows,
     cost_reports,
@@ -80,6 +81,21 @@ def test_first_run_reports_full_values() -> None:
         "tokens_cache_write": 7,
         "tokens_cache_write_1h": 0,
     }
+
+
+def test_reports_of_two_sources_become_one_per_model() -> None:
+    def report(model: str, tokens: int) -> dict[str, ModelUsage]:
+        return {model: ModelUsage(tokens, 1, 2, 3, Decimal("0.5"), 1)}
+
+    first = cost_reports({**report("b", 10), **report("c", 1)})
+    second = cost_reports({**report("b", 5), **report("a", 7)})
+    sums = add_reports(first, second)
+    assert [(r.model, r.tokens_in, r.amount_micros) for r in sums] == [
+        ("a", 7, 500_000),
+        ("b", 15, 1_000_000),
+        ("c", 1, 500_000),
+    ]
+    assert (sums[1].tokens_cache_write, sums[1].tokens_cache_write_1h) == (4, 2)
 
 
 def test_resumed_run_reports_difference_and_new_model() -> None:

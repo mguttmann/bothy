@@ -142,7 +142,7 @@ that every shard ran and every test file ran in exactly one, combines the covera
 `fail_under` of the project and writes the report for `sonar`. The plan lists
 `test-hermes-adapter` for all of them together (`FOLLOWS` in `tools/ci/ci_ok.py`), and one red or
 cancelled shard makes `ci-ok` red. Locally `make test` runs the suite in one run, and
-`make test COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS= PY_TEST_SHARD=1/3`
+`make test COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS= PY_TEST_SHARD=1/4`
 one shard. To refresh the durations, run `tools/ci/py_shards.py timings` on the `junit.xml` files
 in the artifacts `py-shard-<I>` of a run.
 

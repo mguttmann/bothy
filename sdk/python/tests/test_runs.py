@@ -634,6 +634,81 @@ async def test_a_last_patch_without_an_answer_never_costs_the_end() -> None:
     assert rec.requests[-1][2] == {"state": "completed"}
 
 
+@pytest.mark.parametrize("failure", ["no answer", "5xx"])
+@pytest.mark.parametrize("away", [1, 2])
+@pytest.mark.anyio
+async def test_an_unsent_absorbed_goes_out_before_the_end(away: int, failure: str) -> None:
+    """Else the server answers the follow-up again in a follow-on run (D-HAF-13)."""
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if n <= away:
+            if failure == "5xx":
+                return httpx.Response(503, json=_problem(503, "unavailable"))
+            raise httpx.ConnectError("gone", request=request)
+        if request.method == "PATCH":
+            return httpx.Response(200, json={"version": 2})
+        return httpx.Response(200, json=_run(3, state="completed"))
+
+    rec = Recorder(answer)
+    handle = RunHandle(
+        _client(rec, retry_max_attempts=1), RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None
+    )
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    handle.patch.followup_absorbed(RUN_ID)
+    with pytest.raises((errors.ProblemError, httpx.TransportError)):
+        await handle.finish("completed", summary="done")
+    assert handle.finish_pending
+    for _ in range(away - 1):
+        with pytest.raises((errors.ProblemError, httpx.TransportError)):
+            await handle.retry_finish()
+        assert handle.finish_pending
+    await handle.retry_finish()
+    assert handle.finished
+    assert [method for method, _, _ in rec.requests] == ["PATCH"] * (away + 1) + ["POST"]
+    assert rec.requests[-2][2]["ops"][0]["value"] == "absorbed"
+    assert rec.requests[-1][2] == {"state": "completed", "summary": "done"}
+
+
+@pytest.mark.parametrize(
+    ("refusal", "end"),
+    [
+        ((400, "validation_failed", None), {"state": "completed"}),
+        ((409, "invalid_state_transition", None), {"state": "completed"}),
+        ((409, "conflict", "run_not_active"), {"state": "completed"}),
+        (
+            (403, "invocation_token_invalid", "invalid"),
+            {"state": "failed", "reason": "invalid_invocation_token"},
+        ),
+    ],
+    ids=["refused", "transition", "run ended", "token refused"],
+)
+@pytest.mark.anyio
+async def test_a_refused_absorbed_never_costs_the_end(
+    refusal: tuple[int, str, str | None], end: dict[str, str]
+) -> None:
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if n == 1:
+            raise httpx.ConnectError("gone", request=request)
+        if request.method == "PATCH":
+            status, code, reason = refusal
+            more = {} if reason is None else {"reason": reason}
+            return httpx.Response(status, json=_problem(status, code, **more))
+        return httpx.Response(200, json=_run(2, state=end["state"]))
+
+    rec = Recorder(answer)
+    handle = RunHandle(
+        _client(rec, retry_max_attempts=1), RUN_ID, UUID(RUN_JSON["thread_id"]), outbox=None
+    )
+    handle.started(Run.from_dict(_run(1)), "jti-1")
+    handle.patch.followup_absorbed(RUN_ID)
+    with pytest.raises(httpx.TransportError):
+        await handle.finish("completed")
+    await handle.retry_finish()
+    assert handle.finished
+    assert [method for method, _, _ in rec.requests] == ["PATCH", "PATCH", "POST"]
+    assert rec.requests[-1][2] == end
+
+
 @pytest.mark.parametrize("request_kind", ["answer", "read"])
 @pytest.mark.anyio
 async def test_every_refusal_of_the_token_of_the_run_wakes_its_handler(request_kind: str) -> None:
@@ -655,3 +730,32 @@ async def test_every_refusal_of_the_token_of_the_run_wakes_its_handler(request_k
                 await handle.load_context()
     assert handle.cancelled.is_set()
     assert handle.token_refused
+
+
+@pytest.mark.anyio
+async def test_a_patch_sent_again_keeps_the_order_of_its_changes() -> None:
+    """The server refuses a whole patch that changes a step before it adds it."""
+
+    def answer(request: httpx.Request, n: int) -> httpx.Response:
+        if n == 1:  # the run goes on while the patch is on its way
+            patcher.update_step(step, status="completed")
+            patcher.set_status_line("done")
+            patcher.followup_absorbed(RUN_ID)
+            raise httpx.ConnectError("away")
+        return httpx.Response(200, json={"version": 2})
+
+    rec = Recorder(answer)
+    patcher = RunPatcher(_client(rec, retry_max_attempts=1), RUN_ID, 1)
+    patcher.set_status_line("working")
+    step = patcher.add_step("tool_call", "tool", status="running")
+    with pytest.raises(httpx.ConnectError):
+        await patcher.flush()
+    await patcher.flush()
+    ops = [(op["op"], op["path"], op.get("value")) for op in rec.requests[-1][2]["ops"]]
+    assert ops[0] == ("replace", "/status_line", "done")  # the newer value wins
+    assert [path for _, path, _ in ops[1:]] == [
+        f"/steps/{step}",
+        f"/steps/{step}/status",
+        f"/followups/{RUN_ID}/state",
+    ]
+    await patcher.aclose()

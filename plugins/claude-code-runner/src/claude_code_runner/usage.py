@@ -45,6 +45,7 @@ __all__ = [
     "ModelUsage",
     "SessionUsage",
     "UsageStore",
+    "add_reports",
     "claude_config_dir",
     "context_windows",
     "cost_reports",
@@ -371,6 +372,26 @@ def cost_reports(diff: Mapping[str, ModelUsage]) -> list[CostReport]:
         )
         for model, u in sorted(diff.items())
     ]
+
+
+def add_reports(first: Sequence[CostReport], second: Sequence[CostReport]) -> list[CostReport]:
+    """Return the sums of two lists of `cost_reports`, one report per model.
+
+    Args:
+        first: Reports of a run.
+        second: Further reports of the same run.
+
+    Returns:
+        The sums, in model order.
+    """
+    sums = {r.model: r.to_dict() for r in first}
+    for report in second:
+        known = sums.get(report.model)
+        new = report.to_dict()
+        if known is not None:
+            new.update({k: known[k] + v for k, v in new.items() if isinstance(v, int)})
+        sums[report.model] = new
+    return [CostReport.from_dict(sums[model]) for model in sorted(sums)]
 
 
 def metrics_totals(diff: Mapping[str, ModelUsage]) -> dict[str, int]:

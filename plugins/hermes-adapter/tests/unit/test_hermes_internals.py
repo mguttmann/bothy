@@ -198,6 +198,10 @@ def test_the_accessors_behave_as_the_former_access_and_name_a_missing_symbol() -
         hi.HermesInternalMissingError, match=r"GatewayRunner\._session_key_for_source"
     ):
         hi.session_running(bare, "source")
+    with pytest.raises(
+        hi.HermesInternalMissingError, match=r"GatewayRunner\._take_steer_before_eviction"
+    ):
+        hi.drop_steer(types.SimpleNamespace(_session_key_for_source=str), "source")
     with pytest.raises(hi.HermesInternalMissingError, match=r"BasePlatformAdapter\._session_tasks"):
         hi.session_tasks(bare)
     with pytest.raises(
@@ -208,11 +212,15 @@ def test_the_accessors_behave_as_the_former_access_and_name_a_missing_symbol() -
     async def enrich(text: str, paths: list[str]) -> tuple[str, list[str]]:
         return text, [f"heard {paths[0]}"]
 
+    taken: list[tuple[str, str]] = []
     runner = types.SimpleNamespace(
         _session_key_for_source=lambda source: f"key-{source}",
+        _take_steer_before_eviction=lambda key, source: taken.append((key, source)),
         _is_session_running=lambda key: key == "key-a",
         _enrich_message_with_transcription=enrich,
     )
+    hi.drop_steer(runner, "a")
+    assert taken == [("key-a", "a")]
     assert hi.session_running(runner, "a") is True
     assert hi.session_running(runner, "b") is False
     assert asyncio.run(hi.transcribe(runner, ["a.ogg"])) == ("", ["heard a.ogg"])
@@ -248,6 +256,19 @@ def test_a_text_leaves_only_as_hermes_cleans_it(
     logged = [r.getMessage() for r in caplog.records]
     assert len(logged) == (fault is not None)
     assert not any("secret" in line for line in logged)
+
+
+def test_a_turn_hermes_mutes_is_known(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not hi.reply_muted("s1")
+    _module(
+        monkeypatch,
+        "agent.notification_presentation",
+        event_presentation_muted=lambda event, session: (
+            (event, session) == ("message.complete", "s1")
+        ),
+    )
+    assert hi.reply_muted("s1")
+    assert not hi.reply_muted("s2")
 
 
 def test_connect_missing_names_every_runtime_internal_without_hermes() -> None:
@@ -344,3 +365,20 @@ def test_hermes_is_imported_only_for_the_type_checker_and_declared() -> None:
         # `from tools import slash_confirm` names the module tools.slash_confirm.
         normal = {"tools.slash_confirm" if t == "tools:slash_confirm" else t for t in typed}
         assert normal <= declared, (path.name, sorted(normal - declared))
+
+
+def test_only_the_notice_of_hermes_is_its_notice_about_a_silence_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its own text in the language of the profile, also with the runtime footer behind it."""
+    notice = "Only a silence marker came back."
+    _module(monkeypatch, "gateway")
+    run_turn = _module(monkeypatch, "gateway.run_turn", _unexpected_silence_reply=lambda: notice)
+    assert hi.is_silence_notice(notice)
+    assert hi.is_silence_notice(f"{notice}\n\nmodel-1 | 12%")
+    for other in ("HTTP 429", "NO_REPLY", f"Hermes says: {notice}", ""):
+        assert not hi.is_silence_notice(other)
+    run_turn._unexpected_silence_reply = lambda: ""  # type: ignore[attr-defined]
+    assert not hi.is_silence_notice("An answer.")
+    del run_turn._unexpected_silence_reply  # type: ignore[attr-defined]
+    assert not hi.is_silence_notice(notice)

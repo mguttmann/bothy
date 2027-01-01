@@ -84,8 +84,8 @@ HOOKS: Final = (
 _SESSION_SCOPED: Final = frozenset({"pre_tool_call"})
 """Hooks without a ``platform`` argument: the platform tells its own sessions apart itself."""
 
-_MIRROR_ONLY: Final = frozenset({"post_llm_call", "post_tool_call"})
-"""Hooks only the session mirror uses (09 17.13); ``post_tool_call`` has no ``platform``, the
+_MIRROR_ONLY: Final = frozenset({"post_tool_call"})
+"""A hook only the session mirror uses (09 17.13); ``post_tool_call`` has no ``platform``, the
 mirror tells its sessions apart by their ID."""
 
 _PLATFORM_MODULE: Final = "bothy_hermes_adapter.platform"

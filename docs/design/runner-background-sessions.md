@@ -570,8 +570,8 @@ before the first inbox event:
   transcript from the launch offset to the stored offset again, replays `ProcessState` as
   18.19.7 describes, and from then on drives the turn like its own, with follow-ups, retry
   lines and stop, because none of these channels belonged to the old runner process. The end
-  of an adopted turn is classified without a recovery: no process is ever started for an
-  adopted run (R-AG-17).
+  of an adopted turn is classified without a recovery: no process is started for an
+  adopted run (R-AG-17), except for the end of a cloud order it waits for (spec 28 19.2).
 - the process lives and the run has ended: stop and remove it.
 - a process of the session that is not the recorded one (the supervisor started the session
   again): it is stopped first and counts as gone.

@@ -8,7 +8,8 @@
   ``pre_llm_call`` hook, so Hermes appends it after the person's text and stores it with the
   message (D-FHUSC-1), so a later turn replays it whole; a host or provider may shorten its
   system text, so nothing the model must see goes there (D-HERMES-V1-3). In this order: the format
-  rules for replies of `bothy_sdk.message_format` (09 4.11), the channel instructions (the channel
+  rules for replies of `bothy_sdk.message_format` (09 4.11), the rule when to use ``bothy_message``
+  if the turn can use it (D-HERMES-V1-11), the channel instructions (the channel
   prompt and the channel's skills, set by a person with ``manage``, and the profile's
   ``channel_prompts`` entry), then a fixed note for the model and the context rendered by
   `bothy_sdk.context.render_context`: every element with author and trust, contents marked
@@ -46,10 +47,13 @@ from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.models import ChannelBehavior, RunContext
 from bothy_sdk.message_format import MESSAGE_FORMAT_RULES, MESSAGE_FORMAT_TITLE
 
+from bothy_hermes_adapter.defaults import MESSAGE_TOOL
+
 __all__ = [
     "CUT_MARK",
     "CUT_NOTE",
     "FORMAT_HEADING",
+    "MESSAGE_RULE",
     "SYSTEM_NOTE",
     "BuiltContext",
     "ComposedUserSide",
@@ -71,6 +75,14 @@ SYSTEM_NOTE: Final = (
 
 FORMAT_HEADING: Final = f"{MESSAGE_FORMAT_TITLE} of every reply in this chat:"
 """The line before `MESSAGE_FORMAT_RULES`, the first line of every user side."""
+
+MESSAGE_RULE: Final = (
+    f"Results during a run: when something the person asked for is finished while your work goes "
+    f"on, send it at once with the tool `{MESSAGE_TOOL}`; do not keep it for the end. Do not send "
+    "progress with it. When all your work is done, answer normally, without the tool; that closing "
+    "answer does not repeat what you sent, except what has to reach someone by an @."
+)
+"""When to use `MESSAGE_TOOL`; follows the format rules if the turn can use it (D-HERMES-V1-11)."""
 
 CUT_MARK: Final = "[content cut: longer than the inline limit]"
 """Line appended inside the data block of an attachment text that was cut."""
@@ -117,6 +129,7 @@ class UserSideContext:
         channel: The operator's channel instruction lines.
         team: The team channel lines of a ``team`` run (`bothy_hermes_adapter.team`), after
             the channel instructions in every turn of the run.
+        note: A note of the adapter before the context, in the run's first turn only (28 19.6).
         run_context: The run context of a message run, ``None`` for a command run.
         file_texts: The fetched attachment texts by file.
         boundary: The data block boundary; only for tests.
@@ -127,18 +140,24 @@ class UserSideContext:
     file_texts: Mapping[UUID, str] = field(default_factory=dict, repr=False)
     boundary: str | None = field(default=None, repr=False)
     team: tuple[str, ...] = field(default=(), repr=False)
+    note: str = field(default="", repr=False)
 
-    def compose(self, profile_prompt: str = "", max_chars: int | None = None) -> ComposedUserSide:
+    def compose(
+        self, profile_prompt: str = "", max_chars: int | None = None, *, message_tool: bool = False
+    ) -> ComposedUserSide:
         """The user side within ``max_chars`` characters, the newest context first (D-FHUSC-3).
 
         Args:
             profile_prompt: The profile's ``channel_prompts`` entry of the thread, if any.
             max_chars: Hermes' ``hooks.output_spill.max_chars``; ``None`` for no limit.
+            message_tool: Whether the turn can use `MESSAGE_TOOL`; adds `MESSAGE_RULE`.
 
         Returns:
             The instructions and the context.
         """
         sections = ["\n".join([FORMAT_HEADING, MESSAGE_FORMAT_RULES])]
+        if message_tool:
+            sections.append(MESSAGE_RULE)
         if self.channel:
             sections.append("\n".join(self.channel))
         if self.team:
@@ -148,9 +167,10 @@ class UserSideContext:
         instructions = "\n\n".join(sections)
         if self.run_context is None:
             return ComposedUserSide(instructions, "")
-        room = None if max_chars is None else max_chars - len(instructions) - 2
+        note = f"{self.note}\n\n" if self.note else ""
+        room = None if max_chars is None else max_chars - len(instructions) - 2 - len(note)
         return ComposedUserSide(
-            instructions, self._context_within(self.run_context, room, max_chars)
+            instructions, note + self._context_within(self.run_context, room, max_chars)
         )
 
     def _context_within(self, ctx: RunContext, room: int | None, max_chars: int | None) -> str:

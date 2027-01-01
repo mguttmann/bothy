@@ -18,12 +18,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from bothy_sdk.cloud import end_of, ends_told
 from bothy_sdk.testing.fake_cloud import STATES, FakeCloud
 from scenarios import conftest as scenarios
 
 from claude_code_runner.cloudguard import cannot_start, free_places
 from claude_code_runner.cloudmcp import TOOLS, CloudTools
-from claude_code_runner.cloudorders import CLOUD_PROMPT, thread_message
+from claude_code_runner.cloudorders import CLOUD_PROMPT
 from claude_code_runner.cloudsocket import RefusedError, ask
 
 SERVICE = Path(__file__).resolve().parents[3] / "cloud-service" / "src"
@@ -44,7 +45,16 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.syspath_prepend(str(SERVICE))
     parts = {
         name: importlib.import_module(f"bothy_cloud_service.{name}")
-        for name in ("config", "desk", "engine", "orders", "ports", "server", "states")
+        for name in (
+            "config",
+            "desk",
+            "engine",
+            "orders",
+            "ports",
+            "repositories",
+            "server",
+            "states",
+        )
     }
     source = short_dir / "source"
     git = ["/usr/bin/git", "-C", str(source), "-c", "user.name=Alex"]
@@ -69,7 +79,8 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
                 return parts["ports"].OwnerRun(run, "thread-1")
             return parts["ports"].Refused("run_not_owner")
 
-    desk = parts["desk"].Desk(config, orders, Runs(), clock, lambda order: None)
+    known = parts["repositories"].Repositories(config)
+    desk = parts["desk"].Desk(config, orders, Runs(), clock, lambda order: None, repositories=known)
     server = parts["server"].SocketServer(config.socket, desk.handle)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     accounts = SimpleNamespace(
@@ -77,7 +88,7 @@ def real(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         free=lambda running, places: {"one": places["one"] - running["one"]},
     )
     engine = parts["engine"].Engine(
-        config, orders, accounts, parts["ports"].NoWorkRepository(), clock
+        config, orders, accounts, parts["ports"].NoWorkRepository(), clock, repositories=known
     )
     yield SimpleNamespace(
         socket=config.socket,
@@ -115,9 +126,7 @@ def test_the_committed_report_is_what_the_session_reads(real: Any) -> None:
     assert not failed, text
     assert "# Blocker: the finding" in text
     assert "All done." not in text
-    told = thread_message(ask(real.socket, {"op": "result", "order": name}, 5.0))
-    assert "# Blocker: the finding" in told
-    assert "All done." not in told
+    assert ends_told(tools.call("status", {"order": name})[0]) == {name: end_of(1_800_000_001.0)}
     report = str(real.orders.folder(name) / "report.md")
     _finish(real, name, "All done.", "z" * 50000)
     text, _ = tools.call("result", {"order": name})

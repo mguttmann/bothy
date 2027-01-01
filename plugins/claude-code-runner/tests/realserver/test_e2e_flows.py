@@ -406,25 +406,3 @@ async def test_project_forum_with_a_chat_agent_says_why_and_is_triggered_again(
     view = await _ended(real, run_id)
     assert (view.state, view.state_reason) == ("completed", None)
     assert len(world.turns()) == 1
-
-
-# CA-TEAM-RESULT
-async def test_the_result_of_an_order_goes_out_with_the_token_of_its_ended_run(
-    world: RealWorld, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level("INFO", logger="bothy_sdk")
-    real = world.real
-    runner = await world.start()
-    first = await real.trigger("Hello @lotse")
-    assert (await _ended(real, first.run_id)).state == "completed"
-    post, message = runner.handler._post_cloud_result, uuid7()
-    for _ in range(2):
-        assert await post(first.thread_id, "The finding.", message, first.run_id) == "sent"
-    texts = [m["content_md"] for m in await _agent_messages(real, first.thread_id)]
-    assert texts.count("The finding.") == 1
-    assert "goes out without the run" not in caplog.text  # the server took it with the run
-    # In another thread the server refuses the token, and the message goes out as before.
-    other = await real.trigger("Hello again @lotse")
-    await _ended(real, other.run_id)
-    assert await post(other.thread_id, "Elsewhere.", uuid7(), first.run_id) == "sent"
-    assert caplog.text.count("goes out without the run") == 1

@@ -22,7 +22,8 @@ import shlex
 import socket
 import stat
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -35,6 +36,8 @@ __all__ = [
     "SilentError",
     "Words",
     "ask",
+    "end_of",
+    "ends_told",
     "readable",
     "report_of",
     "session_links",
@@ -52,7 +55,11 @@ _ASK_SECONDS = 60.0
 _TRIES = 3
 _ENDED_MOST = 10
 """So many ended orders `list` shows, the newest."""
+_REFUSAL_MOST = 1000
+"""Characters of a refusal; the one of an unknown repository lists the known ones."""
 _COMMIT = re.compile(r"[0-9a-f]{40,64}")
+_TOLD = re.compile(r"^order ([0-9a-f]{16}): .*\nstate: .*, ended (\S+)\)$", re.MULTILINE)
+"""An ended order in an answer of the tools, see `_line`."""
 _PATCHES = "bothy-others"
 """The folder of a result with the changes in further repositories (28 18.7)."""
 
@@ -219,7 +226,7 @@ _ORDER_RULES = (
     "The agent sees only this text, the files and the repositories at the commits you name, not"
     " this conversation and nothing uncommitted. So give the goal and the whole context: what to"
     " read first, the steps, the limits, what counts as done, which tests to run. A commit need"
-    " not be pushed, but the repository the service is configured with must hold it: fetch one of"
+    " not be pushed, but the clone that the service uses must hold it: fetch one of"
     " a bundle or another clone into it first (git fetch <bundle> <ref>:refs/heads/<name>). Every"
     " result comes back as a commit, the report too: do not write 'make no commits', say which"
     " files must stay as they are. The session has none of the owner's logins: pushing, pull"
@@ -252,8 +259,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
                 "repository": {
                     "type": "string",
                     "description": (
-                        "The name of the main repository in the service's configuration; the answer"
-                        " to a wrong name lists the right ones."
+                        "The main repository: the name of its project folder, the name of its"
+                        " GitHub repository or the absolute path of the clone. Where the service"
+                        " is set up for it, a new one is taken by itself; if the answer is"
+                        " repository_checking, make the same call again in about a minute."
                     ),
                 },
                 "base": {
@@ -285,7 +294,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
                     "items": {
                         "type": "object",
                         "properties": {
-                            "repository": {"type": "string", "description": "Its name."},
+                            "repository": {
+                                "type": "string",
+                                "description": "Its name or path, as for the main one.",
+                            },
                             "base": {"type": "string", "description": "Its branch or commit."},
                         },
                         "required": ["repository", "base"],
@@ -312,7 +324,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "status",
         "description": (
             "Where one order stands, with the end of what its session wrote last. Not needed to"
-            " wait for the end: a line tells you."
+            " wait for the end: a line tells you. Read the report of an ended order with result."
         ),
         "inputSchema": {
             "type": "object",
@@ -324,7 +336,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "list",
-        "description": "The orders of this thread, newest first, with their states.",
+        "description": (
+            "The orders of this thread, newest first, with their states. Read the report of an"
+            " ended order with result."
+        ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True},
     },
@@ -407,6 +422,18 @@ class Words(NamedTuple):
     """After a refused start; ``{code}`` is the name of the reason."""
 
 
+_MEND = (
+    "No agent was started. Mend the call, or tell the person now what is missing, and do not do the"
+    " work on this computer before they agree."
+)
+_REPOSITORY_WORDS = {
+    "repository_checking": "No agent was started yet.",  # the service says what to do
+    "repository_check_failed": _MEND,
+    "unknown_repository": _MEND,
+}
+"""In place of `Words.refused`: an order for a repository never becomes local work by itself."""
+
+
 class _ToolError(Exception):
     """A call that ends with an error text for the session."""
 
@@ -421,7 +448,8 @@ class CloudTools:
         results: The local bare repository of the checked results, if known.
         timeout: The longest wait for one answer in seconds.
         words: The texts of the program around the tools.
-        on_result: Called with the view of every result this run was given.
+        on_told: Called with the views of the orders that an answer of ``list``, ``status`` or
+            ``result`` shows as ended, before the run gets the answer.
     """
 
     def __init__(  # noqa: PLR0913 - what the tools need of their run
@@ -433,10 +461,10 @@ class CloudTools:
         timeout: float = _ASK_SECONDS,
         *,
         words: Words | None = None,
-        on_result: Callable[[Mapping[str, Any]], None] | None = None,
+        on_told: Callable[[Sequence[Mapping[str, Any]]], None] | None = None,
     ) -> None:
         """Serve one run; see the class docstring."""
-        self._words, self._on_result = words or Words(), on_result
+        self._words, self._on_told = words or Words(), on_told
         self._path, self._run, self._thread = path, run, thread
         self._results, self._timeout = results, timeout
 
@@ -479,9 +507,10 @@ class CloudTools:
                     f"The cloud service is older than the tool {name}: ask the owner to update it.",
                     True,
                 )
-            text = f"Refused ({code}): {readable(str(refused), 300)}"
+            text = f"Refused ({code}): {readable(str(refused), _REFUSAL_MOST)}"
             if name == "start_agent":
-                text += "\n" + self._words.refused.format(code=code)
+                words = _REPOSITORY_WORDS.get(code, self._words.refused)
+                text += "\n" + words.format(code=code)
             return text, True
         except SilentError:
             return (
@@ -509,6 +538,7 @@ class CloudTools:
         view = self._own(given["order"])
         text = "\n".join(filter(None, (_line(view), unreported(view))))
         said = readable(view.get("text"), 2000)
+        self._told([view])
         return f"{text}\n{_data(said, view)}" if said.strip() else text
 
     def _list(self, given: dict[str, Any]) -> str:
@@ -520,7 +550,9 @@ class CloudTools:
             if isinstance(view, dict) and view.get("thread") == self._thread
         ]
         ended = [view for view in own if view.get("ended") is True][_ENDED_MOST:]
-        shown = [_line(view) for view in own if view not in ended]
+        named = [view for view in own if view not in ended]
+        self._told(named)
+        shown = [_line(view) for view in named]
         if ended:
             shown.append(f"{len(ended)} older orders that have ended are left out.")
         return "\n\n".join(shown) or "This thread has no orders."
@@ -550,9 +582,13 @@ class CloudTools:
             where = report.path or "in the cloud session"
             parts.append(f"The text is cut. The whole text: {where}")
         parts.extend(self._commit(view))
-        if self._on_result is not None:
-            self._on_result(view)
+        self._told([view])
         return "\n\n".join(parts)
+
+    def _told(self, views: Sequence[Mapping[str, Any]]) -> None:
+        ended = [view for view in views if view.get("ended") is True]
+        if ended and self._on_told is not None:
+            self._on_told(ended)
 
     def _commit(self, view: Mapping[str, Any]) -> list[str]:
         ref, commit = view.get("ref"), readable(view.get("commit"), 64)
@@ -629,13 +665,45 @@ class CloudTools:
         )
 
 
+def end_of(ended_at: object) -> str:
+    """Return the end of an order as the answers of the tools name it.
+
+    Args:
+        ended_at: ``ended_at`` of the service, in seconds since 1970.
+
+    Returns:
+        The time in UTC to the second.
+
+    Examples:
+        >>> end_of(1_800_000_001.5)
+        '2027-01-15T08:00:01Z'
+    """
+    seconds = ended_at if isinstance(ended_at, int | float) else 0
+    return datetime.fromtimestamp(int(seconds), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ends_told(answer: str) -> dict[str, str]:
+    """Return the ended orders that an answer of ``list`` or ``status`` names.
+
+    For a program that sees only the texts of its session. What a cloud session wrote stands behind
+    the facts, in a data block, and is not read.
+
+    Args:
+        answer: The text of the answer.
+
+    Returns:
+        The end (`end_of`) of each ended order by its ID.
+    """
+    return dict(_TOLD.findall(answer.partition("\n<<<DATA ")[0]))
+
+
 def _line(view: Mapping[str, Any]) -> str:
     """The facts of an order that the service itself states, one per line."""
+    end = f"ended {end_of(view.get('ended_at'))}" if view.get("ended") is True else "open"
     detail, link = readable(view.get("detail"), 200), readable(view.get("session_url"), 300)
     lines = [
         f"order {readable(view.get('order'), 40)}: {json.dumps(readable(view.get('title'), 120))}",
-        f"state: {readable(view.get('state'), 60)} ({readable(view.get('run_state'), 20)},"
-        f" {'ended' if view.get('ended') is True else 'open'})",
+        f"state: {readable(view.get('state'), 60)} ({readable(view.get('run_state'), 20)}, {end})",
         readable(view.get("sentence"), 400),
     ]
     if detail:

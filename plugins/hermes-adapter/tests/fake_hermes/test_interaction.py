@@ -13,10 +13,17 @@ from bothy_sdk.ids import uuid7
 from bothy_sdk.message_format import MESSAGE_FORMAT_RULES
 from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage
 from bothy_sdk.testing.faults import Fault
-from fake_hermes_kit import HermesRig, HermesWorld, Profile, gateway_log, hermes_rig
+from fake_hermes_kit import (
+    HermesRig,
+    HermesWorld,
+    Profile,
+    _start_gateway,
+    gateway_log,
+    hermes_rig,
+)
 from hermes_harness.fake_model import ScriptTurn
 
-from bothy_hermes_adapter.context_format import FORMAT_HEADING, SYSTEM_NOTE
+from bothy_hermes_adapter.context_format import FORMAT_HEADING, MESSAGE_RULE, SYSTEM_NOTE
 
 pytestmark = pytest.mark.anyio
 
@@ -347,6 +354,44 @@ async def test_rules_channel_and_context_ride_the_user_side_of_the_oauth_request
         assert "output truncated" not in user
         assert "Sam note 00" not in user
         assert "older messages left out" in user
+
+
+@pytest.mark.parametrize("case", ["offered", "deferred-and-in-soul", "disabled"])
+async def test_the_rule_for_the_message_tool_stands_where_the_tool_does(
+    world: HermesWorld, case: str
+) -> None:
+    """D-HERMES-V1-11: every profile gets the rule, unless it switched the tool off.
+
+    A profile whose ``SOUL.md`` has the rule too gets each message once.
+    """
+    part, closing = "Part one is ready.", "Part two is ready as well."
+    send = {"name": "bothy_message", "arguments": {"text": part}}
+    soul = "Send finished results at once with `bothy_message`, never progress, and never twice."
+    config: dict[str, Any] = {}
+    if case == "disabled":
+        config["agent"] = {"disabled_toolsets": ["bothy_message"]}
+    if case == "deferred-and-in-soul":
+        config["tools"] = {"tool_search": {"enabled": "auto", "defer": []}}
+        send = {"name": "tool_call", "arguments": {"calls": [send]}}
+    script = [
+        *[ScriptTurn(tool_calls=(send,))] * (case != "disabled"),
+        ScriptTurn(text=(closing,), paced=True),
+    ]
+    async with hermes_rig(world, script, profile=Profile(config=config), start=False) as rig:
+        if case == "deferred-and-in-soul":
+            (rig.home / "SOUL.md").write_text(soul, encoding="utf-8")
+        await _start_gateway(rig)
+        triggered = await rig.fake.trigger("Do both parts.")
+        await _end(rig, triggered.run_id)
+        assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+        body = next(b for b in rig.model.raw if b.get("tools"))
+        system, user = _system_and_user(body)
+        assert MESSAGE_RULE not in system
+        assert user.count(MESSAGE_RULE) == (case != "disabled")
+        assert (soul in system) == (case == "deferred-and-in-soul")
+        assert ("bothy_message" in json.dumps(body)) == (case != "disabled")
+        sent = [m["content_md"] for m in rig.fake.messages if m["kind"] == "text"]
+        assert sent == [*[part] * (case != "disabled"), closing], gateway_log(rig)
 
 
 async def test_followup_during_the_final_answer_stays_in_the_run(world: HermesWorld) -> None:

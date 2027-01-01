@@ -54,7 +54,7 @@ sessions".
 | `channel_skills.py` | Channel skills behind `runner.channel_skills_dir`, only in `host` turns (26 5.9) |
 | `computer.py` | Computer use behind `runner.computer_use`: the per-turn MCP file of `bothy-computer-mcp`, the request folder and its calls of the server, the system prompt section and the deletion of a computer run's transcript (27 10) |
 | `tests/fake_claude/fake_computer.py`, `tests/computer_mcp/` | The scripted agent of computer use (scenario key `computer`): starts the server of the per-turn file of `--mcp-config` and calls the tools of a script with marks and gates; its test against the `bothy-computer-mcp` of the tree and the end-to-end test CU-T24 run with `make computer-e2e` |
-| `cloudorders.py`, `cloudmcp.py`, `cloudsocket.py` | Cloud agents behind `runner.cloud_state_dir`: the open orders of a run, the way of their end into the session or the thread, the MCP server `bothy_cloud` and its question to the cloud service (28 19.1 to 19.3) |
+| `cloudorders.py`, `cloudmcp.py`, `cloudsocket.py` | Cloud agents behind `runner.cloud_state_dir`: the open orders of a run, the way of their end into the session or the next run, the MCP server `bothy_cloud` and its question to the cloud service (28 19.1 to 19.3) |
 | `cloudplace.py` | The place of a run and of a follow-up, as the server names it (28 16.3, 16.4, 19.5) |
 | `cloudguard.py` | The `PreToolUse` hook on local agents of a run with cloud agents (28 19.4) |
 | `transcribe.py` | The local transcriber of audio attachments and the note without a transcript (09 18.14) |
@@ -447,7 +447,8 @@ none.
   and, after checking the identity of each process (`ps` start time and session reference),
   adopts a live turn of a running run, stops a live turn of an ended run, finishes a gone turn
   from the `result` in its stream file, or leaves a gone turn without `result` to the server
-  (`interrupted`). It never starts a process or `run.start` for such a run. The turn ledger
+  (`interrupted`). It never starts a process or `run.start` for such a run, except to resume a
+  session for the end of a cloud order it waits for (28 19.2). The turn ledger
   (`ledger.py`, D-M2-35-28) makes every crash point safe, also a second crash of the adopting
   runner: the stored offset never passes the run's last `result` before the finish, a reply's
   `client_msg_id` is stored before the send, an input counts as answered by its own `uuid`, the
@@ -913,9 +914,11 @@ Without the key nothing changes. The runner and the service run as the same user
 - **Files.** `<runner.state_dir>/turns/<run_id>.cloud.mcp.json` and `.cloud.settings.json` live as
   long as the run; `<runner.state_dir>/cloud/<thread_id>.json` as long as the service keeps an order of
   the thread. All are private to the user and hold no credential.
-- **Log codes.** `cloud_order_ended` (the session was told), `cloud_result_posted` (the thread was),
+- **Log codes.** `cloud_order_ended` (the session was told), `cloud_orders_noted` (the next run was),
   `cloud_unavailable` (the run goes on without the tool), `cloud_service_silent`,
-  `cloud_hold_released` (the wait for a silent service is over), `cloud_look_failed`,
+  `cloud_hold_released` (the wait for a silent service is over), `cloud_wait_without_session` (the
+  session went away, the run waits for its order), `cloud_wait_ended` (the session is resumed with
+  what came), `cloud_look_failed`,
   `cloud_delivery_failed`, `cloud_finish_failed`, `cloud_book_unreadable`.
 - **Threads with a cloud session.** The runner cannot continue one yet: a run of the owner ends with
   the cause `cloud_session_not_served`, a run of anybody else starts a new session on the host (log
