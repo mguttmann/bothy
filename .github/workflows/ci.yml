@@ -729,7 +729,7 @@ jobs:
   # the pinned Hermes with git and uv from the network; it needs no other toolchain. The plan
   # lists the job for all shards together, and the one result of the matrix fails when any fails.
   test-hermes-adapter:
-    name: test (Hermes adapter, shard ${{ matrix.shard }} of 3)
+    name: test (Hermes adapter, shard ${{ matrix.shard }} of 4)
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-hermes-adapter ')
     runs-on: ubuntu-24.04
@@ -738,7 +738,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -758,7 +758,7 @@ jobs:
       - name: make test
         env:
           MMDC_PUPPETEER_CONFIG: tools/node/puppeteer-ci.json
-          PY_TEST_SHARD: ${{ matrix.shard }}/3
+          PY_TEST_SHARD: ${{ matrix.shard }}/4
         run: make test COMPONENTS=plugins AREAS=none PY_PROJECTS=plugins/hermes-adapter TS_PROJECTS= PY_TEST_SHARD="$PY_TEST_SHARD"
       # The shard's list of test files, its coverage data and its JUnit report (which
       # `py_shards.py timings` reads) for test-hermes-adapter-coverage.
