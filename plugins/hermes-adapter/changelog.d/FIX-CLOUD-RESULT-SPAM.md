@@ -11,4 +11,4 @@
 - When the agent has nothing to say about the end of a cloud order, the chat stays empty: the warning of
   Hermes about "only a silence marker" no longer appears there, and the end counts as told.
 - A run no longer ends while the last answer of a turn about an ended cloud order is still being sent;
-  the server refused that answer before.
+  the server refused that answer before. An end whose answer the server never took is told again.

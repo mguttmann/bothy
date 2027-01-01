@@ -10,6 +10,7 @@ stop, a refusal of the service; and what is not a run of the owner gets nothing.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -18,6 +19,7 @@ from uuid import UUID
 
 import pytest
 import yaml
+from aiohttp import web
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fake_cloud import FakeCloud
 from fake_hermes_kit import (
@@ -72,11 +74,12 @@ def _service(rig: HermesRig) -> FakeCloud:
     return FakeCloud(rig.homes.root / "s", thread).start()
 
 
-async def _start(rig: HermesRig, cloud: FakeCloud) -> None:
+async def _start(rig: HermesRig, cloud: FakeCloud, **settings: str) -> None:
     path = rig.home / "config.yaml"
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
     extra = config["gateway"]["platforms"][PLATFORM_KEY]["extra"]
     extra["hermes_adapter.cloud_state_dir"] = str(cloud.folder)
+    extra.update(settings)
     path.write_text(yaml.safe_dump(config, sort_keys=True), encoding="utf-8")
     await _start_gateway(rig)
 
@@ -537,3 +540,72 @@ async def test_a_turn_with_the_note_that_ends_with_a_marker(
         assert _notes(rig) == 0
         assert _texts(rig)[-1] == "Later."
         assert _posted(rig) == []
+
+
+FASTER = 10
+"""The waits of the adapter and the time the server is away are this many times shorter."""
+WAITS = {
+    "sdk.retry_backoff_base": 0.5,
+    "sdk.retry_backoff_cap": 30,
+    "hermes_adapter.background_poll_interval": 2,
+    "hermes_adapter.background_settle": 2,
+}
+"""The defaults in seconds; the last one is shorter, so the run tries to end during each outage."""
+
+
+async def _away(rig: HermesRig, seconds: float) -> None:
+    """The server is gone: no listener and no connection, then it is back at the same address."""
+    runner, port = rig.fake._runner, int(rig.fake.origin.rsplit(":", 1)[1])
+    assert runner is not None
+    assert runner.server is not None
+    for site in list(runner.sites):
+        await site.stop()
+    await rig.fake.gateway.close_all(1001, "going_away")
+    for connection in runner.server.connections:
+        connection.force_close()
+    await asyncio.sleep(seconds)
+    await web.TCPSite(runner, "127.0.0.1", port).start()
+
+
+# CA-T158, CA-T167
+@pytest.mark.parametrize("way", list(STREAMING))
+async def test_an_answer_written_while_the_server_is_away_arrives_once(
+    world: HermesWorld, way: str
+) -> None:
+    """The server goes at the last reply, of an ordinary turn and of the one with the note."""
+    final = ScriptTurn(text=(REPLY,), hold="last", paced=True)
+    order = [ScriptTurn(tool_calls=(_use("start", **ORDER),)), ScriptTurn(text=("Ordered.",))]
+    async with hermes_rig(
+        world,
+        [],
+        start=False,
+        tool_class="host",
+        billing_mode="personal",
+        profile=replace(followup_profile(way), **PERSONAL),
+    ) as rig:
+        cloud = _service(rig)
+        try:
+            await _start(rig, cloud, **{k: f"{int(v * 1000 / FASTER)}ms" for k, v in WAITS.items()})
+            for turn, seconds in itertools.product(("ordinary", "note"), (12, 30)):
+                case = f"{turn}, away for {seconds} s"
+                rig.play([*order * (turn == "note"), final, _last("Later.")])
+                one = await rig.fake.trigger("Have it reviewed.", session_mode="new")
+                if turn == "note":
+                    await _until(rig, f"the first answer: {case}", lambda: _texts(rig))
+                    cloud.end(str(cloud.orders[-1]["order"]), report="# The finding")
+                await asyncio.to_thread(rig.model.wait_held, "last")
+                rig.model.release("last")
+                await _away(rig, seconds / FASTER)
+                await _until(rig, f"the end: {case}", lambda run=one: rig.finished(run.run_id))
+                state = rig.fake.run_state(one.run_id).state
+                expected = [*["Ordered."] * (turn == "note"), REPLY]
+                assert (state, _texts(rig)) == ("completed", expected), (case, gateway_log(rig))
+                assert _notes(rig) == (turn == "note"), case
+                rig.model.raw.clear()
+                two = await rig.fake.trigger("Go on.", thread_id=one.thread_id, session_mode="new")
+                await _until(rig, f"the next run: {case}", lambda run=two: rig.finished(run.run_id))
+                assert _texts(rig) == [*expected, "Later."], (case, gateway_log(rig))
+                assert _notes(rig) == 0, case
+                assert _posted(rig) == [], case
+        finally:
+            cloud.stop()

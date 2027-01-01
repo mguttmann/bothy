@@ -23,6 +23,7 @@ import pytest
 from adapter_kit import SILENCE_NOTICE, FakeRuntime, MemoryBridge, Rig, rig
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.fake_cloud import FakeCloud
+from bothy_sdk.testing.faults import Fault
 
 from bothy_hermes_adapter import cloud as cloud_module
 from bothy_hermes_adapter.cloud import (
@@ -40,6 +41,7 @@ from bothy_hermes_adapter.installer import check
 from bothy_hermes_adapter.runtime import (
     BackgroundKind,
     BackgroundTask,
+    MediaKind,
     ResolvedCredential,
     TurnOutcome,
     TurnRequest,
@@ -490,18 +492,20 @@ async def test_the_error_text_of_a_failed_model_request_settles_nothing(
 
 
 # CA-T167
-@pytest.mark.parametrize("asks", ["nobody", "answered", "unanswered"])
+@pytest.mark.parametrize("asks", ["nobody", "answered", "unanswered", "file"])
 async def test_a_silent_turn_with_the_note_posts_nothing_and_settles_the_end(
     tmp_path: Path, service: FakeCloud, asks: str
 ) -> None:
     """Hermes takes the note for a person's message and replaces the marker with its notice.
 
-    Only a person whose follow-up in that turn got no answer sees it. The error text of a later
-    turn takes the settled end back in no case.
+    Only a person whose follow-up in that turn got no answer sees it; a file alone is none.
+    The error text of a later turn takes the settled end back in no case.
     """
     runs = _Runs(service)
     runs.steps = [("start", ORDER), ("start", ORDER | {"title": "Later"})]
     runs.gate.set()
+    path = tmp_path / "build.txt"
+    path.write_bytes(b"made up")
 
     async def silent(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
         runs.turns.append(turn)
@@ -512,6 +516,9 @@ async def test_a_silent_turn_with_the_note_posts_nothing_and_settles_the_end(
             handler.on_followup_read(thread)
         if asks == "answered":
             handler.on_model_reply(thread, 1, "It is at step three.")
+        if asks == "file":
+            handler.on_model_reply(thread, 1)
+            await handler.on_file(thread, str(path), MediaKind.DOCUMENT, None, None)
         handler.on_model_reply(thread, 0, "NO_REPLY")
         handler.on_final_text(thread, "")
         handler.on_turn_ended(thread)
@@ -534,7 +541,12 @@ async def test_a_silent_turn_with_the_note_posts_nothing_and_settles_the_end(
         r.runtime.script = silent
         service.end(first)
         await r.until(lambda: first in marks and marks[first].done)
-        shown = {"nobody": [], "answered": ["It is at step three."], "unanswered": [SILENCE_NOTICE]}
+        shown = {
+            "nobody": [],
+            "answered": ["It is at step three."],
+            "unanswered": [SILENCE_NOTICE],
+            "file": ["", SILENCE_NOTICE],
+        }
         assert _answers(r) == ["Done.", *shown[asks]]
         r.runtime.script = refused
         service.end(second)
@@ -574,8 +586,9 @@ async def test_a_final_text_that_hermes_did_not_send_in_the_turn_with_the_note_i
 async def test_the_run_ends_after_the_text_that_the_adapter_posts_for_the_turn(
     tmp_path: Path, service: FakeCloud, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The server refuses a message of an ended run, so the run waits for a slow send.
+    """The server refuses a message of an ended run, so the run waits until the turn is done.
 
+    Here the turn is slow before it posts, when no message is on its way yet.
     The order ends before the run is held: then the hold saw no work and has no settle time.
     """
     runs = _Runs(service)
@@ -588,14 +601,13 @@ async def test_the_run_ends_after_the_text_that_the_adapter_posts_for_the_turn(
         return TurnOutcome.COMPLETED
 
     async with _rig(tmp_path, runs) as r:
-        send = r.handler._send
+        flush = r.handler._flush_edits
 
-        async def slow(turn: Any, text: str, *rest: Any) -> Any:
-            if text == "OK":
-                await asyncio.sleep(0.5)
-            return await send(turn, text, *rest)
+        async def slow(*given: Any, **named: Any) -> None:
+            await asyncio.sleep(0.5)
+            await flush(*given, **named)
 
-        monkeypatch.setattr(r.handler, "_send", slow)
+        monkeypatch.setattr(r.handler, "_flush_edits", slow)
         triggered = await r.fake.trigger()
         await r.until(lambda: runs.said)
         service.end(str(service.orders[0]["order"]))
@@ -604,6 +616,26 @@ async def test_the_run_ends_after_the_text_that_the_adapter_posts_for_the_turn(
         await r.until(lambda: r.finished(triggered.run_id))
         assert _answers(r) == ["Done.", "OK"]
         assert await _owed(r, triggered.thread_id) == 0
+
+
+# CA-T167
+async def test_an_end_whose_answer_the_server_refused_is_told_again(
+    tmp_path: Path, service: FakeCloud
+) -> None:
+    runs = _Runs(service)
+    runs.steps = [("start", ORDER)]
+    runs.gate.set()
+    async with _rig(tmp_path, runs) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: _answers(r) == ["Done."])
+        await r.until(lambda: (t := r.handler._turns.get(triggered.thread_id)) and t.seen_work)
+        r.fake.inject("createMessage", Fault.problem("validation_failed"))
+        service.end(str(service.orders[0]["order"]))
+        await r.until(lambda: r.finished(triggered.run_id))
+        await r.until(lambda: not r.handler.open_runs())
+        assert r.fake.run_state(triggered.run_id).state == "completed"
+        assert len(r.fake.messages) == 1
+        assert await _owed(r, triggered.thread_id) == 1
 
 
 # CA-T165

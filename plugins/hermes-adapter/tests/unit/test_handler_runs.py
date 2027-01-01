@@ -1087,6 +1087,118 @@ async def test_an_answer_behind_a_slow_one_is_not_sent_after_a_cancel(tmp_path: 
     assert len(r.requests("createMessage")) == 1
 
 
+async def _away(r: Rig, *, sent: int = 0) -> None:
+    """The server takes no message until the client gave up on one three times."""
+    r.fake.inject("createMessage", Fault.proxy_error(503), times=10_000)
+    tries = sent + 3 * r.fake.sdk_settings.retry_max_attempts
+
+    def gave_up() -> bool:
+        ended = any(run.state == "completed" for run in r.fake.world.runs.values())
+        return ended or len(r.requests("createMessage")) >= tries
+
+    await r.until(gave_up, "the tries of the run")
+
+
+async def _done(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+    """A Hermes turn with an answer."""
+    rt.events.on_turn_started(turn.thread_id)
+    rt.events.on_model_reply(turn.thread_id, 0, "Done.")
+    assert await rt.events.on_answer(turn.thread_id, "Done.", None)
+    rt.events.on_turn_ended(turn.thread_id)
+    return TurnOutcome.COMPLETED
+
+
+@pytest.mark.parametrize("queued", [False, True], ids=["alone", "silent-next-turn"])
+async def test_the_run_waits_until_the_server_takes_its_answer(
+    tmp_path: Path, queued: bool
+) -> None:
+    """The server refuses a message of an ended run, also one of an earlier Hermes turn."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        await _done(turn, rt)
+        if queued:
+            rt.events.on_turn_started(turn.thread_id)
+            rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        await _away(r)
+        follow = await r.fake.deliver_followup(triggered.run_id, "How far?")
+        r.fake._faults.clear()
+        await r.until(lambda: r.finished(triggered.run_id))
+        assert r.fake.run_state(triggered.run_id).state == "completed"
+        assert [m["content_md"] for m in r.fake.messages if m.get("run_id")] == ["Done."]
+        # No turn takes a text any more: it stays queued for the follow-on run.
+        assert not r.runtime.steered
+        ops = [op for q in r.requests("patchRun") for op in q.json["ops"]]
+        assert not any(str(follow) in op["path"] for op in ops)
+
+
+@pytest.mark.parametrize("who", ["person", "person-after-a-card", "gateway"])
+async def test_a_run_that_waits_for_its_answer_can_be_stopped(
+    tmp_path: Path, who: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asks = card_script(CardRequest(CardKind.CLARIFY, "c1", "Which file?", choices=("a.txt",)))
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        if who != "person-after-a-card" or len(rt.turns) > 1:
+            return await _done(turn, rt)
+        rt.events.on_turn_started(turn.thread_id)
+        return await asks(turn, rt)
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, fix it")
+        sent = 0
+        if who == "person-after-a-card":  # now another task of the SDK holds the run
+            await r.until(lambda: r.fake.run_state(triggered.run_id).state == "waiting_input")
+            sent = len(r.requests("createMessage"))
+            r.fake.inject("createMessage", Fault.proxy_error(503), times=10_000)
+            await r.fake.click(triggered.run_id, "cl:c1:0")
+        await _away(r, sent=sent)
+        assert r.fake.run_state(triggered.run_id).state == "running"
+        if who != "gateway":
+
+            async def slow(_: UUID) -> None:
+                await r.fake.clock.sleep(5)  # longer than the run waits between two tries
+
+            monkeypatch.setattr(r.runtime, "interrupt", slow)
+            await r.fake.cancel(triggered.run_id)
+            await r.until(lambda: r.finished(triggered.run_id))
+            assert r.fake.run_state(triggered.run_id).state == "cancelled"
+            r.fake._faults.clear()
+            again = await r.fake.trigger("Go on.", thread_id=triggered.thread_id)
+            await r.until(lambda: r.finished(again.run_id))
+            got = [m["run_id"] for m in r.fake.messages if m["content_md"] == "Done."]
+            assert got == [str(again.run_id)]
+        else:
+            before = r.fake.clock.monotonic()
+            with captured_logs() as logs:
+                await r.loop.stop()
+                await r.until(lambda: not r.handler.open_runs(), "the end of the work")
+            assert r.fake.clock.monotonic() - before < 2
+            # The outbox still has the answer, so it is not given up.
+            assert "did not get an answer" not in logs.text()
+
+
+async def test_an_answer_the_server_refuses_in_the_end_makes_the_run_fail(tmp_path: Path) -> None:
+    """The person has nothing of it, so the run does not say that all is well."""
+    async with rig(tmp_path, runtime=FakeRuntime(script=_done)) as r:
+        with captured_logs() as logs:
+            triggered = await r.fake.trigger("Hello @Lotse, fix it")
+            await _away(r)
+            r.fake._faults.clear()
+            r.fake.inject("createMessage", Fault.problem("validation_failed"))
+            await r.until(lambda: r.finished(triggered.run_id))
+            await r.until(lambda: not r.handler.open_runs())
+        assert r.fake.run_state(triggered.run_id).state == "failed"
+        assert not [m for m in r.fake.messages if m.get("run_id")]
+    warned = [line for line in logs.text().splitlines() if "did not get an answer" in line]
+    assert warned == [
+        f"run {triggered.run_id}: the person did not get an answer code=validation_failed"
+    ]
+
+
 async def test_a_withheld_final_text_is_posted_before_the_next_hermes_turn(tmp_path: Path) -> None:
     """Hermes runs a queued message in the same processing: the first turn's text is not lost, and
     the same words of the next turn are an answer of their own (D-ADAPTER-INTERIM-3)."""

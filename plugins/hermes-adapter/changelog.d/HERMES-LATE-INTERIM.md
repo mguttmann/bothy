@@ -11,6 +11,9 @@
   short answer, with a file or a footer behind it, and for a person who writes again meanwhile.
 - An answer no longer arrives twice when the server takes a few seconds for it, nor with a copy "Response
   formatting failed" when the server is away for a moment (D-ADAPTER-INTERIM-3).
+- An answer written while the server is away, for example during its restart, is no longer lost: the run
+  waits until the server takes it. An answer the server refuses then ends the run as failed, and the
+  log names the run and the code (D-ADAPTER-INTERIM-3).
 - When a turn ends well and Hermes sent nothing for its final text, the adapter posts that text once and
   logs `final_not_sent` (D-ADAPTER-INTERIM-3).
 - On a busy machine a text no longer arrives as a message because Hermes sends it before the adapter

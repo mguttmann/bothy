@@ -319,7 +319,8 @@ class _Said:
     follow-up it answers (`_Turn.asked` when it was said); with ``settles`` that one waits no more
     once the server has the text. ``state`` is the outbox's: ``None`` before the first attempt
     ended, ``pending`` while nobody knows whether the server has it. ``client_msg_id`` stays, so
-    another attempt is never another message; ``key`` is the name Hermes edits an answer under.
+    another attempt is never another message; ``key`` is the name Hermes edits an answer under,
+    ``code`` the problem code of a refused one.
     ``late`` tells that Hermes had named the turn's final text before, ``past`` that it was still
     on its way when a later Hermes turn began, whose answers it does not cover.
     """
@@ -333,6 +334,7 @@ class _Said:
     state: OutboxState | None = None
     client_msg_id: UUID = field(default_factory=uuid7)
     key: str | None = None
+    code: str | None = None
     sending: asyncio.Task[Any] | None = None
     past: bool = False
 
@@ -415,8 +417,8 @@ class _Turn:
     answered: int = 0
     owed: int = 0
     unsent: tuple[str, int] | None = None
-    # What the person got during the run besides Hermes' answers. Every post of the run holds the
-    # lock, so each one knows what became of those before it.
+    # What the person got during the run. Every post of the run holds the lock, so each one knows
+    # what became of those before it.
     said: list[_Said] = field(default_factory=list)
     posting: asyncio.Lock = field(default_factory=asyncio.Lock)
     # The gate (D-HAF-6): whether a call of the last reply was refused, how many replies were
@@ -1352,7 +1354,10 @@ class HermesHandler(AgentHandler):
         if cancel:
             self._stopping[turn.thread_id] = turn.started_wall
         try:
-            await self._said_out(turn, last=True)
+            if not await self._said_out(turn, last=True):
+                outcome = TurnOutcome.FAILED  # as for an answer the server refuses at once
+            if _gone(turn) and not handle.finished:
+                return  # a stop: its handler ends the run (`_abandon`)
             turn.ended = True
             if turn.live is not None:
                 turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
@@ -2118,12 +2123,18 @@ class HermesHandler(AgentHandler):
         self._teams.pop(turn.run_id, None)
         self._notices.discard(turn.run_id)
         self._cloud_runs.discard(turn.run_id)
+        lost = [said for said in turn.said if said.state is not OutboxState.SENT]
+        if any(said.state is OutboxState.FAILED or turn.handle.finished for said in lost):
+            # Else the adapter stops, and the outbox keeps the answer for its next start.
+            code = next((said.code for said in lost if said.code), "not_sent")
+            _LOG.warning("run %s: the person did not get an answer code=%s", turn.run_id, code)
         if self.cloud is not None:
             end = turn.handle.decided_end
             self.cloud.end_run(
                 turn.run_id,
                 turn.thread_id,
-                completed=end is not None and end[0] == "completed",
+                # An answer the server never took settles nothing (28 19.2).
+                completed=end is not None and end[0] == "completed" and not lost,
                 stopped=turn.handle.cancel_reason in _PERSON_STOPS,
             )
 
@@ -2808,7 +2819,7 @@ class HermesHandler(AgentHandler):
         """Whether a person's follow-up waited at the last reply and got no message of the run."""
         await self._said_out(turn)
         return turn.owed > 0 and not any(
-            said.question == turn.owed and said.state is not OutboxState.FAILED
+            said.settles and said.question == turn.owed and said.state is not OutboxState.FAILED
             for said in turn.said
         )
 
@@ -2973,6 +2984,8 @@ class HermesHandler(AgentHandler):
                 reply_to_message_id=quote,
                 client_msg_id=said.client_msg_id if said is not None else None,
             )
+        if said is not None:
+            said.code = entry.problem_code
         self._touch(turn)
         return entry
 
@@ -3014,6 +3027,7 @@ class HermesHandler(AgentHandler):
                         entry = await turn.handle.outbox.send_message(
                             turn.thread_id, text, client_msg_id=said.client_msg_id
                         )
+                    said.code = entry.problem_code
                 state = entry.state
             except Exception as exc:  # only what the outbox did not store may be said again
                 _LOG.warning("run %s: message not sent: %s", turn.run_id, type(exc).__name__)
@@ -3035,7 +3049,10 @@ class HermesHandler(AgentHandler):
         except Exception as exc:  # not known: never a reason for a second message
             _LOG.warning("run %s: outbox not readable: %s", turn.run_id, type(exc).__name__)
             return False, None
-        return True, entry.state if entry is not None else None
+        if entry is None:
+            return True, None
+        said.code = entry.problem_code
+        return True, entry.state
 
     def _settled(self, turn: _Turn, said: _Said, state: OutboxState | None) -> None:
         """Note what became of a message; one the server has answers its follow-up.
@@ -3048,21 +3065,33 @@ class HermesHandler(AgentHandler):
                 turn.answered = max(turn.answered, said.question)
             self._results_answered(turn)
 
-    async def _said_out(self, turn: _Turn, *, last: bool = False) -> None:
+    async def _said_out(self, turn: _Turn, *, last: bool = False) -> bool:
         """Wait for the messages on their way: a run never ends in front of them.
 
         Args:
             turn: The run's turn.
-            last: The run ends now: one the server did not take yet gets another try, because the
-                server refuses a message of an ended run.
+            last: The run ends now, and the server refuses a message of an ended run: one it did
+                not take yet is tried again until it takes or refuses it, or the run is over.
+
+        Returns:
+            Whether the server has every message that was tried again.
         """
-        if last:
-            for said in turn.said:
-                if said.state is OutboxState.PENDING:
-                    self._say(turn, said)
-        sending = {s.sending for s in turn.said if s.sending is not None and not s.sending.done()}
-        if sending:
-            await asyncio.wait(sending)
+        tried: list[_Said] = []
+        while True:
+            pending = [s for s in turn.said if last and s.state is OutboxState.PENDING]
+            tried += [s for s in pending if s not in tried]
+            for said in pending:
+                self._say(turn, said)
+            sending = {
+                s.sending for s in turn.said if s.sending is not None and not s.sending.done()
+            }
+            if sending:
+                await asyncio.wait(sending)
+            left = last and any(s.state is OutboxState.PENDING for s in turn.said)
+            over = turn.handle.finished or self._active(turn.thread_id) is not turn
+            if over or not left:
+                return all(s.state is OutboxState.SENT for s in tried)
+            await turn.handle.client.clock.sleep(self.settings.background_poll_interval)
 
     def _as_sent(self, text: str) -> str:
         """A text of Hermes in the form of the adapter's own ones, to compare it with them.
@@ -3080,7 +3109,8 @@ class HermesHandler(AgentHandler):
         sent again and the new text stays progress: one question never gets two messages so.
         """
         for said in turn.said:
-            if said.question == question and said.state in (None, OutboxState.PENDING):
+            open_ = said.state in (None, OutboxState.PENDING)
+            if said.settles and said.question == question and open_:
                 self._say(turn, said)
                 return
         self._say(turn, _Said(text, question))
@@ -3560,9 +3590,9 @@ class HermesHandler(AgentHandler):
         turn.final_text = None
         turn.reply_text, turn.owed = "", 0
         turn.progress.clear()
-        # The same words in a later turn are an answer of that turn; what is still on its way is
-        # only waited for.
-        turn.said = [s for s in turn.said if s.sending is not None and not s.sending.done()]
+        # The same words in a later turn are an answer of that turn; what the server does not have
+        # yet is only waited for.
+        turn.said = [s for s in turn.said if s.state is not OutboxState.SENT]
         for said in turn.said:
             said.past = True
         if turn.own_turns == 0:

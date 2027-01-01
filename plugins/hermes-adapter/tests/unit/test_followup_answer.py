@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from adapter_kit import FakeRuntime, MemoryBridge, card_script, rig
 from bothy_sdk.ids import uuid7
-from bothy_sdk.testing.faults import Fault
+from bothy_sdk.testing.faults import Fault, HoldGate
 
 import bothy_hermes_adapter.handler as handler_module
 from bothy_hermes_adapter.cloud import CLOUD_INSTRUCTIONS
@@ -498,6 +498,25 @@ async def test_a_refused_message_leaves_the_followup_open(tmp_path: Path, how: s
 
     r = await _faulty(tmp_path, body)
     assert _texts(r) == [REPLY]
+
+
+async def test_a_notice_on_its_way_is_no_answer_to_the_followup(tmp_path: Path) -> None:
+    """A notice of the gateway that Hermes does not mark, while the server is slow."""
+    gate = HoldGate()
+
+    async def body(ev: HermesHandler, turn: TurnRequest, r: Any) -> None:
+        thread = turn.thread_id
+        r.fake.inject("createMessage", Fault.hold(gate))
+        ev.on_followup_read(thread)
+        ev.on_model_reply(thread, 1, "")
+        notice = asyncio.ensure_future(ev.on_answer(thread, "Your credits run low.", None))
+        await gate.reached.wait()
+        ev.on_model_reply(thread, 1, REPLY)
+        gate.open()
+        await notice
+
+    r = await _faulty(tmp_path, body)
+    assert _texts(r) == ["Your credits run low.", REPLY]
 
 
 @pytest.mark.parametrize("later", ["the same", "another"])

@@ -41,9 +41,11 @@ from bothy_hermes_adapter.runtime import MediaKind, TurnOutcome, TurnRequest
 pytestmark = pytest.mark.anyio
 
 _SHORT = 4
-_TOGETHER = 1
-"""How many of these meet in one case: a late send of progress, a footer or file, a text the adapter
-posted before, a queued message. With 2 the grid has seven times as many cases and takes minutes."""
+_TOGETHER = 2
+"""In how many things a case may differ from the plain one: a long text beside a tool call, sent at
+once, and only ``NO_REPLY`` after it. With 3 the grid has three times as many cases."""
+_AWAY = 10
+"""Seconds the server stays away after the turn: the run tries to end long before."""
 OK, LONG = "OK", "The build passed."
 EARLIER = "It is OK so far. The build passed. I'll now check the log."
 OTHER, NEXT, ERROR = "All tests ran.", "The docs are next.", "The provider refused the request."
@@ -60,7 +62,9 @@ class Case:
     """One turn of Hermes and what follows it."""
 
     way: str  # how Hermes delivers: draft, edit, commentary (not streamed)
-    post: str  # the first post after the text was written: ok, late, refused, pending
+    # The first post after the text was written: ok, late, refused, pending (all tries fail); away:
+    # no post arrives until the run tried to end.
+    post: str
     text: str = LONG
     earlier: bool = False  # a plain answer before it that holds its words
     beside: bool = True  # the text stands beside a tool call, else it is the last reply
@@ -107,8 +111,14 @@ def cases(way: str, post: str) -> Iterator[Case]:
             and (not dropped or not silent or (final == "never") is earlier)
             and (not failed or (last == "" and final == ("never" if streamed else "ended")))
             and not (failed and tail)
+            # An empty last reply ends a turn as ``NO_REPLY`` does.
+            and (last or failed)
         )
-        small = [sent == "at once", not tail, not asked, not queued].count(False) <= _TOGETHER
+        differs = [
+            text == OK, earlier, not beside, beside and last in ("same", OTHER), sent != "at once",
+            final == "ended", tail, asked, queued, failed, way == "edit",
+        ]  # fmt: skip
+        small = sum(map(bool, differs)) <= _TOGETHER
         if possible and small:
             yield Case(
                 way, post, text, earlier, beside, text if last == "same" else last, sent, final,
@@ -177,6 +187,7 @@ class _Hermes:
             "late": [Fault.hold(self.gate)],
             "refused": [Fault.problem("validation_failed")],
             "pending": [Fault.proxy_error(503)] * self.r.fake.sdk_settings.retry_max_attempts,
+            "away": [Fault.proxy_error(503)] * 1000,
         }
         for one in fault.get(self.case.post, []):
             self.r.fake.inject("createMessage", one)
@@ -272,7 +283,7 @@ def _got(messages: list[dict[str, Any]]) -> list[str]:
     return [t for t in texts if t]
 
 
-@pytest.mark.parametrize("post", ["ok", "late", "refused", "pending"])
+@pytest.mark.parametrize("post", ["ok", "late", "refused", "pending", "away"])
 @pytest.mark.parametrize("way", ["draft", "edit", "commentary"])
 async def test_each_final_text_arrives_once(tmp_path: Path, way: str, post: str) -> None:
     path = tmp_path / "build.txt"
@@ -280,16 +291,18 @@ async def test_each_final_text_arrives_once(tmp_path: Path, way: str, post: str)
     wrong: list[str] = []
     playing: list[Case] = []
     errors: list[BaseException] = []
+    played = asyncio.Event()
 
     async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
         try:
             await _Hermes(playing[0], r, turn, path).play()
         except Exception as exc:  # shown below; the run must end
             errors.append(exc)
+        played.set()
         return TurnOutcome.COMPLETED
 
     async def until(predicate: Callable[[], bool], what: str) -> None:
-        step = 1 if post == "pending" else 0.05  # the retries wait for seconds
+        step = 1 if post in ("pending", "away") else 0.05  # the retries wait for seconds
         await eventually(predicate, what, step=lambda: r.fake.pass_time(step))
 
     async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
@@ -297,13 +310,16 @@ async def test_each_final_text_arrives_once(tmp_path: Path, way: str, post: str)
             playing[:] = [case]
             r.fake.messages.clear()
             r.fake._faults.clear()
+            played.clear()
             triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+            if post == "away":
+                await until(played.is_set, str(case))
+                back = r.fake.clock.monotonic() + _AWAY
+                await until(lambda at=back: r.fake.clock.monotonic() >= at, str(case))
+                r.fake._faults.clear()
+            # The run ends behind its answers, so there is nothing to wait for after it.
             await until(lambda run=triggered.run_id: r.finished(run), str(case))
             due = _due(case)
-            count = due.total()
-            if post == "pending":  # the outbox brings it when the server takes messages again
-                with contextlib.suppress(AssertionError):
-                    await until(lambda n=count: len(_got(r.fake.messages)) >= n, "all texts")
             got = _got(r.fake.messages)
             lost, extra = due - Counter(got), Counter(got) - due
             # A message the server refuses for good is lost, never a second one.
