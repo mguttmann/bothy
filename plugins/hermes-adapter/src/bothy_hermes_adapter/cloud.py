@@ -80,7 +80,8 @@ _SERVICE_WAIT: Final = 900.0
 _STATES: Final = {"completed": "completed", "failed": "failed", "cancelled": "cancelled"}
 
 WORDS: Final = Words(
-    refused="No agent was started. If you cannot mend the call, do the work here or ask the owner.",
+    refused="No agent was started. If you cannot mend the call, tell the person now what is "
+    "missing, and do not do the work on this computer before they agree.",
 )
 
 CLOUD_INSTRUCTIONS: Final = f"""\

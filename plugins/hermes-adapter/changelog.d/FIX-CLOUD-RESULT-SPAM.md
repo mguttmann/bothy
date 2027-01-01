@@ -12,3 +12,5 @@
   Hermes about "only a silence marker" no longer appears there, and the end counts as told.
 - A run no longer ends while the last answer of a turn about an ended cloud order is still being sent;
   the server refused that answer before. An end whose answer the server never took is told again.
+- A refused cloud order, for example for a repository that the service does not know, no longer tells the
+  agent to do the work on the host: it tells the person what is missing and asks first.
