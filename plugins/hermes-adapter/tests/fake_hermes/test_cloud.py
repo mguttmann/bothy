@@ -478,7 +478,15 @@ def _last(text: str, *calls: dict[str, Any]) -> ScriptTurn:
 
 
 EARLIER = "The build is OK so far. I'll now check the log."
-ASKED = ScriptTurn(tool_calls=(TODO,), hold="asked")
+ASKED = BoundTurn(tool_calls=(TODO,), hold="asked", without_text=QUESTION)
+
+
+def _read(*replies: ScriptTurn) -> list[ScriptTurn]:
+    """The replies once Hermes has read the question; a turn that ends before it is silent."""
+    silent = BoundTurn(text=("NO_REPLY",), paced=True, without_text=QUESTION)
+    return [silent, *(BoundTurn(**vars(reply), requires_text=QUESTION) for reply in replies)]
+
+
 NOTICE = "\u26a0\ufe0f The model returned only a silence marker"
 """How Hermes' notice begins that replaces the silence on a message of a person."""
 # The replies of the turn with the note, and the messages that the person gets from it. Hermes
@@ -488,8 +496,8 @@ QUIET: dict[str, tuple[list[ScriptTurn], list[str]]] = {
     "silent": ([_last("[SILENT]")], []),
     "short": ([_last(EARLIER), _last("OK", TODO), _last("NO_REPLY")], [EARLIER, "OK"]),
     "long": ([_last(REPLY, TODO), _last("NO_REPLY")], [REPLY]),
-    "answered": ([ASKED, _last(REPLY, _use("status")), _last("NO_REPLY")], [REPLY]),
-    "unanswered": ([ASKED, _last("NO_REPLY")], [NOTICE]),
+    "answered": ([ASKED, *_read(_last(REPLY, _use("status")), _last("NO_REPLY"))], [REPLY]),
+    "unanswered": ([ASKED, *_read(_last("NO_REPLY"))], [NOTICE]),
 }
 
 
@@ -502,7 +510,8 @@ async def test_a_turn_with_the_note_that_ends_with_a_marker(
     """Every answer arrives once, the silence never, and the end is told for good.
 
     ``answered`` and ``unanswered``: a person writes into that turn. Only a person who got no
-    answer sees the notice of Hermes.
+    answer sees the notice of Hermes. Hermes reads that message in the turn itself or, when it came
+    before Hermes had put the turn's agent into its session, as its next turn (D-HAF-10).
     """
     replies, expected = QUIET[case]
     if case == "short" and way == "commentary":
@@ -510,8 +519,9 @@ async def test_a_turn_with_the_note_that_ends_with_a_marker(
     order = [ScriptTurn(tool_calls=(_use("start", **ORDER),)), ScriptTurn(text=("Ordered.",))]
     async with hermes_rig(
         world,
-        [*order, *replies, _last("Later.")],
+        [*order, *replies],
         start=False,
+        texts=[QUESTION],
         tool_class="host",
         billing_mode="personal",
         profile=replace(followup_profile(way), **PERSONAL),
@@ -532,7 +542,7 @@ async def test_a_turn_with_the_note_that_ends_with_a_marker(
             assert _notes(rig) == 1
             got = [NOTICE if text.startswith(NOTICE) else text for text in _texts(rig)]
             assert got == ["Ordered.", *expected], gateway_log(rig)
-            rig.model.raw.clear()
+            rig.model.play([_last("Later.")])
             two = await rig.fake.trigger("Go on.", thread_id=one.thread_id, session_mode="new")
             await _until(rig, "the end of the next run", lambda: rig.finished(two.run_id))
         finally:

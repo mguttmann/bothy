@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from adapter_kit import FakeRuntime, MemoryBridge, card_script, rig
+from adapter_kit import SILENCE_NOTICE, FakeRuntime, MemoryBridge, card_script, rig
 from bothy_sdk.ids import uuid7
 from bothy_sdk.testing.faults import Fault, HoldGate
 
@@ -933,3 +933,85 @@ async def test_the_message_tool_raises_no_tool_class(tmp_path: Path) -> None:
     rt = FakeRuntime(toolsets=frozenset({"todo", MESSAGE_TOOLSET}))
     async with rig(tmp_path, runtime=rt) as r:
         assert r.handler.actual_tool_class().value == "chat"
+
+
+# ---- a follow-up that Hermes keeps for later (D-HAF-10) ------------------------------------
+
+KEPT: dict[str, Any] = {"background_poll_interval": 0.02, "background_settle": 0.3}
+
+
+def _writes_first(gate: asyncio.Event) -> Any:
+    """A first turn that ends at ``gate``; a turn of a follow-up's own answers it."""
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        rt.events.on_turn_started(turn.thread_id)
+        if len(rt.turns) > 1:
+            await rt.events.on_answer(turn.thread_id, REPLY, str(turn.message_id))
+            return TurnOutcome.COMPLETED
+        await gate.wait()
+        await rt.events.on_answer(turn.thread_id, FINAL, str(turn.message_id))
+        rt.events.on_turn_ended(turn.thread_id)
+        return TurnOutcome.COMPLETED
+
+    return script
+
+
+@pytest.mark.parametrize("silent", [False, True], ids=["ends", "silent-after-the-answer"])
+async def test_the_run_waits_for_the_turn_hermes_queued_for_a_followup(
+    tmp_path: Path, silent: bool
+) -> None:
+    """Hermes queues a text that comes before its agent works, and runs it after the turn."""
+    gate = asyncio.Event()
+    rt = FakeRuntime(script=_writes_first(gate), reads=False)
+    async with rig(tmp_path, runtime=rt, **KEPT) as r:
+        triggered = await r.fake.trigger()
+        run, thread = triggered.run_id, triggered.thread_id
+        await r.until(lambda: rt.turns, "the first turn")
+        followup = await r.fake.deliver_followup(run, "How far are you?")
+        await r.until(lambda: rt.steered, "the text passed to Hermes")
+        gate.set()
+        await r.until(lambda: r.fake.messages, "the first answer")
+        await asyncio.sleep(0.1)
+        assert r.fake.run_state(run).state == "running"
+        assert r.fake.followup_state(run, followup) == "delivered"
+        r.handler.on_turn_started(thread)
+        r.handler.on_text_read(thread, rt.steered[0][1])
+        r.handler.on_followup_read(thread, opens=True)
+        r.handler.on_model_reply(thread, int(silent), REPLY)
+        if silent:  # a reply beside a tool call was the answer; the last one has no text
+            await r.until(lambda: len(r.fake.messages) == 2, "the answer")
+            r.handler.on_model_reply(thread, 0, "NO_REPLY")
+            r.handler.on_final_text(thread, "")
+            r.handler.on_turn_ended(thread)
+            assert await r.handler.on_answer(thread, SILENCE_NOTICE, None) is not None
+        else:
+            assert await r.handler.on_answer(thread, REPLY, None) is not None
+            r.handler.on_turn_ended(thread)
+        await r.until(lambda: r.finished(run), "the end of the run")
+        assert r.fake.followup_state(run, followup) == "absorbed"
+        assert r.fake.run_state(run).state == "completed"
+    assert _texts(r) == [FINAL, REPLY]
+    assert (len(rt.turns), rt.dropped) == (1, [])
+
+
+async def test_a_followup_hermes_never_runs_gets_one_turn_of_its_own(tmp_path: Path) -> None:
+    """It stays in the buffer of an agent without a turn: taken back, then run once."""
+    gate = asyncio.Event()
+    rt = FakeRuntime(script=_writes_first(gate), reads=False)
+    async with rig(tmp_path, runtime=rt, **KEPT) as r:
+        triggered = await r.fake.trigger()
+        run = triggered.run_id
+        await r.until(lambda: rt.turns, "the first turn")
+        shot = r.fake.add_file(b"\xff\xd8\xff\xe0 shot", name="shot.jpg", mime="image/jpeg")
+        followup = await r.fake.deliver_followup(run, "How far are you?", files=[shot])
+        await r.until(lambda: rt.steered, "the text passed to Hermes")
+        gate.set()
+        await r.until(lambda: r.fake.messages, "the first answer")
+        await r.until(lambda: len(rt.turns) == 2, "the follow-up's own turn")
+        await r.until(lambda: r.finished(run), "the end of the run")
+        assert r.fake.followup_state(run, followup) == "absorbed"
+        assert r.fake.run_state(run).state == "completed"
+    assert _texts(r) == [FINAL, REPLY]
+    assert (len(rt.turns), rt.dropped) == (2, [triggered.thread_id])
+    assert rt.turns[1].message_id == followup
+    assert "How far are you?" in rt.turns[1].user_text

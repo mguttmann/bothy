@@ -198,6 +198,10 @@ def test_the_accessors_behave_as_the_former_access_and_name_a_missing_symbol() -
         hi.HermesInternalMissingError, match=r"GatewayRunner\._session_key_for_source"
     ):
         hi.session_running(bare, "source")
+    with pytest.raises(
+        hi.HermesInternalMissingError, match=r"GatewayRunner\._take_steer_before_eviction"
+    ):
+        hi.drop_steer(types.SimpleNamespace(_session_key_for_source=str), "source")
     with pytest.raises(hi.HermesInternalMissingError, match=r"BasePlatformAdapter\._session_tasks"):
         hi.session_tasks(bare)
     with pytest.raises(
@@ -208,11 +212,15 @@ def test_the_accessors_behave_as_the_former_access_and_name_a_missing_symbol() -
     async def enrich(text: str, paths: list[str]) -> tuple[str, list[str]]:
         return text, [f"heard {paths[0]}"]
 
+    taken: list[tuple[str, str]] = []
     runner = types.SimpleNamespace(
         _session_key_for_source=lambda source: f"key-{source}",
+        _take_steer_before_eviction=lambda key, source: taken.append((key, source)),
         _is_session_running=lambda key: key == "key-a",
         _enrich_message_with_transcription=enrich,
     )
+    hi.drop_steer(runner, "a")
+    assert taken == [("key-a", "a")]
     assert hi.session_running(runner, "a") is True
     assert hi.session_running(runner, "b") is False
     assert asyncio.run(hi.transcribe(runner, ["a.ogg"])) == ("", ["heard a.ogg"])

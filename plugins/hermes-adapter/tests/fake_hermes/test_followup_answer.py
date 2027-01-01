@@ -13,10 +13,12 @@ from typing import Any
 
 import pytest
 from fake_hermes_kit import (
+    BoundTurn,
     HermesRig,
     gateway_log,
 )
 from followup_kit import (
+    FINAL,
     FIRST,
     LAST,
     QUESTION,
@@ -165,3 +167,25 @@ async def test_the_person_has_the_answer_whatever_hermes_does_with_the_text(
     assert _TOKEN not in json.dumps([q.json for q in rig.requests("createMessage")])
     assert ("MEDIA: tag" in results(rig)) is (case == "tag-in-message")
     assert not rig.requests("updateMessage")
+
+
+@pytest.mark.parametrize("rig", list(STREAMING), indirect=True)
+async def test_a_message_at_the_start_of_a_turn_is_answered_once(rig: HermesRig) -> None:
+    """Hermes queues a text that comes before its agent works, as its next turn (D-HAF-10)."""
+    # Whether Hermes queues the text or still steers it, the first reply does not know it.
+    script = [
+        BoundTurn(text=(FINAL,), hold="first", paced=True, without_text=QUESTION),
+        BoundTurn(text=(REPLY,), paced=True, requires_text=QUESTION),
+    ]
+    rig.play(script)
+    triggered = await rig.fake.trigger("Watch the build.", session_mode="new")
+    run = triggered.run_id
+    await until(rig, lambda: rig.fake.run_state(run).state == "running", "the start of the run")
+    message = await rig.fake.deliver_followup(run, QUESTION)
+    await asyncio.to_thread(rig.model.wait_held, "first")
+    await until(rig, lambda: delivered(rig, message), "the passed follow-up")
+    rig.model.release("first")
+    await until(rig, lambda: rig.finished(run), "the end of the run")
+    assert rig.fake.run_state(run).state == "completed", gateway_log(rig)
+    assert texts(rig) == [FINAL, REPLY], gateway_log(rig)
+    assert rig.fake.followup_state(run, message) == "absorbed"

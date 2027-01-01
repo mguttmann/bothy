@@ -224,6 +224,8 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("gateway.run:GatewayRunner._startup_restore_in_progress"),
     _i("gateway.run:GatewayRunner._session_key_for_source"),
     _i("gateway.run:GatewayRunner._is_session_running"),
+    # Takes a steered text from an idle agent (D-HAF-10); without it Hermes may read it again.
+    _i("gateway.run:GatewayRunner._take_steer_before_eviction", required=False),
     _i("gateway.run:GatewayRunner._enrich_message_with_transcription"),
     _i("gateway.platforms.event:MessageEvent._gateway_accepted"),
     _i("gateway.platforms.base:BasePlatformAdapter._session_tasks", instance=True),
@@ -442,6 +444,16 @@ def session_running(runner: Any, source: Any) -> bool:
     """
     key = _attr(runner, "GatewayRunner", "_session_key_for_source")(source)
     return bool(_attr(runner, "GatewayRunner", "_is_session_running")(key))
+
+
+def drop_steer(runner: Any, source: Any) -> None:
+    """Empty the steer buffer of the cached agent of ``source``'s session, if it has one.
+
+    Raises:
+        HermesInternalMissingError: The runner lacks ``_take_steer_before_eviction``.
+    """
+    key = _attr(runner, "GatewayRunner", "_session_key_for_source")(source)
+    _attr(runner, "GatewayRunner", "_take_steer_before_eviction")(key, source)
 
 
 async def transcribe(runner: Any, paths: list[str]) -> tuple[Any, list[Any]]:

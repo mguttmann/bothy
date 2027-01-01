@@ -599,7 +599,7 @@ async def test_followup_without_background_work_stays_for_the_follow_on_run(
 
 
 async def test_followup_during_a_working_result_turn_goes_into_it(tmp_path: Path) -> None:
-    rt = FakeRuntime(script=_starting(TEAM, JOB))
+    rt = FakeRuntime(script=_starting(TEAM, JOB), reads=False)
     async with rig(tmp_path, runtime=rt, **FAST) as r:
         triggered = await r.fake.trigger()
         thread = triggered.thread_id

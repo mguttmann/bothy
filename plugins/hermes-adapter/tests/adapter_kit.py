@@ -117,6 +117,9 @@ class FakeRuntime:
     expired: bool = False
     # The Hermes IDs of prompts Hermes gave up on while their card is open (`card_waits`).
     gone: set[str] = field(default_factory=set)
+    # Whether the running turn reads a steered text at once; False: Hermes keeps it (D-HAF-10).
+    reads: bool = True
+    dropped: list[UUID] = field(default_factory=list)
     _events: HermesHandler | None = None
     _scripts: set[asyncio.Task[TurnOutcome]] = field(default_factory=set)
 
@@ -140,6 +143,11 @@ class FakeRuntime:
 
     async def steer(self, thread_id: UUID, text: str, message_id: UUID) -> None:
         self.steered.append((thread_id, text, message_id))
+        if self.reads:
+            self.events.on_text_read(thread_id, text)
+
+    def drop_steer(self, thread_id: UUID) -> None:
+        self.dropped.append(thread_id)
 
     async def interrupt(self, thread_id: UUID) -> None:
         self.interrupted.append(thread_id)

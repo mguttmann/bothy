@@ -331,6 +331,14 @@ class Runtime(Protocol):
         """
         ...
 
+    def drop_steer(self, thread_id: UUID) -> None:
+        """Take a text back that Hermes got by `steer` after its turn and still keeps.
+
+        Args:
+            thread_id: The thread.
+        """
+        ...
+
     async def interrupt(self, thread_id: UUID) -> None:
         """Interrupt the running turn of a thread (09 8, 17.3 ``/stop``).
 

@@ -307,7 +307,7 @@ class Handler:
 
     def tool_allowed(self, thread): return thread == T
     def on_text_read(self, thread, text): pass
-    def on_followup_read(self, thread): self.read = True
+    def on_followup_read(self, thread, opens=False): self.read = True
     def on_model_reply(self, thread, calls, text): self.gate = self.read and not text
     def answer_due(self, thread): return self.gate
     async def refuse_tool(self, thread): return self.gate

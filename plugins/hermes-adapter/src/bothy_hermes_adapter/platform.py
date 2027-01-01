@@ -909,6 +909,16 @@ class ServerPlatform(BasePlatformAdapter):
             self._event(thread_id, text, message_id=str(message_id), control=False)
         )
 
+    def drop_steer(self, thread_id: uuid.UUID) -> None:
+        """Empty the steer buffer of the thread's idle agent: its next turn would read it (17.5)."""
+        source = self._thread_source(thread_id)
+        if self.gateway_runner is None or source is None:
+            return
+        try:
+            _hi.drop_steer(self.gateway_runner, source)
+        except Exception as exc:  # the follow-up gets its turn in any case
+            _LOG.warning("thread %s: steer not taken back: %s", thread_id, type(exc).__name__)
+
     async def interrupt(self, thread_id: uuid.UUID) -> None:
         """``/stop`` through ``handle_message`` (17.10 ``interrupt_outcome``)."""
         if thread_id not in self._sources:
@@ -1730,7 +1740,7 @@ class ServerPlatform(BasePlatformAdapter):
             taken = str(kwargs.get(read) or "")
             self._post(self.handler.on_text_read, thread, taken)
             if FOLLOWUP_NOTE in taken:
-                self._post(self.handler.on_followup_read, thread)
+                self._post(self.handler.on_followup_read, thread, name == "pre_llm_call")
         if name == "pre_llm_call":
             session_id = kwargs.get("session_id")
             if session_id:

@@ -3182,7 +3182,10 @@ after the current one in `v2026.9.24` and `f7e2898aaefc` and steers like `steer`
 `followups = queue` the adapter passes no follow-up into a turn at all (the follow-on run of
 section 7 takes it), so this difference does not reach the server. A steer that arrives after the last tool batch becomes Hermes'
 next user turn inside the same processing, before `on_processing_complete`, so the run still
-covers it (measured in M2-33). After a model reply without tool calls (the answer, reported
+covers it (measured in M2-33). A text that arrives before Hermes has put the turn's agent into its
+session (the preparation of the turn and up to 50 ms of its first model request) is not steered:
+Hermes queues it and runs it as its next turn, and the run stays open for it (17.12 point 4,
+D-HAF-10). After a model reply without tool calls (the answer, reported
 by `post_api_request` before Hermes drains its last steer) the adapter passes no further text
 into the turn; the follow-on run of section 7 takes it. Text Hermes sends before a tool call
 does not end the turn. The adapter reads the text of a follow-up (also the answer to an open
@@ -3711,7 +3714,11 @@ work of the runner (18.5) for Hermes:
    the slot ends on every path (addendum of 2026-11-06, FIX-hermes-result-turn-end).
 4. The run finishes when no unit is open, no turn of the thread runs, and, after the run saw
    background work, `hermes_adapter.background_settle` passed without a turn's start, status
-   sentence or answer; a run that saw none finishes at once, as before. The answer to a card of
+   sentence or answer; a run that saw none finishes at once, as before. A follow-up
+   passed to Hermes that no turn has read (17.5) is such work too, and it is not `absorbed` before a
+   turn has read it: Hermes runs it as its next turn, and when no turn starts within `hermes_adapter.background_settle` the adapter takes it
+   back from Hermes and gives it a turn of its own (point 5), once (addendum of 2027-01-01,
+   D-HAF-10). The answer to a card of
    one of the run's turns, a click or a typed follow-up, resumes the run and never ends it: the
    run finishes by this rule alone, also when the card came before the work or during the hold
    (17.3, AUD-HA1/1). A turn of point 3 that
