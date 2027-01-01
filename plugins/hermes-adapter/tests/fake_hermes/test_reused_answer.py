@@ -13,7 +13,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
-from fake_hermes_kit import HermesRig, HermesWorld, gateway_log, hermes_rig
+from bothy_sdk.testing.faults import Fault
+from fake_hermes_kit import HermesRig, HermesWorld, Profile, gateway_log, hermes_rig
 from followup_kit import (
     FINAL,
     FIRST,
@@ -122,6 +123,9 @@ async def test_an_answer_the_person_has_is_not_repeated_before_a_queued_turn(
     assert texts(rig) == [REPLY, FINAL], gateway_log(rig)
 
 
+EARLIER = "The build is OK so far, nothing Done. yet. I'll now check the log."
+
+
 @pytest.mark.parametrize("answer", ["OK", SHORT], ids=["ok", "done"])
 @pytest.mark.parametrize("rig", list(STREAMING), indirect=True)
 async def test_a_short_answer_that_is_part_of_an_earlier_one_arrives(
@@ -129,11 +133,87 @@ async def test_a_short_answer_that_is_part_of_an_earlier_one_arrives(
 ) -> None:
     """Hermes streams a text that only announces work and lets the model go on. Not streamed, it
     marks the text as interim, so that one is no message."""
-    earlier = "The build is OK so far, nothing Done. yet. I'll now check the log."
     beside = ScriptTurn(text=(answer,), tool_calls=(TODO,), paced=True)
-    rig.play([_last(earlier), beside, _last("NO_REPLY")])
+    rig.play([_last(EARLIER), beside, _last("NO_REPLY")])
     triggered = await rig.fake.trigger(ASK, session_mode="new")
     await until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
     assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
     streamed = request.node.callspec.params["rig"] != "commentary"
-    assert texts(rig) == [*[earlier] * streamed, answer], gateway_log(rig)
+    assert texts(rig) == [*[EARLIER] * streamed, answer], gateway_log(rig)
+
+
+def _with_footer(profile: Profile) -> Profile:
+    footer = {"runtime_footer": {"enabled": True, "fields": ["model"]}}
+    return replace(profile, config={**profile.config, "display": footer})
+
+
+@pytest.mark.parametrize("case", ["queued", "file", "queued-file", "footer"])
+@pytest.mark.parametrize("way", list(STREAMING))
+async def test_a_text_hermes_drops_arrives_whatever_follows(
+    world: HermesWorld, way: str, case: str
+) -> None:
+    """Streamed, Hermes drops a very short text in front of a tool call without any send, and what
+    comes behind it is not that text: a queued message, a file, the footer of the turn."""
+    profile = followup_profile(way)
+    if case == "footer":
+        profile = _with_footer(profile)
+    async with hermes_rig(world, [], profile=profile, texts=[ASK], tool_class="host") as rig:
+        path = rig.homes.home / "build.txt"
+        path.write_text("The build log.", encoding="utf-8")
+        answer = f"OK\nMEDIA:{path}" if "file" in case else "OK"
+        beside = ScriptTurn(text=(answer,), tool_calls=(TODO,), paced=True)
+        rig.play([_last(EARLIER), beside, _held("NO_REPLY"), _last(FINAL)])
+        triggered = await rig.fake.trigger(ASK, session_mode="new")
+        await asyncio.to_thread(rig.model.wait_held, "last")
+        if "queued" in case:
+            message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+            await until(rig, lambda: delivered(rig, message), "the steered follow-up")
+        rig.model.release("last")
+        await until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+        got = texts(rig)
+        assert [t for t in got if t in (EARLIER, "OK", FINAL)] == [
+            *[EARLIER] * (way != "commentary"),
+            *["OK"] * (case != "footer" or way != "commentary"),
+            *[FINAL] * ("queued" in case),
+        ], (got, gateway_log(rig))
+        assert sum(t.startswith("OK") for t in got) == 1, got
+
+
+@pytest.mark.parametrize("case", ["queued", "alone", "footer"])
+@pytest.mark.parametrize("way", list(STREAMING))
+async def test_an_answer_on_its_way_is_not_posted_again(
+    world: HermesWorld, way: str, case: str
+) -> None:
+    """Hermes waits a few seconds for its stream, then cancels the send. It sends a plain answer
+    again itself, with the footer behind it, or runs the next turn."""
+    profile = _with_footer(followup_profile(way)) if case == "footer" else followup_profile(way)
+    script = [_BESIDE, _held("NO_REPLY"), _last(FINAL)] if case == "queued" else [_held(REPLY)]
+    async with hermes_rig(world, script, profile=profile, texts=[ASK], tool_class="host") as rig:
+        triggered = await rig.fake.trigger(ASK, session_mode="new")
+        await asyncio.to_thread(rig.model.wait_held, "last")
+        if case == "queued":
+            message = await rig.fake.deliver_followup(triggered.run_id, QUESTION)
+            await until(rig, lambda: delivered(rig, message), "the steered follow-up")
+        rig.fake.inject("createMessage", Fault.rate_limited(8))
+        rig.model.release("last")
+        await until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+        assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+        got = "\n\n".join(texts(rig)).split("\n\n")
+        behind = {"queued": [FINAL], "alone": [], "footer": ["fake-model"]}[case]
+        assert got == [REPLY, *behind], gateway_log(rig)
+
+
+@pytest.mark.parametrize("rig", ["draft", "commentary"], indirect=True)
+async def test_an_answer_the_server_did_not_take_arrives_once(rig: HermesRig) -> None:
+    """All attempts of the first post fail: the outbox brings it before the run ends, and Hermes
+    does not send a copy of it."""
+    rig.play([_held(REPLY)])
+    triggered = await rig.fake.trigger(ASK, session_mode="new")
+    await asyncio.to_thread(rig.model.wait_held, "last")
+    attempts = rig.fake.sdk_settings.retry_max_attempts
+    rig.fake.inject("createMessage", Fault.proxy_error(503), times=attempts)
+    rig.model.release("last")
+    await until(rig, lambda: rig.finished(triggered.run_id), "the end of the run")
+    assert rig.fake.run_state(triggered.run_id).state == "completed", gateway_log(rig)
+    assert texts(rig) == [REPLY], gateway_log(rig)

@@ -210,6 +210,7 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     # What Hermes takes out of a final text before it sends it (D-ADAPTER-INTERIM-3).
     _i("gateway.response_filters:is_intentional_silence_response", required=False),
     _i("gateway.response_filters:strip_trailing_silence_marker", required=False),
+    _i("agent.notification_presentation:event_presentation_muted", required=False),
     # The notice Hermes sends instead of a silence marker on a message that needs a reply, in the
     # language of the profile (D-FIX-CLOUD-RESULT-SPAM-13); without it that notice is posted.
     _i("gateway.run_turn:_unexpected_silence_reply", required=False),
@@ -519,6 +520,18 @@ def without_silence_marker(text: str) -> str:
     if silent is not None and silent(text):
         return ""
     return text if strip is None else str(strip(text))
+
+
+def reply_muted(session_id: str) -> bool:
+    """Whether Hermes hides the reply of the running turn on purpose; read in the turn's hooks.
+
+    It does so for a turn that only reports a diagnostic, when the owner suppresses warnings.
+
+    Args:
+        session_id: The turn's Hermes session.
+    """
+    muted = resolve_optional("agent.notification_presentation:event_presentation_muted")
+    return muted is not None and bool(muted("message.complete", session_id))
 
 
 def is_silence_notice(text: str) -> bool:

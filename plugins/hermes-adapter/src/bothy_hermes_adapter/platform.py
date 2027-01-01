@@ -1749,7 +1749,8 @@ class ServerPlatform(BasePlatformAdapter):
         elif name == "post_llm_call" and self.handler is not None:
             final = kwargs.get("assistant_response")
             if isinstance(final, str):
-                final = _hi.without_silence_marker(final)
+                muted = _hi.reply_muted(str(kwargs.get("session_id") or ""))
+                final = "" if muted else _hi.without_silence_marker(final)
                 self._post(self.handler.on_final_text, thread, final)
         elif name == "post_api_request" and self.handler is not None:
             count = kwargs.get("assistant_tool_call_count")

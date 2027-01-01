@@ -24,7 +24,7 @@ from bothy_sdk.sources import Envelope
 from bothy_sdk.testing import fingerprint
 from bothy_sdk.testing.doubles import KEEP
 from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage, FakeServer
-from bothy_sdk.testing.faults import Fault
+from bothy_sdk.testing.faults import Fault, HoldGate
 
 import bothy_hermes_adapter
 from bothy_hermes_adapter import cards
@@ -1024,6 +1024,67 @@ async def test_a_final_text_hermes_never_sent_is_posted_once(
     assert [m["content_md"] for m in r.fake.messages] == _NET[way]
     posted = way in ("never", "part of an earlier one", "to an older question")
     assert ("code=final_not_sent" in caplog.text) is posted
+
+
+async def test_a_notice_of_the_gateway_answers_no_followup(tmp_path: Path) -> None:
+    """Only the reply to a person who waits lets the tools run again (D-HAF-6)."""
+    due: list[bool] = []
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        thread, events = turn.thread_id, rt.events
+        events.on_turn_started(thread)
+        events.on_followup_read(thread)
+        events.on_model_reply(thread, 1, "")
+        assert await events.on_answer(thread, "The session was compacted.", None)
+        due.append(events.answer_due(thread))
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert due == [True]
+
+
+async def test_an_answer_sent_again_waits_for_the_first_post(tmp_path: Path) -> None:
+    """The server refuses the first one later, so the person does not have it."""
+    gate = HoldGate()
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        answers = [rt.events.on_answer(turn.thread_id, t, None) for t in ("One.", "Two.", "Two.")]
+        sends = asyncio.gather(*answers)
+        await gate.reached.wait()
+        gate.open()
+        await sends
+        return TurnOutcome.COMPLETED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        r.fake.inject("createMessage", Fault.hold(gate))
+        r.fake.inject("createMessage", Fault.problem("validation_failed"))
+        triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert [m["content_md"] for m in r.fake.messages if m["run_id"]] == ["One.", "Two."]
+
+
+async def test_an_answer_behind_a_slow_one_is_not_sent_after_a_cancel(tmp_path: Path) -> None:
+    gate, keys = HoldGate(), list[str | None]()
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        answers = [rt.events.on_answer(turn.thread_id, t, None) for t in ("One.", "Two.")]
+        both = asyncio.gather(*answers)
+        await rt.stop_event(turn.thread_id).wait()
+        gate.open()
+        keys.extend(await both)
+        return TurnOutcome.CANCELLED
+
+    async with rig(tmp_path, runtime=FakeRuntime(script=script)) as r:
+        r.fake.inject("createMessage", Fault.hold(gate))
+        triggered = await r.fake.trigger("Hello @Lotse, watch the build")
+        await r.until(gate.reached.is_set)
+        await r.fake.cancel(triggered.run_id)
+        await r.until(lambda: r.finished(triggered.run_id))
+        await r.until(lambda: len(keys) == 2, "both sends")
+    assert keys[1] is None
+    assert len(r.requests("createMessage")) == 1
 
 
 async def test_a_withheld_final_text_is_posted_before_the_next_hermes_turn(tmp_path: Path) -> None:

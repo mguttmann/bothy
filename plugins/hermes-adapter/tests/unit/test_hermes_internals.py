@@ -250,6 +250,19 @@ def test_a_text_leaves_only_as_hermes_cleans_it(
     assert not any("secret" in line for line in logged)
 
 
+def test_a_turn_hermes_mutes_is_known(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not hi.reply_muted("s1")
+    _module(
+        monkeypatch,
+        "agent.notification_presentation",
+        event_presentation_muted=lambda event, session: (
+            (event, session) == ("message.complete", "s1")
+        ),
+    )
+    assert hi.reply_muted("s1")
+    assert not hi.reply_muted("s2")
+
+
 def test_connect_missing_names_every_runtime_internal_without_hermes() -> None:
     assert hi.connect_missing(None, types.SimpleNamespace()) == [
         "GatewayRunner._startup_restore_in_progress",
