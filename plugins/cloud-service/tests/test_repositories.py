@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import sys
 import threading
@@ -248,6 +249,36 @@ def test_a_bare_clone_has_a_mark_too(service: Service, finder: Finder) -> None:
     new.rename(path)
     taken(service, "website")
     assert len(finder.calls()) == 2
+
+
+# CA-T172
+def test_a_clone_with_the_inode_of_a_removed_one_is_searched_again(
+    service: Service, finder: Finder
+) -> None:
+    path = clone(service, "website")
+    written = path / ".git" / "description"
+    written.write_text("one")
+    finder.finds("website", path)
+    assert [taken(service, "website") for _ in range(2)] == ["website"] * 2
+    assert len(finder.calls()) == 1
+    os.utime(written, (1, 1))  # the same folder, as for a file system that uses inodes again
+    taken(service, "website")
+    assert len(finder.calls()) == 2
+
+
+# CA-T168
+def test_paths_that_are_searched_one_after_the_other_come_to_an_end(
+    service: Service, finder: Finder
+) -> None:
+    first = clone(service, "a")
+    trees = [service.folder / f"tree-{count}" for count in range(3)]
+    for tree in trees:
+        git = ["/usr/bin/git", "-C", str(first), "worktree", "add", "-q", "--detach", str(tree)]
+        subprocess.run(git, check=True)
+    finder.finds("a", first)
+    for _ in range(2):
+        assert [taken(service, tree) for tree in trees] == ["a"] * 3
+    assert finder.asked() == [str(tree) for tree in trees]
 
 
 # CA-T172

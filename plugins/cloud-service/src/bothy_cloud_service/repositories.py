@@ -66,12 +66,16 @@ class _CommandError(Exception):
     """The command did not keep to its contract; the argument is a short code for the log."""
 
 
+_Mark = tuple[int, int, int]
+"""Device and inode of a git folder, and when git wrote its description (once, at the clone)."""
+
+
 class _Clone(NamedTuple):
     """A clone at its path, and the mark by which another one in its place is told apart."""
 
     path: Path
-    mark: tuple[int, int] | None
-    """Device and inode; None for a clone of the configuration, which counts whatever it is."""
+    mark: _Mark | None
+    """None for a clone of the configuration, which counts whatever it is."""
 
     def there(self) -> bool:
         return self.mark is None or _mark(self.path) == self.mark
@@ -83,7 +87,7 @@ class _Search:
 
     done: threading.Event = field(default_factory=threading.Event)
     ended: float = 0.0
-    asked: tuple[int, int] | None = None
+    asked: _Mark | None = None
     """The mark of a path that was asked for, when the search began."""
     name: str = ""
     clone: _Clone | None = None
@@ -164,7 +168,9 @@ class Repositories:
         if not search.done.wait(max(0.0, until - time.monotonic())):
             raise RepositoryError("repository_checking", _CHECKING)
         with self._lock:
-            if self._searches.get(key) is search:  # told now, so the next call searches anew
+            # A refusal is told once, then the next call searches anew. What was found stays for the
+            # call that is made again because of another repository in it.
+            if search.code and self._searches.get(key) is search:
                 del self._searches[key]
         if search.code == "unknown_repository":
             raise self._unknown(search.sentence)
@@ -278,7 +284,7 @@ class Repositories:
             data = json.loads(self._file.read_bytes())
             taken, aliases = (
                 {
-                    str(one): _Clone(Path(place["path"]), (place["device"], place["inode"]))
+                    str(one): _Clone(Path(place["path"]), _read_mark(place))
                     for one, place in data[part].items()
                     if not isinstance(place, str)  # without a mark, by an earlier version
                 }
@@ -305,18 +311,26 @@ def _key(asked: str) -> str:
     return os.path.realpath(asked) if asked[0] == "/" else asked.lower()
 
 
-def _mark(path: Path) -> tuple[int, int] | None:
-    """Device and inode of the git folder, or of the folder itself (a bare clone); None if gone."""
+def _mark(path: Path) -> _Mark | None:
+    """The mark of the git folder, or of the folder itself (a bare clone); None if gone."""
     for place in (path / ".git", path):
         try:
             found = place.stat()
         except OSError:
             continue
-        return found.st_dev, found.st_ino
+        try:  # some file systems give a new folder the inode of a removed one
+            written = (place / "description").stat().st_mtime_ns
+        except OSError:
+            written = 0
+        return found.st_dev, found.st_ino, written
     return None
 
 
-def _asked_mark(asked: str) -> tuple[int, int] | None:
+def _read_mark(place: Mapping[str, Any]) -> _Mark:
+    return place["device"], place["inode"], place["written"]
+
+
+def _asked_mark(asked: str) -> _Mark | None:
     """The mark of a path that was asked for; a name has none."""
     return _mark(Path(asked)) if asked[0] == "/" else None
 
@@ -329,8 +343,8 @@ def _same(one: str, other: Path) -> bool:
 
 
 def _kept(clone: _Clone) -> dict[str, Any]:
-    device, inode = clone.mark or (0, 0)
-    return {"path": str(clone.path), "device": device, "inode": inode}
+    device, inode, written = clone.mark or (0, 0, 0)
+    return {"path": str(clone.path), "device": device, "inode": inode, "written": written}
 
 
 def _environment() -> dict[str, str]:

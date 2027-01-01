@@ -1621,14 +1621,15 @@ environment.
       with its links, and is either a known clone or a question for the command. An order holds its one name. For the same name the
       configuration wins. A name that already belongs to another clone is refused, so an order never
       works on another repository than the one it named. Device and inode of the git folder (of a bare
-      clone, of the clone itself) stand with each entry. When a taken clone is gone from its
+      clone, of the clone itself) and the time of its file `description`, which git writes once, stand
+      with each entry. When a taken clone is gone from its
       place, or another one stands there, it is searched again, and an order that still waits to be
       prepared ends as `not_prepared` rather than use the other one. The configuration counts as it is.
     - **Waiting.** One search per repository runs at a time, and others who ask for it wait with it. A
       request waits at most 10 seconds in all, because its callers give up after 30 (Hermes) and 60
       seconds (runner). Then it is refused with `repository_checking`: the repository is being taken, no
       permission is needed, the same call again in about a minute. The search goes on, no order is
-      stored, the key stays free. What came of a search is kept for the next call for 10 minutes.
+      stored, the key stays free. What came of a search is kept for the next call for 10 minutes; a refusal is told once.
     - **Refused.** When the command refuses, the code is `unknown_repository` with its sentence, which is
       searched for secrets as one line and cut, and the known names. When it failed, the code is
       `repository_check_failed` with one line in the log, and the next call tries again.
