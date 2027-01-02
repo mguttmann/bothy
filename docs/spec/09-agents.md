@@ -3640,7 +3640,7 @@ it, a row that names `a8b0bc15053c` holds unchanged since that commit. Evidence 
 `plugins/hermes-adapter/tests/fixtures/recording/`; `observations.json` computes the verdict of
 every row from the facts, and a test keeps table and evidence equal.
 
-Current pin: upstream release `v1.1.2` (commit `d8778557d325`), recorded on 2026-12-31 (D-HERMES-V1-1).
+Current pin: upstream release `v1.1.3` (commit `2973acab88a1`), recorded on 2027-01-02 (D-HERMES-V1-1).
 
 The pinned Hermes opens two TCP ports of its own on `127.0.0.1` in every gateway process, and no
 setting turns them off: its runtime API, whose sessions need a ticket of its control socket, and since

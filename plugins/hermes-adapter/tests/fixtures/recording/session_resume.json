@@ -371,7 +371,7 @@
     {
       "args": {
         "chat_id": "<id:2>",
-        "content": "sha256:56a327fbb56730a7642749edda2a287e209cc1bb3cf876116b65f5591e162f35:114",
+        "content": "sha256:5c77448c40e638e8822f298985b98a024aaba70694a232e228abab03d077693b:98",
         "message_id": "<id:13>",
         "metadata": {
           "notify": true,
@@ -543,7 +543,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "9c489ecdc9f249f321b05dca5c9303edead5223363109aa365613be395c508a5",
+  "inputs_sha256": "493ce9413dd5ab94d67f6cc3f44c34dcfcb72a1bda8d97fba83c2f6041e70c34",
   "model_requests": [
     {
       "credential": "none",
@@ -555,7 +555,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:0f33a1dc8975480cc2ddc067b9458cec4b889544656e950d86ceb2d75dc14fb5:5022",
+        "sha256:97bfc25352d2ee319aba4c358ad2ff6c81d859984d3c9c0729cbb0beb51502e7:5252",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37"
       ],
       "roles": [
@@ -605,7 +605,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:52860782dabc97e74afb95d74596bfdd99da8c1855c7db92c05a43a55c577c17:5022",
+        "sha256:f94c524dde0692cb946fa1d5bbfee6ad03fbcdde316eb390b6d692850ea0eddd:5252",
         "sha256:c41adaac7cd28913a340cf4fca202bbe0892719d798fdabd871e94bb3270ce3b:36"
       ],
       "roles": [
@@ -650,7 +650,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:52860782dabc97e74afb95d74596bfdd99da8c1855c7db92c05a43a55c577c17:5022",
+        "sha256:f94c524dde0692cb946fa1d5bbfee6ad03fbcdde316eb390b6d692850ea0eddd:5252",
         "sha256:c41adaac7cd28913a340cf4fca202bbe0892719d798fdabd871e94bb3270ce3b:36",
         "sha256:8514384f2a2a9f057087ae41eeb9026b4ea7a2ba49aa10fbd8771c53f74b2e58:31",
         "sha256:42069384d477d67e018da6d80538e858956d30482b09488a9daf31219f3da392:46"
@@ -819,7 +819,7 @@
     {
       "args": {
         "chat_id": "<id:1>",
-        "content": "sha256:56a327fbb56730a7642749edda2a287e209cc1bb3cf876116b65f5591e162f35:114",
+        "content": "sha256:5c77448c40e638e8822f298985b98a024aaba70694a232e228abab03d077693b:98",
         "message_id": "<id:12>",
         "metadata": {
           "notify": true,
@@ -904,8 +904,8 @@
     }
   ],
   "pin": {
-    "commit": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66",
-    "tag": "v1.1.2"
+    "commit": "2973acab88a1580343b65a9811748f0c3e14840f",
+    "tag": "v1.1.3"
   },
   "scenario": "session_resume"
 }
