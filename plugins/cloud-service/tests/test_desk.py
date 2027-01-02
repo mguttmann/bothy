@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import RUN, Service, works
+from fakes import RUN, Service, finishes, works
 from test_engine import own_texts
 from test_workrepo import FAKE
 
@@ -23,6 +23,7 @@ from bothy_cloud_service.engine import STOP, WRAP_UP
 from bothy_cloud_service.launch import LaunchProblem
 from bothy_cloud_service.orders import Orders
 from bothy_cloud_service.ports import NoRunCheck
+from bothy_cloud_service.states import STATES
 from bothy_cloud_service.store import StoreError
 
 
@@ -67,6 +68,38 @@ def test_the_same_key_gives_the_same_order(service: Service, tmp_path: Path) -> 
     service.restart()
     assert service.start(key="one", files=[str(file)]) == first
     assert len(service.orders.all()) == 2
+
+
+def test_a_new_order_is_not_told_to_wait_before_a_place_was_looked_for(service: Service) -> None:
+    """The answer comes before the engine: with free places it must not speak of a full cloud."""
+    waits = STATES["waiting_place"].sentence
+    service.limits(places_per_account=1)
+    service.cloud.reply = finishes
+    request = {"op": "start_agent", "run": RUN, "key": "one", "text": "Audit.", "title": "Audit"}
+    request |= {"repository": "example", "base": "main", "want": "branch"}
+    taken = service.desk.handle(request)
+    assert taken["sentence"].startswith("Accepted.")
+    first = str(taken["order"])
+    service.finish(first)
+    woken = service.send(first, "Go on.")
+    assert (woken["ended"], woken["sentence"]) == (False, taken["sentence"])
+    service.finish(first)
+    service.cloud.reply = works
+    service.start()
+    second = service.start()
+    service.until(lambda: len(service.cloud.sessions) == 2)
+    for _ in range(5):
+        service.once()
+    assert service.desk.handle({"op": "status", "order": second})["sentence"] == waits
+    assert service.send(second, "And this.")["sentence"] == waits  # it really waits
+
+
+def test_a_new_order_while_starts_are_paused_says_so(service: Service) -> None:
+    service.config = replace(service.config, starts_paused=True)
+    service.restart()
+    request = {"op": "start_agent", "run": RUN, "key": "one", "text": "Audit.", "title": "Audit"}
+    request |= {"repository": "example", "base": "main", "want": "branch"}
+    assert service.desk.handle(request)["sentence"] == STATES["starts_paused"].sentence
 
 
 def test_the_same_key_gives_the_same_message(service: Service) -> None:

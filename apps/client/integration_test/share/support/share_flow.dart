@@ -167,14 +167,14 @@ Future<void> _shareNewestPhoto(PatrolIntegrationTester $) async {
       for (final step in walk.next(view)) {
         switch (step) {
           case PhotosStep.tapShare:
-            await ios.tapAt(view.share!, appId: photosApp);
+            await _tapAt(ios, view.share!, appId: photosApp);
             done = true;
           case PhotosStep.dismissOverlay:
-            await ios.tapAt(view.dismiss!, appId: photosApp);
+            await _tapAt(ios, view.dismiss!, appId: photosApp);
           case PhotosStep.tapPhoto:
-            await ios.tapAt(view.newest!, appId: photosApp);
+            await _tapAt(ios, view.newest!, appId: photosApp);
           case PhotosStep.showBars:
-            await ios.tapAt(const Offset(0.5, 0.5), appId: photosApp);
+            await _tapAt(ios, const Offset(0.5, 0.5), appId: photosApp);
           case PhotosStep.swipeUp:
             await ios.swipe(
               from: const Offset(0.5, 0.7),
@@ -217,6 +217,22 @@ Future<void> _shareNewestPhoto(PatrolIntegrationTester $) async {
     appId: photosApp,
     timeout: nativeWait,
   );
+}
+
+/// Taps Photos at [at], a fraction of the screen. A tap whose answer got lost ([tapAnswerLost])
+/// counts as made and is never repeated here: the walk reads what the screen shows next, and a
+/// tap that did not land fails the step that waits for its view.
+Future<void> _tapAt(
+  IOSAutomator ios,
+  Offset at, {
+  required String appId,
+}) async {
+  try {
+    await ios.tapAt(at, appId: appId);
+  } on Exception catch (e) {
+    if (!tapAnswerLost(e)) rethrow;
+    debugPrint('share walk: no answer to the tap at $at, going on ($e)');
+  }
 }
 
 /// The tree Photos shows, taken at once while Photos is in the foreground; else the tree of the
@@ -507,7 +523,7 @@ Future<void> _tapAppInShareSheet(PatrolIntegrationTester $) async {
     if (size != null) {
       final app = await _onScreen(ios, const IOSSelector(label: appName), size);
       if (app != null) {
-        await ios.tapAt(app, appId: photosApp);
+        await _tapAt(ios, app, appId: photosApp);
         return;
       }
       final row = await _shareRowHeight(ios, size);
@@ -520,7 +536,7 @@ Future<void> _tapAppInShareSheet(PatrolIntegrationTester $) async {
               row: row,
             );
       if (more != null) {
-        await ios.tapAt(more, appId: photosApp);
+        await _tapAt(ios, more, appId: photosApp);
         steps['More'] = (steps['More'] ?? 0) + 1;
       } else if (row != null) {
         await ios.swipe(
@@ -536,11 +552,11 @@ Future<void> _tapAppInShareSheet(PatrolIntegrationTester $) async {
             ? null
             : shareSheetStep(view, afterDismiss: afterDismiss);
         if (step == PhotosStep.dismissOverlay) {
-          await ios.tapAt(view!.dismiss!, appId: photosApp);
+          await _tapAt(ios, view!.dismiss!, appId: photosApp);
           afterDismiss = true;
           steps['overlay'] = (steps['overlay'] ?? 0) + 1;
         } else if (step == PhotosStep.tapShare) {
-          await ios.tapAt(view!.share!, appId: photosApp);
+          await _tapAt(ios, view!.share!, appId: photosApp);
           afterDismiss = false;
           steps['share'] = (steps['share'] ?? 0) + 1;
         }
