@@ -48,6 +48,10 @@ _UNREPORTED = (
     "The session started something in the background ({}) that never reported. "
     "What became of it is not known."
 )
+_ACCEPTED = (
+    "Accepted. It starts by itself, as a rule within a minute. Nobody has looked for a place yet, "
+    "so this does not say that the cloud is full."
+)
 _RUN_LIMIT = (
     "This run has reached its limit of {} orders (cloud.orders_per_run, or the owner's setting at "
     "the server). The limit is there to stop a run that orders without end. Order nothing more in "
@@ -260,7 +264,7 @@ class Desk:
             shutil.rmtree(folder, ignore_errors=True)
             return self._again(twin[0], digest)
         self._wake(order.id)
-        return self._view(order)
+        return self._view(order) | {"sentence": _ACCEPTED}
 
     def status(self, *, order: str) -> dict[str, Any]:
         """Say where an order stands."""
@@ -331,7 +335,8 @@ class Desk:
 
         changed = self._orders.change(order, add)
         self._wake(order)
-        return self._view(changed)
+        woken = found.phase is Phase.DONE and changed.phase is Phase.WAITING
+        return self._view(changed) | ({"sentence": _ACCEPTED} if woken else {})
 
     def result(self, *, order: str) -> dict[str, Any]:
         """Hand over what an ended order left."""

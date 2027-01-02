@@ -1561,10 +1561,10 @@ and gets one back: `{"ok": true, ...}` or `{"ok": false, "error": {"code": ..., 
 
 | `op` | Members | Answer |
 |---|---|---|
-| `start_agent` | `run`, `key`, `title`, `text`, `repository` (a name, or the absolute path of its clone, 20.3), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once |
+| `start_agent` | `run`, `key`, `title`, `text`, `repository` (a name, or the absolute path of its clone, 20.3), `base` (branch or commit), `want` (`report` or `branch`), optional `files` (absolute paths of files and folders) and `others` (at most three further repositories, each `repository` and `base`, 18.7) | the order at once; its `sentence` says that it is accepted, because nobody has looked for a place yet |
 | `status` | `order` | the order, the end of its last text, `explanation` (which rule refused an order or a result, and where, what the work repository last said when preparing or importing ran out of time, or which tools of the provider's server the session had), `unreported` (background work of which nobody knows what became of it: `kind`, `since`, `age`, `sentence`; else null) and `secrets` (`origin`: `base` or `result`, `path`, `kind`; 20.6) and `others` (the further repositories with their commits) |
 | `list` | optional `run` | `orders`, newest first: every open one and the last 200 that ended |
-| `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order |
+| `send` | `order`, `run`, `key`, `text`; or `order`, `run`, `message`, `answer` (`repeat` or `drop`) for the message that `message_unclear` names in `detail` | the order; when the message wakes an ended one, with the `sentence` of `start_agent` |
 | `result` | `order` | after the end: as `status` with the whole `text`, `commit` and `ref` in the local bare repository, `review` (changed paths that steer agents or automation), `session_links` and `session_files` (commits and changed files that link a cloud session), `report` (path of the file); `unchecked_commit` when the session named a commit, as a result or as saved work, that was not taken over |
 | `cancel` | `order` | the order; the stop is stored |
 | `pull_request` | `order`, `url` | the order; the address of the pull or merge request that the caller made of a checked result, for the owner (20.8) |
