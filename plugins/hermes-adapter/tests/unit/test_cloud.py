@@ -768,23 +768,42 @@ async def test_a_service_that_falls_silent_holds_no_run_for_a_stopped_order(
 # CA-T164
 async def test_a_follow_up_and_an_end_at_the_same_time(tmp_path: Path, service: FakeCloud) -> None:
     runs = _Runs(service)
-    runs.steps = [("start", ORDER)]
+    # The second order keeps the run open until the follow-up is answered: one that arrives after
+    # the run ended, as on a slow machine, rightly stays queued for the server's follow-on run.
+    runs.steps = [("start", ORDER), ("start", ORDER | {"title": "Another"})]
     runs.gate.set()
+    busy: set[UUID] = set()
+
+    async def script(turn: TurnRequest, rt: FakeRuntime) -> TurnOutcome:
+        busy.add(turn.thread_id)  # Hermes tells whether a turn runs, also after the note's turn
+        try:
+            return await runs.script(turn, rt)
+        finally:
+            busy.discard(turn.thread_id)
+
     async with _rig(tmp_path, runs) as r:
+        r.runtime.busy, r.runtime.script = busy, script
         triggered = await r.fake.trigger()
         await r.until(lambda: _answers(r) == ["Done."])
-        order = str(service.orders[0]["order"])
+        order, other = (str(view["order"]) for view in service.orders)
         service.end(order)
         message = await r.fake.deliver_followup(triggered.run_id, "And the docs?")
+        await r.until(
+            lambda: (
+                r.fake.followup_state(triggered.run_id, message) == "absorbed"
+                and any(order in turn.user_text for turn in runs.turns[1:])
+            )
+        )
+        service.end(other)
         await r.until(lambda: r.finished(triggered.run_id))
         notes = [turn for turn in runs.turns[1:] if order in turn.user_text]
         asked = [turn for turn in runs.turns[1:] if "And the docs?" in turn.user_text]
         assert len(notes) == 1
         # A turn of its own, or steered into the turn of the note; never both.
         assert len(asked) + len(r.runtime.steered) == 1
-        assert len(runs.turns) == 2 + len(asked)
+        assert len(runs.turns) == 3 + len(asked)  # the run's own and one note for each order
         assert r.fake.followup_state(triggered.run_id, message) == "absorbed"
-        assert _answers(r) == ["Done.", *["Read."] * (1 + len(asked))]
+        assert _answers(r) == ["Done.", *["Read."] * (2 + len(asked))]
 
 
 # CA-T163
