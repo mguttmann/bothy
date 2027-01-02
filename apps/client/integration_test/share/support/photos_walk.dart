@@ -366,3 +366,15 @@ PhotosStep? shareSheetStep(PhotosView view, {required bool afterDismiss}) {
   if (afterDismiss && view.share != null) return PhotosStep.tapShare;
   return null;
 }
+
+/// Whether [error] of a tap says only that its answer got lost: the automation server closed the
+/// connection before it answered. XCUITest sends the tap and then waits about 60 s for Photos to
+/// become idle, and the connection ends around the same time, although the tap landed (pull
+/// request run 53235340167: the share sheet was on screen). Every other error of a tap, also a
+/// refused connection or an error the server answered with, stays a failure.
+bool tapAnswerLost(Object error) {
+  final text = '$error';
+  return text.startsWith('ClientException') &&
+      text.contains('Connection closed before full header was received') &&
+      text.contains('/tapAt');
+}

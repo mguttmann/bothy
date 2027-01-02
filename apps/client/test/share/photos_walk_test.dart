@@ -571,4 +571,34 @@ void main() {
       expect(shareSheetStep(const PhotosView(), afterDismiss: true), isNull);
     },
   );
+
+  // Run 53235340167: the tap on Share landed, its answer did not.
+  test(
+    'only a tap whose connection closed before the answer counts as made',
+    () {
+      const closed = 'Connection closed before full header was received';
+      const uri = 'uri=http://localhost:8081';
+      expect(
+        tapAnswerLost(_Error('ClientException: $closed, $uri/tapAt')),
+        isTrue,
+      );
+      for (final other in [
+        'ClientException: $closed, $uri/getNativeViews',
+        'ClientException with SocketException: Connection refused, $uri/tapAt',
+        'PatrolActionException: tapAt() failed with $closed',
+        'TimeoutException after 0:04:00.000000: Future not completed',
+      ]) {
+        expect(tapAnswerLost(_Error(other)), isFalse, reason: other);
+      }
+    },
+  );
+}
+
+class _Error implements Exception {
+  const _Error(this.text);
+
+  final String text;
+
+  @override
+  String toString() => text;
 }
