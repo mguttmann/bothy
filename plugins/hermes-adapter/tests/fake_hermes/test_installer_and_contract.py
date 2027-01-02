@@ -164,9 +164,15 @@ def test_hermes_stubs_match_pinned_version(world: HermesWorld, pytestconfig: pyt
     assert differences == {}
 
 
-def test_tool_class_table_covers_pinned_toolsets(world: HermesWorld) -> None:
+def test_tool_class_table_covers_pinned_toolsets(
+    world: HermesWorld, pytestconfig: pytest.Config
+) -> None:
     names = _run(world, "import json, toolsets; print(json.dumps(sorted(toolsets.TOOLSETS)))")
-    assert sorted(TOOLSET_CLASSES) == names
+    if _pinned(pytestconfig):
+        assert sorted(TOOLSET_CLASSES) == names
+    else:
+        # Another Hermes may have dropped one of the pin; one the table does not name is a failure.
+        assert sorted(set(names) - set(TOOLSET_CLASSES)) == []
 
 
 def test_command_table_covers_pinned_commands(world: HermesWorld) -> None:

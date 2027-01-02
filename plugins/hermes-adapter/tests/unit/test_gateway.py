@@ -225,7 +225,8 @@ def _control_socket(home: Path, answers: dict[str, object]) -> Iterator[None]:
     try:
         yield
     finally:
-        server.shutdown(socket.SHUT_RDWR)
+        with contextlib.suppress(OSError):  # macOS: a listening socket is not connected
+            server.shutdown(socket.SHUT_RDWR)
         server.close()
 
 
