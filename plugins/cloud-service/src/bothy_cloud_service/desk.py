@@ -49,8 +49,7 @@ _UNREPORTED = (
     "What became of it is not known."
 )
 _ACCEPTED = (
-    "Accepted. It starts by itself, as a rule within a minute. Nobody has looked for a place yet, "
-    "so this does not say that the cloud is full."
+    "Accepted. Nobody has looked for a place yet, so this does not say that the cloud is full."
 )
 _RUN_LIMIT = (
     "This run has reached its limit of {} orders (cloud.orders_per_run, or the owner's setting at "
@@ -264,7 +263,9 @@ class Desk:
             shutil.rmtree(folder, ignore_errors=True)
             return self._again(twin[0], digest)
         self._wake(order.id)
-        return self._view(order) | {"sentence": _ACCEPTED}
+        paused = self._config.starts_paused or self._wishes().starts_paused
+        said = STATES["starts_paused"].sentence if paused else _ACCEPTED
+        return self._view(order) | {"sentence": said}
 
     def status(self, *, order: str) -> dict[str, Any]:
         """Say where an order stands."""
@@ -313,6 +314,7 @@ class Desk:
         if self._sent(found, key, text):
             return self._view(found)
         self._confirm(run)
+        woken: list[str] = []
 
         def add(now: Order) -> dict[str, Any]:
             if now.expired:
@@ -329,13 +331,13 @@ class Desk:
             more = {"messages": (*now.messages, FollowUp(text, key, at=at, run=run))}
             if now.phase is not Phase.DONE:
                 return more
+            woken.append(now.id)
             first = len(now.messages) + 1  # behind the first message, which the launch gave
             begun = {"phase": Phase.WAITING, "state": "waiting_place", "first": first}
             return {**NEW_WORK, **more, **begun, "resumed_at": at}
 
         changed = self._orders.change(order, add)
         self._wake(order)
-        woken = found.phase is Phase.DONE and changed.phase is Phase.WAITING
         return self._view(changed) | ({"sentence": _ACCEPTED} if woken else {})
 
     def result(self, *, order: str) -> dict[str, Any]:

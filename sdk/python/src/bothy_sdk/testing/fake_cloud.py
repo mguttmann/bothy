@@ -20,6 +20,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+_ACCEPTED = (
+    "Accepted. Nobody has looked for a place yet, so this does not say that the cloud is full."
+)
+"""What the answer to a new or woken order says instead of the sentence of its state."""
 STATES = {
     "waiting_place": ("queued", "nobody", "Waits for a free place in the cloud."),
     "working": ("running", "nobody", "The cloud session works."),
@@ -227,7 +231,7 @@ class FakeCloud:
         self._enter(found, "waiting_place")
         self.orders.append(found)
         self._refused.pop(run, None)
-        shown = self._shown(found)
+        shown = self._shown(found) | {"sentence": _ACCEPTED}
         self._work(found)
         return shown
 
@@ -273,10 +277,12 @@ class FakeCloud:
         self.keys[order, key] = (order, text)
         self.sent.append((order, text))
         found["fed_by"] = sorted({*found["fed_by"], run})
+        said = {}
         if found["ended"]:
             found.update({"ended": False, "ended_at": None, "fetched": False, **_RESULT})
             self._enter(found, "waiting_place")
-        shown = self._shown(found)
+            said = {"sentence": _ACCEPTED}
+        shown = self._shown(found) | said
         self._work(found)
         return shown
 

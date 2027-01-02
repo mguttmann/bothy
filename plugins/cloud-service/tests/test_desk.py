@@ -94,6 +94,14 @@ def test_a_new_order_is_not_told_to_wait_before_a_place_was_looked_for(service: 
     assert service.send(second, "And this.")["sentence"] == waits  # it really waits
 
 
+def test_a_new_order_while_starts_are_paused_says_so(service: Service) -> None:
+    service.config = replace(service.config, starts_paused=True)
+    service.restart()
+    request = {"op": "start_agent", "run": RUN, "key": "one", "text": "Audit.", "title": "Audit"}
+    request |= {"repository": "example", "base": "main", "want": "branch"}
+    assert service.desk.handle(request)["sentence"] == STATES["starts_paused"].sentence
+
+
 def test_the_same_key_gives_the_same_message(service: Service) -> None:
     order = service.start()
     service.send(order, "ja", key="m")
